@@ -14,9 +14,11 @@
 //   7 scrollback-resize (KNOWN, never blocks)
 //   8 next-oldest-attn, attn-stays (focus and mouse reports reach the PTY and must not clear attn)
 //   + hold-ctrl-shift-w closes ONE terminal
-//   + real-clipboard untouched (read-only proof)
+//   + real-clipboard untouched (read-only proof); changed by someone else = KNOWN
 //   + sound-synth (both voices rendered offline, silent), no-sound-in-auto (decided > 0, played 0)
 //   + badge-2 (the overlay sent during check 8 is a 16x16 image for 2, not empty; badge-2/badge-10.png in the log dir)
+//
+// Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
 //
 // Manual checks for Facu (they need the real window focus, which AUTO never takes):
 //   - spec §5 flow 3: a terminal in `listo` turns `idle` when it is active AND the window gets focus.
@@ -290,11 +292,13 @@ export function runAuto(win, { log, logDir, shutdown }) {
   async function finish() {
     if (finished) return;
     finished = true;
-    clearTimeout(watchdog);
-    try { // a failed read must not keep the process alive: shutdown always runs
-      const [was, nowClip] = [await realClip, await clipboard.readText()];
-      check(nowClip === was, 'real-clipboard', nowClip === was ? 'untouched (read-only compare)'
-        : /paste line|say hi|aldea-auto/.test(nowClip) ? `the run wrote ${q(nowClip.slice(0, 40))}` : `changed (${was.length} -> ${nowClip.length} chars, not driver text: someone else copied?)`);
+    clearTimeout(watchdog); // safe: each read below gives up after 2 s, so shutdown always runs
+    const within = (p) => Promise.race([p, sleep(2000).then(() => { throw new Error('timeout 2 s'); })]);
+    try {
+      const was = await within(realClip), nowClip = await within(clipboard.readText());
+      if (nowClip === was) check(true, 'real-clipboard', 'untouched (read-only compare)');
+      else if (/paste line|say hi|aldea-auto/.test(nowClip)) check(false, 'real-clipboard', `the run wrote ${q(nowClip.slice(0, 40))}`);
+      else check('KNOWN', 'real-clipboard', `changed (${was.length} -> ${nowClip.length} chars), not driver text: someone else copied`);
     } catch (e) { check(false, 'real-clipboard', `read failed: ${e?.message ?? e}`); }
     if (!completed) check(false, 'incomplete', 'run() did not reach its last line');
     const code = completed && !fails ? 0 : 1;
