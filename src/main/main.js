@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain, clipboard, dialog, nativeImage, session } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -210,14 +210,15 @@ ipcMain.on('focus', (_e, id) => {
   if (data.ui.active !== id) { data.ui.active = id; scheduleSave(); }
   if (win?.isFocused()) apply(id, { type: 'focus' }); // spec §5 flow 3: active WITH the window focused
 });
-// the badge at 1x (16x16) and 2x (32x32): Windows picks the one for the monitor's scaling, never a blurry upscale
+// the badge at 1x (16x16) and 2x (32x32). SetOverlayIcon takes ONE bitmap (addRepresentation is ignored):
+// send the one for the window's display, never a blurry upscale at 200%.
+// ponytail: picked when the count changes; dragging the window to another monitor keeps the old one until then
 ipcMain.on('badge', (_e, dataUrl, dataUrl2x) => {
   if (!win || win.isDestroyed()) return;
   const isImg = (u) => typeof u === 'string' && u.startsWith('data:image/');
   if (!isImg(dataUrl)) { win.setOverlayIcon(null, ''); return; }
-  const img = nativeImage.createFromDataURL(dataUrl);
-  if (isImg(dataUrl2x)) img.addRepresentation({ scaleFactor: 2, dataURL: dataUrl2x });
-  win.setOverlayIcon(img, `${pending} pendientes`);
+  const hi = isImg(dataUrl2x) && screen.getDisplayMatching(win.getBounds()).scaleFactor >= 2;
+  win.setOverlayIcon(nativeImage.createFromDataURL(hi ? dataUrl2x : dataUrl), `${pending} pendientes`);
 });
 
 // ---- window ----
