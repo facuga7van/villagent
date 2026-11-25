@@ -35,20 +35,25 @@ body.top #village { order: -2; flex-direction: column-reverse; } /* the strip st
 #divider:hover::before { background: var(--muted); }
 #guide { position: fixed; left: 0; right: 0; height: var(--px); background: var(--text-strong); pointer-events: none; z-index: 20; }
 
-/* ---- village: the strip, then the scene's ground (Chunk 3 puts the canvas here) ---- */
-#village { flex: none; display: flex; flex-direction: column; height: clamp(28px, calc(var(--village, 0.3) * 100vh), 60vh); background: var(--grass); }
+/* ---- village: the strip, then the scene (Chunk 3 puts the canvas here, on --grass) ---- */
+#village { flex: none; display: flex; flex-direction: column; height: clamp(28px, calc(var(--village, 0.3) * 100vh), 60vh); background: var(--bg); }
 body.collapsed #village { height: 28px; }
+/* ponytail: placeholder until Chunk 3's scene; delete with it */
+#soon { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--muted); border-top: var(--px) solid var(--border); }
+body.top #soon { border-top: 0; border-bottom: var(--px) solid var(--border); }
 
-#strip { flex: none; height: 28px; box-sizing: border-box; padding: 0 8px 0 12px; display: flex; align-items: stretch; gap: 16px; background: var(--bg); }
-#strip .groups { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 20px; overflow: hidden; }
-.grp { display: flex; align-items: stretch; gap: 2px; }
-.ini { display: flex; align-items: center; font-weight: 700; padding-right: 6px; }
+#strip { flex: none; height: 28px; box-sizing: border-box; padding: 0 4px 0 12px; display: flex; align-items: stretch; gap: 16px; background: var(--bg); }
+#strip .groups { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 20px; overflow-x: auto; scrollbar-width: none; }
+.grp { flex: none; display: flex; align-items: stretch; gap: 2px; }
+.gname { align-self: center; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; padding-right: 6px; line-height: 28px; }
 .mark { position: relative; display: flex; align-items: center; gap: 4px; padding: 0 5px; cursor: pointer; }
 .mark:hover { background: var(--surface); }
 .mark.on .n { color: var(--text-strong); }
 .mark.on::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 3px; height: var(--px); background: var(--text-strong); }
 .mark.s-dormido .n { color: var(--muted); }
-.pend { flex: none; display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.pend { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted); }
+.pend.some { cursor: pointer; }
+.pend.some:hover { background: var(--surface); }
 .pend b { color: var(--muted); }
 .pend.some b { color: var(--attn); }
 

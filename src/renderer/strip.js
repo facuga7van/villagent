@@ -21,7 +21,12 @@ export function init({ model, onChange, actions }) {
   pend.append(el('b', ''), el('span', 'w'));
   root.replaceChildren(row, pend);
   // non-focusable spans; app.js's document mousedown guard keeps the keyboard in the terminal
-  root.addEventListener('click', (e) => { const m = e.target.closest('.mark'); if (m) actions.goId(m.dataset.id); });
+  root.addEventListener('click', (e) => {
+    const m = e.target.closest('.mark');
+    if (m) actions.goId(m.dataset.id);
+    else if (e.target.closest('.pend.some')) actions.next(); // the count never scrolls away: it reaches hidden attn marks too
+  });
+  row.addEventListener('wheel', (e) => { row.scrollLeft += e.deltaY + e.deltaX; }, { passive: true }); // overflow: scroll sideways
   onChange((id) => { if (id && marks.has(id)) { update(id); count(); } else all(); });
   all();
 }
@@ -32,8 +37,8 @@ function all() {
   const gs = [...groups].sort((a, b) => a.order - b.order);
   place(row, gs.map((g) => {
     let ge = grps.get(g.id);
-    if (!ge) { ge = { el: el('span', 'grp'), ini: el('span', 'ini') }; grps.set(g.id, ge); }
-    ge.ini.textContent = (g.name[0] ?? '?').toUpperCase();
+    if (!ge) { ge = { el: el('span', 'grp'), ini: el('span', 'gname') }; grps.set(g.id, ge); }
+    ge.ini.textContent = g.name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch)
     ge.ini.style.color = g.color; // group color is data (Okabe-Ito)
     ge.ini.title = g.name;
     place(ge.el, [ge.ini, ...list.filter((t) => t.group === g.id).map((t) => { seen.add(t.id); return mark(t.id).el; })]);
@@ -43,6 +48,7 @@ function all() {
   for (const id of grps.keys()) if (!groups.some((g) => g.id === id)) grps.delete(id);
   for (const id of seen) update(id);
   count();
+  marks.get(M().active)?.el.scrollIntoView({ inline: 'nearest', block: 'nearest' }); // overflow: the active mark stays in view
 }
 
 function mark(id) {
@@ -72,4 +78,5 @@ function count() {
   pend.firstChild.textContent = n;
   pend.lastChild.textContent = n === 1 ? 'pendiente' : 'pendientes';
   pend.classList.toggle('some', n > 0);
+  pend.title = n ? 'ir al próximo · Ctrl+Shift+A' : '';
 }
