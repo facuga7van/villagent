@@ -81,6 +81,7 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     catch (e) { log(`spawn-error ${id} ${e.message}`); return { error: e.message }; }
     log(`spawn ${id} ${kind} ${cols}x${rows}`);
     const t = { proc, cols, rows, pending: '', timer: null, unacked: 0, paused: false };
+    t.exited = new Promise((r) => proc.onExit(r)); // killAll waits on it, killed or not
     terms.set(id, t);
     proc.onData((d) => {
       if (terms.get(id) !== t) return;
@@ -131,5 +132,14 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     try { t.proc.kill(); } catch {}
   }
 
-  return { spawn, write, resizeAll, ack, kill, killAll: () => [...terms.keys()].forEach(kill), has: (id) => terms.has(id) };
+  // resolves when every PTY has really exited (~0.2 s, capped at `ms`), so an exit that follows never races node-pty's
+  // kill. ponytail: its "AttachConsole failed" trace is node-pty's own race (the agent attaches after the console closed): noise
+  function killAll(ms = 2000) {
+    const done = [...terms.values()].map((t) => t.exited);
+    [...terms.keys()].forEach(kill);
+    let timer;
+    return Promise.race([Promise.all(done), new Promise((r) => { timer = setTimeout(r, ms); })]).finally(() => clearTimeout(timer));
+  }
+
+  return { spawn, write, resizeAll, ack, kill, killAll, has: (id) => terms.has(id) };
 }
