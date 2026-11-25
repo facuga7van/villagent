@@ -10,7 +10,7 @@ import { applyPatch } from './patch.js';
 import { windowBounds } from './bounds.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
-import { reduce } from '../shared/reducer.js';
+import { reduce, RESUME_FAILED } from '../shared/reducer.js';
 import { pendingCount } from '../shared/signals.js';
 import { runAuto } from './auto.js';
 
@@ -116,7 +116,7 @@ function onExit(id, code) {
   const s = spawned.get(id);
   spawned.delete(id);
   // spec §5 flow 2: a --resume that dies before any SessionStart means the session is gone
-  if (s?.resumed && !s.started && code !== 0) apply(id, { type: 'spawnError', message: 'no se pudo retomar la sesión' });
+  if (s?.resumed && !s.started && code !== 0) apply(id, { type: 'spawnError', message: RESUME_FAILED });
   else apply(id, { type: 'exit', code });
   send('exit', { id });
 }
@@ -261,8 +261,11 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('console-message', (e) => { if (e.level === 'error') logErr(`renderer: ${e.message}`); });
+  let maximized = false; // by events: isMaximized() is false while minimized from maximized
+  win.on('maximize', () => { maximized = true; });
+  win.on('unmaximize', () => { maximized = false; });
   win.once('ready-to-show', () => {
-    if (b?.maximized && !AUTO) win.maximize(); // on the display of its normal bounds
+    if (b?.maximized && !AUTO) { win.maximize(); maximized = true; } // on the display of its normal bounds
     if (AUTO) win.showInactive(); else win.show();
   });
   // Page Visibility is useless with throttling off: tell the renderer to pause the scene
@@ -279,7 +282,7 @@ function createWindow() {
     }
     closing = true;
     const n = win.getNormalBounds();
-    data.layout.window = { x: n.x, y: n.y, w: n.width, h: n.height, maximized: win.isMaximized() };
+    data.layout.window = { x: n.x, y: n.y, w: n.width, h: n.height, maximized };
     ptys.killAll();
     saveNow();
   });

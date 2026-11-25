@@ -13,12 +13,13 @@ import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
 import * as layout from './layout.js';
 import { decideSound, pendingCount } from '../shared/signals.js';
+import { RESUME_FAILED } from '../shared/reducer.js';
+import { svg } from './glyphs.js';
 import * as sound from './sound.js';
 import * as badge from './badge.js';
 import * as menu from './menu.js';
 
 const api = window.api;
-const RESUME_FAILED = 'no se pudo retomar la sesión'; // same literal main.js sends on a failed --resume
 const HINT = 'Ctrl+Shift+O: nueva terminal · click derecho en la aldea: grupos';
 const PICK = 'Ctrl+1..9: ir a una terminal · Ctrl+Shift+O: nueva terminal';
 const NOT_RESUMED = 'no se pudo retomar la conversación · sesión nueva';
@@ -40,7 +41,7 @@ const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
 const firstGroup = () => [...snap.groups].sort((a, b) => a.order - b.order)[0]?.id;
 
 function showMsg(text, isError) {
-  msgEl.textContent = text;
+  msgEl.replaceChildren(...(isError ? [svg('error')] : []), text); // the pixel x, in currentColor (--error)
   msgEl.parentElement.hidden = !text;
   msgEl.parentElement.classList.toggle('error', !!isError);
 }
@@ -48,10 +49,12 @@ function showMsg(text, isError) {
 // one line in the terminal area: a failed action, the active terminal's spawn error (and what to do), or the first-run hint
 function renderMsg() {
   const id = T.active(), s = states[id];
-  if (flash) return showMsg(`× ${flash}`, true);
+  if (flash) return showMsg(flash, true);
   if (s?.state === 'error' && !s.alive) {
-    const n = numberOf(list, id); // go() on it retries: a restart for a failed resume, else a wake (goId)
-    return showMsg(`× ${s.error} · ${n ? `Ctrl+${n}` : 'click en su marca'} reintenta · Ctrl+Shift+W cierra`, true);
+    // go() on it: a fresh restart for a failed resume, else a wake that retries (goId)
+    // Task 15: "marca" becomes "aldeano" when the scene replaces the strip
+    const n = numberOf(list, id), what = s.error === RESUME_FAILED ? 'empieza de cero' : 'reintenta';
+    return showMsg(`${s.error} · ${n ? `Ctrl+${n}` : 'click en su marca'} ${what} · Ctrl+Shift+W cierra`, true);
   }
   showMsg(id ? '' : snap.terminals.length ? PICK : HINT, false);
 }
@@ -259,7 +262,7 @@ try {
   if (boot.ui.active) await actions.goId(boot.ui.active); else changed();
 } catch (e) {
   console.error(e);
-  showMsg(`× Aldea no pudo arrancar: ${e.message}`, true);
+  showMsg(`Aldea no pudo arrancar: ${e.message}`, true);
 } finally {
   bootDone();
   if (!auto) delete window.__t; // test hooks exist only for the AUTO driver

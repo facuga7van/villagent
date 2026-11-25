@@ -28,7 +28,7 @@
 // Phase 2 (ALDEA_AUTO_PHASE=2, SAME ALDEA_LOGDIR as phase 1; main copies the seed in as aldea.json before boot):
 //   bounds-primary, restore (only the active one spawns, the others dormido with z marks, its conversation is back),
 //   resume-session-id (the resume's SessionStart id is stored), clear-session-id (/clear's new id is stored),
-//   resume-failed (error + "Ctrl+3 reintenta" line + tooltip), resume-failed-restart (a 2nd Ctrl+3 restarts fresh:
+//   resume-failed (error sprite + "Ctrl+3 empieza de cero" line + tooltip), resume-failed-restart (a 2nd Ctrl+3 restarts fresh:
 //   sessionId null until SessionStart, notice in the title bar, no error), notice-fades, dormido-active (/exit:
 //   title bar "dormido", z mark). chunk2-error.png and chunk2-notice.png in the log dir.
 //
@@ -40,6 +40,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clipboard, nativeImage, screen } from 'electron';
+import { RESUME_FAILED } from '../shared/reducer.js';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
 // screenshots go to the log dir; docs/screens/ only when asked (ALDEA_SCREENS=1), so a plain run leaves git clean
@@ -48,7 +49,6 @@ const WATCHDOG_MS = 8 * 60 * 1000;
 const TRUST = /trust (the files in )?this folder|Do you trust|Yes, proceed|Yes, I trust/i; // Claude's folder-trust dialog
 const PHASE2 = process.env.ALDEA_AUTO_PHASE === '2';
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
-const RESUME_FAILED = 'no se pudo retomar la sesión';
 
 export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
   const wc = win.webContents;
@@ -472,9 +472,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     const errAt = await waitLog(new RegExp(`state ${tf} error`), t0, 30000);
     await sleep(400);
     const e = stateIn(await fromMain(), tf) ?? {};
+    const sprite = await js(`!!document.querySelector('#msg .g-error')`); // the pixel x, not a text one
     const line = await msgText(), tip = await js(`document.querySelector('.mark[data-id="${tf}"]').title`);
-    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line === `× ${RESUME_FAILED} · Ctrl+3 reintenta · Ctrl+Shift+W cierra` && tip.endsWith(`error: ${RESUME_FAILED}`) && (await focusOk()),
-      'resume-failed', { state: `${e.state}${e.alive ? '+' : ''}`, error: e.error, line, tip, focus: await focusOk() });
+    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line === `${RESUME_FAILED} · Ctrl+3 empieza de cero · Ctrl+Shift+W cierra` && sprite && tip.endsWith(`error: ${RESUME_FAILED}`) && (await focusOk()),
+      'resume-failed', { sprite, state: `${e.state}${e.alive ? '+' : ''}`, error: e.error, line, tip, focus: await focusOk() });
     await shot('error', 'chunk2');
 
     // Ctrl+3 again: a fresh claude (sessionId null until its SessionStart), a notice, no error

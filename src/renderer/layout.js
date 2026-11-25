@@ -57,7 +57,7 @@ function buildBar() {
     span('sep', '·'), tb.state, span('tb-fill'), tb.note, tb.mute);
 }
 
-// a short notice for terminal `id`, at the right of the title bar: gone after `ms` or when another terminal shows
+// a short notice for terminal `id`, at the right of the title bar: gone for good after `ms` or once another terminal is active
 let noteId = null, noteTimer = 0;
 export function note(text, id, ms = 6000) {
   noteId = id; tb.note.textContent = text;
@@ -69,7 +69,8 @@ export function note(text, id, ms = 6000) {
 function renderBar() {
   const { groups, terminals, list, states, active, ui } = M();
   tb.mute.hidden = !ui.muted;
-  tb.note.hidden = !noteId || noteId !== active;
+  if (noteId && noteId !== active) noteId = null;
+  tb.note.hidden = !noteId;
   const t = terminals.find((x) => x.id === active);
   bar.classList.toggle('empty', !t);
   if (!t) { bar.title = ''; return; }

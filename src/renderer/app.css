@@ -76,7 +76,7 @@ body.still .mark.s-attn .px { animation: none; }
 /* ---- the one-line message in the terminal area ---- */
 #msg { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--muted); }
 #msg[hidden] { display: none; }
-#msg span { background: var(--bg); padding: 4px 8px; }
+#msg span { display: flex; align-items: center; gap: 6px; background: var(--bg); padding: 4px 8px; }
 #msg.error { color: var(--error); }
 
 .term { position: absolute; inset: 4px; }
