@@ -334,7 +334,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     const opened = await renameOpen(), overTitle = await covers('#titlebar .tb-label');
     await type('api');
     await shot('rename-title', 'chunk2');
-    press('Enter'); await sleep(400);
+    press('Enter');
+    // the repaint lands after the patch round trip: a fixed 400 ms flaked on the notebook
+    await waitFor(`document.querySelector('#titlebar .tb-label').textContent === 'api'`, 3000);
     const tbLabel = await js(`document.querySelector('#titlebar .tb-label').textContent`);
     const tip = await js(`document.querySelector(${q(markSel(t1))}).title`);
     const saved = (await fromMain()).terminals.find((t) => t.id === t1)?.label;
