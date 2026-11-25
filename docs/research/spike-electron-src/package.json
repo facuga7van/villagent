@@ -1,0 +1,28 @@
+{
+  "name": "aldea-spike-electron",
+  "version": "0.0.1",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --win --dir"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0",
+    "node-pty": "1.1.0"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "ar.primatech.aldea.spike",
+    "productName": "AldeaSpike",
+    "npmRebuild": false,
+    "asar": true,
+    "files": ["*.js", "*.html", "node_modules/**/*"],
+    "directories": { "output": "dist" }
+  }
+}

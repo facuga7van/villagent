@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css">
+<style>
+  html, body { margin: 0; height: 100%; background: #1b1b22; color: #ccc; font: 12px 'Segoe UI', sans-serif; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  #terms { flex: 1; min-height: 0; position: relative; padding: 4px; }
+  .term { position: absolute; inset: 4px; }
+  #status { height: 18px; padding: 0 8px; line-height: 18px; background: #23232d; white-space: pre; }
+  #village { display: block; height: 72px; image-rendering: pixelated; background: #2d4a2b; cursor: pointer; }
+</style>
+</head>
+<body>
+  <div id="terms"></div>
+  <div id="status"></div>
+  <canvas id="village"></canvas>
+  <script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="node_modules/@xterm/addon-webgl/lib/addon-webgl.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>
