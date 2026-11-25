@@ -33,8 +33,15 @@ test('at most one sound per second overall: three finishing together = one sound
   const m = mem();
   assert.equal(decideSound('working', 'listo', o({ id: 'a', now: 10000 }), m), 'soft');
   assert.equal(decideSound('working', 'listo', o({ id: 'b', now: 10200 }), m), null);
-  assert.equal(decideSound('working', 'attn', o({ id: 'c', now: 10999 }), m), null);
-  assert.equal(decideSound('working', 'attn', o({ id: 'c', now: 11000 }), m), 'bell');
+  assert.equal(decideSound('working', 'listo', o({ id: 'c', now: 10999 }), m), null);
+  assert.equal(decideSound('working', 'listo', o({ id: 'c', now: 11000 }), m), 'soft');
+});
+test('a bell right after a soft skips the 1 s limit (attn matters more); bell after bell does not', () => {
+  const m = mem();
+  assert.equal(decideSound('working', 'listo', o({ id: 'a', now: 10000 }), m), 'soft');
+  assert.equal(decideSound('working', 'attn', o({ id: 'b', now: 10200 }), m), 'bell');
+  assert.equal(decideSound('working', 'attn', o({ id: 'c', now: 10500 }), m), null);
+  assert.equal(decideSound('working', 'attn', o({ id: 'a', now: 12000 }), m), null); // a's 3 s debounce still holds
 });
 test('a silenced decision does not arm the debounce', () => {
   const m = mem();

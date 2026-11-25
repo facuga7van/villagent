@@ -16,7 +16,7 @@
 //   + hold-ctrl-shift-w closes ONE terminal
 //   + real-clipboard untouched (read-only proof); changed by someone else = KNOWN
 //   + sound-synth (both voices rendered offline, silent), no-sound-in-auto (decided > 0, played 0)
-//   + badge-2 (the overlay sent during check 8 is a 16x16 image for 2, not empty; badge-2/badge-10.png in the log dir)
+//   + badge-2 (the overlay sent during check 8 is the badge for 2: 16x16, not empty, plus 32x32; badge-2/10[@2x].png in the log dir)
 //
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
 //
@@ -28,7 +28,8 @@ import { fileURLToPath } from 'node:url';
 import { clipboard, nativeImage } from 'electron';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
-const SCREENS = fileURLToPath(new URL('../../docs/screens/', import.meta.url));
+// screenshots go to the log dir; docs/screens/ only when asked (ALDEA_SCREENS=1), so a plain run leaves git clean
+const SCREENS = process.env.ALDEA_SCREENS === '1' ? fileURLToPath(new URL('../../docs/screens/', import.meta.url)) : null;
 const WATCHDOG_MS = 8 * 60 * 1000;
 const TRUST = /trust (the files in )?this folder|Do you trust|Yes, proceed|Yes, I trust/i; // Claude's folder-trust dialog
 
@@ -73,7 +74,8 @@ export function runAuto(win, { log, logDir, shutdown }) {
   const markClass = (id) => js(`document.querySelector('.mark[data-id=${q(id)}]')?.className ?? null`);
   const rect = (sel) => js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
   const shot = async (name) => {
-    try { fs.mkdirSync(SCREENS, { recursive: true }); fs.writeFileSync(path.join(SCREENS, `chunk1-${name}.png`), (await wc.capturePage()).toPNG()); }
+    const dir = SCREENS ?? logDir;
+    try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `chunk1-${name}.png`), (await wc.capturePage()).toPNG()); }
     catch (e) { log(`auto shot-error ${name} ${e.message}`); }
   };
 
@@ -230,17 +232,18 @@ export function runAuto(win, { log, logDir, shutdown }) {
     else {
       await sleep(800);
       await shot('attn');
-      // two attn = pending 2: the overlay last sent must be the badge for 2, a 16x16 image with outline and digit
-      const url = await js('__t.badge()');
-      const img = url ? nativeImage.createFromDataURL(url) : null;
+      // two attn = pending 2: the overlay last sent must be the badge for 2: 16x16 with outline and digit, plus its 32x32
+      const sent = await js('__t.badge()');
+      const img = sent ? nativeImage.createFromDataURL(sent[0]) : null;
+      const img2 = sent ? nativeImage.createFromDataURL(sent[1]) : null;
       const px = img?.toBitmap() ?? Buffer.alloc(0); // BGRA
       let opaque = 0, dark = 0;
       for (let i = 0; i < px.length; i += 4) if (px[i + 3] === 255) { opaque++; if (px[i + 2] < 0x40) dark++; }
-      check(!!img && img.getSize().width === 16 && img.getSize().height === 16 && opaque > 150 && dark > 0 && url === (await js('__t.badge(2)')),
-        'badge-2', { size: img?.getSize(), opaque, digitPx: dark });
-      if (img) fs.writeFileSync(path.join(logDir, 'badge-2.png'), img.toPNG());
+      const size = (m) => m && `${m.getSize().width}x${m.getSize().height}`;
+      check(size(img) === '16x16' && size(img2) === '32x32' && opaque > 150 && dark > 0 && q(sent) === q(await js('__t.badge(2)')),
+        'badge-2', { size: size(img), size2x: size(img2), opaque, digitPx: dark });
       const ten = await js('__t.badge(10)');
-      if (ten) fs.writeFileSync(path.join(logDir, 'badge-10.png'), nativeImage.createFromDataURL(ten).toPNG());
+      for (const [n, pair] of [[2, sent], [10, ten]]) if (pair) pair.forEach((u, k) => fs.writeFileSync(path.join(logDir, `badge-${n}${k ? '@2x' : ''}.png`), nativeImage.createFromDataURL(u).toPNG()));
       t0 = Date.now();
       press('A', ['control', 'shift']); await sleep(1000);
       const now = await active();

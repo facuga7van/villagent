@@ -195,4 +195,7 @@ try {
 } catch (e) {
   console.error(e);
   showMsg(`× Aldea no pudo arrancar: ${e.message}`, true);
-} finally { bootDone(); }
+} finally {
+  bootDone();
+  if (!auto) delete window.__t; // test hooks exist only for the AUTO driver
+}

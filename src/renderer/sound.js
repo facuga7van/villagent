@@ -21,10 +21,11 @@ export const VOICES = {
 };
 
 let ctx = null;
-// lazy: no AudioContext until the first sound. Electron's default autoplayPolicy needs no gesture
+// lazy: no AudioContext until the first sound. Electron's default autoplayPolicy needs no gesture.
+// A closed context (device gone) is replaced; suspended/interrupted resumes, and the voice plays once it does
 export function audio() {
-  ctx ??= new AudioContext();
-  if (ctx.state === 'suspended') ctx.resume(); // the voice is scheduled ahead and plays once it resumes
+  if (!ctx || ctx.state === 'closed') ctx = new AudioContext();
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
   return ctx;
 }
 

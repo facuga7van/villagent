@@ -8,6 +8,7 @@ import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
 import { reduce } from '../shared/reducer.js';
+import { pendingCount } from '../shared/signals.js';
 import { runAuto } from './auto.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -67,7 +68,7 @@ function saveNow(retry = true) {
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
 
 function updatePending() {
-  const n = [...live.values()].filter((s) => s.state === 'attn' || s.state === 'listo').length;
+  const n = pendingCount([...live.values()]);
   if (n === pending) return;
   const grew = n > pending;
   pending = n;
@@ -209,10 +210,14 @@ ipcMain.on('focus', (_e, id) => {
   if (data.ui.active !== id) { data.ui.active = id; scheduleSave(); }
   if (win?.isFocused()) apply(id, { type: 'focus' }); // spec §5 flow 3: active WITH the window focused
 });
-ipcMain.on('badge', (_e, dataUrl) => {
+// the badge at 1x (16x16) and 2x (32x32): Windows picks the one for the monitor's scaling, never a blurry upscale
+ipcMain.on('badge', (_e, dataUrl, dataUrl2x) => {
   if (!win || win.isDestroyed()) return;
-  const ok = typeof dataUrl === 'string' && dataUrl.startsWith('data:image/');
-  win.setOverlayIcon(ok ? nativeImage.createFromDataURL(dataUrl) : null, ok ? `${pending} pendientes` : '');
+  const isImg = (u) => typeof u === 'string' && u.startsWith('data:image/');
+  if (!isImg(dataUrl)) { win.setOverlayIcon(null, ''); return; }
+  const img = nativeImage.createFromDataURL(dataUrl);
+  if (isImg(dataUrl2x)) img.addRepresentation({ scaleFactor: 2, dataURL: dataUrl2x });
+  win.setOverlayIcon(img, `${pending} pendientes`);
 });
 
 // ---- window ----
