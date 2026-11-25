@@ -104,3 +104,19 @@ test('a group with several walk rects: each villager keeps to one', () => {
     assert.ok(v.x >= r.x && v.x <= r.x + r.w && v.y >= r.y && v.y <= r.y + r.h, `${id} inside its rect`);
   }
 });
+
+test('a bubble never lands on another villager standing still, nor on its number', () => {
+  const w = setup(list);
+  B.sync(w, list, st({ ta: 'idle', tb: 'idle', tc: 'idle' }), 0, env);
+  const a = w.zones.get('g1').walks[0], ta = w.V.get('ta'), tb = w.V.get('tb');
+  const at = (v, x, y) => Object.assign(v, { x, y, tx: x, ty: y, walking: false });
+  at(ta, a.x + 40, a.y + 30);
+  B.sync(w, list, st({ ta: 'working', tb: 'idle', tc: 'idle' }), 1, env);
+  at(ta, a.x + 40, a.y + 30); ta.settle = false; // pinned: the one that stays put
+  at(tb, a.x + 40, a.y + 30 + 40); // its bubble (y-47..y-18) would sit on ta's number plate (y+2..y+13)
+  const hit = (b, c) => b.x0 < c.x1 && b.x1 > c.x0 && b.y0 < c.y1 && b.y1 > c.y0;
+  assert.ok(hit(B.bubbleBox(tb.x, tb.y), B.bodyBox(ta.x, ta.y)), 'the setup really overlaps');
+  B.sync(w, list, st({ ta: 'working', tb: 'attn', tc: 'idle' }), 2, env);
+  assert.ok(tb.settle, 'it moves');
+  assert.ok(!hit(B.bubbleBox(tb.tx, tb.ty), B.bodyBox(ta.x, ta.y)), 'to where its bubble clears ta and its number');
+});

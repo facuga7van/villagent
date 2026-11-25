@@ -88,11 +88,19 @@ const talks = (st) => st === 'attn' || st === 'listo' || st === 'error';
 // the biggest bubble over a villager at (x, y), active or not
 export const bubbleBox = (x, y) => ({ x0: x - 4, x1: x + 16, y0: y - 47, y1: y - 18 });
 export const coversName = (w, x, y) => w.labels.some((p) => hits(bubbleBox(x, y), { x0: p.x, x1: p.x + p.w, y0: p.y, y1: p.y + p.h }));
+// a villager's body and the number plate under its feet, standing at (x, y)
+export const bodyBox = (x, y) => ({ x0: x - 8, x1: x + 9, y0: y - 21, y1: y + 13 });
 
 export function settle(w, v, z, env) {
   if (env.frozen) return;
   const others = [...w.V.values()].filter((o) => o !== v && o.gid === v.gid && o.st !== 'idle' && o.st !== 'dormido').map((o) => busyBox(o));
-  const free = (x, y) => !(talks(v.st) && coversName(w, x, y)) && !others.some((o) => hits(busyBox(v, x, y), o));
+  // whoever stands still anywhere (a sleeper at its spot): my bubble must clear their body and number, and theirs mine
+  const still = [...w.V.values()].filter((o) => o !== v && !o.home && o.st !== 'idle').map((o) => {
+    const x = o.st === 'dormido' ? o.sx ?? o.x : o.tx ?? o.x, y = o.st === 'dormido' ? o.sy ?? o.y : o.ty ?? o.y;
+    return { body: bodyBox(x, y), bubble: talks(o.st) ? bubbleBox(x, y) : null };
+  });
+  const clearOfOthers = (x, y) => !still.some((o) => (talks(v.st) && hits(bubbleBox(x, y), o.body)) || (o.bubble && hits(o.bubble, bodyBox(x, y))));
+  const free = (x, y) => !(talks(v.st) && coversName(w, x, y)) && clearOfOthers(x, y) && !others.some((o) => hits(busyBox(v, x, y), o));
   if (free(v.x, v.y)) { makeRoom(w, v); return; }
   let best = null, bd = Infinity;
   for (const a of w.zones.get(v.gid)?.walks ?? [z.walk]) for (let y = a.y + 10; y <= a.y + a.h - 10; y += 6) for (let x = a.x + 20; x <= a.x + a.w - 20; x += 6) {

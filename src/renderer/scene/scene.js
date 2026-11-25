@@ -132,7 +132,11 @@ function sync() {
   if (!W) return;
   B.sync(world, list, states, now(), env());
   const fresh = [...world.V.values()].filter((v) => !warmed.has(v.id));
-  if (fresh.length) { art.prewarm(fresh.map((v) => v.look)); for (const v of fresh) warmed.add(v.id); }
+  if (fresh.length) {
+    for (const v of fresh) warmed.add(v.id);
+    // the palette swaps get built when the renderer is idle (boot never waits on them; a frame that needs one first builds it)
+    requestIdleCallback(() => art.prewarm(fresh.map((v) => v.look)), { timeout: 2000 });
+  }
 }
 
 // ---- loop ----
@@ -172,6 +176,7 @@ function draw(t) {
   nextAt = Infinity;
   const { list, active } = M();
   const sx = Math.round(scrollX), still = frozenMotion();
+  bx.clearRect(0, 0, W, H); // the ground may go transparent (the desktop overlay): never leave last frame's pixels
   bx.drawImage(ground, sx, 0, W, H, 0, 0, W, H);
   const items = [], overlays = [];
   for (const x of list) {
@@ -208,6 +213,7 @@ function draw(t) {
   for (const o of overlays) if (o.v.st === 'listo') bubble(o, 'listo', t, still, false, o.x.id === active);
   for (const o of overlays) if (o.v.st === 'attn') bubble(o, 'attn', t, still, true, o.x.id === active);
   ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.drawImage(buf, 0, 0, W, H, 0, 0, W * S, H * S);
   refreshTip();
 }
@@ -297,22 +303,26 @@ function bubble(o, name, t, still, loud, active) {
 }
 
 // ---- input ----
-// client point -> what's under it: the topmost villager (its body first, then the hitbox grown 2x, spec §4), a
-// building or its sign, or grass
+// client point -> what's under it, in reverse draw order (the same y-sort as draw(): front-most first, so a click on
+// a house never picks a villager standing behind it): a villager's body, a house or its sign; then a villager's
+// hitbox grown 2x (spec §4); else grass
 function hit(cx, cy) {
   if (!W || tiny || collapsed()) return null;
   const r = cv.getBoundingClientRect();
   if (cx < r.left || cy < r.top || cx >= r.right || cy >= r.bottom) return null;
   const lx = ((cx - r.left) * dpr) / S + scrollX, ly = ((cy - r.top) * dpr) / S;
   const hb = art.hitbox, a = art.anchor;
-  const vs = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sx !== undefined).sort((p, q) => q.sy - p.sy);
-  for (const grow of [0.5, 1]) for (const v of vs) {
-    const cxl = v.sx + hb.x + hb.w / 2 - a.x, cyl = v.sy + hb.y + hb.h / 2 - a.y;
-    if (Math.abs(lx - cxl) <= hb.w * grow && Math.abs(ly - cyl) <= hb.h * grow) return { kind: 'terminal', id: v.id };
-  }
-  const inside = (b) => lx >= b.x && lx < b.x + b.w && ly >= b.y && ly < b.y + b.h;
-  for (const l of L?.lots ?? []) if (inside(l.house)) return { kind: 'group', id: l.group };
-  for (const l of L?.labels ?? []) if (inside(l)) return { kind: 'group', id: l.group };
+  const box = (v, grow) => { const cxl = v.sx + hb.x + hb.w / 2 - a.x, cyl = v.sy + hb.y + hb.h / 2 - a.y; return { x: cxl - hb.w * grow, y: cyl - hb.h * grow, w: hb.w * 2 * grow, h: hb.h * 2 * grow }; };
+  const inside = (b) => lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h;
+  const vs = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sx !== undefined);
+  // draw order: statics before villagers on the same foot line, so on a tie the villager is in front
+  const order = [
+    ...(L?.lots ?? []).map((l) => ({ y: l.door.y - 2, k: 0, rect: l.house, out: { kind: 'group', id: l.group } })),
+    ...(L?.labels ?? []).map((l) => ({ y: l.foot, k: 0, rect: l, out: { kind: 'group', id: l.group } })),
+    ...vs.map((v) => ({ y: Math.round(v.sy), k: 1, rect: box(v, 0.5), out: { kind: 'terminal', id: v.id } })),
+  ].sort((p, q) => q.y - p.y || q.k - p.k);
+  for (const o of order) if (inside(o.rect)) return o.out;
+  for (const v of [...vs].sort((p, q) => q.sy - p.sy)) if (inside(box(v, 1))) return { kind: 'terminal', id: v.id };
   return { kind: 'grass', id: null };
 }
 function hitMenu(cx, cy) { const h = hit(cx, cy); return h && { target: h.kind, id: h.id }; }
