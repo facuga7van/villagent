@@ -44,7 +44,7 @@ function renderMsg() {
 
 async function goId(id) {
   if (!snap.terminals.some((t) => t.id === id)) return;
-  T.ensureView(id);
+  T.ensureView(id, snap.terminals.find((t) => t.id === id).kind);
   T.show(id);
   changed();
   const s = states[id];
@@ -65,7 +65,7 @@ async function create(o) {
   snap.terminals.push(r.terminal);
   states[r.terminal.id] = r.state;
   relist();
-  T.ensureView(r.terminal.id);
+  T.ensureView(r.terminal.id, r.terminal.kind);
   T.show(r.terminal.id);
   return r;
 }

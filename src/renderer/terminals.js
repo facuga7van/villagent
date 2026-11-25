@@ -50,7 +50,7 @@ function mount() {
 }
 
 // created while VISIBLE (xterm can't measure inside display:none), then given the shared size and hidden
-export function ensureView(id) {
+export function ensureView(id, kind) {
   if (views.has(id)) return views.get(id);
   const { cols, rows } = size();
   const el = mount();
@@ -59,7 +59,7 @@ export function ensureView(id) {
   term.open(el);
   term.resize(cols, rows);
   el.style.display = 'none';
-  const v = { id, term, fit, el, webgl: null, lastSel: null, lastSelTs: 0, pasteGuard: 0 };
+  const v = { id, kind, term, fit, el, webgl: null, lastSel: null, lastSelTs: 0, pasteGuard: 0 };
   views.set(id, v);
   term.onData((d) => api.send('write', id, d));
   term.onBinary((d) => api.send('write', id, d));
@@ -101,14 +101,16 @@ function onKey(v, ev) {
     return true;
   }
   // Ctrl+V: explicit paste, trailing newline stripped, so a paste never submits (Consomni 4e88a58).
-  // Bracketed only when the app turned mode 2004 on (claude does); otherwise ConPTY/PowerShell would see a stray [200~
+  // Always bracketed for claude: xterm's ?2004h tracking can desync (minimize/restore) and a raw CRLF would submit.
+  // Other kinds (PowerShell never turns 2004 on) only when xterm saw the mode, or they'd print a stray [200~
   if (ev.ctrlKey && !ev.altKey && ev.code === 'KeyV') {
     ev.preventDefault();
     if (ev.type === 'keydown') {
       v.pasteGuard = Date.now();
       api.invoke('clipRead').then((txt) => {
         const c = (txt || '').replace(/\x1b\[20[01]~/g, '').replace(/[\r\n]+$/, ''); // the clipboard can't close the bracket early
-        if (c) api.send('write', v.id, v.term.modes.bracketedPasteMode ? '\x1b[200~' + c + '\x1b[201~' : c);
+        const bracket = v.kind === 'claude' || v.term.modes.bracketedPasteMode; // xterm's 2004 tracking desyncs (Consomni 797abe2)
+        if (c) api.send('write', v.id, bracket ? '\x1b[200~' + c + '\x1b[201~' : c);
       });
     }
     return false;
