@@ -4,8 +4,9 @@ Estado: **isla aprobada por Facu.** Esta vuelta agrega tamaño libre, borde reco
 
 Mockups (sprites reales del pack, ubicados a mano con las reglas de este documento; los tres pasan los 8 invariantes de §6):
 
-| Archivo en `D:\tmp\` | Qué es |
+| Archivo en `docs/research/village-mock/` | Qué es |
 |---|---|
+| `aldea-village-mockup-short.png` | **Perfil bajo**: isla de 360x176 a 3x. Todo al fondo, corrales de 2 filas, una fila de acantilado |
 | `aldea-village-mockup-1080.png` | Isla de 360x251 lógicos a 3x, sobre un escritorio oscuro con barra de tareas |
 | `aldea-village-mockup-1440.png` | La misma a 4x |
 | `aldea-village-mockup-tall.png` | Isla de 360x326 a 3x: más fondo, más bosque, el molino |
@@ -13,7 +14,7 @@ Mockups (sprites reales del pack, ubicados a mano con las reglas de este documen
 | `…-alpha.png` (uno por cada uno) | La isla sola, PNG con transparencia real |
 | `…-debug.png` (uno por cada uno) | Huellas en rojo, umbrales de puerta en amarillo, red de caminos en azul, regiones de caminata en verde, corrales en magenta |
 
-Script: `D:\tmp\aldea-mock\scene4.py` (PIL, vecino más cercano; `--all` rehace los cuatro). Arma la escena, corre los invariantes y sale con error si alguno falla. Es referencia de reglas y coordenadas, no código de producto.
+Scripts, en la misma carpeta: `scene4.py` (perfil hondo; `--all` rehace los cuatro) y `scene5.py` (perfil bajo). PIL, vecino más cercano; leen el pack de `assets/sunnyside/` (fuera del repo). Arma la escena, corre los invariantes y sale con error si alguno falla. Es referencia de reglas y coordenadas, no código de producto.
 
 Decisiones de Facu ya incorporadas: aldeanos de costado; recolor de techos OK; **variedad de casas**; Bash = MINING + yunque; la tira va arriba de la escena; carteles sobre el techo; el `!` es el marcador más grande; números en placa oscura; molino = aspas sobre una casita; la casa grande a dos aguas queda para v2; todos los animales, en corrales; techo de Westock más apagado; **la aldea es una isla flotante** sobre el escritorio; **profundidad real**, no un pasillo.
 
@@ -33,15 +34,17 @@ Jerarquía de lectura: `!`, `✓`, aldeanos, edificios y nombres, suelo.
 ## 2. Interfaz
 
 ```js
-layout(groups, counts, w, h, seed, measure)
-  -> { ground, objects, walkAreas, lots, labels, minHeight, minWidth }
+layout(groups, counts, w, h, seed, measure, opts)
+  -> { profile, ground, objects, walkAreas, lots, labels, minHeight, minWidth, offset }
 ```
+
+`opts.full` (modo ventana, pantalla completa): la isla pasa a ser **tierra firme**: el pasto cubre todo `w x h`, sin acantilado y sin un solo píxel transparente. La aldea es la misma.
 
 Pura. `measure.size(name) -> { w, h, foot, footprint }` y `measure.text(s) -> px`: los tamaños salen del manifest.
 
 | Campo | Forma | Notas |
 |---|---|---|
-| `ground.island` | `{ x0, yb, cell: 16, top: [n…], bottom: [n…] }` | La silueta: por cada columna de 16 px, cuántas celdas le faltan arriba y abajo. La escena arma el pasto, los bordes y el acantilado con eso. Todo lo de afuera es transparente y deja pasar los clicks |
+| `ground.island` | `{ x0, yb, cell: 16, top: [n…], bottom: [n…], cliffRows }` | La silueta: por cada columna de 16 px, cuántas celdas le faltan arriba y abajo. La escena arma el pasto, los bordes y el acantilado con eso. Todo lo de afuera es transparente y deja pasar los clicks |
 | `ground.paths` | `[{ id, x, y, w, h, end: { kind, ref } }]` | Rectángulos de tierra. `end.kind`: `door`, `gate`, `edge`, `path`. El borde de pasto se pone en cada lado que no toca más tierra |
 | `ground.decals` | `[{ name, x, y }]` | Tierra de cultivo y manchas de pasto. Planos, sin huella |
 | `objects` | `[{ name, x, y, flip, lift?, anim?, group?, footprint }]` | `x, y` = pie y **clave del orden por Y**: se mezclan con los aldeanos, que pasan por delante y por detrás. `footprint { x, y, w, h }`: la base en el suelo, distinta del sprite. `lift`: se dibuja más arriba que su pie (chimenea, aspas, humo). `anim: { fps, when? }` |
@@ -66,7 +69,7 @@ El manifest gana `buildings`: cada uno es una receta de rects del tileset que `s
 
 El techo sale del color del grupo (tabla `roofs`: 5 nativos, 3 por palette swap). El plano celeste del techo azul baja un paso en su propia rampa (`#32dce8` → `#12a2d5`): era el color más chillón de la escena.
 
-**Puertas del color del grupo.** La puerta del kit es roja (`#f6757a` / `#e43b44` / `#a22633`). Se pasa por palette swap a una rampa de 3 tonos del color del grupo, dentro de EDG32 (naranja `#fee761/#feae34/#f77622`, azul `#2ce8f5/#0099db/#124e89`, verde `#63c74d/#3e8948/#265c42`, amarillo `#ffffff/#fee761/#feae34`; las otras cuatro, igual). El manifest gana `doors: { [colorDeGrupo]: [claro, medio, oscuro] }`. Refuerza la identidad del barrio sin sumar ruido: es el mismo color que ya está en el techo y en el cartel.
+**Puertas del color del grupo.** La puerta del kit es roja (`#f6757a` / `#e43b44` / `#a22633`). Se pasa por palette swap a una rampa de 3 tonos del color del grupo, dentro de EDG32 (naranja `#fee761/#feae34/#f77622`, celeste `#2ce8f5/#0099db/#124e89`, verde `#63c74d/#3e8948/#265c42`, amarillo `#ffffff/#fee761/#feae34`; las cuatro que no están en los mockups, a confirmar con Facu: azul `#0099db/#124e89/#262b44`, bermellón `#f77622/#be4a2f/#a22633`, rosa `#f6757a/#b55088/#68386c`, gris `#ffffff/#c0cbdc/#8b9bb4`). El manifest gana `doors: { [colorDeGrupo]: [claro, medio, oscuro] }`. Refuerza la identidad del barrio sin sumar ruido: es el mismo color que ya está en el techo y en el cartel.
 
 **Casa de espaldas.** Una casa puesta adelante de la calle puede mostrar la espalda (`door.side: 'back'`). No se ve la puerta, pero **el camino llega hasta donde estaría** y se pierde detrás del techo. El umbral es la celda que queda justo detrás, y tiene que verse. El pack no trae vistas de costado: `left` y `right` quedan en el formato, sin uso por ahora.
 
@@ -152,20 +155,29 @@ El orden importa: primero lo que le da identidad a cada barrio, que **no depende
 
 ### 5.1 La isla
 
-1. **Tamaño**: lo elige el usuario, desde chica hasta pantalla completa apaisada (640x360 lógicos a 3x). Celdas de 16 px. El alto incluye 34 px de acantilado.
+1. **Tamaño**: lo elige el usuario. Rango probado: de `minWidth` x 176 a **1024x640 lógicos** (un apaisado Grande a 2x anda por 768 de ancho; pantalla completa en 1440p, por 853x469). Por encima de 1024x640 la isla no crece más y se centra. Celdas de 16 px. El alto incluye el acantilado (34 px; 18 en el perfil bajo).
 2. **Silueta**: dos perfiles por columna de 16 px, cuántas celdas faltan arriba y cuántas abajo. Entre columnas vecinas el escalón es de **una celda**, que es lo que resuelven las diagonales de la isla de muestra del tileset. El borde recortado sale de **encadenar escalones de largo irregular** (mesetas de 2 a 6 columnas, nunca una sola: no hay pieza para un pico de una celda).
-   - Extremos: una escalera de 3 a 6 escalones arriba y abajo, así el costado recto no pasa de unas 4 celdas.
+   - Extremos: una escalera de 3 a 6 escalones arriba y abajo, así el costado recto no pasa de unas 4 celdas. Es **a lo que dé**: si un lote necesita ese lugar (isla angosta, como los mockups de 360), la escalera se acorta hasta un escalón. Por eso no suma a `minWidth`.
    - Arriba: lomas y bajones sorteados. Un bajón obligado donde la calle del norte sale de la isla; una loma obligada donde hay un molino.
    - Abajo: recto, con una o dos muescas de una celda (una, donde termina el camino del sur). Apoya sobre la barra de tareas.
    - Se sortea con `hash(seed)` sobre **posiciones relativas** (fracción del ancho), así la misma isla más grande conserva sus lomas en el mismo lugar. La cantidad de lomas crece con el ancho: una cada 8-12 columnas.
 3. **El contenido manda**: se ubican primero edificios, carteles y puestos, y la silueta solo puede recortar donde no pisa nada de eso (invariante 8). Si un escalón sorteado choca, se aplana.
 
-### 5.2 Profundidad
+### 5.2 Profundidad: dos perfiles
 
-Tres profundidades al fondo de la calle (pie del edificio a 14, 18 o 26 px de la calle) y dos adelante (a 60 o 76 px). Cada lote reparte sus edificios **en profundidades distintas a las de su vecino**: es lo que rompe las filas.
+No hay layout en franja. Según el alto lógico (ya redondeado al escalón de 16):
 
-- Fondo: 88 px mínimo (una casa de 56, su umbral y el árbol de atrás). Calle: 16. Frente: 87 px mínimo (una casa de 56 con su umbral, o un corral de 48 con su camino).
-- **Degradación.** Con menos de 192 px de pasto (88 + 16 + 87, sin contar el acantilado) no entra un edificio adelante: el generador pasa al **layout en franja** (todos los edificios al fondo, una sola franja de caminata, patios chicos adelante). `minHeight = 170`: por debajo, la escena baja la escala (3x → 2x) antes que recortar.
+| Perfil | Alto | Pasto | Qué cambia |
+|---|---|---|---|
+| **Hondo** (`deep`) | 240 o más | 192 o más | Edificios de los dos lados de la calle. Tres profundidades al fondo (pie a 14, 18 o 26 px de la calle) y dos adelante (60 o 76). Corrales de 3-4 filas. Acantilado de 2 filas. Mockups 1080, tall y wide |
+| **Bajo** (`shallow`) | 176 a 239 | 144 | **Todos los edificios al fondo**, en dos profundidades (principal a 14, el resto a 18). Los que la estampa tenía adelante pasan al fondo al lado del principal, o no se dibujan si el lote no da. Frente de 46 px: corrales de 2 filas con su ramal, huerta de 2 filas, puestos. Acantilado de 1 fila. Casi sin bosque: no hay franja detrás de las casas, solo árboles en los huecos y las esquinas del borde. Mockup short |
+
+- El barrio es **el mismo** en los dos perfiles: misma estampa, mismo edificio principal, mismo orden. Cambia la profundidad, no la identidad.
+- Cada lote reparte sus edificios **en profundidades distintas a las de su vecino**: es lo que rompe las filas (en el perfil bajo, alternando 14 y 18).
+- `minHeight = 176` (un escalón: 14 px de aire para las copas + 144 de pasto + 18 de acantilado). Por debajo, la escena baja la escala (3x → 2x) antes que recortar; al generador nunca se le pide menos.
+- `minWidth` = la suma de los mínimos de los lotes en `compact` + 8.
+
+**Costo del perfil bajo, dicho de frente:** vuelve a leerse en tres filas (patio de atrás, calle, frente), los que duermen y los carteles quedan apretados arriba, y pierde el bosque. Sirve como tamaño chico o para pantallas apaisadas; el aprobado sigue siendo el hondo.
 
 ### 5.3 Lotes
 
@@ -198,7 +210,7 @@ Por grupo, con `rng = mulberry32(hash(group.id) ^ seed)`:
 
 ### 5.6 Relleno (lo único que cambia con el tamaño)
 
-- **Bosque**: un árbol cada 19 px a 15-20 px del borde de atrás, con un 15 % de huecos. Filas según el fondo disponible: 1 hasta 100 px, 2 hasta 130, 3 después.
+- **Bosque**: un árbol cada 19 px a 15-20 px del borde de atrás, con un 15 % de huecos. Filas según el fondo disponible: 1 hasta 100 px, 2 hasta 130, 3 después. En el perfil bajo, solo en los huecos y esquinas del borde de atrás.
 - **Arboledas**: árboles sueltos en los márgenes. Un árbol entra solo si su huella está libre y su copa no tapa un cartel, una puerta, un umbral, un puesto, un corral ni otro prop.
 - **Piezas planas** (flores, matas): sin huella, lejos de los umbrales.
 - Nada de esto lleva cerca ni camino.
@@ -213,6 +225,7 @@ La regla es **una densidad objetivo**, no una cantidad fija: una isla grande no 
 
 | Qué | Regla | 360x251 | 360x326 | 640x326 |
 |---|---|---|---|---|
+| Vecinos | Por terminales (§4), menos los edificios que ya trae la estampa; al margen, con su camino | 0 | 0 | los que entran |
 | Huellas / pasto caminable | Entre 12 % y 18 %. Por debajo se agrega relleno; por encima se saca, del margen hacia el núcleo | 79 objetos | 104 | 163 |
 | Bosque | 1-3 filas según el fondo | 1 fila | 2 | 3 |
 | Arboledas en márgenes | Una cada ~1500 px² de margen libre | 0 | 0 | las que entran |
@@ -223,7 +236,7 @@ La regla es **una densidad objetivo**, no una cantidad fija: una isla grande no 
 | Props del patio | La estampa trae los suyos; cada 60 px de margen suma uno de su tipo (cajones, mineral, fogata) | 0 extra | 0 | 4 |
 | Aire libre | Cada puesto conserva su radio (24 px a los lados, 44 arriba) | | | |
 
-Isla chica: se saca en este orden: arboledas, props extra, corrales extra, columnas de huerta, vecinos, patio del frente (ahí pasa a franja).
+Isla chica: se saca en este orden: arboledas, props extra, corrales extra, columnas de huerta, vecinos. Lo propio de la estampa no se saca nunca: si no entra, cambia el perfil (bajo) o la estampa (`compact`).
 
 ### 5.9 Estabilidad al cambiar el tamaño (regla dura)
 
@@ -236,7 +249,8 @@ Isla chica: se saca en este orden: arboledas, props extra, corrales extra, colum
   2. **Posición** (depende del escalón): dónde cae el núcleo dentro de su lote. Es una fracción fija, así que al agrandar se corre parejo y **conserva su posición relativa**: Personal sigue a la izquierda y con el molino al fondo.
   3. **Relleno** (depende del escalón y del área): bosque, arboledas, columnas de huerta, corrales extra. Cada pieza se sortea con `hash(group.id + ':' + hueco + ':' + índice)`: la k-ésima arboleda de un lote es siempre la misma, y al agrandar solo se **agregan** índices. Achicar saca los últimos.
 - Una estampa solo se cambia por otra más chica cuando deja de entrar (pasa de `full` a `compact`), y vuelve a la original al agrandar: el orden de preferencia se sorteó una sola vez.
-- Los aldeanos no saltan: después de un cambio caminan desde donde estaban hasta el mismo punto relativo de su núcleo.
+- Los aldeanos no saltan: después de un cambio caminan desde donde estaban hasta el mismo punto relativo de su núcleo. Solo se reubica de golpe al que quedó fuera de la isla nueva.
+- Entre perfiles (hondo ↔ bajo) cambia la profundidad de los edificios, no cuáles son ni su orden.
 
 ## 6. Invariantes (duros, con test)
 
@@ -255,7 +269,7 @@ Cada uno es una función pura sobre la salida de `layout()`; el script del mocku
 
 Además: cada aldeano está parado dentro de la región de su lote, y ningún globo tapa a otro aldeano.
 
-Tests: los 8 invariantes en un loop de semillas x 1-8 grupos x anchos 240-640 x altos 170-400; **estabilidad** (§5.9): mismo escalón de tamaño → `deepEqual`, y al cambiar de escalón cada lote conserva edificios, orden y posición relativa; golden de los 4 grupos de Facu a 360x251 y 360x326; estabilidad al agregar un grupo.
+Tests: los 8 invariantes en un loop de 1-8 grupos x anchos `minWidth`-1024 x altos 176-640, en los dos perfiles y con `full` (una semilla por caso en `npm test`; el barrido completo en `npm run test:village`); **estabilidad** (§5.9): mismo escalón de tamaño → `deepEqual`, y al cambiar de escalón cada lote conserva edificios, orden y posición relativa; golden de los 4 grupos de Facu a 360x251 y 360x326; estabilidad al agregar un grupo.
 
 ## 7. Vida ambiente
 
@@ -273,7 +287,7 @@ Todo sale de tiras que ya trae el pack. Cada cosa tiene un significado o es de f
 | Ojos en el bosque | De noche, un par parpadea entre los árboles del fondo | `blinking_strip12` |
 | Hongos | En las arboledas, con su tira de 4 frames | `mushroom_*_strip4` |
 
-**Hora del día** (reloj del sistema, 4 momentos: mañana, tarde, atardecer, noche). Es un **remapeo de paleta de las capas horneadas**, un paso por la rampa de EDG32, sin alpha ni filtros: el mismo mecanismo de `dormido`. De noche las ventanas de las casas con alguien despierto pasan a `#fee761`. **Aldeanos, mesas, carteles, números y globos no se remapean nunca**: de noche los marcadores resaltan más, no menos. Costo: rehacer las capas horneadas 4 veces por día.
+**Hora del día** (reloj del sistema, 4 momentos: mañana, tarde, atardecer, noche). Es un **remapeo de paleta de las capas horneadas**, un paso por la rampa de EDG32, sin alpha ni filtros: el mismo mecanismo de `dormido`. De noche las ventanas de las casas con alguien despierto pasan a `#fee761`. Se aplica a **todo sprite estático**, esté horneado o en la capa del medio (una casa de adelante se oscurece igual que una del fondo). **Aldeanos, mesas, carteles, números y globos no se remapean nunca**: de noche los marcadores resaltan más, no menos. Costo: rehacer las capas horneadas 4 veces por día.
 
 **Estaciones** (mes del sistema), con lo que el pack trae:
 
@@ -356,7 +370,8 @@ Facu dejó las decisiones visuales y de UX a criterio del diseño. Quedan así:
 | Isla recortada con el bosque asomando por atrás | Sobre un escritorio, un rectángulo se lee como una ventana; una silueta irregular, como un objeto |
 | De noche se oscurece el mundo, nunca los marcadores | El contraste de los globos tiene que ser el mismo a cualquier hora |
 | Sin nieve, sin casa a dos aguas por ahora | Lo que no sale limpio del pack no entra |
-| Layout en franja por debajo de 192 px de pasto | Con poca altura, la profundidad apila cosas ilegibles: mejor una fila clara |
+| Perfil bajo entre 176 y 239 px, en vez de un layout aparte | Media pantalla es mucho para un overlay apaisado. El perfil bajo conserva la isla, los caminos y los corrales con las mismas reglas; un segundo layout sería otro código que mantener y otra cosa que testear |
+| Pantalla completa = tierra firme, sin transparencias | Una ventana normal con agujeros se lee como un error |
 
 ## 13. Qué se mejoró en esta vuelta ("que no ratonee")
 
@@ -373,4 +388,4 @@ Límites que no se tocaron: solo assets gratis, los 8 invariantes, legibilidad d
 
 1. **Casa a dos aguas**: ¿alguien la arma en Aseprite, o se saca del catálogo?
 2. **Reloj y mes del sistema** para hora y estación: ¿está bien leerlos, o va con un ajuste manual?
-3. **Tamaño por defecto** al primer arranque: propongo 360x251 lógicos, abajo, centrada.
+3. Cerrada: el tamaño del primer arranque es el preset `normal` del overlay.
