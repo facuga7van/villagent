@@ -7,7 +7,11 @@
 //   1 listo-hidden  "say hi" reaches listo on the hidden claude
 //   2 shift-enter, paste-no-submit, ctrlc-copy
 //   3 focus-ctrl2, focus-strip-click, focus-divider-release
-//     TODO(Task 12): focus-context-menu, focus in the terminal after a context-menu action
+//   + context menus (Task 12): a native menu can't be clicked by sendInputEvent, so main answers `menu` from
+//     menuQueue (AUTO only, the real popup is never shown); the right-click, the target, the action and the rename
+//     input are real. focus-menu-cancel, menu-rename-enter, menu-rename-esc (no Aldea key fires, no ESC in the PTY),
+//     menu-new-group, menu-rename-group, menu-color, menu-move (dense order), menu-delete-refused, menu-delete-group;
+//     every one also checks the keyboard is back in the terminal. chunk2-rename-{title,group}.png in the log dir
 //   4 scroll-kept (shell: claude's alternate screen has no viewportY)
 //   5 no-resize-on-switch, show-under-50ms (show() until the next frame)
 //   6 ctrl-r, ctrl-w reach the PTY and the window stays open
@@ -33,7 +37,7 @@ const SCREENS = process.env.ALDEA_SCREENS === '1' ? fileURLToPath(new URL('../..
 const WATCHDOG_MS = 8 * 60 * 1000;
 const TRUST = /trust (the files in )?this folder|Do you trust|Yes, proceed|Yes, I trust/i; // Claude's folder-trust dialog
 
-export function runAuto(win, { log, logDir, shutdown }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
   const wc = win.webContents;
   const EVENTS = path.join(logDir, 'events.log');
   const AUTO_LOG = path.join(logDir, 'auto.log');
@@ -73,9 +77,9 @@ export function runAuto(win, { log, logDir, shutdown }) {
   const focusOk = () => js(`(() => { const a = document.activeElement; return !!a && a.classList.contains('xterm-helper-textarea') && a.closest('.term')?.style.display !== 'none'; })()`);
   const markClass = (id) => js(`document.querySelector('.mark[data-id=${q(id)}]')?.className ?? null`);
   const rect = (sel) => js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
-  const shot = async (name) => {
+  const shot = async (name, chunk = 'chunk1') => {
     const dir = SCREENS ?? logDir;
-    try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `chunk1-${name}.png`), (await wc.capturePage()).toPNG()); }
+    try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `${chunk}-${name}.png`), (await wc.capturePage()).toPNG()); }
     catch (e) { log(`auto shot-error ${name} ${e.message}`); }
   };
 
@@ -270,13 +274,104 @@ export function runAuto(win, { log, logDir, shutdown }) {
     for (const f of written) fs.rmSync(path.join(SANDBOX, f), { force: true });
     if (written.length) check(false, 'deny-prompts', { written });
 
+    // ---- context menus (Task 12) on t1 active: the choice comes from menuQueue, everything else is real ----
+    await goto(1, t1);
+    const fromMain = () => js(`window.api.invoke('snapshot')`);
+    const renameOpen = () => js(`!!document.activeElement?.classList.contains('rename')`);
+    const covers = (sel) => js(`(() => { const a = document.querySelector(${q(sel)})?.getBoundingClientRect(), b = document.querySelector('.rename')?.getBoundingClientRect();
+      return !!a && !!b && b.left <= a.left + 1 && b.right >= a.left + 8 && b.top <= a.top + a.height / 2 && b.bottom >= a.top + a.height / 2; })()`);
+    const leaks = (s, id) => since(s).filter((l) => l.includes(`input ${id} `) && !/"\\u001b\[[IO]"$/.test(l)); // focus reports aside
+    // right-click sel with the next choice queued; -> the action main answered ('null' = cancel, or missing/disabled)
+    const viaMenu = async (sel, choice) => {
+      const s = Date.now(), p = await rect(sel);
+      menuQueue.push(choice);
+      ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'right', clickCount: 1 });
+      ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'right', clickCount: 1 });
+      if (!(await waitLog(/^\d+ menu /, s, 5000))) { menuQueue.length = 0; throw new Error(`no menu after a right-click on ${sel}`); }
+      await sleep(400); // the action and its focusActive
+      return since(s).find((l) => /^\d+ menu /.test(l)).split(' ').pop();
+    };
+    const markSel = (id) => `.mark[data-id="${id}"]`;
+
+    let r = await viaMenu(markSel(t2), null);
+    check(r === 'null' && (await active()) === t1 && (await focusOk()), 'focus-menu-cancel', { menu: r, active: await active(), focus: await focusOk() });
+
+    // rename t1 (active: the input goes over the title bar), Enter
+    t0 = Date.now();
+    r = await viaMenu(markSel(t1), { action: 'rename' });
+    const opened = await renameOpen(), overTitle = await covers('#titlebar .tb-label');
+    await type('api');
+    await shot('rename-title', 'chunk2');
+    press('Enter'); await sleep(400);
+    const tbLabel = await js(`document.querySelector('#titlebar .tb-label').textContent`);
+    const tip = await js(`document.querySelector(${q(markSel(t1))}).title`);
+    const saved = (await fromMain()).terminals.find((t) => t.id === t1)?.label;
+    let leaked = leaks(t0, t1);
+    check(r === 'rename' && opened && overTitle && tbLabel === 'api' && tip.includes(' · api · ') && saved === 'api' && !leaked.length && !(await renameOpen()) && (await focusOk()),
+      'menu-rename-enter', { menu: r, opened, overTitle, tbLabel, tip, saved, leaked, focus: await focusOk() });
+
+    // rename again, type, Ctrl+2 must not switch, Esc cancels and never reaches the PTY
+    t0 = Date.now();
+    r = await viaMenu(markSel(t1), { action: 'rename' });
+    const opened2 = await renameOpen();
+    await type('zzz');
+    press('2', ['control']); await sleep(300);
+    const keptBox = (await renameOpen()) && (await active()) === t1;
+    press('Escape'); await sleep(400);
+    const tbAfter = await js(`document.querySelector('#titlebar .tb-label').textContent`);
+    leaked = leaks(t0, t1);
+    check(r === 'rename' && opened2 && keptBox && tbAfter === 'api' && !leaked.length && !(await renameOpen()) && (await focusOk()),
+      'menu-rename-esc', { menu: r, opened: opened2, ctrl2Ignored: keptBox, tbLabel: tbAfter, leaked, focus: await focusOk() });
+
+    // groups: new (grass), rename, color, move a middle terminal in (the source stays dense), delete refused, move back, delete
+    r = await viaMenu('#soon', { action: 'newGroup' });
+    const ng = (await fromMain()).groups.find((g) => g.id !== 'g1');
+    if (!ng) throw new Error(`newGroup made nothing (menu ${r})`);
+    const gSel = `.grp[data-id="${ng.id}"] .gname`;
+    check(r === 'newGroup' && ng.name === 'Grupo 2' && ng.color === '#56B4E9' && ng.building === 'deposito' && (await js(`!!document.querySelector(${q(gSel)})`)) && (await focusOk()),
+      'menu-new-group', { menu: r, group: ng, focus: await focusOk() });
+
+    r = await viaMenu(gSel, { action: 'renameGroup' });
+    const overGroup = await covers(gSel);
+    await type('Westock');
+    await shot('rename-group', 'chunk2');
+    press('Enter'); await sleep(400);
+    const gText = await js(`document.querySelector(${q(gSel)}).textContent`);
+    const gSaved = (await fromMain()).groups.find((g) => g.id === ng.id)?.name;
+    check(r === 'renameGroup' && overGroup && gText === 'Westock' && gSaved === 'Westock' && (await focusOk()), 'menu-rename-group', { menu: r, overGroup, gText, gSaved, focus: await focusOk() });
+
+    r = await viaMenu(gSel, { action: 'color', value: '#009E73' });
+    const gColor = await js(`document.querySelector(${q(gSel)}).style.color`);
+    check(r === 'color' && gColor === 'rgb(0, 158, 115)' && (await fromMain()).groups.find((g) => g.id === ng.id)?.color === '#009E73' && (await focusOk()),
+      'menu-color', { menu: r, gColor, focus: await focusOk() });
+
+    r = await viaMenu(markSel(t2), { action: 'move', value: ng.id });
+    let ts = (await fromMain()).terminals;
+    const at = (id) => ts.find((t) => t.id === id);
+    const inGroup = await js(`!!document.querySelector('.grp[data-id="${ng.id}"] .mark[data-id="${t2}"]')`);
+    check(r === 'move' && at(t2).group === ng.id && at(t2).order === 0 && at(t1).order === 0 && at(t3).order === 1 && inGroup && (await active()) === t1 && (await focusOk()),
+      'menu-move', { menu: r, orders: ts.map((t) => `${t.id}:${t.group}/${t.order}`), inGroup, focus: await focusOk() });
+
+    r = await viaMenu(gSel, { action: 'deleteGroup' }); // disabled in the menu: no choice
+    const direct = await js(`window.api.invoke('deleteGroup', ${q(ng.id)})`);
+    const g1Busy = await js(`window.api.invoke('deleteGroup', 'g1')`);
+    const kept = (await fromMain()).groups.some((g) => g.id === ng.id);
+    check(r === 'null' && !!direct?.error && !!g1Busy?.error && kept && (await focusOk()), 'menu-delete-refused', { menu: r, direct, g1: g1Busy, kept, focus: await focusOk() });
+
+    r = await viaMenu(markSel(t2), { action: 'move', value: 'g1' });
+    ts = (await fromMain()).terminals;
+    const back = r === 'move' && at(t2).group === 'g1' && at(t2).order === 2;
+    r = await viaMenu(gSel, { action: 'deleteGroup' });
+    const gone = !(await fromMain()).groups.some((g) => g.id === ng.id) && !(await js(`!!document.querySelector(${q(gSel)})`));
+    check(back && r === 'deleteGroup' && gone && (await focusOk()), 'menu-delete-group', { movedBack: back, menu: r, gone, orders: ts.map((t) => `${t.id}:${t.group}/${t.order}`), focus: await focusOk() });
+
     // ---- collapsed ----
     press('H', ['control', 'shift']); await sleep(500);
     await shot('collapsed');
     press('H', ['control', 'shift']); await sleep(500);
 
     // ---- holding Ctrl+Shift+W closes ONE terminal (auto-repeat never fires close) ----
-    await goto(3, t3);
+    await goto(2, t3); // the menu checks moved t2 out and back in: t3 is 2nd now
     const before = await js(`document.querySelectorAll('.term').length`);
     ev({ type: 'keyDown', keyCode: 'W', modifiers: ['control', 'shift'] });
     for (let k = 0; k < 5; k++) { await sleep(50); ev({ type: 'keyDown', keyCode: 'W', modifiers: ['control', 'shift', 'isAutoRepeat'] }); }

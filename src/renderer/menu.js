@@ -1,0 +1,54 @@
+// Context menus and rename (spec §4.4). Never imports app.js: it gets model and actions in init().
+// The scene (Chunk 3) calls openMenu() from its own contextmenu with the building / villager / grass under the mouse.
+let M, A, box = null;
+
+export function init({ model, actions }) {
+  M = model; A = actions;
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault(); // no Chromium menu anywhere (and no stray "Inspect")
+    const mark = e.target.closest('.mark'), grp = e.target.closest('.gname');
+    if (mark) openMenu('terminal', mark.dataset.id, e.clientX, e.clientY);
+    else if (grp) openMenu('group', grp.parentElement.dataset.id, e.clientX, e.clientY);
+    else if (e.target.closest('#strip, #soon')) openMenu('grass', null, e.clientX, e.clientY); // ponytail: #soon goes with Chunk 3's scene
+  });
+}
+
+// the native menu, then its action, then the keyboard back in the terminal (actions.menu, app.js)
+export const openMenu = (target, id, x, y) => A.menu(target, id, Math.round(x), Math.round(y));
+export const renaming = () => !!box;
+
+// a group renames over its strip name; a terminal over the title bar when active, else over its strip mark
+function anchor(target, id) {
+  const q = (s) => document.querySelector(s);
+  if (target === 'group') return q(`.grp[data-id="${CSS.escape(id)}"] .gname`);
+  return id === M().active ? q('#titlebar .tb-label') : q(`.mark[data-id="${CSS.escape(id)}"]`);
+}
+
+// an <input> laid over the label: Enter -> the trimmed text, Esc / a click elsewhere -> null.
+// Aldea keys never fire inside it (app.js skips inputs) and none of its keys reach a PTY (xterm isn't focused)
+export function rename(target, id, value) {
+  const a = anchor(target, id);
+  if (!a || box) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const r = a.getBoundingClientRect();
+    const input = box = document.createElement('input');
+    input.className = 'rename';
+    input.value = value;
+    input.maxLength = 60; // = patch.js's limit
+    input.spellcheck = false;
+    input.style.left = `calc(${r.left}px - var(--rename-inset))`; // the text sits where the label's text was
+    input.style.top = `${Math.round(r.top + r.height / 2 - 10)}px`;
+    input.style.width = `${Math.min(Math.max(r.width + 16, 160), innerWidth - r.left - 8)}px`;
+    input.style.fontWeight = getComputedStyle(a).fontWeight;
+    const end = (v) => { if (box !== input) return; box = null; input.remove(); resolve(v); };
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+      e.preventDefault(); e.stopPropagation(); // prevented keydown = no keypress: the Enter never lands in the terminal
+      end(e.key === 'Enter' ? input.value.trim() : null);
+    });
+    input.addEventListener('blur', () => { if (document.hasFocus()) end(null); }); // switching windows keeps it open
+    document.body.append(input);
+    input.focus();
+    input.select();
+  });
+}

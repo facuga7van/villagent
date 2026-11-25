@@ -7,6 +7,8 @@ import { load, save, pushRecent, newId } from './store.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
+import * as menus from './menus.js';
+import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce } from '../shared/reducer.js';
 import { pendingCount } from '../shared/signals.js';
 import { runAuto } from './auto.js';
@@ -51,6 +53,7 @@ let data;              // aldea.json contents
 const live = new Map(); // id -> reducer record, one per terminal (dormido until woken)
 const spawned = new Map(); // id -> { nonce, resumed, started }: the live spawn of each PTY
 let win = null, hook = null, pending = 0, saveTimer = null, closing = false;
+const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
 const term = (id) => data.terminals.find((t) => t.id === id);
@@ -157,8 +160,7 @@ function create({ group, cwd, kind } = {}, cols, rows) {
   if (!data.groups.some((g) => g.id === group)) return { error: `grupo no existe: ${group}` };
   if (kind !== 'claude' && kind !== 'shell') return { error: `tipo inválido: ${kind}` };
   if (typeof cwd !== 'string' || !cwd) return { error: 'falta la carpeta' };
-  const order = Math.max(-1, ...data.terminals.filter((x) => x.group === group).map((x) => x.order ?? 0)) + 1;
-  const t = { id: newId('t'), group, order, kind, cwd, label: null, sessionId: null };
+  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), kind, cwd, label: null, sessionId: null };
   data = pushRecent(data, cwd);
   data.terminals.push(t);
   live.set(t.id, record(t));
@@ -187,7 +189,30 @@ function patch(p) {
   return { ok: true };
 }
 
-const notYet = (ch) => () => ({ error: `${ch}: no implementado todavía` }); // Tasks 12: menus and groups
+// the user's choice from the native menu; AUTO answers from the driver's queue and never pops a real one (it takes focus)
+async function menu({ target, id, x, y } = {}) {
+  const items = data && menus.build(target, id, data, os.homedir());
+  if (!items) return null;
+  const c = AUTO ? menus.pick(items, menuQueue.shift()) : await menus.popup(win, items, x, y);
+  log(`menu ${target} ${id} ${c?.action ?? 'null'}`);
+  return c && { ...c, id };
+}
+
+function createGroup({ name } = {}) {
+  const g = { id: newId('g'), ...nextGroup(data.groups) };
+  if (typeof name === 'string' && name.trim() && name.length <= 60) g.name = name.trim();
+  data.groups.push(g);
+  saveNow();
+  return { group: g };
+}
+
+function deleteGroup(id) {
+  const error = deleteGroupError(data, id);
+  if (error) return { error };
+  data.groups = data.groups.filter((g) => g.id !== id);
+  saveNow();
+  return { ok: true };
+}
 
 const handlers = {
   snapshot,
@@ -197,7 +222,7 @@ const handlers = {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   },
-  menu: notYet('menu'), createGroup: notYet('createGroup'), deleteGroup: notYet('deleteGroup'),
+  menu, createGroup, deleteGroup,
 };
 for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, (_e, ...a) => fn(...a));
 
@@ -254,7 +279,7 @@ function createWindow() {
     saveNow();
   });
   if (DEBUG) win.webContents.openDevTools({ mode: 'detach' });
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown });
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 

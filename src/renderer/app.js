@@ -4,15 +4,18 @@
 // app.js imports layout.js (which owns strip.init) and, after boot, calls `layout.init({ model, onChange, actions, T })`:
 //   model()      -> { groups, terminals, layout, ui, list, states, active }
 //   onChange(cb) -> unsubscribe; cb(id) = that terminal's state changed, cb(null) = anything else
-//   actions      -> go(n), goId(id), next, cycle(d), newSame, newPick, create(o), close, toggleCollapse, toggleMute, setVillage(f)
+//   actions      -> go(n), goId(id), next, cycle(d), newSame, newPick, create(o), close(id?), toggleCollapse, toggleMute, setVillage(f),
+//                   menu(target, id, x, y) (the context menu and its choice, Task 12)
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
-import { ordered, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
+import { ordered, label, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
+import { moveTo } from '../shared/groups.js';
 import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
 import * as layout from './layout.js';
 import { decideSound, pendingCount } from '../shared/signals.js';
 import * as sound from './sound.js';
 import * as badge from './badge.js';
+import * as menu from './menu.js';
 
 const api = window.api;
 const RESUME_FAILED = 'no se pudo retomar la sesión'; // same literal main.js sends on a failed --resume
@@ -86,6 +89,53 @@ async function set(section, o) {
   catch (e) { Object.assign(snap[section], old); throw e; } // main didn't take it: the UI must not lie
 }
 
+// the same for group / terminal records: changes = [{ id, ...keys }]
+async function setItems(kind, changes) {
+  const undo = [];
+  for (const { id, ...o } of changes) {
+    const x = snap[kind].find((v) => v.id === id);
+    if (x) { undo.push([x, Object.fromEntries(Object.keys(o).map((k) => [k, x[k]]))]); Object.assign(x, o); }
+  }
+  relist();
+  try { await api.invoke('patch', { [kind]: changes }); }
+  catch (e) { for (const [x, old] of undo) Object.assign(x, old); relist(); throw e; }
+}
+
+// a context-menu choice -> what it does. id = the group or terminal the menu was opened on
+const choose = {
+  newClaude: async (g) => { const cwd = await api.invoke('pickFolder'); return cwd && create({ group: g, cwd, kind: 'claude' }); },
+  recent: (g, cwd) => create({ group: g, cwd, kind: 'claude' }),
+  newShell: (g, cwd) => create({ group: g, cwd, kind: 'shell' }),
+  renameGroup: async (g) => {
+    const name = await menu.rename('group', g, snap.groups.find((x) => x.id === g)?.name ?? '');
+    if (name) await setItems('groups', [{ id: g, name }]); // a group name can't be empty: empty = cancel
+  },
+  color: (g, color) => setItems('groups', [{ id: g, color }]),
+  deleteGroup: async (g) => {
+    const r = await api.invoke('deleteGroup', g);
+    if (r?.error) flash = r.error; else snap.groups = snap.groups.filter((x) => x.id !== g);
+  },
+  newGroup: async () => { const r = await api.invoke('createGroup', {}); if (r?.group) snap.groups.push(r.group); },
+  rename: async (id) => {
+    const t = snap.terminals.find((x) => x.id === id), shown = t && label(t, list);
+    const s = t ? await menu.rename('terminal', id, shown) : null;
+    if (s !== null && s !== shown) await setItems('terminals', [{ id, label: s || null }]); // empty = back to the folder name
+  },
+  move: (id, g) => setItems('terminals', moveTo(snap.terminals, id, g)),
+  restart: async (id) => {
+    const t = snap.terminals.find((x) => x.id === id);
+    if (!t) return;
+    T.ensureView(id, t.kind).term.reset(); // a view before the first byte (data without a view is dropped), and no old screen
+    const { cols, rows } = T.size();
+    const r = await api.invoke('restart', id, cols, rows);
+    if (r?.error) flash = r.error;
+    return goId(id);
+  },
+  close: (id) => raw.close(id),
+  village: (_, v) => set('layout', { village: v }),
+  mute: () => raw.toggleMute(),
+};
+
 const raw = {
   go: (n) => list[n - 1] && goId(list[n - 1].id),
   goId,
@@ -97,8 +147,7 @@ const raw = {
     return cwd && create({ group: activeTerm()?.group ?? firstGroup(), cwd, kind: 'claude' });
   },
   create,
-  close: async () => {
-    const id = T.active();
+  close: async (id = T.active()) => {
     if (!id) return;
     if (states[id]?.state === 'working' && !window.confirm('Esta terminal está trabajando. ¿Cerrarla igual?')) return;
     await api.invoke('close', id); // the view goes away on 'removed'
@@ -106,6 +155,11 @@ const raw = {
   toggleCollapse: () => set('layout', { collapsed: !snap.layout.collapsed }),
   toggleMute: () => set('ui', { muted: !snap.ui.muted }),
   setVillage: (f) => set('layout', { villageHeight: f, collapsed: false }), // the divider's release (layout.js)
+  // cancel included, it ends in the wrapper's focusActive (a rename resolves first: Enter / Esc / click away)
+  menu: async (target, id, x, y) => {
+    const c = await api.invoke('menu', { target, id, x, y });
+    return c && choose[c.action]?.(c.id, c.value);
+  },
 };
 
 // every action: clear the last message, run, then focusActive() and repaint
@@ -180,7 +234,7 @@ document.addEventListener('keydown', (ev) => {
 });
 // clicks on gaps, the title bar or the strip never take the keyboard away from the terminal (spec §4.1)
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, input, button, textarea')) e.preventDefault(); });
-window.addEventListener('focus', () => T.focusActive());
+window.addEventListener('focus', () => { if (!menu.renaming()) T.focusActive(); }); // back from another window: an open rename keeps the keyboard
 
 // boot: only ui.active wakes (open question 2)
 try {
@@ -191,6 +245,7 @@ try {
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui };
   relist();
   layout.init({ model, onChange, actions, T });
+  menu.init({ model, actions });
   if (boot.ui.active) await actions.goId(boot.ui.active); else changed();
 } catch (e) {
   console.error(e);

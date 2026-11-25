@@ -37,7 +37,7 @@ function all() {
   const gs = [...groups].sort((a, b) => a.order - b.order);
   place(row, gs.map((g) => {
     let ge = grps.get(g.id);
-    if (!ge) { ge = { el: el('span', 'grp'), ini: el('span', 'gname') }; grps.set(g.id, ge); }
+    if (!ge) { ge = { el: el('span', 'grp'), ini: el('span', 'gname') }; ge.el.dataset.id = g.id; grps.set(g.id, ge); } // data-id: menu.js's group target
     ge.ini.textContent = g.name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch)
     ge.ini.style.color = g.color; // group color is data (Okabe-Ito)
     ge.ini.title = g.name;

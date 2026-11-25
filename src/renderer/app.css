@@ -78,3 +78,13 @@ body.still .mark.s-attn .px { animation: none; }
 #msg.error { color: var(--error); }
 
 .term { position: absolute; inset: 4px; }
+
+/* ---- rename: an input laid over the label (menu.js). HUD look: flat surface, one --px line, square, chrome font ---- */
+.rename {
+  --rename-inset: calc(4px + var(--px)); /* padding + border: the text starts where the label's did */
+  position: fixed; z-index: 30; height: 20px; box-sizing: border-box; margin: 0; padding: 0 4px;
+  font: 12px/1 var(--chrome-font); color: var(--text-strong); caret-color: var(--text-strong);
+  background: var(--surface); border: var(--px) solid var(--muted); border-radius: 0; outline: none; box-shadow: none;
+  user-select: text; cursor: text;
+}
+.rename::selection { background: var(--border); color: var(--text-strong); }

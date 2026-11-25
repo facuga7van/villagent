@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { build, pick } from '../src/main/menus.js';
+import { PALETTE } from '../src/shared/palette.js';
+
+const D = (o = {}) => ({
+  groups: [{ id: 'g1', name: 'Personal', color: PALETTE[0], order: 0 }, { id: 'g2', name: 'A&B', color: PALETTE[1], order: 1 }],
+  terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'D:/code/x' }, { id: 't2', group: 'g1', order: 1, cwd: 'D:/code/y' }],
+  layout: { village: 'bottom' }, ui: { muted: false, recentCwds: [] }, ...o,
+});
+const labels = (items) => items.map((i) => i.label ?? '-');
+
+test('group menu: items, recents disabled when empty, shell in the last cwd, delete only when empty', () => {
+  const m = build('group', 'g1', D(), 'C:/Users/me');
+  assert.deepEqual(labels(m), ['Nuevo claude acá…', 'Recientes', 'Nueva shell', '-', 'Renombrar', 'Color', '-', 'Eliminar grupo']);
+  assert.equal(m[1].enabled, false);
+  assert.equal(m[2].value, 'D:/code/y');
+  assert.deepEqual(labels(m[5].submenu), ['Naranja', 'Celeste', 'Verde', 'Amarillo', 'Azul', 'Bermellón', 'Rosa', 'Gris']);
+  assert.equal(m[5].submenu[0].checked, true);
+  assert.equal(m[7].enabled, false);
+  const e = build('group', 'g2', D({ ui: { recentCwds: ['D:/a&b'] } }), 'C:/Users/me');
+  assert.equal(e[7].enabled, true);
+  assert.equal(e[2].value, 'C:/Users/me'); // empty group: home
+  assert.equal(e[1].submenu[0].label, 'D:/a&&b'); // & escaped, the value untouched
+  assert.deepEqual(pick(e, { action: 'recent' }), { action: 'recent', value: 'D:/a&b' });
+  assert.equal(build('group', 'zz', D(), ''), null);
+});
+
+test('terminal menu: Mover a lists the other groups only', () => {
+  const m = build('terminal', 't1', D(), '');
+  assert.deepEqual(labels(m), ['Renombrar', 'Mover a', '-', 'Reiniciar', 'Cerrar']);
+  assert.deepEqual(m[1].submenu.map((i) => [i.label, i.value]), [['A&&B', 'g2']]);
+  const one = build('terminal', 't1', D({ groups: [D().groups[0]] }), '');
+  assert.equal(one[1].enabled, false);
+  assert.equal(build('terminal', 'zz', D(), ''), null);
+  assert.equal(build('nope', null, D(), ''), null);
+});
+
+test('grass menu shows the other village side and the other sound state', () => {
+  assert.deepEqual(labels(build('grass', null, D(), '')), ['Nuevo grupo', 'Aldea arriba', 'Silenciar']);
+  assert.deepEqual(labels(build('grass', null, D({ layout: { village: 'top' }, ui: { muted: true } }), '')), ['Nuevo grupo', 'Aldea abajo', 'Activar sonido']);
+});
+
+test('pick: enabled items only, into submenus, value optional, null = cancel', () => {
+  const m = build('group', 'g1', D(), '');
+  assert.equal(pick(m, { action: 'deleteGroup' }), null); // disabled
+  assert.deepEqual(pick(m, { action: 'color', value: PALETTE[3] }), { action: 'color', value: PALETTE[3] });
+  assert.equal(pick(m, { action: 'color', value: '#000000' }), null);
+  assert.equal(pick(m, null), null);
+  assert.equal(pick(m, undefined), null);
+});
