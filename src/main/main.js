@@ -8,6 +8,7 @@ import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
 import { reduce } from '../shared/reducer.js';
+import { runAuto } from './auto.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
@@ -241,7 +242,18 @@ function createWindow() {
     saveNow();
   });
   if (DEBUG) win.webContents.openDevTools({ mode: 'detach' });
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
+}
+
+// the AUTO driver's way out: every PTY gone, the store written, then the exit code it decided
+async function shutdown(code) {
+  closing = true;
+  const t0 = Date.now();
+  await ptys.killAll();
+  log(`shutdown ptys-gone ${Date.now() - t0}ms exit=${code}`);
+  saveNow();
+  app.exit(code);
 }
 
 app.on('second-instance', () => {

@@ -21,6 +21,7 @@ let snap = null, list = [], flash = null;
 const states = {}; // id -> reducer record (+alive); accepts ids it doesn't know yet
 const waking = new Set();
 const subs = new Set();
+const showMs = []; // the last 50 show() durations; read and cleared by __t.showMs()
 
 const model = () => ({ ...snap, list, states, active: T.active() });
 function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
@@ -46,7 +47,9 @@ function renderMsg() {
 async function goId(id) {
   if (!snap.terminals.some((t) => t.id === id)) return;
   T.ensureView(id, snap.terminals.find((t) => t.id === id).kind);
+  const t0 = performance.now();
   T.show(id);
+  if (showMs.push(performance.now() - t0) > 50) showMs.shift(); // spec risk 5: the driver checks every switch < 50 ms
   changed();
   const s = states[id];
   // alive = just show it (an 'error' from StopFailure is a live claude)
@@ -118,6 +121,7 @@ window.__t = {
   viewportY: (id) => T.view(id)?.term.buffer.active.viewportY ?? null,
   scrollLines: (id, n) => T.view(id)?.term.scrollLines(n),
   create: (o) => actions.create(o),
+  showMs: () => showMs.splice(0),
   villager: () => null, // the scene arrives in Chunk 3
   frames: () => null,
 };
