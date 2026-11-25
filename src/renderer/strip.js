@@ -1,0 +1,75 @@
+// The strip (spec §4.3): per group its initial, then one mark per terminal; the pending count on the right.
+// Marks are reused by id: a state change touches ONE mark, a full pass only moves/updates nodes (no innerHTML).
+import { svg, stateOf, markTitle } from './glyphs.js';
+import { label, numberOf } from '../shared/order.js';
+
+const root = document.getElementById('strip');
+const marks = new Map(); // id -> { el, glyph, st, n }
+const grps = new Map();  // group id -> { el, ini }
+let M, row, pend;
+
+const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
+// replaceChildren only when the order really changed: a mark under the mouse keeps its place (and its click)
+const place = (parent, kids) => {
+  if (kids.length !== parent.children.length || kids.some((k, i) => parent.children[i] !== k)) parent.replaceChildren(...kids);
+};
+
+export function init({ model, onChange, actions }) {
+  M = model;
+  row = el('div', 'groups');
+  pend = el('span', 'pend');
+  pend.append(el('b', ''), el('span', 'w'));
+  root.replaceChildren(row, pend);
+  // non-focusable spans; app.js's document mousedown guard keeps the keyboard in the terminal
+  root.addEventListener('click', (e) => { const m = e.target.closest('.mark'); if (m) actions.goId(m.dataset.id); });
+  onChange((id) => { if (id && marks.has(id)) { update(id); count(); } else all(); });
+  all();
+}
+
+function all() {
+  const { groups, list } = M();
+  const seen = new Set();
+  const gs = [...groups].sort((a, b) => a.order - b.order);
+  place(row, gs.map((g) => {
+    let ge = grps.get(g.id);
+    if (!ge) { ge = { el: el('span', 'grp'), ini: el('span', 'ini') }; grps.set(g.id, ge); }
+    ge.ini.textContent = (g.name[0] ?? '?').toUpperCase();
+    ge.ini.style.color = g.color; // group color is data (Okabe-Ito)
+    ge.ini.title = g.name;
+    place(ge.el, [ge.ini, ...list.filter((t) => t.group === g.id).map((t) => { seen.add(t.id); return mark(t.id).el; })]);
+    return ge.el;
+  }));
+  for (const id of marks.keys()) if (!seen.has(id)) marks.delete(id);
+  for (const id of grps.keys()) if (!groups.some((g) => g.id === id)) grps.delete(id);
+  for (const id of seen) update(id);
+  count();
+}
+
+function mark(id) {
+  if (!marks.has(id)) {
+    const m = { el: el('span', 'mark'), glyph: svg('dormido'), st: 'dormido', n: el('span', 'n') };
+    m.el.dataset.id = id;
+    m.el.append(m.glyph, m.n);
+    marks.set(id, m);
+  }
+  return marks.get(id);
+}
+
+function update(id) {
+  const { groups, list, states, active } = M();
+  const t = list.find((x) => x.id === id), m = marks.get(id);
+  if (!t || !m) return;
+  const s = states[id], st = stateOf(s);
+  if (st !== m.st) { const g = svg(st); m.glyph.replaceWith(g); m.glyph = g; m.st = st; }
+  m.el.className = `mark s-${st}${id === active ? ' on' : ''}`;
+  m.n.textContent = numberOf(list, id) ?? '';
+  m.el.title = markTitle(groups.find((g) => g.id === t.group)?.name ?? '?', label(t, list), s);
+}
+
+function count() {
+  const { list, states } = M();
+  const n = list.filter((t) => states[t.id]?.state === 'attn' || states[t.id]?.state === 'listo').length;
+  pend.firstChild.textContent = n;
+  pend.lastChild.textContent = n === 1 ? 'pendiente' : 'pendientes';
+  pend.classList.toggle('some', n > 0);
+}

@@ -1,12 +1,75 @@
-/* ponytail: placeholder layout until 8b (layout.js + theme.css). Colors only through theme variables. */
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg, #14141b); color: var(--text, #c0cbdc); font: 12px 'Segoe UI', sans-serif; }
-body { display: flex; flex-direction: column; }
-#titlebar { height: 24px; background: var(--surface, #262b44); }
-#terms { flex: 1; min-height: 0; position: relative; }
-.term { position: absolute; inset: 4px; }
-#divider { height: 6px; background: var(--surface, #262b44); }
-#village { height: 28px; }
-#msg { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--muted, #8b9bb4); }
+/* Layout and chrome. Colors only through theme.css variables; group colors come inline from the data.
+   Pixel-art HUD: square corners, flat fills, lines of one sprite pixel (--px), no transitions. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 12px/1 var(--chrome-font); }
+body { display: flex; flex-direction: column; user-select: none; cursor: default; }
+
+/* order: title bar sits on the terminal; the village goes below (default) or above (body.top) */
+#titlebar { order: 0; }
+#terms { order: 1; flex: 1; min-height: 0; position: relative; }
+#divider { order: 2; }
+#village { order: 3; }
+body.top #divider { order: -1; }
+body.top #village { order: -2; flex-direction: column-reverse; } /* the strip stays next to the divider */
+
+/* ---- title bar: grupo · etiqueta · cwd · estado ---- */
+#titlebar {
+  flex: none; height: 24px; box-sizing: border-box; padding: 0 12px;
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  border-bottom: var(--px) solid var(--border);
+}
+#titlebar > * { flex: none; }
+.tb-group { font-weight: 700; }
+.tb-label { color: var(--text); max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+#titlebar > .tb-cwd { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; color: var(--muted); }
+.tb-state { display: flex; align-items: center; gap: 6px; }
+#titlebar > .tb-fill { flex: 1; }
+.tb-mute { display: flex; color: var(--muted); }
+.tb-mute[hidden], .tb-none { display: none; }
+#titlebar.empty > :not(.tb-none, .tb-fill, .tb-mute) { display: none; }
+#titlebar.empty .tb-none { display: inline; color: var(--muted); }
+.sep { color: var(--dim); }
+
+/* ---- divider: one --px line in a 6 px hit area ---- */
+#divider { flex: none; height: 6px; position: relative; cursor: row-resize; }
+#divider::before { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - var(--px) / 2); height: var(--px); background: var(--border); }
+#divider:hover::before { background: var(--muted); }
+#guide { position: fixed; left: 0; right: 0; height: var(--px); background: var(--text-strong); pointer-events: none; z-index: 20; }
+
+/* ---- village: the strip, then the scene's ground (Chunk 3 puts the canvas here) ---- */
+#village { flex: none; display: flex; flex-direction: column; height: clamp(28px, calc(var(--village, 0.3) * 100vh), 60vh); background: var(--grass); }
+body.collapsed #village { height: 28px; }
+
+#strip { flex: none; height: 28px; box-sizing: border-box; padding: 0 8px 0 12px; display: flex; align-items: stretch; gap: 16px; background: var(--bg); }
+#strip .groups { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 20px; overflow: hidden; }
+.grp { display: flex; align-items: stretch; gap: 2px; }
+.ini { display: flex; align-items: center; font-weight: 700; padding-right: 6px; }
+.mark { position: relative; display: flex; align-items: center; gap: 4px; padding: 0 5px; cursor: pointer; }
+.mark:hover { background: var(--surface); }
+.mark.on .n { color: var(--text-strong); }
+.mark.on::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 3px; height: var(--px); background: var(--text-strong); }
+.mark.s-dormido .n { color: var(--muted); }
+.pend { flex: none; display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.pend b { color: var(--muted); }
+.pend.some b { color: var(--attn); }
+
+/* ---- state colors: glyph AND word carry the state, color only reinforces ---- */
+.px { flex: none; display: block; }
+.s-attn .px, .tb-state.s-attn { color: var(--attn); }
+.s-listo .px, .tb-state.s-listo { color: var(--listo); }
+.s-working .px, .tb-state.s-working { color: var(--text); }
+.s-idle .px, .tb-state.s-idle, .s-dormido .px, .tb-state.s-dormido { color: var(--muted); }
+.s-error .px, .tb-state.s-error { color: var(--error); }
+
+/* attn blinks in the strip: a 2-shade palette flash, hard steps */
+.mark.s-attn .px { animation: blink 1s steps(1, end) infinite; }
+@keyframes blink { 50% { color: var(--attn-hi); } }
+@media (prefers-reduced-motion: reduce) { .mark.s-attn .px { animation: none; } }
+body.still .mark.s-attn .px { animation: none; }
+
+/* ---- the one-line message in the terminal area ---- */
+#msg { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--muted); }
 #msg[hidden] { display: none; }
-#msg span { background: var(--bg, #14141b); padding: 4px 8px; }
-#msg.error { color: var(--error, #e43b44); }
+#msg span { background: var(--bg); padding: 4px 8px; }
+#msg.error { color: var(--error); }
+
+.term { position: absolute; inset: 4px; }

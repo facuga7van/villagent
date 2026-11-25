@@ -8,7 +8,7 @@ let activeId = null, shared = null, fitted = false, dragging = false, sent = '',
 
 export function init(o) {
   ({ api, onAction } = o);
-  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#14141b';
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); // theme.css
   opts = {
     fontFamily: "'Cascadia Mono', Consolas, 'Segoe UI Emoji', monospace", fontSize: o.fontSize || 14,
     cursorBlink: false, scrollback: 5000, allowProposedApi: true, theme: { background: bg },

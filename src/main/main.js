@@ -213,7 +213,7 @@ function createWindow() {
   const b = data.layout.window;
   win = new BrowserWindow({
     ...(b ? { x: b.x, y: b.y, width: b.w, height: b.h } : { width: 900, height: 1600 }),
-    show: false, title: 'Aldea', backgroundColor: '#14141b',
+    show: false, title: 'Aldea', backgroundColor: '#181425', // = --bg (theme.css): no flash before the first paint
     // backgroundThrottling off is mandatory: hidden xterms must keep parsing and acking, or flow control stalls claude
     webPreferences: { preload: path.join(here, '..', 'preload.cjs'), sandbox: true, backgroundThrottling: false },
   });

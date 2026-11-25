@@ -1,0 +1,19 @@
+/* Every chrome color, from ENDESGA 32 (docs/research/visual-direction.md §4.1-4.2). Components use only these.
+   Group colors are data (Okabe-Ito, src/shared/palette.js), set inline from the group record. */
+:root {
+  --bg:          #181425;  /* terminal, title bar, strip */
+  --surface:     #262b44;  /* hover, tooltip, rename input */
+  --border:      #3a4466;  /* divider, 1 px lines */
+  --dim:         #5a6988;  /* separators only: 3:1, never body text */
+  --muted:       #8b9bb4;
+  --text:        #c0cbdc;
+  --text-strong: #ffffff;
+  --attn:        #feae34;  /* "!" and the pending count, nothing else */
+  --attn-hi:     #fee761;  /* the attn blink: a palette flash, not a glow */
+  --listo:       #63c74d;
+  --error:       #e43b44;
+  --grass:       #63c74d;  /* the scene's ground: no flash before the canvas paints */
+
+  --px: 2px;               /* one sprite pixel; layout.js snaps it to whole device pixels */
+  --chrome-font: 'Cascadia Mono', Consolas, monospace;
+}

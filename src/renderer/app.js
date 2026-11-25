@@ -4,11 +4,12 @@
 // app.js imports layout.js / strip.js and, after boot, calls `layout.init({ model, onChange, actions, T })`:
 //   model()      -> { groups, terminals, layout, ui, list, states, active }
 //   onChange(cb) -> unsubscribe; cb(id) = that terminal's state changed, cb(null) = anything else
-//   actions      -> go(n), goId(id), next, cycle(d), newSame, newPick, create(o), close, toggleCollapse, toggleMute
+//   actions      -> go(n), goId(id), next, cycle(d), newSame, newPick, create(o), close, toggleCollapse, toggleMute, setVillage(f)
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
 import { ordered, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
 import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
+import * as layout from './layout.js';
 
 const api = window.api;
 const RESUME_FAILED = 'no se pudo retomar la sesión'; // same literal main.js sends on a failed --resume
@@ -70,11 +71,11 @@ async function create(o) {
   return r;
 }
 
-async function toggle(section, key) {
-  const v = !snap[section][key];
-  snap[section][key] = v;
-  try { await api.invoke('patch', { [section]: { [key]: v } }); }
-  catch (e) { snap[section][key] = !v; throw e; } // main didn't take it: the UI must not lie
+async function set(section, o) {
+  const old = Object.fromEntries(Object.keys(o).map((k) => [k, snap[section][k]]));
+  Object.assign(snap[section], o);
+  try { await api.invoke('patch', { [section]: o }); }
+  catch (e) { Object.assign(snap[section], old); throw e; } // main didn't take it: the UI must not lie
 }
 
 const raw = {
@@ -94,8 +95,9 @@ const raw = {
     if (states[id]?.state === 'working' && !window.confirm('Esta terminal está trabajando. ¿Cerrarla igual?')) return;
     await api.invoke('close', id); // the view goes away on 'removed'
   },
-  toggleCollapse: () => toggle('layout', 'collapsed'),
-  toggleMute: () => toggle('ui', 'muted'),
+  toggleCollapse: () => set('layout', { collapsed: !snap.layout.collapsed }),
+  toggleMute: () => set('ui', { muted: !snap.ui.muted }),
+  setVillage: (f) => set('layout', { villageHeight: f, collapsed: false }), // the divider's release (layout.js)
 };
 
 // every action: clear the last message, run, then focusActive() and repaint
@@ -152,6 +154,7 @@ try {
   for (const r of boot.states) states[r.id] = r;
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui };
   relist();
+  layout.init({ model, onChange, actions, T });
   if (boot.ui.active) await actions.goId(boot.ui.active); else changed();
 } catch (e) {
   console.error(e);
