@@ -37,6 +37,7 @@ function applyLayout() {
   body.classList.toggle('collapsed', !!layout.collapsed);
   body.classList.toggle('still', ui.motion === false);
   body.style.setProperty('--village', layout.villageHeight);
+  scene.reflow(); // a top/bottom flip moves the canvas without resizing it: realign it on the device pixels
 }
 
 const span = (cls, text = '') => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };

@@ -200,6 +200,7 @@ window.__t = {
   frames: () => scene.frameCount(),
   scene: () => scene.info(),
   villagers: () => scene.villagers(),
+  sceneAt: (w, h, d) => scene.sceneAt(w, h, d),
   // the visual review gate only: a fake reducer record through the same path as main's 'state' (AUTO only, like all of __t)
   fakeState: (r) => { states[r.id] = r; changed(r.id); },
   sounds: () => ({ ...sounds }),

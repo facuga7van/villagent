@@ -44,6 +44,8 @@ body.collapsed #village { height: 28px; }
 #scene { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--grass); }
 #scene canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
 body.collapsed #scene { display: none; }
+#scene.tiny { background: var(--bg); } /* too short for the scene even at 1x: only the strip */
+#scene.tiny canvas { visibility: hidden; }
 /* the hover tooltip: same HUD as the rename box (flat surface, one --px line, square, chrome font) */
 #scene-tip { position: fixed; z-index: 25; pointer-events: none; white-space: nowrap; padding: 4px 6px; font: 12px/1 var(--chrome-font);
   color: var(--text); background: var(--surface); border: var(--px) solid var(--border); }
