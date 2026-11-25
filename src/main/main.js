@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { load, save, pushRecent, newId } from './store.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
+import { applyPatch } from './patch.js';
 import { reduce } from '../shared/reducer.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -164,20 +165,8 @@ function close(id) {
   return { ok: true };
 }
 
-const EDITABLE = { groups: ['name', 'color', 'order'], terminals: ['label', 'group', 'order'] };
-function patch(p = {}) {
-  for (const k of ['layout', 'ui']) {
-    if (!p[k] || typeof p[k] !== 'object') continue;
-    for (const key of Object.keys(p[k])) if (key in data[k]) data[k][key] = p[k][key];
-  }
-  for (const k of ['groups', 'terminals']) {
-    for (const u of Array.isArray(p[k]) ? p[k] : []) {
-      const target = data[k].find((x) => x.id === u?.id);
-      if (!target) continue;
-      if (k === 'terminals' && 'group' in u && !data.groups.some((g) => g.id === u.group)) continue; // move to a missing group
-      for (const key of EDITABLE[k]) if (key in u) target[key] = u[key];
-    }
-  }
+function patch(p) {
+  applyPatch(data, p);
   scheduleSave();
   return { ok: true };
 }
