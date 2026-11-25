@@ -35,9 +35,12 @@
 // Scene phase (ALDEA_AUTO_PHASE=scene, Tasks 15-17; main boots on sceneSeed(): Facu's 4 groups, 9 shells; ALDEA_DSF=1.25 for 125%):
 //   window-1080x1920, scene-click-switches (a click on each villager wakes and switches, focus stays), scene-right-click
 //   (villager / grass / house open their own menu), scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
-//   scene-cpu (10 shells idle-wandering: renderer < 5% of one core over 10 s, app.getAppMetrics), scene-exit-home
-//   (exit in a shell: walks into its house, then dormido). The review shots scene-*.png (every state, 1080x1920 and
-//   1440x2560, collapsed, village on top) go to the log dir: the visual gate is a person looking at them.
+//   scene-cpu (10 shells idle-wandering: renderer < 5% of one core over 30 s, GPU process reported, app.getAppMetrics),
+//   scene-exit-home (exit in a shell: walks into its house, then dormido), scene-short-window (1440x883: the scale is
+//   capped by the height, every villager inside), scene-too-short (under minHeight at 1x: strip only, no frames).
+//   window-WxH lines are KNOWN when the screen clamps the size. The review shots scene-*.png (every state at 1080x1920,
+//   and at a true 1440x2560 through an offscreen window of the same app; collapsed, 1440x883, village on top) go to
+//   the log dir: the visual gate is a person looking at them.
 //
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
 //
@@ -528,12 +531,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     await js('__t.ready');
     if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
     const ids = (await fromMain()).terminals.map((t) => t.id); // seed order = Aldea order
-    const size = (w, h) => { win.setContentSize(Math.round(w / DSF), Math.round(h / DSF)); return sleep(700); };
+    // the window at w x h physical px; a size the screen clamps is KNOWN in the log, never a silent pass
+    const size = async (w, h, gate = true) => {
+      win.setContentSize(Math.round(w / DSF), Math.round(h / DSF));
+      await sleep(700);
+      const got = win.getContentSize().map((n) => Math.round(n * DSF)), ok = got[0] === w && got[1] === h;
+      if (gate) check(ok ? true : 'KNOWN', `window-${w}x${h}`, { physical: got, scene: await js('__t.scene()') });
+      return ok;
+    };
     const tag = DSF === 1 ? '' : `@${DSF}`;
     const sceneShot = (name) => shot(`${name}${tag}`, 'scene');
     await size(1080, 1920);
-    const got = win.getContentSize().map((n) => Math.round(n * DSF));
-    check(got[0] === 1080 && got[1] === 1920 ? true : 'KNOWN', 'window-1080x1920', { physical: got, scene: await js('__t.scene()') });
 
     // clicking a villager wakes and switches to it, and the keyboard stays in the terminal (spec §4.1)
     let clicks = 0;
@@ -571,17 +579,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     press('H', ['control', 'shift']); await sleep(400);
     check(f1 - f0 === 0 && fB - fA > 0, 'scene-loop-collapsed', { expanded1s: fB - fA, collapsed1s: f1 - f0 });
 
-    // cost: 10 shells idle-wandering, renderer CPU over 10 s < 5% of one core (spec §4.5)
+    // cost: 10 shells idle-wandering, renderer CPU over 30 s < 5% of one core (spec §4.5); the GPU process reported too
     await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     await waitFor('__t.scene().villagers === 10', 5000);
     await sleep(2000);
     const pid = wc.getOSProcessId();
     const gpuOf = (ms) => ms.filter((m) => m.type === 'GPU').reduce((s, m) => s + m.cpu.percentCPUUsage, 0);
     app.getAppMetrics(); const fp0 = await js('__t.frames()');
-    await sleep(10000);
+    await sleep(30000);
     const ms = app.getAppMetrics(), fp1 = await js('__t.frames()');
     const cpu = ms.find((m) => m.pid === pid)?.cpu.percentCPUUsage, gpu = gpuOf(ms);
-    check(cpu !== undefined && cpu < 5, 'scene-cpu', { rendererPct: cpu?.toFixed(2), gpuPct: gpu.toFixed(2), drawsPerSec: ((fp1 - fp0) / 10).toFixed(1), villagers: 10 });
+    check(cpu !== undefined && cpu < 5, 'scene-cpu', { rendererPct: cpu?.toFixed(2), gpuPct: gpu.toFixed(2), drawsPerSec: ((fp1 - fp0) / 30).toFixed(1), villagers: 10, seconds: 30 });
     const t10 = (await fromMain()).terminals.find((t) => !ids.includes(t.id))?.id;
     if (t10) { await js(`window.api.invoke('close', ${q(t10)})`); await waitFor('__t.scene().villagers === 9', 5000); }
 
@@ -593,28 +601,54 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     await sleep(250);
     await sceneShot('exit-walk');
     const going = await js(`__t.villagers().find((v) => v.id === ${q(ids[8])})?.home`);
-    await sleep(4000);
+    const home = await waitFor(`(() => { const v = __t.villagers().find((v) => v.id === ${q(ids[8])}); return v && v.st === 'dormido' && !v.home; })()`, 12000);
     const after = await js(`__t.villagers().find((v) => v.id === ${q(ids[8])})`);
-    check(going === 'going' && after?.st === 'dormido' && !after.home, 'scene-exit-home', { walking: going, after });
+    check(going === 'going' && home, 'scene-exit-home', { walking: going, after, ms: Date.now() - t0 });
 
-    // ---- the review shots: every state, both sizes ----
+    // a short window: the 1440 px window the screen clamps to 883 px. The scale drops (height-capped), nobody vanishes
+    await size(1440, 883, false);
+    const short = await js('__t.scene()'), inside = await js(`__t.villagers().every((v) => v.y >= 0 && v.y <= ${short.H})`);
+    await sceneShot('1440x883');
+    check(!short.tiny && short.S >= 1 && short.H >= short.minH && inside, 'scene-short-window', short);
+    // shorter than minHeight even at 1x: the strip alone, no frames
+    await js(`document.body.style.setProperty('--village', 0.05)`); await sleep(600);
+    const tinyInfo = await js('__t.scene()');
+    const tf0 = await js('__t.frames()'); await sleep(1000); const tf1 = await js('__t.frames()');
+    await sceneShot('tiny-strip-only');
+    await js(`document.body.style.setProperty('--village', 0.3)`);
+    await sleep(600);
+    check(tinyInfo.tiny && tf1 === tf0 && !(await js('__t.scene()')).tiny, 'scene-too-short', { tiny: tinyInfo, frames1s: tf1 - tf0 });
+
+    // ---- the review shots: every state ----
     const rec = (id, state, tool = null) => ({ id, kind: 'shell', state, tool, error: state === 'error' ? 'el proceso salió con código 1' : null, since: Date.now(), alive: true });
-    const setAll = async (rows) => { for (const [i, [s, tl]] of rows.entries()) await js(`__t.fakeState(${q(rec(ids[i], s, tl))})`); };
+    const setAll = async (rows, run = js) => { for (const [i, [s, tl]] of rows.entries()) await run(`__t.fakeState(${q(rec(ids[i], s, tl))})`); };
     const A = [['working', 'Bash'], ['working', 'Edit'], ['working', 'Read'], ['attn'], ['idle'], ['listo'], ['working', 'WebFetch'], ['error'], ['working', 'Agent']];
     const B = [['idle'], ['working', 'mcp__linear__get_issue'], ['idle'], ['idle'], ['idle'], ['idle'], ['idle'], ['dormido'], ['dormido']];
     const C = [['idle'], ['dormido'], ['dormido'], ['dormido'], ['dormido'], ['dormido'], ['dormido'], ['dormido'], ['dormido']];
-    for (const [w, h] of [[1080, 1920], [1440, 2560]]) {
-      if (DSF !== 1 && w !== 1080) continue;
-      await size(w, h);
-      await goto(1, ids[0]);
-      await setAll(C); await sleep(5000); await sceneShot(`${w}-dormido`);
-      await setAll(B); await sleep(6000); await sceneShot(`${w}-idle`);
-      await sleep(3000); await sceneShot(`${w}-idle2`);
-      await setAll(A); await sleep(40); await sceneShot(`${w}-states-pop`);
-      await sleep(1500); await sceneShot(`${w}-states`);
-      await sleep(500); await sceneShot(`${w}-states-flash`);
-    }
+    const series = async (tag, run, snap) => {
+      await setAll(C, run); await sleep(5000); await snap(`${tag}-dormido`);
+      await sleep(190); await snap(`${tag}-dormido-b`); // the z z z, a frame later
+      await sleep(190); await snap(`${tag}-dormido-c`);
+      await setAll(B, run); await sleep(6000); await snap(`${tag}-idle`);
+      await sleep(3000); await snap(`${tag}-idle2`);
+      await setAll(A, run); await sleep(40); await snap(`${tag}-states-pop`);
+      await sleep(1500); await snap(`${tag}-states`);
+      await sleep(500); await snap(`${tag}-states-flash`);
+    };
+    if (await size(1080, 1920)) { await goto(1, ids[0]); await series('1080', js, sceneShot); }
     if (DSF === 1) {
+      // a window can't be taller than the screen: the true 1440x2560 shots are the scene canvas drawn at that window's
+      // village size (30% of 2560 = 768 css px, minus the 28 px strip), same states, same renderer
+      const sceneCss = Math.round(2560 * 0.3) - 28;
+      const atShot = async (name) => {
+        const url = await js(`__t.sceneAt(1440, ${sceneCss}, 1)`);
+        if (url) fs.writeFileSync(path.join(SCREENS ?? logDir, `scene-${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
+        return url;
+      };
+      const probe = nativeImage.createFromDataURL((await atShot('1440-probe')) ?? 'data:,').getSize();
+      check(probe.width === 1440 && probe.height === sceneCss ? true : 'KNOWN', 'scene-1440x2560', { canvas: `${probe.width}x${probe.height}`, expected: `1440x${sceneCss}` });
+      await series('1440', js, atShot);
+
       await size(1080, 1920);
       // the village on top: the grass menu's choice, through the real path
       menuQueue.push({ action: 'village', value: 'top' });
