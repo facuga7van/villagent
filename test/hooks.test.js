@@ -60,8 +60,8 @@ test('JSON null payload becomes {}', () => withServer(async (base, calls) => {
 }));
 
 test('multibyte UTF-8 is decoded once', () => withServer(async (base, calls) => {
-  await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: JSON.stringify({ s: 'é'.repeat(50000) }) });
-  assert.equal(calls[0][2].s.length, 50000);
+  await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: JSON.stringify({ s: 'x' + 'é'.repeat(50000) }) });
+  assert.equal(calls[0][2].s.length, 50001); // odd offset: chunks split a 2-byte char
 }));
 
 test('request with an Origin header -> 404', () => withServer(async (base, calls) => {

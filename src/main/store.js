@@ -32,5 +32,5 @@ export function pushRecent(data, cwd) {
   return { ...data, ui: { ...data.ui, recentCwds: [cwd, ...rest].slice(0, 8) } };
 }
 
-// only [a-z0-9]: ids must match the hook server's \w+
+// only [a-z0-9]: ids must match the hook server's [a-z0-9]+
 export const newId = (prefix) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
