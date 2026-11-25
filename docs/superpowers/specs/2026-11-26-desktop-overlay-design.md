@@ -6,6 +6,8 @@ Reemplaza de `2026-11-25-aldea-design.md`: la fila "Layout" de §1, el divisor y
 
 Fuente de las lecciones de Windows: `D:\code\godot\forgeline\CLAUDE.md` ("Requisitos técnicos", "Helper nativo", "Regla de ubicación de la ventana") y su `docs/native-helper.md`.
 
+**Nombre del producto (Facu, 2026-11-26): Villagent.** `appId` `ar.facu.villagent`, repo futuro `facuga7van/villagent`. Todo lo que ve el usuario dice "Villagent"; "Aldea" queda como nombre interno del código y de este documento (donde acá dice "Aldea" como producto, es Villagent).
+
 Facu delegó las decisiones de UX: están tomadas acá, cada una con su porqué (resumen en §16). Solo quedan abiertas las que no son de UX (§17).
 
 ## 1. Boceto
@@ -81,13 +83,14 @@ La ventana tiene **dos modos**, según el tamaño de la isla (§5):
 | Click-through | Sí, por píxel | No (todo es Aldea) |
 | Enfocable | Solo a pedido (§7) | Sí, como cualquier app |
 | Barra de tareas y Alt+Tab | No | Sí |
+| Se puede minimizar | No | Sí |
 | Ocultar en pantalla completa ajena | Sí | No hace falta (el juego la tapa) |
 
-Opciones base: `transparent`, `frame: false`, `backgroundColor: '#00000000'`, `resizable/maximizable/minimizable/fullscreenable: false`, `hasShadow: false`, `show: false` + `showInactive()`. `backgroundThrottling: false` sigue (las terminales ocultas tienen que seguir leyendo). El modo se cambia con los setters (`setAlwaysOnTop`, `setSkipTaskbar`, `setFocusable`, `setIgnoreMouseEvents`): no se recrea la ventana (se perderían los buffers de xterm).
+Opciones base: `transparent`, `frame: false`, `backgroundColor: '#00000000'`, `resizable/maximizable/minimizable/fullscreenable: false`, `hasShadow: false`, `show: false` + `showInactive()`. `backgroundThrottling: false` sigue (las terminales ocultas tienen que seguir leyendo). El modo se cambia con los setters (`setAlwaysOnTop`, `setSkipTaskbar`, `setFocusable`, `setIgnoreMouseEvents`): no se recrea la ventana (se perderían los buffers de xterm). Dos trampas de Electron en Windows, vistas en su código: `setFocusable(true)` vuelve a poner el botón en la barra de tareas (hay que llamar `setSkipTaskbar(true)` después, siempre), y `skipTaskbar` no saca la ventana de Alt+Tab (si aparece, se alterna `WS_EX_TOOLWINDOW` por modo con `koffi`).
 
-**La Tarea 20 es una compuerta.** Valida en vivo: transparencia, click-through, nitidez del texto de xterm WebGL, el alternado de foco y el cambio de modo ida y vuelta. Si falla el texto o el foco, el plan B es dos ventanas (panel opaco y enfocable aparte) y se decide ahí, antes de construir encima.
+**La Tarea 20b es una compuerta.** Valida en vivo: transparencia, click-through, nitidez del texto de xterm WebGL, el alternado de foco y el cambio de modo ida y vuelta. Si falla el texto o el foco, el plan B es dos ventanas (panel opaco y enfocable aparte) y se decide ahí, antes de construir encima.
 
-Protección contra la zona muerta: main arranca en "ignorar mouse" y vuelve a eso ante `unresponsive`, `render-process-gone` y cada recarga. Si `setShape` anda bien con transparencia (se prueba en la Tarea 20), además se recorta la ventana a isla + panel abierto, actualizando solo al abrir/cerrar (lección de Forgeline: `SetWindowRgn` parpadea si se actualiza seguido).
+Protección contra la zona muerta: main arranca en "ignorar mouse" y vuelve a eso ante `unresponsive`, `render-process-gone` y cada recarga. Si `setShape` anda bien con transparencia (se prueba en la Tarea 20b), además se recorta la ventana a isla + panel abierto, actualizando solo al abrir/cerrar (lección de Forgeline: `SetWindowRgn` parpadea si se actualiza seguido).
 
 ## 3. Click-through (modo overlay)
 
@@ -108,6 +111,7 @@ La silueta sale de una máscara de 1 bit que se arma una vez al hornear el suelo
 | Abrir/cerrar el panel con el mouse quieto | Se re-evalúa al cambiar |
 | Arrastre rápido que saca el cursor de la ventana | Captura de puntero + regla 1; main mueve la ventana leyendo `screen.getCursorScreenPoint()` |
 | Renderer colgado o recargado | Main vuelve a "ignorar" (§2) |
+| El hilo principal se frena (un diálogo sincrónico) | Windows saca en silencio el gancho de mouse del que depende `forward`. Por eso los diálogos son siempre asíncronos, y se rearma ("ignorar" sin y con `forward`) después de cada diálogo, al volver de suspensión y al volver a mostrarse |
 | Ventana elevada en foco (Administrador de tareas, un instalador) | `forward` deja de andar mientras dure (UIPI, documentado por Electron): la isla no responde al mouse hasta que cambia el foco. El atajo global sigue andando. Se acepta |
 | Toque o lápiz sin `mousemove` previo | El primer toque puede pasar de largo. Se acepta |
 
@@ -121,6 +125,7 @@ Módulo puro `placement.js` (port de `ScreenPlacement` de Forgeline), todo en DI
 - **Por defecto**: monitor principal, pegada a la barra, centrada, tamaño Normal. Sin supuestos sobre los monitores de nadie.
 - **Arrastrar**: desde cualquier punto libre del suelo de la isla o desde la barra de título del panel (umbral de 4 px para distinguirlo de un click); isla y panel se mueven juntos. Mientras el borde está a ≤ 24 px del borde imán de ese monitor aparece una línea guía: "acá se pega". Al soltar ahí se pega (`docked`); si no, queda donde se soltó, acotada al área útil.
 - **Sin arrastrar**: menú de la isla "Mover a ▸" con la lista de monitores (sirve también en pantalla completa) y "Volver al lugar por defecto" (por si quedó en un lugar incómodo).
+- Durante el arrastre la ventana solo cambia de posición (`setPosition`); el rect completo, con su tamaño para el monitor nuevo, se aplica al soltar. Redimensionar en cada paso pelea con el ajuste de DPI de Windows al cruzar de monitor.
 - **Regla de la ventana** (`window_offset` de Forgeline): la isla se ubica sola; después la ventana se arma alrededor sin moverla y entera dentro del área útil.
 - **Se guarda por monitor** (solo ante acciones del usuario): posición relativa al área útil, `docked`, tamaño de la isla y alto del panel. Cada monitor recuerda lo suyo: llevar la isla al apaisado no pisa lo del vertical. Clave = `id` del display, con sus `bounds` como respaldo.
 - **Reconciliar** en `display-added`, `display-removed` y `display-metrics-changed` (Electron sí avisa; Forgeline tenía que sondear cada 2 s): pegada → sigue pegada al borde nuevo; suelta → se acota; su monitor ya no existe → al principal con lo guardado para ese, o el defecto. Reconciliar no guarda: si el monitor vuelve, la isla vuelve.
@@ -134,12 +139,14 @@ El usuario elige el tamaño; la aldea se genera para llenarlo.
 
 | | Vertical (ancho × alto) | Apaisado (ancho × alto) |
 |---|---|---|
-| Chica | 100 % × 20 % | 40 % × 26 % |
-| **Normal** (defecto) | 100 % × 30 % | 56 % × 36 % |
-| Grande | 100 % × 45 % | 80 % × 50 % |
+| Chica | 100 % × 30 % | 40 % × 34 % |
+| **Normal** (defecto) | 100 % × 40 % | 56 % × 48 % |
+| Grande | 100 % × 55 % | 80 % × 62 % |
 | Pantalla completa | toda el área útil, modo ventana (§6) | ídem |
 
-Un preajuste nunca queda por debajo de lo que la aldea necesita a la escala mínima legible: en una notebook de 1366x768 la caja se agranda hasta ese mínimo.
+Normal y Grande tienen que darle al generador su isla aprobada (alto lógico ≥ 240, la de los mockups de 360 x 251); con menos alto el generador cae a la versión "franja", que solo se acepta en Chica. Por eso Normal es más alta de lo que haría falta para una simple tira.
+
+Un preajuste nunca queda por debajo de lo que la aldea necesita a la escala mínima legible: en una notebook de 1366x768 la caja se agranda hasta ese mínimo. Ese mínimo lo calcula el generador en el renderer y se lo informa a main cada vez que cambian los grupos o las terminales: **agregar un grupo puede agrandar la ventana.**
 
 **A medida**, de dos maneras que hacen lo mismo:
 
@@ -153,9 +160,9 @@ En las dos se mueve solo una línea guía y el tamaño se aplica **al soltar** (
 - Rango objetivo del alto del aldeano en pantalla: **32-56 px lógicos** (× el factor DPI del monitor = px físicos). Opción "Tamaño de los aldeanos" lo corre: chico 24-40, normal 32-56, grande 48-80.
 - Entre los `S` del rango se toma el **mayor** con el que la aldea actual entra sin compactar (`minWidth` / `minHeight` del generador); si ninguno, el menor del rango; si ni ese entra, se baja hasta 1; si tampoco, queda solo la tira.
 - Área lógica = caja de la isla en px físicos ÷ `S`. El generador llena esa área (`layout(groups, counts, w, h, …)`).
-- El alto del sprite sale del manifest, nunca de una constante.
+- El alto del aldeano sale del manifest (`human.figureH`, hoy 22 px de arte), nunca de una constante.
 
-Ejemplos (aldeano de 16 px de arte): vertical 1080 px al 125 %, Normal → candidatos 3 y 4; con 4 grupos entra a 3 → 360 x 187 lógicos, como los mockups. Apaisado 1920x1080 al 100 % a pantalla completa → S = 3, 640 x 344 lógicos.
+Ejemplos (aldeano de 22 px de arte): vertical 1080 px al 125 %, Normal → candidatos 2 y 3; entra a 3 → 360 x 248 lógicos, casi los 360 x 251 de los mockups. Apaisado 1920x1080 al 100 % → único candidato 2: Normal da 537 x 247 y pantalla completa 960 x 516.
 
 La escena recibe su caja y se dibuja adentro; ya no depende de `villageHeight` ni del divisor. La lógica de "muy bajo" se conserva.
 
@@ -214,9 +221,9 @@ Quien prefiera el estilo "asomarse y seguir" tiene en Opciones "Cerrar el panel 
 
 La regla "el teclado queda SIEMPRE en la terminal" (§4.1 del diseño v1) pasa a: **nunca se le saca el foco a la app de abajo; el foco va a la terminal solo cuando el usuario lo pide.** (En modo ventana rige la regla vieja: es una app normal.)
 
-- Overlay: ventana `focusable: false` por defecto. Abrir el panel (o click adentro): `setFocusable(true)` + `focus()` + `term.focus()`. Al perder el foco (`blur`): `setFocusable(false)`. Al cerrar: `setFocusable(false)`; Windows devuelve el foco a la app anterior.
+- Overlay: ventana `focusable: false` por defecto. Abrir el panel (o click adentro): `setFocusable(true)` + `focus()` + `term.focus()`. Al perder el foco (`blur`): `setFocusable(false)`. Al cerrar: `setFocusable(false)` y se le devuelve el foco a la app anterior de forma explícita: Windows no lo hace solo, así que antes de tomar el foco se guarda la ventana en primer plano (`GetForegroundWindow`, por `koffi`) y al cerrar se la restaura (`SetForegroundWindow`). Lo mismo después de un menú o un diálogo.
 - Diálogos y menús nativos (carpeta, confirmar, menú contextual) pasan por un mismo ayudante que toma el foco antes y lo restaura después.
-- **Atajo global** (`globalShortcut`), uno solo: "traer Aldea". Por defecto **`Ctrl+Shift+Space`**: una mano, no lo usa Claude Code ni Windows, y evita `Ctrl+Alt+…` (en teclado español es AltGr: se dispararía al escribir `@` o `#`). Se cambia en Opciones; si otro programa lo tiene, se avisa ahí.
+- **Atajo global** (`globalShortcut`), uno solo: "traer Aldea". Por defecto **`Ctrl+Shift+Space`**: una mano, no lo usa Claude Code ni Windows (sí Excel y VS Code, para funciones poco usadas: el tip de primera vez avisa que se puede cambiar), y evita `Ctrl+Alt+…` (en teclado español es AltGr: se dispararía al escribir `@` o `#`). Se cambia en Opciones; si otro programa lo tiene, se avisa ahí.
 
 | Estado | Qué hace el atajo |
 |---|---|
@@ -236,10 +243,10 @@ En modo overlay no hay `flashFrame`, ni contador sobre el ícono, ni título. Qu
 
 - **La isla**: `!` y `✓` sobre el aldeano (opacos y con contorno: se leen sobre cualquier escritorio). Es la señal principal.
 - **Sonido**: sin cambios (campana / suave, anti-rebote), ahora con volumen.
-- **Bandeja**: ícono con el contador (se reusa el dibujo de `badge.js`) y tooltip `Aldea · 2 pendientes`. Es secundaria: Windows 11 esconde los íconos nuevos en el desborde "^".
+- **Bandeja**: ícono con el contador (se reusa el dibujo de `badge.js`) y tooltip `Villagent · 2 pendientes`. Es secundaria: Windows 11 esconde los íconos nuevos en el desborde "^".
 - **Tira**: contador y marcas, con el panel abierto o en isla mini.
 
-- **Notificación de Windows** (`Notification` de Electron, gratis y nativa) solo para `attn` y solo cuando la isla no se ve (oculta desde la bandeja). Click en la notificación = ir a esa terminal. Se apaga en Opciones.
+- **Notificación de Windows** (`Notification` de Electron, gratis y nativa) solo para `attn` y solo cuando la isla no se ve (oculta desde la bandeja). Click en la notificación = ir a esa terminal. Se apaga en Opciones. En el portable y corriendo desde el código no hay acceso en el menú Inicio y Windows no muestra la notificación: ahí se usa el globo del ícono de bandeja.
 
 Oculta por una app en pantalla completa queda **solo el sonido, y suena**: es el único canal para saber que Claude espera (Windows ya retiene las notificaciones durante un juego). Quien no quiera que suene sobre un juego o una película tiene "Silenciar mientras hay algo en pantalla completa" en Opciones (apagado por defecto).
 
@@ -251,7 +258,7 @@ Solo en modo overlay. Electron no tiene API para esto. Comparación:
 
 | Opción | Dependencia | Peso | Notas |
 |---|---|---|---|
-| **`koffi` (elegida)** | 1 paquete npm, MIT, N-API con binario precompilado | 2.9 MB instalado (1.1 MB el de win32-x64) | En proceso, sin hijos ni pipes. **Verificado**: `koffi` 3.3.8 carga sin recompilar en Electron 45.5.0 (Node 24.22.3) y un sondeo completo cuesta 0.13 ms |
+| **`koffi` (elegida; se instala en la Tarea 20a porque también hace falta para devolver el foco)** | 1 paquete npm, MIT, N-API con binario precompilado | 2.9 MB instalado (1.1 MB el de win32-x64) | En proceso, sin hijos ni pipes. **Verificado**: `koffi` 3.3.8 carga sin recompilar en Electron 45.5.0 (Node 24.22.3) y un sondeo completo cuesta 0.13 ms |
 | Helper C# de Forgeline (`csc` de Windows) | Ninguna de npm | exe de 9 KB, 15 MB de RAM | Ya escrito, pero suma paso de build, proceso hijo, pipes, reinicios y un exe sin firmar más en el instalador |
 | PowerShell con `Add-Type` | Ninguna | 40-90 MB de RAM, ~1 s de arranque | Mal visto por antivirus |
 
@@ -387,8 +394,8 @@ Trampa: `RESUME_FAILED` hoy es un texto y se compara por igualdad. Pasa a ser un
 
 ### 14.4 Empaquetado
 
-- **Instalador**: electron-builder NSIS de un click, por usuario (sin admin, sin preguntas), acceso en el menú Inicio (lo necesitan las notificaciones), sin ícono en el escritorio, abre Aldea al terminar. Desinstalar conserva los datos salvo que se marque lo contrario. Además un `.exe` portable para quien no quiera instalar (ese no se actualiza solo: lo dice el README).
-- **Actualización**: `electron-updater` (MIT) contra GitHub Releases del repo público, el mismo modelo que Consomni. Es la **única salida a la red**: solo lectura, sin datos del usuario, sin telemetría, se apaga desde Opciones. Chequea al arrancar y cada 4 h; no baja nada solo (bajar y reiniciar corta las terminales: lo decide el usuario). La bandeja y "Acerca de" muestran "Actualizar a vX.Y.Z" con las novedades de esa versión → baja con progreso → "Reiniciar para actualizar" (confirma si hay terminales trabajando). Al volver, una placa dice "Aldea se actualizó a vX.Y.Z" y las terminales quedan dormidas, listas para retomar. Publicar: el mantenedor corre el build con `GH_TOKEN` local; nunca un token en el repo. Se porta desde el primer día el arreglo de Consomni: la versión a ofrecer es la más alta por semver según la API, no el puntero "Latest" de GitHub (que puede quedar atrasado y actualizar de a una versión).
+- **Instalador**: electron-builder NSIS de un click, por usuario (sin admin, sin preguntas), acceso en el menú Inicio (lo necesitan las notificaciones), sin ícono en el escritorio, abre Aldea al terminar. Desinstalar conserva los datos salvo que se marque lo contrario. Además un `.exe` portable para quien no quiera instalar: ese no se actualiza solo ni ofrece "Iniciar con Windows" (lo dice el README). El `appId` (`ar.facu.villagent`) queda congelado antes del primer build publicado.
+- **Actualización**: `electron-updater` (MIT) contra GitHub Releases del repo público, el mismo modelo que Consomni. Es la **única salida a la red**: solo lectura, sin datos del usuario, sin telemetría, se apaga desde Opciones. Chequea al arrancar y cada 4 h; no baja nada solo (bajar y reiniciar corta las terminales: lo decide el usuario). La bandeja y "Acerca de" muestran "Actualizar a vX.Y.Z" con las novedades de esa versión → baja con progreso → "Reiniciar para actualizar" (confirma si hay terminales trabajando). Al volver, una placa dice "Villagent se actualizó a vX.Y.Z" y las terminales quedan dormidas, listas para retomar. Publicar: el mantenedor corre el build con `GH_TOKEN` local; nunca un token en el repo. Se porta desde el primer día el arreglo de Consomni: la versión a ofrecer es la más alta por semver según la API, no el puntero "Latest" de GitHub (que puede quedar atrasado y actualizar de a una versión).
 - **Sin firmar** (firmar cuesta plata, presupuesto cero). El README explica el aviso de SmartScreen: "Windows protegió su PC" → "Más información" → "Ejecutar de todas formas", y cómo verificar el hash publicado en la release.
 - **El pack de arte no va en el repo.** Sunnyside World se puede usar en proyectos pero no redistribuir suelto. `assets/sunnyside/` ya está en `.gitignore` y nunca se commiteó (verificado en el historial).
   - Paso de build `tools/stage-pack.js`: lee `assets/manifest.json`, toma las hojas de `ALDEA_PACK_DIR` (por defecto `assets/sunnyside/`, que Syncthing ya lleva entre las máquinas de Facu), copia **solo las que el manifest usa** a `build/pack/` y electron-builder las mete en el paquete. Si falta una, el release **falla** (nunca se publica con arte de reemplazo).
@@ -398,26 +405,24 @@ Trampa: `RESUME_FAILED` hoy es un texto y se compara por igualdad. Pasa a ser un
 
 ### 14.5 Marca
 
-- Nombre: **Aldea**. Sin "Claude" en el nombre, el exe, el `appId` ni el instalador.
+- Nombre: **Villagent** (village + agent), lema "a pixel village for your AI coding agents". Sin "Claude" en el nombre, el exe, el `appId` ni el instalador.
 - Ícono propio en pixel art (una casita de la aldea). Nada del logo, la chispa ni los colores de marca de Anthropic.
 - README, en la primera pantalla: "Proyecto independiente. No está afiliado, respaldado ni patrocinado por Anthropic. Claude y Claude Code son marcas de Anthropic." "Claude Code" se nombra solo para describir qué hace Aldea ("hospeda tus terminales de Claude Code").
 - Créditos: Sunnyside World (Daniel Diggle), m5x7 (Daniel Linssen).
 
 ### 14.6 Licencia del código
 
-**MIT.** Compatible con todo lo que se usa: Electron, xterm.js y sus addons, node-pty, koffi, electron-updater y electron-builder son MIT; m5x7 es CC0. electron-builder ya incluye las licencias de Chromium en el paquete.
-
-El `LICENSE` cubre **solo el código**. El arte del pack no es MIT ni propio: el README lo dice y remite a su licencia.
+**Sin licencia por ahora** (Facu, 2026-11-26): no se crea `LICENSE`; el código queda con todos los derechos reservados. El repo es público solo para que la actualización funcione sin token, y el README lo dice. Las dependencias no lo impiden: Electron, xterm.js y sus addons, node-pty, koffi, electron-updater y electron-builder son MIT; m5x7 es CC0. `CREDITS.md` lista esas licencias y la del pack.
 
 ## 15. Riesgos
 
-1. `setFocusable` alternado en runtime, cambio de modo en runtime y texto de xterm en ventana transparente: sin validar. Compuerta en la Tarea 20, con plan B (dos ventanas).
+1. `setFocusable` alternado en runtime, cambio de modo en runtime y texto de xterm en ventana transparente: sin validar. Compuerta en la Tarea 20b, con plan B (dos ventanas).
 2. Click-through trabado = zona muerta del tamaño de la ventana. Mitigado en §2; se prueba matando el renderer.
 3. `setBounds` entre monitores con distinto DPI.
 4. Menú nativo desde una ventana no enfocable (puede no cerrarse al hacer click afuera): pasa por el ayudante de foco.
 5. Una isla Normal es mucho más alta que la franja de Forgeline: tapa el pie de las ventanas maximizadas. Para eso están Chica y la isla mini.
 6. Escritorios virtuales: la ventana vive en uno solo (Electron no ofrece "en todos" en Windows).
-7. Licencia del pack dentro de una app pública y gratuita: es el uso previsto, pero un asar se abre fácil (§17).
+7. El pack va dentro de una app pública y gratuita: es el uso que su licencia permite, pero un asar se abre fácil. Aceptado por Facu.
 8. Sin firma: SmartScreen y algún antivirus van a desconfiar (más con `koffi` y `node-pty` nativos).
 
 ## 16. Decisiones de UX tomadas (delegadas por Facu)
@@ -448,8 +453,6 @@ El `LICENSE` cubre **solo el código**. El arte del pack no es MIT ni propio: el
 | Iniciar con Windows | En Opciones, apagado por defecto | Es lo esperado de un juego de escritorio, sin imponerlo |
 | Primer arranque | El panel se abre solo con la tarjeta | Una isla vacía sin explicación no dice qué hacer |
 
-## 17. Preguntas para Facu (no son de UX)
+## 17. Preguntas para Facu
 
-1. **Licencia del pack**: Sunnyside World dentro de una app pública y gratuita es el uso previsto ("free and commercial projects"), pero prohíbe "repackage". ¿Se le pide el OK por escrito al autor antes del primer release? (Recomendado: sí; es un mensaje en itch.io.)
-2. **Repo público**: dueño y nombre en GitHub (hoy no hay remoto). Define la URL de las actualizaciones y el `appId`.
-3. **MIT para el código**: propuesta sin conflictos con las dependencias. ¿Confirmado?
+Ninguna abierta. Resueltas el 2026-11-26: nombre **Villagent** y repo `facuga7van/villagent`; sin licencia de código por ahora; no hace falta el OK escrito del autor del pack (se usa dentro de la app, que es lo que su licencia permite, y el pack crudo nunca se publica).
