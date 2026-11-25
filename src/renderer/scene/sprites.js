@@ -32,6 +32,16 @@ function swap(c, map) {
   return c;
 }
 
+// every pixel within 3 per channel of one of these colors goes transparent
+function erase(c, colors) {
+  const keys = colors.map(hex), x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    if (p[i + 3] && keys.some((k) => Math.abs(p[i] - (k >> 16)) <= 3 && Math.abs(p[i + 1] - ((k >> 8) & 255)) <= 3 && Math.abs(p[i + 2] - (k & 255)) <= 3)) p[i + 3] = 0;
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
 // dormido: every color one step down its ENDESGA 32 ramp (the pack's palette). A remap, never alpha or a filter
 const RAMPS = [
   ['#ffffff', '#c0cbdc', '#8b9bb4', '#5a6988', '#3a4466', '#262b44', '#181425'],
@@ -62,6 +72,9 @@ function dim(c) {
   x.putImageData(d, 0, 0);
   return c;
 }
+
+// the z z z glyphs, hand-drawn on the grid (visual-direction §6.3): 5x5, 4x4, 3x3
+const ZEES = [['#####', '...#.', '..#..', '.#...', '#####'], ['####', '..#.', '.#..', '####'], ['###', '.#.', '###']];
 
 // ---- procedural stand-ins (dev only: a clone without the pack still runs) ----
 function block(w, h, fill) {
@@ -136,7 +149,9 @@ function art(sheets, layers) {
     const files = H.layers.filter((l) => !(a.noTools && l === 'tools')).map((l) => layers.get(a.path.replace('{layer}', l.replace('{hair}', H.hairs[v.hair]))));
     if (!files[0]) { warn(a.path.replace('{layer}', 'base')); return figureStrip(a.frames, F, A); }
     const c = canvas(F.w * a.frames, F.h), x = c.getContext('2d');
-    for (const f of files) if (f) x.drawImage(f, 0, 0);
+    // a.erase: colors only the effects use in the base layer (MINING's swoosh and sparks), dropped before the rest
+    x.drawImage(a.erase ? erase(copy(files[0]), a.erase) : files[0], 0, 0);
+    for (const f of files.slice(1)) if (f) x.drawImage(f, 0, 0);
     return swap(c, H.skins[v.skin] ?? {});
   });
   const copy = (src) => { const c = canvas(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); return c; };
@@ -181,9 +196,10 @@ function art(sheets, layers) {
   }
 
   // a white pack box of any size from its 3x3 slices (edges tiled, the last tile cropped); hi = its fill flashed yellow
-  const HI = { '#c0cbdc': '#fee761' };
-  function box(ctx, x, y, w, h, hi = false) {
-    const s = (k) => (hi && sheets[`box.${k}`] ? memo(`hi:${k}`, () => swap(copy(sheets[`box.${k}`]), HI)) : sheets[`box.${k}`]);
+  // tones of the white box: attn is orange (its fill on --attn, its highlight one step up), attnHi its flash a step down
+  const TONES = { plain: {}, attn: { '#c0cbdc': '#feae34', '#ffffff': '#fee761' }, attnHi: { '#c0cbdc': '#f77622', '#ffffff': '#feae34' } };
+  function box(ctx, x, y, w, h, tone = 'plain') {
+    const s = (k) => (tone !== 'plain' && sheets[`box.${k}`] ? memo(`${tone}:${k}`, () => swap(copy(sheets[`box.${k}`]), TONES[tone])) : sheets[`box.${k}`]);
     if (!s('c')) { warn('box'); ctx.fillStyle = INK; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 1, y + 1, w - 2, h - 2); return; }
     const tile = (k, X, Y, W, H) => { for (let i = 0; i < W; i += 3) for (let j = 0; j < H; j += 3) ctx.drawImage(s(k), 0, 0, Math.min(3, W - i), Math.min(3, H - j), X + i, Y + j, Math.min(3, W - i), Math.min(3, H - j)); };
     tile('c', x + 3, y + 3, w - 6, h - 6);
@@ -201,7 +217,7 @@ function art(sheets, layers) {
     return r.swap ? swap(c, r.swap) : c;
   });
 
-  const smokeImg = () => whole('smoke', () => block(15, 37, '#c0cbdc')); // the pack's own whites: grey smoke vanished on the grass
+  const smokeImg = () => whole('smoke', () => block(15 * M.strips.smoke.frames, 37, '#c0cbdc')); // the pack's own whites: grey smoke vanished on the grass
   const icon = (name) => memo(`i:${name}`, () => {
     const fb = { attn: () => glyph('attn', '#feae34'), listo: () => glyph('listo', '#63c74d'), error: () => glyph('error', '#e43b44') }[name];
     return whole(name, fb ?? (() => block(8, 8, '#ffffff')));
@@ -221,7 +237,13 @@ function art(sheets, layers) {
       frameAt(ctx, src ?? memo('gob-fb', () => figureStrip(a.frames, g.frame, g.anchor)), i % a.frames, g.frame.w, g.frame.h, g.anchor.x, g.anchor.y, x, y, flip);
     },
     // a prop or decoration with its foot line at y, centered on x
-    size: (name) => { const s = M.sprites[name] ?? M.strips[name]; return { w: s.w, h: s.h, foot: s.foot ?? s.h }; },
+    size: (name) => {
+      if (name === 'house') { const c = house('#E69F00'); return { w: c.width, h: c.height, foot: c.height }; }
+      const s = M.sprites[name] ?? M.strips[name];
+      return { w: s.w, h: s.h, foot: s.foot ?? s.h };
+    },
+    // every strip these looks will draw, built now: the palette swaps never cost a frame later
+    prewarm(looks) { for (const v of looks) { for (const a of Object.keys(H.anims)) strip(v, a); strip(v, 'idle', true); } },
     prop(ctx, name, x, y, flip, i = 0) {
       const st = M.strips[name];
       if (st) return frameAt(ctx, whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff')), i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip);
@@ -231,7 +253,6 @@ function art(sheets, layers) {
     // ground tiles and decorations, top-left
     tile(ctx, name, x, y) { ctx.drawImage(sprite(name), x, y); },
     house(ctx, color, x, y) { ctx.drawImage(house(color), x, y); },
-    houseSize: () => { const c = house('#E69F00'); return { w: c.width, h: c.height }; },
     // the pack's wooden label, w wide (left + middle tiled + right), 13 px tall
     plate(ctx, x, y, w) {
       const l = sheets['plate.l'], m = sheets['plate.m'], r = sheets['plate.r'];
@@ -242,12 +263,12 @@ function art(sheets, layers) {
     box,
     // the bubble tail: the pack's chat bubble's bottom two rows, kitbashed under a box
     // its rows 6-8 (the tail, cols 2-4) with the outline in the box's ink: they open the box's bottom edge
-    tail(ctx, x, y, hi = false) {
+    tail(ctx, x, y, tone = 'plain') {
       if (!sheets.bubble) return;
-      const t = memo(`tail:${hi}`, () => {
+      const t = memo(`tail:${tone}`, () => {
         const c = canvas(3, 3);
         c.getContext('2d').drawImage(sheets.bubble, 2, 6, 3, 3, 0, 0, 3, 3);
-        return swap(c, { '#262b44': INK, ...(hi ? HI : {}) });
+        return swap(c, { '#262b44': INK, ...TONES[tone] });
       });
       ctx.drawImage(t, x, y);
     },
@@ -257,10 +278,25 @@ function art(sheets, layers) {
       if (!p) { warn('pointer'); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 2, y - 3, 5, 2); return; }
       ctx.drawImage(p, x - (p.width >> 1), y - p.height + 1);
     },
-    icon(ctx, name, x, y) { ctx.drawImage(icon(name), x, y); },
+    // white = the icon's light colors all white (the "!" on the orange attn bubble)
+    icon(ctx, name, x, y, white = false) {
+      ctx.drawImage(white ? memo(`iw:${name}`, () => swap(copy(icon(name)), { '#feae34': '#ffffff', '#fee761': '#ffffff' })) : icon(name), x, y);
+    },
     iconSize: (name) => { const c = icon(name); return { w: c.width, h: c.height }; },
     smoke(ctx, i, x, y) { const s = M.strips.smoke; frameAt(ctx, smokeImg(), i % s.frames, s.w, s.h, s.w >> 1, s.h, x, y, false); },
-    smokeFrames: M.strips.smoke.frames,
+    // the sleeper's "z z z": three hand-drawn z's (5, 4 and 3 px) with the pack's 1 px outline, in a shade of its grey
+    // ramp (k = 0 big .. 2 small); (x, y) = top-left of the glyph
+    zee(ctx, k, x, y, shade) {
+      const c = memo(`z:${k}:${shade}`, () => {
+        const rows = ZEES[k], w = rows[0].length, h = rows.length, z = canvas(w + 2, h + 2), g = z.getContext('2d');
+        g.fillStyle = INK;
+        rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') g.fillRect(i, j, 3, 3); }));
+        g.fillStyle = shade;
+        rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '#') g.fillRect(i + 1, j + 1, 1, 1); }));
+        return z;
+      });
+      ctx.drawImage(c, x - 1, y - 1);
+    },
     text(ctx, s, x, y, color, outline) { if (!fontReady) return; ctx.drawImage(textCanvas(s, color, outline), x - 2, y - BASE - 1); },
     textWidth(s) { if (!fontReady) return s.length * 6; return textCanvas(s, '#000000', null).tw; },
     groundColor: '#63c74d',

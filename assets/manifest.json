@@ -5,7 +5,6 @@
     "tiles": "Tileset/spr_tileset_sunnysideworld_16px.png",
     "bird": "Elements/Animals/spr_deco_bird_01_strip4.png",
     "smoke": "Elements/VFX/Chimney Smoke/chimneysmoke_01_strip30.png",
-    "glint": "Elements/VFX/Glint/spr_deco_glint_01_strip6.png",
     "attn": "UI/expression_alerted.png",
     "listo": "UI/confirm.png",
     "error": "UI/cancel.png",
@@ -34,8 +33,7 @@
       "walk": { "path": "Characters/Human/WALKING/{layer}_walk_strip8.png", "frames": 8 },
       "look": { "path": "Characters/Human/WAITING/{layer}_waiting_strip9.png", "frames": 9, "noTools": true },
       "doing": { "path": "Characters/Human/DOING/{layer}_doing_strip8.png", "frames": 8 },
-      "strike": { "path": "Characters/Human/MINING/{layer}_mining_strip10.png", "frames": 10 },
-      "hurt": { "path": "Characters/Human/HURT/{layer}_hurt_strip8.png", "frames": 8 }
+      "strike": { "path": "Characters/Human/MINING/{layer}_mining_strip10.png", "frames": 10, "erase": ["#eaeff7", "#c0cbdc", "#fee761"] }
     },
     "hairs": ["shorthair", "bowlhair", "curlyhair", "longhair", "mophair", "spikeyhair"],
     "skins": [
@@ -82,8 +80,7 @@
   },
   "strips": {
     "bird": { "sheet": "bird", "frames": 4, "w": 16, "h": 16, "foot": 15 },
-    "smoke": { "sheet": "smoke", "frames": 30, "w": 15, "h": 37 },
-    "glint": { "sheet": "glint", "frames": 6, "w": 7, "h": 7 }
+    "smoke": { "sheet": "smoke", "frames": 30, "w": 15, "h": 37 }
   },
   "roofs": {
     "#E69F00": { "roof": "orange" },
