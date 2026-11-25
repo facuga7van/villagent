@@ -3,10 +3,11 @@
 // integer device-pixel scale: the backing store is in device px
 export const scale = (cssWidth, dpr = 1) => Math.max(2, Math.floor((cssWidth * dpr) / 360));
 
-// counts: by group id or by index. Widths ~ max(2, count), floor minZone; the leftover goes to the last flexible zone.
-export function zones(groups, counts, widthLogical, heightLogical, opts = {}) {
+// counts: { [groupId]: n }. Widths ~ max(2, count), floor minZone; the leftover goes to the last flexible zone.
+export function zones(groups, counts = {}, widthLogical, heightLogical, opts = {}) {
+  widthLogical = Math.floor(widthLogical);
   const { minZone = 64, street = 0, building = { w: 48, h: 40 } } = opts;
-  const weights = groups.map((g, i) => Math.max(2, counts[g.id] ?? counts[i] ?? 0));
+  const weights = groups.map((g) => Math.max(2, counts[g.id] ?? 0));
   const widths = new Array(groups.length).fill(minZone);
   const fixed = new Set();
   for (;;) { // water-filling: pin zones whose share falls under the minimum

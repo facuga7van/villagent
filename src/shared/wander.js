@@ -28,6 +28,7 @@ export function init(v, zone, rng) {
 }
 
 export function step(v, dt, zone, rng, opts = {}) {
+  dt = Number.isFinite(dt) ? Math.max(0, dt) : 0;
   const { speed = 24, frozen = false, avoid = [], avoidRadius = 14 } = opts;
   if (frozen) return { ...v, tx: v.x, ty: v.y, walking: false };
   if (!v.walking) {

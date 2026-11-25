@@ -14,7 +14,7 @@ test('scale uses device pixels', () => {
 });
 
 test('zones cover the width in order, respect minimum, integers, building on top, walk inside', () => {
-  const { zones: zs, scrollWidth } = zones(G(3), [1, 5, 10], 360, 186, { street: 12 });
+  const { zones: zs, scrollWidth } = zones(G(3), { g0: 1, g1: 5, g2: 10 }, 360, 186, { street: 12 });
   assert.equal(scrollWidth, 360);
   let x = 0;
   for (const z of zs) {
@@ -32,14 +32,14 @@ test('zones cover the width in order, respect minimum, integers, building on top
 });
 
 test('scrollWidth grows when minimums overflow', () => {
-  const r = zones(G(6), [1, 1, 1, 1, 1, 1], 360, 186);
+  const r = zones(G(6), {}, 360, 186);
   assert.ok(r.zones.every((z) => z.w === 64));
   assert.equal(r.scrollWidth, 384);
 });
 
 const zone = zones(G(1), [3], 200, 186, { street: 8 }).zones[0];
 
-test('wander: stays in walk rect, legs <= 2.5s, waits 5-12s, facing follows x', () => {
+test('wander: legs <= 2.5s, waits 5-12s, facing follows x, stays in walk rect', () => {
   const rng = mulberry32(42);
   let v = { ...init({}, zone, rng), wait: 0 };
   let walkT = 0, legs = 0;
@@ -88,10 +88,54 @@ test('after 8 failed tries it stays put', () => {
   assert.equal(n, 16);
 });
 
-test('same seed sequence gives different initial waits; clampTo keeps inside', () => {
+test('consecutive inits get different waits; clampTo keeps inside', () => {
   const rng = mulberry32(3);
   const a = init({}, zone, rng), b = init({}, zone, rng);
   assert.notEqual(a.wait, b.wait);
   assert.ok(a.wait >= 0 && a.wait <= 12);
-  assert.ok(inside(clampTo({ x: 9999, y: -5 }, zone), zone.walk));
+  const c = clampTo({ x: 9999, y: -5, tx: 1, ty: 1, walking: true }, zone);
+  assert.ok(inside(c, zone.walk));
+  assert.deepEqual([c.walking, c.tx, c.ty], [false, c.x, c.y]);
+});
+
+test('margin of 10 px holds on all 4 edges', () => {
+  const w = zone.walk, rng = mulberry32(11);
+  let v = { ...init({}, zone, rng), wait: 0 };
+  for (let i = 0; i < 3000; i++) {
+    v = step(v, 0.1, zone, rng);
+    assert.ok(v.x >= w.x + 10 - 1e-9 && v.x <= w.x + w.w - 10 + 1e-9);
+    assert.ok(v.y >= w.y + 10 - 1e-9 && v.y <= w.y + w.h - 10 + 1e-9);
+  }
+});
+
+test('an unclamped leg lasts >= 1 s at ~24 px/s; wait counts down', () => {
+  const big = zones(G(1), {}, 1000, 600).zones[0];
+  const rng = mulberry32(5);
+  let v = { x: 500, y: 350, tx: 500, ty: 350, walking: false, wait: 0, facing: 'left' };
+  v = step(v, 0.1, big, rng);
+  assert.ok(v.walking);
+  let t = 0;
+  while (v.walking) {
+    const p = v;
+    v = step(v, 0.1, big, rng);
+    t += 0.1;
+    if (v.walking) assert.ok(Math.abs(Math.hypot(v.x - p.x, v.y - p.y) - 2.4) < 1e-6);
+  }
+  assert.ok(t >= 0.9 && t <= 2.2, `leg ${t}`);
+  const w0 = v.wait;
+  assert.ok(Math.abs(step(v, 0.5, big, rng).wait - (w0 - 0.5)) < 1e-9);
+});
+
+test('degenerate walk rect, dt spike, NaN and negative dt', () => {
+  const flat = { ...zone, walk: { ...zone.walk, h: 0 } };
+  const rng = mulberry32(9);
+  let v = { ...init({}, flat, rng), wait: 0 };
+  for (let i = 0; i < 200; i++) { v = step(v, 0.1, flat, rng); assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y)); }
+  const s = step({ x: 50, y: 60, tx: 100, ty: 60, walking: true, wait: 0, facing: 'right' }, 5, zone, rng);
+  assert.deepEqual([s.x, s.y, s.walking], [100, 60, false]);
+  for (const dt of [NaN, -3, undefined]) {
+    const a = { x: 50, y: 60, tx: 100, ty: 60, walking: true, wait: 0, facing: 'right' };
+    const r = step(a, dt, zone, rng);
+    assert.deepEqual([r.x, r.y], [50, 60]);
+  }
 });
