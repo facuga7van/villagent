@@ -1,15 +1,267 @@
-import { app, BrowserWindow, Menu } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, clipboard, dialog, nativeImage } from 'electron';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load, save, pushRecent, newId } from './store.js';
+import { writeHookSettings, startHookServer } from './hooks.js';
+import { createPtyManager } from './pty.js';
+import { reduce } from '../shared/reducer.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
+const DEBUG = process.env.ALDEA_DEBUG === '1';
 
-app.whenReady().then(() => {
-  Menu.setApplicationMenu(null); // otherwise Ctrl+R reloads and Ctrl+W closes (spec 4.2)
-  const win = new BrowserWindow({ width: 900, height: 1200, show: false });
+// ---- synchronous top-level setup (before any await) ----
+// AUTO: temp userData so the real aldea.json is untouched. Before the lock: the lock is per userData.
+if (AUTO) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-auto-')));
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+if (AUTO) {
+  // ponytail: test-mode only, so an occluded window keeps painting for capturePage
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+  app.commandLine.appendSwitch('disable-renderer-backgrounding');
+}
+
+const USER = app.getPath('userData');
+const FILE = path.join(USER, 'aldea.json');
+const HOOKS_DIR = path.join(USER, 'hooks');
+const LOGDIR = process.env.ALDEA_LOGDIR || USER;
+fs.mkdirSync(LOGDIR, { recursive: true });
+const LOG = path.join(LOGDIR, 'events.log');
+// ponytail: the event log (keystrokes included) is written only in AUTO/DEBUG; add rotation if it ever runs always
+const log = AUTO || DEBUG ? (s) => fs.appendFileSync(LOG, `${Date.now()} ${s}\n`) : () => {};
+const logErr = (s) => { log(s); console.error(s); };
+
+// AUTO never touches Facu's clipboard (the spike overwrote it 3 times)
+let fakeClip = '';
+const clip = AUTO
+  ? { readText: async () => fakeClip, writeText: async (s) => { fakeClip = s; } }
+  : clipboard;
+
+let data;              // aldea.json contents
+const live = new Map(); // id -> reducer record, one per terminal (dormido until woken)
+const spawned = new Map(); // id -> { at, resumed }: detects a failed --resume
+let win = null, hook = null, pending = 0, saveTimer = null, closing = false;
+
+const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
+const term = (id) => data.terminals.find((t) => t.id === id);
+const record = (t) => ({ id: t.id, kind: t.kind, state: 'dormido', tool: null, error: null, since: Date.now() });
+const withAlive = (s) => ({ ...s, alive: ptys.has(s.id) });
+
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  // a Windows EPERM/EBUSY on the rename leaves the old file intact; the next change retries
+  try { save(FILE, data); } catch (e) { logErr(`save-error ${e.code || e.message}`); }
+}
+function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
+
+function updatePending() {
+  const n = [...live.values()].filter((s) => s.state === 'attn' || s.state === 'listo').length;
+  if (n === pending) return;
+  const grew = n > pending;
+  pending = n;
+  if (AUTO || !win || win.isDestroyed()) return;
+  win.setTitle(n ? `Aldea (${n})` : 'Aldea');
+  if (grew && !win.isFocused()) win.flashFrame(true);
+}
+
+function apply(id, ev) {
+  if (!live.has(id)) return;
+  const prev = live.get(id);
+  const next = reduce(prev, ev, { now: Date.now(), isActive: data.ui.active === id, windowFocused: !!win?.isFocused() });
+  if (next === prev) return;
+  live.set(id, next);
+  log(`state ${id} ${next.state}`);
+  send('state', withAlive(next));
+  updatePending();
+}
+
+function onEvent(id, name, p) {
+  const extra = name === 'UserPromptSubmit' ? ` ${JSON.stringify(p.prompt)}` : '';
+  log(`hook ${id} ${name} ${p.tool_name ?? p.notification_type ?? ''}${extra}`);
+  const t = term(id);
+  // session_id changes with /clear and /compact: the last one is what --resume uses
+  if (name === 'SessionStart' && t && typeof p.session_id === 'string' && p.session_id !== t.sessionId) { t.sessionId = p.session_id; scheduleSave(); }
+  apply(id, { type: 'hook', name, payload: p });
+}
+
+function onInput(id, d) {
+  apply(id, { type: 'input' });
+  // Ctrl+C with a selection is consumed by the renderer, so \x03 here is always an interrupt
+  if (d === '\x1b' || d === '\x03') apply(id, { type: 'interrupt' });
+}
+
+function onExit(id, code) {
+  const s = spawned.get(id);
+  spawned.delete(id);
+  // spec §5 flow 2: a --resume that dies fast means the session is gone
+  if (s?.resumed && code !== 0 && Date.now() - s.at < 5000) apply(id, { type: 'spawnError', message: 'no se pudo retomar la sesión' });
+  else apply(id, { type: 'exit', code });
+  send('exit', { id });
+}
+
+const ptys = createPtyManager({ send, onExit, onInput, log });
+
+function spawnTerm(t, cols, rows, resumeId) {
+  let r;
+  try {
+    // rewritten on EVERY spawn: the hook port is ephemeral and changes every launch
+    const settingsPath = t.kind === 'claude' ? writeHookSettings(HOOKS_DIR, t.id, hook.port) : undefined;
+    r = ptys.spawn(t.id, { kind: t.kind, cwd: t.cwd, cols, rows, settingsPath, resumeId });
+  } catch (e) { r = { error: e.message }; }
+  if (r.ok) { spawned.set(t.id, { at: Date.now(), resumed: !!resumeId }); apply(t.id, { type: 'despertar' }); }
+  else apply(t.id, { type: 'spawnError', message: r.error });
+  return r;
+}
+
+// ---- IPC ----
+const snapshot = () => ({
+  groups: data.groups, terminals: data.terminals, layout: data.layout, ui: data.ui,
+  states: [...live.values()].map(withAlive),
+  build: Number(os.release().split('.')[2]) || 0, // the sandboxed preload can't require('os')
+});
+
+function wake(id, cols, rows) {
+  const t = term(id);
+  if (!t) return { error: `no existe: ${id}` };
+  if (ptys.has(id)) return { ok: true };
+  return spawnTerm(t, cols, rows, t.kind === 'claude' ? t.sessionId : null);
+}
+
+function restart(id, cols, rows) {
+  const t = term(id);
+  if (!t) return { error: `no existe: ${id}` };
+  ptys.kill(id); spawned.delete(id);
+  t.sessionId = null; scheduleSave();
+  return spawnTerm(t, cols, rows, null);
+}
+
+function create({ group, cwd, kind } = {}, cols, rows) {
+  if (!data.groups.some((g) => g.id === group)) return { error: `grupo no existe: ${group}` };
+  if (kind !== 'claude' && kind !== 'shell') return { error: `tipo inválido: ${kind}` };
+  if (typeof cwd !== 'string' || !cwd) return { error: 'falta la carpeta' };
+  const order = Math.max(-1, ...data.terminals.filter((x) => x.group === group).map((x) => x.order ?? 0)) + 1;
+  const t = { id: newId('t'), group, order, kind, cwd, label: null, sessionId: null };
+  data = pushRecent(data, cwd);
+  data.terminals.push(t);
+  live.set(t.id, record(t));
+  saveNow();
+  spawnTerm(t, cols, rows, null); // its state (idle or error) is pushed as a 'state' event before this resolves
+  return t;
+}
+
+function close(id) {
+  if (!term(id)) return { error: `no existe: ${id}` };
+  ptys.kill(id); spawned.delete(id);
+  data.terminals = data.terminals.filter((t) => t.id !== id);
+  live.delete(id);
+  if (data.ui.active === id) data.ui.active = null;
+  fs.rmSync(path.join(HOOKS_DIR, `${id}.json`), { force: true });
+  saveNow();
+  send('removed', { id });
+  updatePending();
+  return { ok: true };
+}
+
+const EDITABLE = { groups: ['name', 'color', 'order'], terminals: ['label', 'group', 'order'] };
+function patch(p = {}) {
+  for (const k of ['layout', 'ui']) {
+    if (!p[k] || typeof p[k] !== 'object') continue;
+    for (const key of Object.keys(p[k])) if (key in data[k]) data[k][key] = p[k][key];
+  }
+  for (const k of ['groups', 'terminals']) {
+    for (const u of Array.isArray(p[k]) ? p[k] : []) {
+      const target = data[k].find((x) => x.id === u?.id);
+      if (!target) continue;
+      if (k === 'terminals' && 'group' in u && !data.groups.some((g) => g.id === u.group)) continue; // move to a missing group
+      for (const key of EDITABLE[k]) if (key in u) target[key] = u[key];
+    }
+  }
+  scheduleSave();
+  return { ok: true };
+}
+
+const notYet = (ch) => () => ({ error: `${ch}: no implementado todavía` }); // Tasks 12: menus and groups
+
+const handlers = {
+  snapshot,
+  wake, restart, create, close, patch,
+  clipRead: () => clip.readText(),
+  pickFolder: async () => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+    return r.canceled ? null : r.filePaths[0];
+  },
+  menu: notYet('menu'), createGroup: notYet('createGroup'), deleteGroup: notYet('deleteGroup'),
+};
+for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, (_e, ...a) => fn(...a));
+
+ipcMain.on('write', (_e, id, d) => ptys.write(id, d));
+ipcMain.on('resizeAll', (_e, cols, rows) => ptys.resizeAll(cols, rows));
+ipcMain.on('ack', (_e, id, n) => ptys.ack(id, n));
+ipcMain.on('clipWrite', (_e, s) => { if (typeof s === 'string') clip.writeText(s); });
+ipcMain.on('focus', (_e, id) => {
+  if (!live.has(id)) return;
+  if (data.ui.active !== id) { data.ui.active = id; scheduleSave(); }
+  if (win?.isFocused()) apply(id, { type: 'focus' }); // spec §5 flow 3: active WITH the window focused
+});
+ipcMain.on('badge', (_e, dataUrl) => {
+  if (!win || win.isDestroyed()) return;
+  const ok = typeof dataUrl === 'string' && dataUrl.startsWith('data:image/');
+  win.setOverlayIcon(ok ? nativeImage.createFromDataURL(dataUrl) : null, ok ? `${pending} pendientes` : '');
+});
+
+// ---- window ----
+function createWindow() {
+  const b = data.layout.window;
+  win = new BrowserWindow({
+    ...(b ? { x: b.x, y: b.y, width: b.w, height: b.h } : { width: 900, height: 1600 }),
+    show: false, title: 'Aldea', backgroundColor: '#14141b',
+    // backgroundThrottling off is mandatory: hidden xterms must keep parsing and acking, or flow control stalls claude
+    webPreferences: { preload: path.join(here, '..', 'preload.cjs'), sandbox: true, backgroundThrottling: false },
+  });
+  win.on('page-title-updated', (e) => e.preventDefault()); // the title carries the pending count
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('console-message', (e) => { if (e.level === 'error') logErr(`renderer: ${e.message}`); });
   win.once('ready-to-show', () => (AUTO ? win.showInactive() : win.show()));
-  win.webContents.on('console-message', (e) => { if (e.level === 'error') console.error('renderer:', e.message); });
+  // Page Visibility is useless with throttling off: tell the renderer to pause the scene
+  win.on('minimize', () => send('minimize'));
+  win.on('restore', () => send('restore'));
+  win.on('focus', () => {
+    win.flashFrame(false);
+    if (data.ui.active) apply(data.ui.active, { type: 'focus' });
+  });
+  win.on('close', (e) => {
+    if (!closing && !AUTO && [...live.values()].some((s) => s.state === 'working')) {
+      const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Cerrar', 'Cancelar'], defaultId: 1, cancelId: 1, message: 'Hay terminales trabajando. ¿Cerrar igual?' });
+      if (r === 1) { e.preventDefault(); return; }
+    }
+    closing = true;
+    const n = win.getNormalBounds();
+    data.layout.window = { x: n.x, y: n.y, w: n.width, h: n.height };
+    ptys.killAll();
+    saveNow();
+  });
+  if (DEBUG) win.webContents.openDevTools({ mode: 'detach' });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
-  if (AUTO) win.webContents.once('did-finish-load', () => setTimeout(() => app.exit(0), 1500));
+}
+
+app.on('second-instance', () => {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show(); win.focus();
+});
+app.on('window-all-closed', () => app.quit());
+app.on('before-quit', () => { ptys.killAll(); if (data) saveNow(); });
+process.on('uncaughtException', (e) => logErr(`uncaught ${e.stack}`));
+
+app.whenReady().then(async () => {
+  if (!gotLock) return;
+  Menu.setApplicationMenu(null); // otherwise Ctrl+R reloads and Ctrl+W closes (spec 4.2)
+  data = load(FILE);
+  for (const t of data.terminals) live.set(t.id, record(t));
+  hook = await startHookServer(onEvent);
+  log(`boot pid=${process.pid} hookport=${hook.port} userData=${USER}`);
+  createWindow();
 });
