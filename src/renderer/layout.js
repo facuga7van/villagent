@@ -49,16 +49,27 @@ function buildBar() {
   tb.glyph = svg('dormido'); tb.st = 'dormido';
   tb.word = span('tb-word');
   tb.state.append(tb.glyph, tb.word);
+  tb.note = span('tb-note');
   tb.mute = span('tb-mute');
   tb.mute.title = 'silenciado · Ctrl+Shift+M';
   tb.mute.append(svg('mute'));
   bar.replaceChildren(span('tb-none', 'sin terminal activa'), tb.group, span('sep', '·'), tb.label, span('sep', '·'), tb.cwd,
-    span('sep', '·'), tb.state, span('tb-fill'), tb.mute);
+    span('sep', '·'), tb.state, span('tb-fill'), tb.note, tb.mute);
+}
+
+// a short notice for terminal `id`, at the right of the title bar: gone after `ms` or when another terminal shows
+let noteId = null, noteTimer = 0;
+export function note(text, id, ms = 6000) {
+  noteId = id; tb.note.textContent = text;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { noteId = null; renderBar(); }, ms);
+  renderBar();
 }
 
 function renderBar() {
   const { groups, terminals, list, states, active, ui } = M();
   tb.mute.hidden = !ui.muted;
+  tb.note.hidden = !noteId || noteId !== active;
   const t = terminals.find((x) => x.id === active);
   bar.classList.toggle('empty', !t);
   if (!t) { bar.title = ''; return; }

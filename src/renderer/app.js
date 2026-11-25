@@ -7,7 +7,7 @@
 //   actions      -> go(n), goId(id), next, cycle(d), newSame, newPick, create(o), close(id?), toggleCollapse, toggleMute, setVillage(f),
 //                   menu(target, id, x, y) (the context menu and its choice, Task 12)
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
-import { ordered, label, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
+import { ordered, label, numberOf, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
 import { moveTo } from '../shared/groups.js';
 import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
@@ -21,6 +21,7 @@ const api = window.api;
 const RESUME_FAILED = 'no se pudo retomar la sesión'; // same literal main.js sends on a failed --resume
 const HINT = 'Ctrl+Shift+O: nueva terminal · click derecho en la aldea: grupos';
 const PICK = 'Ctrl+1..9: ir a una terminal · Ctrl+Shift+O: nueva terminal';
+const NOT_RESUMED = 'no se pudo retomar la conversación · sesión nueva';
 const msgEl = document.querySelector('#msg span');
 
 let snap = null, list = [], flash = null, auto = false;
@@ -44,11 +45,15 @@ function showMsg(text, isError) {
   msgEl.parentElement.classList.toggle('error', !!isError);
 }
 
-// one line in the terminal area: a failed action, the active terminal's spawn error, or the first-run hint
+// one line in the terminal area: a failed action, the active terminal's spawn error (and what to do), or the first-run hint
 function renderMsg() {
-  const s = states[T.active()];
-  const err = flash ?? (s?.state === 'error' && !s.alive ? `× ${s.error}` : null);
-  showMsg(err ? `${err} · Ctrl+Shift+W: cerrar` : T.active() ? '' : snap.terminals.length ? PICK : HINT, err);
+  const id = T.active(), s = states[id];
+  if (flash) return showMsg(`× ${flash}`, true);
+  if (s?.state === 'error' && !s.alive) {
+    const n = numberOf(list, id); // go() on it retries: a restart for a failed resume, else a wake (goId)
+    return showMsg(`× ${s.error} · ${n ? `Ctrl+${n}` : 'click en su marca'} reintenta · Ctrl+Shift+W cierra`, true);
+  }
+  showMsg(id ? '' : snap.terminals.length ? PICK : HINT, false);
 }
 
 async function goId(id) {
@@ -65,8 +70,10 @@ async function goId(id) {
   waking.add(id);
   try {
     const { cols, rows } = T.size();
-    const r = await api.invoke(s?.state === 'error' && s.error === RESUME_FAILED ? 'restart' : 'wake', id, cols, rows);
+    const fresh = s?.state === 'error' && s.error === RESUME_FAILED;
+    const r = await api.invoke(fresh ? 'restart' : 'wake', id, cols, rows);
     if (r?.error && states[id]?.state !== 'error') flash = r.error;
+    else if (fresh && r?.ok) { T.view(id)?.term.reset(); layout.note(NOT_RESUMED, id); } // like choose.restart; the notice makes it visible
   } finally { waking.delete(id); }
 }
 

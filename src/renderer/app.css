@@ -24,7 +24,8 @@ body.top #village { order: -2; flex-direction: column-reverse; } /* the strip st
 .tb-state { display: flex; align-items: center; gap: 6px; }
 #titlebar > .tb-fill { flex: 1; }
 .tb-mute { display: flex; color: var(--muted); }
-.tb-mute[hidden], .tb-none { display: none; }
+#titlebar > .tb-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.tb-mute[hidden], .tb-note[hidden], .tb-none { display: none; }
 #titlebar.empty > :not(.tb-none, .tb-fill, .tb-mute) { display: none; }
 #titlebar.empty .tb-none { display: inline; color: var(--muted); }
 #titlebar.renaming > :not(.tb-group, .tb-group + .sep, .tb-fill, .tb-mute) { visibility: hidden; } /* menu.js's rename box sits there */

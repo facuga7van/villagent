@@ -7,6 +7,7 @@ import { load, save, pushRecent, newId } from './store.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
+import { windowBounds } from './bounds.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce } from '../shared/reducer.js';
@@ -16,6 +17,8 @@ import { runAuto } from './auto.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
 const DEBUG = process.env.ALDEA_DEBUG === '1';
+// AUTO phase 2 boots on the aldea.json phase 1 left in the log dir (restore across boots, auto.js)
+const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
 
 // ---- synchronous top-level setup (before any await) ----
 // AUTO: temp userData so the real aldea.json is untouched. Before the lock: the lock is per userData.
@@ -94,7 +97,7 @@ function apply(id, ev) {
 function onEvent(id, name, p, nonce) {
   const s = spawned.get(id);
   if (!s || s.nonce !== nonce) { log(`hook-stale ${id} ${name}`); return; } // a killed process (restart) or a dead one
-  const extra = name === 'UserPromptSubmit' ? ` ${JSON.stringify(p.prompt)}` : '';
+  const extra = name === 'UserPromptSubmit' ? ` ${JSON.stringify(p.prompt)}` : name === 'SessionStart' ? ` ${p.source} ${p.session_id}` : '';
   log(`hook ${id} ${name} ${p.tool_name ?? p.notification_type ?? ''}${extra}`);
   const t = term(id);
   // session_id changes with /clear and /compact: the last one is what --resume uses
@@ -249,7 +252,7 @@ ipcMain.on('badge', (_e, dataUrl, dataUrl2x) => {
 function createWindow() {
   const b = data.layout.window;
   win = new BrowserWindow({
-    ...(b ? { x: b.x, y: b.y, width: b.w, height: b.h } : { width: 900, height: 1600 }),
+    ...windowBounds(b, screen.getAllDisplays().map((d) => d.workArea), screen.getPrimaryDisplay().workArea),
     show: false, title: 'Aldea', backgroundColor: '#181425', // = --bg (theme.css): no flash before the first paint
     // backgroundThrottling off is mandatory: hidden xterms must keep parsing and acking, or flow control stalls claude
     webPreferences: { preload: path.join(here, '..', 'preload.cjs'), sandbox: true, backgroundThrottling: false },
@@ -258,7 +261,10 @@ function createWindow() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('console-message', (e) => { if (e.level === 'error') logErr(`renderer: ${e.message}`); });
-  win.once('ready-to-show', () => (AUTO ? win.showInactive() : win.show()));
+  win.once('ready-to-show', () => {
+    if (b?.maximized && !AUTO) win.maximize(); // on the display of its normal bounds
+    if (AUTO) win.showInactive(); else win.show();
+  });
   // Page Visibility is useless with throttling off: tell the renderer to pause the scene
   win.on('minimize', () => send('minimize'));
   win.on('restore', () => send('restore'));
@@ -273,7 +279,7 @@ function createWindow() {
     }
     closing = true;
     const n = win.getNormalBounds();
-    data.layout.window = { x: n.x, y: n.y, w: n.width, h: n.height };
+    data.layout.window = { x: n.x, y: n.y, w: n.width, h: n.height, maximized: win.isMaximized() };
     ptys.killAll();
     saveNow();
   });
@@ -308,6 +314,7 @@ app.whenReady().then(async () => {
   if (!gotLock) return;
   Menu.setApplicationMenu(null); // otherwise Ctrl+R reloads and Ctrl+W closes (spec 4.2)
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false)); // no camera, mic, notifications...
+  if (PHASE2) fs.copyFileSync(path.join(LOGDIR, 'seed-phase2.json'), FILE); // missing = phase 1 didn't run with this ALDEA_LOGDIR
   data = load(FILE);
   for (const t of data.terminals) live.set(t.id, record(t));
   hook = await startHookServer(onEvent);
