@@ -1,6 +1,6 @@
 # Aldea: dirección visual (Task 0, 2026-11-25)
 
-Estado: **propuesta, espera la decisión de Facu.** No se compró ni se descargó ningún pack. **Solo opciones gratis.**
+Estado: **pack elegido (Sunnyside World) y verificado sobre los archivos reales: ver §6.** Composición de la escena: provisoria (§6.5). **Solo opciones gratis.**
 
 Cómo leer las marcas: **[V]** verificado hoy en la página del pack o midiendo sus imágenes de preview. **[NV]** no verificado (dato de memoria o inferido): se confirma al descargar el pack, antes de Task 17.
 
@@ -223,3 +223,77 @@ Reglas para una edición propia: máximo 16x16, solo colores de EDG32 ya present
 3. Probar m5x7 con `ñ á é í ó ú ¿ ¡` a 16 px sin antialias.
 4. Decisión de Facu: aceptar personajes laterales (Sunnyside). Gratis no hay alternativa con 4 direcciones y oficios.
 5. Crédito en `README.md`: "Art: Sunnyside World by danieldiggle" y "Font: m5x7 by Daniel Linssen" (no obligatorio, se pone igual).
+
+## 6. Verificación sobre el pack real y mapeo (Tasks 15 + 17, 2026-11-25)
+
+Pack local, gitignored: `assets/sunnyside/pack/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/` (+ zips ARCHIVED en `assets/sunnyside/archived/`). El pack **no trae archivo de licencia**: vale el texto de la página de itch citado en 2.1 (sin entrenar IA, crédito opcional, no revender). Crédito puesto igual en `README.md`. Coordenadas y nombres en `assets/manifest.json` (se commitea: no tiene arte).
+
+### 6.1 Checklist de §5
+
+| # | Resultado |
+|---|---|
+| 1 | Confirmado. Personajes: tiras de **96x64 por frame**, figura de ~14x19 con los pies en (48, 39) (ancla) y hitbox (40, 18, 17, 22). 3 capas: `base`, 6 peinados (`shorthair`, `bowlhair`, `curlyhair`, `longhair`, `mophair`, `spikeyhair`), `tools`. Frames: idle 9, walk 8, waiting 9, doing 8, hammering 23, mining 10, axe 10, dig 13, carry 8, hurt 8, run 8, jump 9, roll 10, attack 10, casting 15, caught 10, reeling 13, swimming 12, watering 5, death 13. Goblin: mismas animaciones (ojo: `spr_idle_strip9` y `spr_waiting_strip9` tienen 8 frames reales, y `spr_hammering_strip23` mide 960x192: otra grilla). Esqueleto aparte. Ave: `spr_deco_bird_01_strip4` 16x16 (paloma/gaviota blanca, sí es sprite separado). Cartel: `UI/label_left/middle/right` (13 px de alto). **No hay banderas.** Casas: casitas completas de 32x56 (+ remate de 32x11) en 5 techos: azul, verde, naranja, rojo, violeta. |
+| 2 | La UI es 97 % ENDESGA 32 exacto. Tileset: 32 % exacto + tonos propios del autor (`#c58a63`, `#b27760`, `#d1b392`, `#5a3737`: maderas y tierra). Personajes: 30 % exacto + 27 % a ±1 de un color EDG32 (gemelos tipo `#e8ad7d`/`#e8ac7d`): el swap de paleta tolera ±3 por canal. 4.1 queda válido. |
+| 3 | m5x7 (CC0, bajado de managore.itch.io, `assets/fonts/m5x7.ttf`) trae ñ, Ñ, á é í ó ú, ¿ ¡. Se usa a 16 px = 1 píxel de fuente por píxel lógico, rasterizado y umbralizado (alfa ≥ 50 %): sin bordes antialias (verificado en capturas: cada bloque de 3x3 / 4x4 es de un solo color, también a 125 %). |
+| 4 | Sigue pendiente de Facu: personajes de perfil (solo izquierda/derecha, espejados). |
+| 5 | Hecho en `README.md`. |
+
+### 6.2 Estados → arte del pack
+
+| Estado | Arte |
+|---|---|
+| idle | `walk` (8) al caminar, `idle` frame 0 quieto; cada tanto una variación: `idle` entero o `waiting` **sin la capa tools** (en el pack `waiting` es pescar: la capa tools trae la caña) |
+| Bash | `mining` (10 frames: golpe con chispas) + yunque `prop.anvil` (tileset 595,286, 29x18). **Desvío del pedido:** `hammering` es un mazo de madera gigante que se arrastra y gira 70 px (23 frames): no se lee como "martillar en el yunque". Cambiarlo es una línea del manifest |
+| Edit / Write / MultiEdit / NotebookEdit | `doing` (polvito de las manos) + mesa `prop.table` (797,574, 22x27) |
+| Read / Grep / Glob | `waiting` sin tools (mano extendida) + estante con libros `prop.shelf` (720,530, 16x22) |
+| WebFetch / WebSearch | `waiting` sin tools + el ave del pack al lado (4 frames a 4 fps) |
+| Agent / Task | `doing` + un **goblin** del pack en `doing` al lado, mirándolo: el aprendiz |
+| otra tool (MCP...) | `doing` + barril `prop.barrel` (641,256, 14x16) |
+| attn | quieto + globo blanco del pack (9-slice `w_box`) con el `!` del pack (`expression_alerted`, 4x9) |
+| listo | quieto + globo con el ✓ del pack (`confirm`, 12x11) |
+| error | quieto + globo con la ✗ del pack (`cancel`, 11x11) + humo `chimneysmoke_01` (15x37, 30 frames) al costado |
+| dormido | frame 0 de `idle`, cada color un paso abajo en su rampa EDG32, `z` de m5x7 blanca con contorno que sube 1 px por frame (2 fps); junto a su casa (2 por lado) y, si no entran, en la primera fila de pasto |
+| activo | número invertido (fondo tinta, dígito blanco) + el puntero blanco del pack (`indicator`, 8x6) sobre la cabeza |
+| número 1-9 | m5x7 en tinta sobre una plaquita `w_box` 9-slice bajo los pies |
+
+Los globos nunca tapan el nombre de un grupo: el aldeano que se frena con globo busca un lugar donde el globo no pise ningún cartel, y si no puede (movimiento reducido), el globo va debajo de su número.
+
+Edificios: la casita del pack con el techo de pack más cercano al Okabe-Ito del grupo: naranja `#E69F00` → naranja, celeste `#56B4E9` → azul, verde `#009E73` → verde, bermellón `#D55E00` → rojo, rosa `#CC79A7` → violeta. Tres por **swap de paleta por rampas** dentro de EDG32: amarillo `#F0E442` (naranja → `#fee761/#feae34/#f77622`), azul `#0072B2` (azul → `#124e89`), gris `#BBBBBB` (azul → grises). El color del grupo nunca cambia: va puro en el chip del cartel.
+
+Variedad: 6 peinados x 3 tonos de piel (swap: original, claro `#e8b796/#e4a672/#c28569`, oscuro `#b86f50/#945542/#733e39`) = 18, elegido por hash del id (sin repetir mientras queden combinaciones).
+
+### 6.3 Piezas hechas a mano (todas mínimas, misma grilla y paleta)
+
+- **Chip de color del grupo**: cuadrado de 5x5 en el Okabe-Ito del grupo con contorno de 1 px `#181425`, dentro del cartel del pack.
+- **Cola del globo**: las filas 6-8 (columnas 2-4) de `expression_chat` del pack, con su contorno `#262b44` pasado a `#181425` para empatar con `w_box`. Kitbash, no dibujo.
+- **Número activo invertido**: rectángulo plano tinta con borde blanco de 1 px (no hay caja oscura en el pack).
+- **Flash del `!`**: el relleno `#c0cbdc` del globo pasa a `#fee761` (swap), 2 por segundo. Sin glow.
+- **Pop-in de los globos**: no es el "squash" de 2 frames del plan: el `!` mide 4x9 y achatarlo exigía redibujar frames. Entra desde 3 px abajo, 2 px de rebote arriba, en su lugar (2 frames a 8 fps), y después rebota 1 px.
+- **Aparición de la mesa**: el prop sale del suelo (recortado en la línea del piso: casi enterrado, 2 px hundido, en su lugar; 3 frames a 8 fps).
+- Respaldo procedural (solo si falta el pack): bloques con contorno y los glifos 7x7 de la tira. Avisa una vez por clave en consola.
+
+### 6.4 Inventario del pack para lotes (insumo del generador procedural)
+
+Tileset `Tileset/spr_tileset_sunnysideworld_16px.png` (1024x1024, grilla 16) salvo que se diga otra cosa. Coordenadas x,y,w,h.
+
+- **Casas completas**: casita 32x56 + remate 32x11 (va 3 px dentro del pico) en azul (520,168 / 520,149), verde (520,296 / 277), naranja (520,424 / 405), rojo (520,552 / 533), violeta (520,680 / 661). Con remate: 32x59.
+- **Kits modulares de casa grande** (techos azul/verde/naranja en el cuadrante 1, x 288-510, y 140-500; rojo/violeta en y 512-760): paredes, aleros, techos a dos aguas, torres de 32x99, puertas. Encajan, pero tienen celdas marcadoras en cian: requieren armado a mano (riesgo).
+- **Molino**: `Elements/Other/spr_deco_windmill_strip9` 112x112, 9 frames (también con sombra). Grande: un lote propio.
+- **Cercas de madera**: postes y travesaños sueltos en (592-680, 0-60): poste vertical 8x29 (596,48), tramos horizontales, esquinas, portón (592,74 32x31). **Muro de piedra** gris (704,17 64x78) con piezas.
+- **Cultivos** (`Elements/Crops`): beetroot, cabbage, carrot, cauliflower, kale, parsnip, potato, pumpkin, radish, sunflower, wheat, 6 etapas cada uno (5x5 a 16x16) + `soil`, `seeds_generic`, `rock`, `wood`, `crate_base/top`, `egg`, `fish`, `milk`. En el tileset también hay brotes y cosechas (770-1010, 160-280).
+- **Animales** (`Elements/Animals`, 4 frames): gallina 32x32, vaca 32x32, chancho 32x32, oveja 32x32, pato 16x16, ave 16x16; `blinking` 16x16 (ojitos en la oscuridad).
+- **Árboles y plantas**: arbusto 24x21 (788,22), con frutos rojos (788,54) y naranjas (788,86), pinos 14x35 (833,61) y 18x35 (823,100), copa de bosque (816,16 32x32), árboles animados `spr_deco_tree_01` 34x32 y `_02` 28x43 (4 frames), hongos azules/rojos (4 frames), flores de 4-7 px (512-560, 18-45), matas 15x13 (433-496, 18), tocón (512,65).
+- **Rocas y minerales**: rocas chicas (512-545, 65-77), pilas de roca/ore 26x25 y 24x22 en gris, azul, oro, liso (787-845, 305-500), marcos de mina 42x96 en 4 colores (566-752, 368), vagoneta y rieles (770-810, 100-140).
+- **Pozos**: de piedra 20x25 (598,311), con techito 20x40 (646,307). Fogata (596,343 23x20).
+- **Herrería**: yunque 29x18 (595,286), pileta de templado (596,272), horno de piedra (626,256 y 666,274 16x27), barriles y baldes (595-655, 256-272), brillo de forja (576,474 79x27).
+- **Carteles y madera**: poste-cartel 12x22 (690,158), tabla 20x13 (718,162), cajones 16x29 y pila 32x32 (600,152 / 624,144), escalera de mano (672,185), escalones (605,192), puestos de mercado con toldo rojo 24x48 (604,592 / 605,654), mostradores (720,197 48x27).
+- **Muebles** (cuadrante 4): cama 35x24 (624,536), alfombras 41x42 y 24x24, mesas 12x26 y 22x27, banco 24x13 (652,611), estantes/alacenas 16x22 x5 (672,530), macetas, girasol en maceta, jarrones.
+- **Lápidas y estatuas**: lápidas de 9-14 px (690-765, 240-285), estatuas en pedestal 64x55 (704,292).
+- **Suelo**: pasto liso `#63c74d` (16,16), pasto con detalle (16-96, 32-64), tierra con piedritas (144-192, 112-144), bordes de pasto superpuestos (64-128, 112-144), arena, agua, puentes y pasarelas de madera (filas 9-13), acantilados, nubes.
+- **VFX**: humo de chimenea x5 (`chimneysmoke_01..05`, 30 frames, 10-24 px de ancho), fuego x2 (5x10, 8x12, 4 frames), brillo x2 (7x7).
+- **UI**: globos 9-slice x3 (`dt`, `lt`, `w`), cartel de madera (3 piezas), `!`, `?`, ✓, ✗, globo de charla, corazón, caritas, esquinas de selección 8x9, puntero 8x6, cursores, íconos de herramientas (hacha, pico, pala, regadera, martillo, caña, espada), barras de progreso (azul, verde, roja), lupa, reloj de arena, cronómetro.
+- **Archivados**: `SUNNYSIDE_WORLD_BUILDINGS_V0.01` (piezas WIP de techo azul, escalera, tablones: nada nuevo), `CHARACTERS_PARTS_V0.3.1` (las mismas capas que V2.1 + el `.aseprite` de origen), `CROPS_V0.01`, tilesets beta. No suman piezas nuevas para lotes.
+
+### 6.5 Composición: provisoria
+
+Facu vio las capturas: el mapa queda vacío (mitad de abajo de pasto plano, casas solas sin terreno, aldeanos amontonados en la calle). La composición se reemplaza por un generador procedural de lotes (casa + cerca + huerta + props por grupo, con RNG sembrado, bordes densos y un claro para los aldeanos). La interfaz ya está: `src/shared/village.js` `layout(groups, counts, w, h, seed, measure) -> { width, street, lots, walkAreas, decor }`; la versión actual es la primera implementación.
