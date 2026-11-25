@@ -37,12 +37,17 @@ body.top #village { order: -2; flex-direction: column-reverse; } /* the strip st
 #divider:hover::before { background: var(--muted); }
 #guide { position: fixed; left: 0; right: 0; height: var(--px); background: var(--text-strong); pointer-events: none; z-index: 20; }
 
-/* ---- village: the strip, then the scene (Chunk 3 puts the canvas here, on --grass) ---- */
+/* ---- village: the strip, then the scene ---- */
 #village { flex: none; display: flex; flex-direction: column; height: clamp(28px, calc(var(--village, 0.3) * 100vh), 60vh); background: var(--bg); }
 body.collapsed #village { height: 28px; }
-/* ponytail: placeholder until Chunk 3's scene; delete with it */
-#soon { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--muted); border-top: var(--px) solid var(--border); }
-body.top #soon { border-top: 0; border-bottom: var(--px) solid var(--border); }
+/* the scene (scene.js): a canvas in device pixels, blitted at an integer scale; grass under the leftover sliver */
+#scene { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--grass); }
+#scene canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+body.collapsed #scene { display: none; }
+/* the hover tooltip: same HUD as the rename box (flat surface, one --px line, square, chrome font) */
+#scene-tip { position: fixed; z-index: 25; pointer-events: none; white-space: nowrap; padding: 4px 6px; font: 12px/1 var(--chrome-font);
+  color: var(--text); background: var(--surface); border: var(--px) solid var(--border); }
+#scene-tip[hidden] { display: none; }
 
 #strip { flex: none; height: 28px; box-sizing: border-box; padding: 0 4px 0 12px; display: flex; align-items: stretch; gap: 16px; background: var(--bg); }
 #strip .groups { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 20px; overflow-x: auto; scrollbar-width: none; }

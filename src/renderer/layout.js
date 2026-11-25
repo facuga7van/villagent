@@ -2,6 +2,7 @@
 import { svg, stateOf, stateWord, clampVillage } from './glyphs.js';
 import { label } from '../shared/order.js';
 import * as strip from './strip.js';
+import * as scene from './scene/scene.js';
 
 const body = document.body;
 const bar = document.getElementById('titlebar');
@@ -15,6 +16,7 @@ export function init({ model, onChange, actions, T: t }) {
   buildBar();
   divider();
   strip.init({ model, onChange, actions });
+  scene.init({ model, onChange, actions }).catch((e) => console.error(e)); // the art loads in the background: the terminal never waits on it
   // one line: cheap enough on every change; a state change only matters here for the active terminal
   onChange((id) => { if (id && id !== T.active()) return; applyLayout(); renderBar(); });
   applyLayout(); renderBar();

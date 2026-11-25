@@ -18,6 +18,7 @@ import { svg } from './glyphs.js';
 import * as sound from './sound.js';
 import * as badge from './badge.js';
 import * as menu from './menu.js';
+import * as scene from './scene/scene.js';
 
 const api = window.api;
 const HINT = 'Ctrl+Shift+O: nueva terminal · click derecho en la aldea: grupos';
@@ -52,9 +53,8 @@ function renderMsg() {
   if (flash) return showMsg(flash, true);
   if (s?.state === 'error' && !s.alive) {
     // go() on it: a fresh restart for a failed resume, else a wake that retries (goId)
-    // Task 15: "marca" becomes "aldeano" when the scene replaces the strip
     const n = numberOf(list, id), what = s.error === RESUME_FAILED ? 'empieza de cero' : 'reintenta';
-    return showMsg(`${s.error} · ${n ? `Ctrl+${n}` : 'click en su marca'} ${what} · Ctrl+Shift+W cierra`, true);
+    return showMsg(`${s.error} · ${n ? `Ctrl+${n}` : 'click en su aldeano'} ${what} · Ctrl+Shift+W cierra`, true);
   }
   showMsg(id ? '' : snap.terminals.length ? PICK : HINT, false);
 }
@@ -194,8 +194,14 @@ window.__t = {
   scrollLines: (id, n) => T.view(id)?.term.scrollLines(n),
   create: (o) => actions.create(o),
   showMs: () => showMs.splice(0),
-  villager: () => null, // the scene arrives in Chunk 3
-  frames: () => null,
+  villager: (i) => scene.point(i), // the i-th villager (0-based, Aldea order) as a client point, or null
+  grass: () => scene.grassPoint(),
+  house: (gid) => scene.housePoint(gid),
+  frames: () => scene.frameCount(),
+  scene: () => scene.info(),
+  villagers: () => scene.villagers(),
+  // the visual review gate only: a fake reducer record through the same path as main's 'state' (AUTO only, like all of __t)
+  fakeState: (r) => { states[r.id] = r; changed(r.id); },
   sounds: () => ({ ...sounds }),
   badge: (n) => (n === undefined ? badge.lastBadge() : badge.render(n)),
   // renders both voices offline (silent): proof the synthesis runs, plus the real context's state, never played
