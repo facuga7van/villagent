@@ -10,7 +10,11 @@ test('scale uses device pixels', () => {
   assert.equal(scale(1080, 1), 3);
   assert.equal(scale(1440, 1), 4);
   assert.equal(scale(864, 1.25), 3);
-  assert.equal(scale(100, 1), 2);
+  assert.equal(scale(100, 1), 1);
+  // capped by the height: a landscape 1920x1080 window at 30% (324 css px, minus the 28 px strip)
+  assert.equal(scale(1920, 1, 296, 118), 2);
+  assert.equal(scale(1440, 1, 236, 118), 2); // the clamped 1440x883 window
+  assert.equal(scale(1440, 1, 100, 118), 0); // too short even at 1x: strip only
 });
 
 test('zones cover the width in order, respect minimum, integers, building on top, walk inside', () => {
