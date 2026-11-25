@@ -95,8 +95,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
   const sessionOf = async (id) => (await fromMain()).terminals.find((t) => t.id === id)?.sessionId;
   // the session id logged by `hook <id> SessionStart <source> <session_id>` since t0, or null
   const sessionStart = async (id, source, t0, ms = 30000) => {
-    if (!(await waitLog(new RegExp(`hook ${id} SessionStart ${source} `), t0, ms))) return null;
-    return since(t0).find((l) => l.includes(`hook ${id} SessionStart ${source} `)).split(' ').pop();
+    const re = new RegExp(`hook ${id} SessionStart +${source} `); // two spaces: the empty tool slot
+    if (!(await waitLog(re, t0, ms))) return null;
+    return since(t0).find((l) => re.test(l)).split(' ').pop();
   };
   const markClass = (id) => js(`document.querySelector('.mark[data-id=${q(id)}]')?.className ?? null`);
   const rect = (sel) => js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
