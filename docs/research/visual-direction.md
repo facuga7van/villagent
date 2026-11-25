@@ -243,20 +243,20 @@ Pack local, gitignored: `assets/sunnyside/pack/Sunnyside_World_ASSET_PACK_V2.1/S
 | Estado | Arte |
 |---|---|
 | idle | `walk` (8) al caminar, `idle` frame 0 quieto; cada tanto una variación: `idle` entero o `waiting` **sin la capa tools** (en el pack `waiting` es pescar: la capa tools trae la caña) |
-| Bash | `mining` (10 frames: golpe con chispas) + yunque `prop.anvil` (tileset 595,286, 29x18). **Desvío del pedido:** `hammering` es un mazo de madera gigante que se arrastra y gira 70 px (23 frames): no se lee como "martillar en el yunque". Cambiarlo es una línea del manifest |
+| Bash | `mining` (10 frames) **sin el barrido ni las chispas** (están en la capa base en `#eaeff7`, `#c0cbdc`, `#fee761`, colores que el cuerpo no usa: se borran al armar la tira) + yunque `prop.anvil` (tileset 595,286, 29x18). **Desvío del pedido:** `hammering` es un mazo de madera gigante que se arrastra y gira 70 px (23 frames): no se lee como "martillar en el yunque". Cambiarlo es una línea del manifest |
 | Edit / Write / MultiEdit / NotebookEdit | `doing` (polvito de las manos) + mesa `prop.table` (797,574, 22x27) |
 | Read / Grep / Glob | `waiting` sin tools (mano extendida) + estante con libros `prop.shelf` (720,530, 16x22) |
 | WebFetch / WebSearch | `waiting` sin tools + el ave del pack al lado (4 frames a 4 fps) |
 | Agent / Task | `doing` + un **goblin** del pack en `doing` al lado, mirándolo: el aprendiz |
 | otra tool (MCP...) | `doing` + barril `prop.barrel` (641,256, 14x16) |
-| attn | quieto + globo blanco del pack (9-slice `w_box`) con el `!` del pack (`expression_alerted`, 4x9) |
+| attn | quieto + el globo `w_box` en tono **naranja** (relleno `#feae34`, brillo `#fee761`) de 18x19, el más grande, con el `!` del pack pasado a blanco; titila al tono un paso abajo (`#f77622`) |
 | listo | quieto + globo con el ✓ del pack (`confirm`, 12x11) |
 | error | quieto + globo con la ✗ del pack (`cancel`, 11x11) + humo `chimneysmoke_01` (15x37, 30 frames) al costado |
-| dormido | frame 0 de `idle`, cada color un paso abajo en su rampa EDG32, `z` de m5x7 blanca con contorno que sube 1 px por frame (2 fps); junto a su casa (2 por lado) y, si no entran, en la primera fila de pasto |
-| activo | número invertido (fondo tinta, dígito blanco) + el puntero blanco del pack (`indicator`, 8x6) sobre la cabeza |
-| número 1-9 | m5x7 en tinta sobre una plaquita `w_box` 9-slice bajo los pies |
+| dormido | frame 0 de `idle`, cada color un paso abajo en su rampa EDG32; "z z z" en loop: Z de 5 px, z de 4 y z de 3 dibujadas a mano, salen de atrás de la cabeza una cada medio segundo, suben y bajan por la rampa gris (`#ffffff` → `#c0cbdc` → `#8b9bb4`) hasta desaparecer; 8 fps, 1,5 s por ciclo, desfasado entre durmientes; con movimiento reducido, una z quieta. Junto a su casa (2 por lado) y, si no entran, en la primera fila de pasto |
+| activo | su número en placa blanca con dígito tinta + el puntero blanco del pack (`indicator`, 8x6) sobre la cabeza |
+| número 1-9 | m5x7 `#c0cbdc` sobre una placa oscura (`#262b44`, contorno `#181425`, los colores del chrome) bajo los pies |
 
-Los globos nunca tapan el nombre de un grupo: el aldeano que se frena con globo busca un lugar donde el globo no pise ningún cartel, y si no puede (movimiento reducido), el globo va debajo de su número.
+Nada tapa el nombre de un grupo: el aldeano que se frena con globo busca un lugar donde el globo no pise ningún cartel (si la zona está llena, solo cuenta eso); si no puede moverse (movimiento reducido), el globo va debajo de su número. El humo y las z que pisarían un cartel no se dibujan.
 
 Edificios: la casita del pack con el techo de pack más cercano al Okabe-Ito del grupo: naranja `#E69F00` → naranja, celeste `#56B4E9` → azul, verde `#009E73` → verde, bermellón `#D55E00` → rojo, rosa `#CC79A7` → violeta. Tres por **swap de paleta por rampas** dentro de EDG32: amarillo `#F0E442` (naranja → `#fee761/#feae34/#f77622`), azul `#0072B2` (azul → `#124e89`), gris `#BBBBBB` (azul → grises). El color del grupo nunca cambia: va puro en el chip del cartel.
 
@@ -266,8 +266,10 @@ Variedad: 6 peinados x 3 tonos de piel (swap: original, claro `#e8b796/#e4a672/#
 
 - **Chip de color del grupo**: cuadrado de 5x5 en el Okabe-Ito del grupo con contorno de 1 px `#181425`, dentro del cartel del pack.
 - **Cola del globo**: las filas 6-8 (columnas 2-4) de `expression_chat` del pack, con su contorno `#262b44` pasado a `#181425` para empatar con `w_box`. Kitbash, no dibujo.
-- **Número activo invertido**: rectángulo plano tinta con borde blanco de 1 px (no hay caja oscura en el pack).
-- **Flash del `!`**: el relleno `#c0cbdc` del globo pasa a `#fee761` (swap), 2 por segundo. Sin glow.
+- **Placas de número**: rectángulos planos (contorno `#181425`, relleno `#262b44`, la activa `#ffffff`): no hay caja oscura en el pack.
+- **Globo del `!`**: el `w_box` del pack con swap a naranja; el `!` del pack con sus amarillos pasados a blanco. Titila por swap (`#feae34` ↔ `#f77622`), 2 por segundo. Sin glow.
+- **"z z z"**: tres glifos de 5x5, 4x4 y 3x3 con contorno de 1 px `#181425`, en grises de la rampa.
+- **MINING sin efectos**: se borran del `base` los píxeles del barrido y las chispas (por color); el pico y el cuerpo quedan intactos.
 - **Pop-in de los globos**: no es el "squash" de 2 frames del plan: el `!` mide 4x9 y achatarlo exigía redibujar frames. Entra desde 3 px abajo, 2 px de rebote arriba, en su lugar (2 frames a 8 fps), y después rebota 1 px.
 - **Aparición de la mesa**: el prop sale del suelo (recortado en la línea del piso: casi enterrado, 2 px hundido, en su lugar; 3 frames a 8 fps).
 - Respaldo procedural (solo si falta el pack): bloques con contorno y los glifos 7x7 de la tira. Avisa una vez por clave en consola.
@@ -296,4 +298,4 @@ Tileset `Tileset/spr_tileset_sunnysideworld_16px.png` (1024x1024, grilla 16) sal
 
 ### 6.5 Composición: provisoria
 
-Facu vio las capturas: el mapa queda vacío (mitad de abajo de pasto plano, casas solas sin terreno, aldeanos amontonados en la calle). La composición se reemplaza por un generador procedural de lotes (casa + cerca + huerta + props por grupo, con RNG sembrado, bordes densos y un claro para los aldeanos). La interfaz ya está: `src/shared/village.js` `layout(groups, counts, w, h, seed, measure) -> { width, street, lots, walkAreas, decor }`; la versión actual es la primera implementación.
+Facu vio las capturas: el mapa queda vacío (mitad de abajo de pasto plano, casas solas sin terreno, aldeanos amontonados en la calle). La composición se reemplaza por un generador procedural de lotes (casa + cerca + huerta + props por grupo, con RNG sembrado, bordes densos y un claro para los aldeanos). La interfaz ya está: `src/shared/village.js` `layout(groups, counts, w, h, seed, measure) -> { width, ground, objects, walkAreas, lots, labels }` (`measure.size(name)` da los tamaños del arte; `objects` por punto de pie, mezclados con los aldeanos en el orden por y; `walkAreas[g]` puede ser un rect o una lista de rects) y `minHeight(measure)`, con la que la escena elige su escala. La versión actual es la primera implementación. El comportamiento de los aldeanos vive en `src/shared/villagers.js` (puro, tiempo inyectado, con tests).
