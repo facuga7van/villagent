@@ -1,5 +1,5 @@
 // xterm views (ported from the spike renderer): one visible at a time, ONE WebGL context, one shared cols x rows.
-import { aldeaKey } from './keys.js';
+import { aldeaKey, fires } from './keys.js';
 
 const termsEl = document.getElementById('terms');
 const views = new Map(); // id -> { id, term, fit, el, webgl, lastSel, lastSelTs, pasteGuard }
@@ -22,17 +22,11 @@ export function init(o) {
     if (v) v.term.write(data, ack); else ack();
   });
   new ResizeObserver(() => { if (!dragging) fitVisible(); }).observe(termsEl);
-  // no terminal (first run) or focus outside xterm. xterm doesn't stop propagation: without this guard every key fires twice
-  document.addEventListener('keydown', (ev) => {
-    if (ev.defaultPrevented) return;
-    const k = aldeaKey(ev);
-    if (k) { ev.preventDefault(); onAction(k); }
-  });
 }
 
 export const active = () => activeId;
 export const view = (id) => views.get(id);
-export const setDragging = (b) => { dragging = !!b; };
+export const setDragging = (b) => { dragging = !!b; if (!dragging) fitVisible(); }; // the size applies on release
 export const focusActive = () => views.get(activeId)?.term.focus();
 
 // the shared PTY size; before any view exists, measured with a throwaway xterm
@@ -72,8 +66,11 @@ export function ensureView(id) {
   term.onSelectionChange(() => { const s = term.getSelection(); if (s) { v.lastSel = s; v.lastSelTs = Date.now(); } });
   // Claude emits OSC 52 when a drag-select is released (it owns the mouse): honor it (Consomni 90cbfd4)
   term.parser.registerOscHandler(52, (data) => {
-    const b64 = data.slice(data.indexOf(';') + 1);
-    if (b64 && b64 !== '?') api.send('clipWrite', new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
+    // bad base64 throws inside xterm's parser: that terminal would stop forever and flow control would pause its PTY
+    try {
+      const b64 = data.slice(data.indexOf(';') + 1);
+      if (b64 && b64 !== '?') api.send('clipWrite', new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
+    } catch {}
     return true;
   });
   term.attachCustomKeyEventHandler((ev) => onKey(v, ev));
@@ -86,7 +83,7 @@ function onKey(v, ev) {
   const k = aldeaKey(ev);
   if (k) {
     ev.preventDefault();
-    if (ev.type === 'keydown') onAction(k);
+    if (fires(ev, k)) onAction(k);
     return false;
   }
   const plain = !ev.shiftKey && !ev.altKey && !ev.metaKey;
@@ -103,12 +100,16 @@ function onKey(v, ev) {
     if (s) { api.send('clipWrite', s); v.term.clearSelection(); v.lastSel = null; return false; }
     return true;
   }
-  // Ctrl+V: explicit bracketed paste, trailing newline stripped, so a paste never submits (Consomni 4e88a58)
-  if (ev.ctrlKey && ev.code === 'KeyV') {
+  // Ctrl+V: explicit paste, trailing newline stripped, so a paste never submits (Consomni 4e88a58).
+  // Bracketed only when the app turned mode 2004 on (claude does); otherwise ConPTY/PowerShell would see a stray [200~
+  if (ev.ctrlKey && !ev.altKey && ev.code === 'KeyV') {
     ev.preventDefault();
     if (ev.type === 'keydown') {
       v.pasteGuard = Date.now();
-      api.invoke('clipRead').then((txt) => { const c = (txt || '').replace(/[\r\n]+$/, ''); if (c) api.send('write', v.id, '\x1b[200~' + c + '\x1b[201~'); });
+      api.invoke('clipRead').then((txt) => {
+        const c = (txt || '').replace(/\x1b\[20[01]~/g, '').replace(/[\r\n]+$/, ''); // the clipboard can't close the bracket early
+        if (c) api.send('write', v.id, v.term.modes.bracketedPasteMode ? '\x1b[200~' + c + '\x1b[201~' : c);
+      });
     }
     return false;
   }
@@ -125,11 +126,12 @@ export function show(id) {
     if (a) { a.el.style.display = 'none'; a.webgl?.dispose(); a.webgl = null; }
     activeId = id;
     v.el.style.display = '';
+    let w = null;
     try {
-      const w = new WebglAddon.WebglAddon();
+      w = new WebglAddon.WebglAddon();
       w.onContextLoss(() => { w.dispose(); if (v.webgl === w) v.webgl = null; });
       v.term.loadAddon(w); v.webgl = w;
-    } catch (e) { console.warn(`webgl-fail ${e.message}`); } // falls back to the DOM renderer
+    } catch (e) { w?.dispose(); console.warn(`webgl-fail ${e.message}`); } // falls back to the DOM renderer
     api.send('focus', id);
   }
   // the first size was measured with the DOM renderer; WebGL rounds cells differently: fit once for real
@@ -140,11 +142,11 @@ export function show(id) {
 // fit the visible view, give every other view the same size, and tell main (debounced, deduped)
 export function fitVisible() {
   const v = views.get(activeId);
-  if (!v) return;
+  if (!v) { fitted = false; return; } // no view left: the next show() fits again
+  if (!termsEl.clientWidth || !termsEl.clientHeight) return; // minimized/collapsed: FitAddon would say 2x1 and shrink every PTY
   fitted = true;
   v.fit.fit();
   const { cols, rows } = v.term;
-  if (cols <= 0 || rows <= 0) return;
   if (shared?.cols !== cols || shared?.rows !== rows) v.webgl?.clearTextureAtlas();
   shared = { cols, rows };
   for (const o of views.values()) if (o !== v && (o.term.cols !== cols || o.term.rows !== rows)) o.term.resize(cols, rows);

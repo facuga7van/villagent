@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aldeaKey } from '../src/renderer/keys.js';
+import { aldeaKey, fires } from '../src/renderer/keys.js';
 
 const k = (code, mods = '') => aldeaKey({ code, ctrlKey: mods.includes('c'), shiftKey: mods.includes('s'), altKey: mods.includes('a'), metaKey: false });
 
@@ -18,4 +18,15 @@ test('everything else goes to the PTY', () => {
   assert.equal(k('Digit1', 'ca'), null); // AltGr = Ctrl+Alt
   assert.equal(k('KeyC', 'cs'), null);
   assert.equal(k('Digit1', ''), null);
+});
+
+test('auto-repeat acts only for navigation', () => {
+  const ev = (type, repeat) => ({ type, repeat });
+  assert.equal(fires(ev('keydown', false), ['close']), true);
+  assert.equal(fires(ev('keydown', true), ['close']), false);
+  assert.equal(fires(ev('keydown', true), ['newSame']), false);
+  assert.equal(fires(ev('keydown', true), ['cycle', 1]), true);
+  assert.equal(fires(ev('keydown', true), ['go', 2]), true);
+  assert.equal(fires(ev('keyup', false), ['go', 2]), false);
+  assert.equal(fires(ev('keypress', false), ['close']), false);
 });

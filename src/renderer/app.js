@@ -1,5 +1,13 @@
 // Boot, state cache and actions. Every action ends with the keyboard back in the active terminal (spec §4.1).
+//
+// 8b contract: app.js is the ONLY entry and nothing imports it (top-level await + an import cycle = TDZ errors).
+// app.js imports layout.js / strip.js and, after boot, calls `layout.init({ model, onChange, actions, T })`:
+//   model()      -> { groups, terminals, layout, ui, list, states, active }
+//   onChange(cb) -> unsubscribe; cb(id) = that terminal's state changed, cb(null) = anything else
+//   actions      -> go(n), goId(id), next, cycle(d), newSame, newPick, create(o), close, toggleCollapse, toggleMute
+//   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
 import { ordered, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
+import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
 
 const api = window.api;
@@ -13,23 +21,25 @@ const states = {}; // id -> reducer record (+alive); accepts ids it doesn't know
 const waking = new Set();
 const subs = new Set();
 
-// for 8b (title bar, strip, scene): read the model, subscribe to changes (id = one terminal's state, null = anything)
-export const model = () => ({ ...snap, list, states, active: T.active() });
-export function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
+const model = () => ({ ...snap, list, states, active: T.active() });
+function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
 function changed(id = null) { if (!snap) return; renderMsg(); for (const cb of subs) cb(id); }
 
 const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
 const firstGroup = () => [...snap.groups].sort((a, b) => a.order - b.order)[0]?.id;
 
+function showMsg(text, isError) {
+  msgEl.textContent = text;
+  msgEl.parentElement.hidden = !text;
+  msgEl.parentElement.classList.toggle('error', !!isError);
+}
+
 // one line in the terminal area: a failed action, the active terminal's spawn error, or the first-run hint
 function renderMsg() {
   const s = states[T.active()];
   const err = flash ?? (s?.state === 'error' && !s.alive ? `× ${s.error}` : null);
-  const text = err ? `${err} · Ctrl+Shift+W: cerrar` : T.active() ? '' : snap.terminals.length ? PICK : HINT;
-  msgEl.textContent = text;
-  msgEl.parentElement.hidden = !text;
-  msgEl.parentElement.classList.toggle('error', !!err);
+  showMsg(err ? `${err} · Ctrl+Shift+W: cerrar` : T.active() ? '' : snap.terminals.length ? PICK : HINT, err);
 }
 
 async function goId(id) {
@@ -60,9 +70,11 @@ async function create(o) {
   return r;
 }
 
-function toggle(section, key) {
-  snap[section][key] = !snap[section][key];
-  return api.invoke('patch', { [section]: { [key]: snap[section][key] } });
+async function toggle(section, key) {
+  const v = !snap[section][key];
+  snap[section][key] = v;
+  try { await api.invoke('patch', { [section]: { [key]: v } }); }
+  catch (e) { snap[section][key] = !v; throw e; } // main didn't take it: the UI must not lie
 }
 
 const raw = {
@@ -87,34 +99,17 @@ const raw = {
 };
 
 // every action: clear the last message, run, then focusActive() and repaint
-export const actions = Object.fromEntries(Object.entries(raw).map(([k, fn]) => [k, async (...a) => {
+const actions = Object.fromEntries(Object.entries(raw).map(([k, fn]) => [k, async (...a) => {
+  if (!snap) return null; // before boot
   flash = null;
   try { return await fn(...a); } catch (e) { flash = e.message; console.error(e); } finally { T.focusActive(); changed(); }
 }]));
+const run = ([name, arg]) => actions[name](arg);
 
-api.on('state', (r) => { states[r.id] = r; changed(r.id); });
-// a no-op reducer step sends no 'state': mark it dead here so go() wakes it
-api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; changed(id); });
-api.on('removed', ({ id }) => {
-  const next = T.active() === id ? nextAwake(list, states, id, 1) : null; // never wakes a dormido
-  snap.terminals = snap.terminals.filter((t) => t.id !== id);
-  delete states[id];
-  T.dispose(id);
-  relist();
-  if (next) actions.goId(next); else changed();
-});
-window.addEventListener('focus', () => T.focusActive());
-
-// boot: only ui.active wakes (open question 2)
-const s = await api.invoke('snapshot');
-snap = { groups: s.groups, terminals: s.terminals, layout: s.layout, ui: s.ui };
-for (const r of s.states) states[r.id] = r;
-relist();
-T.init({ api, build: s.build, fontSize: s.ui.fontSize, onAction: ([name, arg]) => actions[name](arg) });
-if (s.ui.active) await actions.goId(s.ui.active); else changed();
-
-// test hooks for the driver (src/main/auto.js, Task 9)
+// test hooks for the driver (src/main/auto.js, Task 9): defined before boot; wait on __t.ready
+let bootDone;
 window.__t = {
+  ready: new Promise((r) => { bootDone = r; }),
   active: () => T.active(),
   dump: (id) => T.dump(id),
   select: (id, col, row, len) => T.view(id)?.term.select(col, row, len),
@@ -124,3 +119,41 @@ window.__t = {
   villager: () => null, // the scene arrives in Chunk 3
   frames: () => null,
 };
+
+api.on('state', (r) => { states[r.id] = r; changed(r.id); });
+// a no-op reducer step sends no 'state': mark it dead here so go() wakes it
+api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; changed(id); });
+api.on('removed', ({ id }) => {
+  if (!snap) return;
+  const next = T.active() === id ? nextAwake(list, states, id, 1) : null; // never wakes a dormido
+  snap.terminals = snap.terminals.filter((t) => t.id !== id);
+  delete states[id];
+  T.dispose(id);
+  relist();
+  if (next) actions.goId(next); else changed();
+});
+// Aldea keys when xterm doesn't have focus (first run, nothing active). xterm doesn't stop propagation:
+// without the defaultPrevented guard every key fires twice. A text box (8b's rename) keeps its keys.
+document.addEventListener('keydown', (ev) => {
+  if (ev.defaultPrevented) return;
+  const t = ev.target;
+  if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.classList.contains('xterm-helper-textarea')) return;
+  const k = aldeaKey(ev);
+  if (k) { ev.preventDefault(); if (fires(ev, k)) run(k); }
+});
+// clicks on gaps, the title bar or the strip never take the keyboard away from the terminal (spec §4.1)
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, input, button, textarea')) e.preventDefault(); });
+window.addEventListener('focus', () => T.focusActive());
+
+// boot: only ui.active wakes (open question 2)
+try {
+  const boot = await api.invoke('snapshot');
+  T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run });
+  for (const r of boot.states) states[r.id] = r;
+  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui };
+  relist();
+  if (boot.ui.active) await actions.goId(boot.ui.active); else changed();
+} catch (e) {
+  console.error(e);
+  showMsg(`× Aldea no pudo arrancar: ${e.message}`, true);
+} finally { bootDone(); }

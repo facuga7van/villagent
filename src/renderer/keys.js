@@ -9,3 +9,7 @@ export function aldeaKey(ev) {
   if (ev.shiftKey && SHIFTED[ev.code]) return [SHIFTED[ev.code]];
   return null;
 }
+
+// always swallow an Aldea key; act on keydown only, and on auto-repeat only for navigation
+// (holding Ctrl+Shift+W must close ONE terminal, holding Ctrl+Shift+N must spawn ONE claude)
+export const fires = (ev, k) => ev.type === 'keydown' && (!ev.repeat || k[0] === 'cycle' || k[0] === 'go');
