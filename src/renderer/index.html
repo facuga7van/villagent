@@ -1,2 +1,20 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Aldea</title></head><body>Aldea</body></html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Aldea</title>
+<link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="titlebar"></div>
+  <div id="terms"><div id="msg" hidden><span></span></div></div>
+  <div id="divider"></div>
+  <div id="village"><div id="strip"></div></div>
+  <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+  <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+  <script src="../../node_modules/@xterm/addon-webgl/lib/addon-webgl.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

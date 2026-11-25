@@ -1,0 +1,12 @@
+/* ponytail: placeholder layout until 8b (layout.js + theme.css). Colors only through theme variables. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg, #14141b); color: var(--text, #c0cbdc); font: 12px 'Segoe UI', sans-serif; }
+body { display: flex; flex-direction: column; }
+#titlebar { height: 24px; background: var(--surface, #262b44); }
+#terms { flex: 1; min-height: 0; position: relative; }
+.term { position: absolute; inset: 4px; }
+#divider { height: 6px; background: var(--surface, #262b44); }
+#village { height: 28px; }
+#msg { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--muted, #8b9bb4); }
+#msg[hidden] { display: none; }
+#msg span { background: var(--bg, #14141b); padding: 4px 8px; }
+#msg.error { color: var(--error, #e43b44); }

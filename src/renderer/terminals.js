@@ -1,0 +1,172 @@
+// xterm views (ported from the spike renderer): one visible at a time, ONE WebGL context, one shared cols x rows.
+import { aldeaKey } from './keys.js';
+
+const termsEl = document.getElementById('terms');
+const views = new Map(); // id -> { id, term, fit, el, webgl, lastSel, lastSelTs, pasteGuard }
+let api, opts, onAction;
+let activeId = null, shared = null, fitted = false, dragging = false, sent = '', rt = 0;
+
+export function init(o) {
+  ({ api, onAction } = o);
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#14141b';
+  opts = {
+    fontFamily: "'Cascadia Mono', Consolas, 'Segoe UI Emoji', monospace", fontSize: o.fontSize || 14,
+    cursorBlink: false, scrollback: 5000, allowProposedApi: true, theme: { background: bg },
+    ...(o.build ? { windowsPty: { backend: 'conpty', buildNumber: o.build } } : {}), // Consomni f9c2cb6
+  };
+  // always ack, even with no view: unacked bytes pause the PTY (flow control)
+  // ponytail: data for an id without a view is dropped; can't happen today (create's reply lands before the first 8 ms flush)
+  api.on('data', ({ id, data }) => {
+    const ack = () => api.send('ack', id, data.length);
+    const v = views.get(id);
+    if (v) v.term.write(data, ack); else ack();
+  });
+  new ResizeObserver(() => { if (!dragging) fitVisible(); }).observe(termsEl);
+  // no terminal (first run) or focus outside xterm. xterm doesn't stop propagation: without this guard every key fires twice
+  document.addEventListener('keydown', (ev) => {
+    if (ev.defaultPrevented) return;
+    const k = aldeaKey(ev);
+    if (k) { ev.preventDefault(); onAction(k); }
+  });
+}
+
+export const active = () => activeId;
+export const view = (id) => views.get(id);
+export const setDragging = (b) => { dragging = !!b; };
+export const focusActive = () => views.get(activeId)?.term.focus();
+
+// the shared PTY size; before any view exists, measured with a throwaway xterm
+export function size() {
+  if (!shared) {
+    const el = mount();
+    const t = new Terminal(opts), f = new FitAddon.FitAddon();
+    t.loadAddon(f); t.open(el);
+    const d = f.proposeDimensions();
+    t.dispose(); el.remove();
+    shared = d?.cols > 0 && d?.rows > 0 ? { cols: d.cols, rows: d.rows } : { cols: 80, rows: 24 };
+  }
+  return { ...shared };
+}
+
+function mount() {
+  const el = document.createElement('div');
+  el.className = 'term';
+  termsEl.appendChild(el);
+  return el;
+}
+
+// created while VISIBLE (xterm can't measure inside display:none), then given the shared size and hidden
+export function ensureView(id) {
+  if (views.has(id)) return views.get(id);
+  const { cols, rows } = size();
+  const el = mount();
+  const term = new Terminal(opts), fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(el);
+  term.resize(cols, rows);
+  el.style.display = 'none';
+  const v = { id, term, fit, el, webgl: null, lastSel: null, lastSelTs: 0, pasteGuard: 0 };
+  views.set(id, v);
+  term.onData((d) => api.send('write', id, d));
+  term.onBinary((d) => api.send('write', id, d));
+  term.onSelectionChange(() => { const s = term.getSelection(); if (s) { v.lastSel = s; v.lastSelTs = Date.now(); } });
+  // Claude emits OSC 52 when a drag-select is released (it owns the mouse): honor it (Consomni 90cbfd4)
+  term.parser.registerOscHandler(52, (data) => {
+    const b64 = data.slice(data.indexOf(';') + 1);
+    if (b64 && b64 !== '?') api.send('clipWrite', new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
+    return true;
+  });
+  term.attachCustomKeyEventHandler((ev) => onKey(v, ev));
+  // xterm's own paste handler would send the clipboard a second time (Consomni 797abe2)
+  el.addEventListener('paste', (ev) => { if (Date.now() - v.pasteGuard < 400) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
+  return v;
+}
+
+function onKey(v, ev) {
+  const k = aldeaKey(ev);
+  if (k) {
+    ev.preventDefault();
+    if (ev.type === 'keydown') onAction(k);
+    return false;
+  }
+  const plain = !ev.shiftKey && !ev.altKey && !ev.metaKey;
+  // Shift+Enter: swallow keydown/keypress/keyup, write one '\n' (Consomni fcf639b, a049c3b, 0a8dbed)
+  if ((ev.code === 'Enter' || ev.code === 'NumpadEnter') && ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.isComposing) {
+    ev.preventDefault();
+    if (ev.type === 'keydown') api.send('write', v.id, '\n');
+    return false;
+  }
+  // Ctrl+C: copy (and consume) a selection, else let xterm send \x03 (Consomni 6bcafbc)
+  if (ev.ctrlKey && plain && ev.code === 'KeyC') {
+    if (ev.type !== 'keydown') return true;
+    const s = v.term.hasSelection() ? v.term.getSelection() : (Date.now() - v.lastSelTs < 5000 ? v.lastSel : '');
+    if (s) { api.send('clipWrite', s); v.term.clearSelection(); v.lastSel = null; return false; }
+    return true;
+  }
+  // Ctrl+V: explicit bracketed paste, trailing newline stripped, so a paste never submits (Consomni 4e88a58)
+  if (ev.ctrlKey && ev.code === 'KeyV') {
+    ev.preventDefault();
+    if (ev.type === 'keydown') {
+      v.pasteGuard = Date.now();
+      api.invoke('clipRead').then((txt) => { const c = (txt || '').replace(/[\r\n]+$/, ''); if (c) api.send('write', v.id, '\x1b[200~' + c + '\x1b[201~'); });
+    }
+    return false;
+  }
+  if (ev.type === 'keydown' && !ev.ctrlKey && ev.key.length === 1) v.lastSel = null; // typing invalidates the copy rescue
+  return true;
+}
+
+// switch = hide + show + move the WebGL context, all in one frame. Never scrolls, never resizes (spec §4.1)
+export function show(id) {
+  const v = views.get(id);
+  if (!v) return;
+  if (activeId !== id) {
+    const a = views.get(activeId);
+    if (a) { a.el.style.display = 'none'; a.webgl?.dispose(); a.webgl = null; }
+    activeId = id;
+    v.el.style.display = '';
+    try {
+      const w = new WebglAddon.WebglAddon();
+      w.onContextLoss(() => { w.dispose(); if (v.webgl === w) v.webgl = null; });
+      v.term.loadAddon(w); v.webgl = w;
+    } catch (e) { console.warn(`webgl-fail ${e.message}`); } // falls back to the DOM renderer
+    api.send('focus', id);
+  }
+  // the first size was measured with the DOM renderer; WebGL rounds cells differently: fit once for real
+  if (!fitted) fitVisible();
+  v.term.focus();
+}
+
+// fit the visible view, give every other view the same size, and tell main (debounced, deduped)
+export function fitVisible() {
+  const v = views.get(activeId);
+  if (!v) return;
+  fitted = true;
+  v.fit.fit();
+  const { cols, rows } = v.term;
+  if (cols <= 0 || rows <= 0) return;
+  if (shared?.cols !== cols || shared?.rows !== rows) v.webgl?.clearTextureAtlas();
+  shared = { cols, rows };
+  for (const o of views.values()) if (o !== v && (o.term.cols !== cols || o.term.rows !== rows)) o.term.resize(cols, rows);
+  const key = `${cols}x${rows}`;
+  clearTimeout(rt); // also cancels a pending size that went back to the one already sent
+  if (key !== sent) rt = setTimeout(() => { sent = key; api.send('resizeAll', cols, rows); }, 80);
+}
+
+export function dispose(id) {
+  const v = views.get(id);
+  if (!v) return;
+  v.webgl?.dispose();
+  v.term.dispose();
+  v.el.remove();
+  views.delete(id);
+  if (activeId === id) activeId = null;
+}
+
+export function dump(id) {
+  const b = views.get(id)?.term.buffer.active;
+  if (!b) return null;
+  const out = [];
+  for (let y = 0; y < b.length; y++) out.push(b.getLine(y).translateToString(true));
+  return out.join('\n');
+}

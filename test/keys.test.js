@@ -1,0 +1,21 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { aldeaKey } from '../src/renderer/keys.js';
+
+const k = (code, mods = '') => aldeaKey({ code, ctrlKey: mods.includes('c'), shiftKey: mods.includes('s'), altKey: mods.includes('a'), metaKey: false });
+
+test('Aldea keys', () => {
+  assert.deepEqual(k('Digit3', 'c'), ['go', 3]);
+  assert.deepEqual(k('Tab', 'c'), ['cycle', 1]);
+  assert.deepEqual(k('Tab', 'cs'), ['cycle', -1]);
+  for (const [code, a] of [['KeyA', 'next'], ['KeyN', 'newSame'], ['KeyO', 'newPick'], ['KeyW', 'close'], ['KeyH', 'toggleCollapse'], ['KeyM', 'toggleMute']]) assert.deepEqual(k(code, 'cs'), [a]);
+});
+
+test('everything else goes to the PTY', () => {
+  for (const c of ['KeyR', 'KeyW', 'KeyT', 'KeyO', 'KeyB', 'KeyL', 'KeyC', 'KeyV', 'Digit0']) assert.equal(k(c, 'c'), null, c);
+  assert.equal(k('Tab', 's'), null); // Shift+Tab
+  assert.equal(k('Digit1', 'cs'), null);
+  assert.equal(k('Digit1', 'ca'), null); // AltGr = Ctrl+Alt
+  assert.equal(k('KeyC', 'cs'), null);
+  assert.equal(k('Digit1', ''), null);
+});
