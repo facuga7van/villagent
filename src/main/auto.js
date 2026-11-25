@@ -1,6 +1,6 @@
 // Automated driver (ALDEA_AUTO=1), ported from the spike's auto.js. Real input through sendInputEvent, terminals
 // through __t.create (never the native dialog), the fake clipboard from main. Every check logs one line
-// `PASS|FAIL|KNOWN <name> <detail>` to <logDir>/auto.log; the exit code is 0 only with no FAIL.
+// `PASS|FAIL|KNOWN <name> <detail>` to <logDir>/auto.log; the exit code is 0 only when run() completed with no FAIL.
 //
 // Checks (plan Task 9 + its BINDING review fixes):
 //   hooks-settings  StopFailure/PostToolUseFailure load without a settings warning (Task 5 fix)
@@ -9,24 +9,31 @@
 //   3 focus-ctrl2, focus-strip-click, focus-divider-release
 //     TODO(Task 12): focus-context-menu, focus in the terminal after a context-menu action
 //   4 scroll-kept (shell: claude's alternate screen has no viewportY)
-//   5 no-resize-on-switch, show-under-50ms
+//   5 no-resize-on-switch, show-under-50ms (show() until the next frame)
 //   6 ctrl-r, ctrl-w reach the PTY and the window stays open
 //   7 scrollback-resize (KNOWN, never blocks)
-//   8 next-oldest-attn, attn-stays (focus reports must not clear it)
+//   8 next-oldest-attn, attn-stays (focus and mouse reports reach the PTY and must not clear attn)
 //   + hold-ctrl-shift-w closes ONE terminal
+//   + real-clipboard untouched (read-only proof)
+//
+// Manual checks for Facu (they need the real window focus, which AUTO never takes):
+//   - spec §5 flow 3: a terminal in `listo` turns `idle` when it is active AND the window gets focus.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { clipboard } from 'electron';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
 const SCREENS = fileURLToPath(new URL('../../docs/screens/', import.meta.url));
 const WATCHDOG_MS = 8 * 60 * 1000;
+const TRUST = /trust (the files in )?this folder|Do you trust|Yes, proceed|Yes, I trust/i; // Claude's folder-trust dialog
 
 export function runAuto(win, { log, logDir, shutdown }) {
   const wc = win.webContents;
   const EVENTS = path.join(logDir, 'events.log');
   const AUTO_LOG = path.join(logDir, 'auto.log');
-  let fails = 0;
+  const realClip = clipboard.readText(); // a Promise in Electron 45. Read-only: proof the run never wrote Facu's clipboard
+  let fails = 0, completed = false;
   const check = (verdict, name, detail = '') => {
     const v = verdict === true ? 'PASS' : verdict === false ? 'FAIL' : verdict;
     if (v === 'FAIL') fails++;
@@ -52,6 +59,11 @@ export function runAuto(win, { log, logDir, shutdown }) {
   const waitFor = async (expr, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (await js(expr)) return true; return false; };
   const dump = async (id) => (await js(`__t.dump(${q(id)})`)) ?? '';
   const active = () => js('__t.active()');
+  // Ctrl+n, and the switch must land: a step that acts on the wrong terminal can't pass
+  const goto = async (n, id) => {
+    press(String(n), ['control']);
+    if (!(await waitFor(`__t.active() === ${q(id)}`, 5000))) throw new Error(`Ctrl+${n} never landed on ${id} (active ${await active()})`);
+  };
   // the keyboard is in the VISIBLE view's xterm textarea (only one view is visible)
   const focusOk = () => js(`(() => { const a = document.activeElement; return !!a && a.classList.contains('xterm-helper-textarea') && a.closest('.term')?.style.display !== 'none'; })()`);
   const markClass = (id) => js(`document.querySelector('.mark[data-id=${q(id)}]')?.className ?? null`);
@@ -61,11 +73,17 @@ export function runAuto(win, { log, logDir, shutdown }) {
     catch (e) { log(`auto shot-error ${name} ${e.message}`); }
   };
 
+  // ready = the input prompt and no trust dialog. A folder Claude hasn't seen asks to trust it first (Enter = yes)
   async function claudeReady(id) {
-    if (!(await waitFor(`/trust|❯/i.test(__t.dump(${q(id)}) || '')`, 60000))) return false;
-    // a folder Claude hasn't seen asks to trust it first
-    if (!/❯/.test(await dump(id))) { await sleep(500); press('Enter'); }
-    return waitFor(`/❯/.test(__t.dump(${q(id)}) || '')`, 30000);
+    const ready = `(() => { const d = __t.dump(${q(id)}) || ''; return /❯/.test(d) && !${TRUST}.test(d); })()`;
+    const end = Date.now() + 90000;
+    let trusted = false;
+    while (Date.now() < end) {
+      if (await js(ready)) return true;
+      if (!trusted && TRUST.test(await dump(id))) { trusted = true; log(`auto trust-dialog ${id}`); await sleep(500); press('Enter'); }
+      await sleep(300);
+    }
+    return false;
   }
 
   async function run() {
@@ -92,7 +110,7 @@ export function runAuto(win, { log, logDir, shutdown }) {
     check(!warn, 'hooks-settings', warn ? warn[0].trim() : 'no settings warning in either claude at boot');
 
     // ---- 2a + 1 + 3a: Shift+Enter, say hi, then hide it with Ctrl+2 ----
-    press('1', ['control']); await sleep(400);
+    await goto(1, t1);
     let t0 = Date.now();
     await type('say hi'); press('Enter', ['shift']); await type('in one word'); await sleep(300);
     const early = await waitLog(new RegExp(`hook ${t1} UserPromptSubmit`), t0, 300);
@@ -100,8 +118,8 @@ export function runAuto(win, { log, logDir, shutdown }) {
     const ups = await waitLog(new RegExp(`hook ${t1} UserPromptSubmit`), t0, 20000);
     const upsLine = since(t0).find((l) => l.includes(`hook ${t1} UserPromptSubmit`)) ?? '';
     check(!early && !!ups && upsLine.includes('say hi\\nin one word'), 'shift-enter', upsLine.split(' UserPromptSubmit ')[1] ?? 'no UserPromptSubmit');
-    press('2', ['control']); await sleep(400);
-    check((await active()) === t2 && (await focusOk()), 'focus-ctrl2', { active: await active(), focus: await focusOk() });
+    await goto(2, t2);
+    check(await focusOk(), 'focus-ctrl2', { active: await active(), focus: await focusOk() });
     const listo = await waitLog(new RegExp(`state ${t1} listo`), t0, 120000);
     check(!!listo && (await active()) !== t1, 'listo-hidden', { ms: listo ? listo - t0 : null, active: await active() });
 
@@ -123,7 +141,7 @@ export function runAuto(win, { log, logDir, shutdown }) {
     press('C', ['control']); await sleep(800); // no selection now: a real \x03 clears the draft
 
     // ---- 6: Ctrl+R and Ctrl+W reach the PTY, the window stays open ----
-    press('1', ['control']); await sleep(400);
+    await goto(1, t1);
     t0 = Date.now();
     press('R', ['control']); await sleep(500);
     press('Escape'); await sleep(400);
@@ -154,21 +172,22 @@ export function runAuto(win, { log, logDir, shutdown }) {
     await sleep(500); // the refit's resizeAll (80 ms debounce) lands before check 5 starts counting
 
     // ---- 4: scroll kept across switches (shell) ----
-    press('3', ['control']); await sleep(400);
+    await goto(3, t3);
     await type('1..200'); press('Return');
     if (!(await waitFor(`/^200\\s*$/m.test(__t.dump(${q(t3)}) || '')`))) throw new Error('1..200 never printed');
     await sleep(500);
     await js(`__t.scrollLines(${q(t3)}, -10)`); await sleep(200);
     const y0 = await js(`__t.viewportY(${q(t3)})`);
-    press('2', ['control']); await sleep(400);
-    press('3', ['control']); await sleep(400);
+    await goto(2, t2);
+    await goto(3, t3);
     const y1 = await js(`__t.viewportY(${q(t3)})`);
     check(y0 > 0 && y0 === y1, 'scroll-kept', { before: y0, after: y1 });
 
-    // ---- 5: 4 switches, zero resizeAll, every show() < 50 ms ----
+    // ---- 5: 4 switches, zero resizeAll, every show() < 50 ms until its next frame ----
+    await sleep(200);
     await js('__t.showMs()');
     t0 = Date.now();
-    for (const n of ['1', '3', '2', '3']) { press(n, ['control']); await sleep(400); }
+    for (const [n, id] of [[1, t1], [3, t3], [2, t2], [3, t3]]) { await goto(n, id); await sleep(200); }
     const resizes = since(t0).filter((l) => / resizeAll /.test(l)).length;
     const ms = (await js('__t.showMs()')).map((x) => Math.round(x * 10) / 10);
     check(resizes === 0, 'no-resize-on-switch', { resizeAll: resizes });
@@ -184,20 +203,21 @@ export function runAuto(win, { log, logDir, shutdown }) {
     const bad = Array.from({ length: 200 }, (_, i) => i + 1).filter((n) => counts.get(n) !== 1);
     if (!bad.length) check(true, 'scrollback-resize', 'every number 1..200 once');
     else {
-      fs.writeFileSync(path.join(logDir, 'dump-scrollback.txt'), buf);
-      check('KNOWN', 'scrollback-resize', { notOnce: bad.slice(0, 20), count: bad.length, dump: buf });
+      const file = path.join(logDir, 'dump-scrollback.txt');
+      fs.writeFileSync(file, buf);
+      check('KNOWN', 'scrollback-resize', { notOnce: bad.slice(0, 20), count: bad.length, dump: file });
     }
 
-    // ---- 8: two real attn (Write permission), Ctrl+Shift+A goes to the OLDEST, still attn 1 s later ----
+    // ---- 8: two real attn (Write permission), Ctrl+Shift+A goes to the OLDEST, reports don't clear it ----
     const ask = async (id, n, file) => {
-      press(n, ['control']); await sleep(400);
+      await goto(n, id);
       const s = Date.now();
       await type(`Use the Write tool to create ${file} containing hi. Nothing else.`); press('Enter');
-      press('3', ['control']); await sleep(300); // hidden while it asks
+      await goto(3, t3); // hidden while it asks
       return waitLog(new RegExp(`state ${id} attn`), s, 120000);
     };
-    const a2 = await ask(t2, '2', 'aldea-auto-b.txt');
-    const a1 = a2 && (await ask(t1, '1', 'aldea-auto-a.txt'));
+    const a2 = await ask(t2, 2, 'aldea-auto-b.txt');
+    const a1 = a2 && (await ask(t1, 1, 'aldea-auto-a.txt'));
     if (!a2 || !a1) check(false, 'next-oldest-attn', { attn: { [t2]: !!a2, [t1]: !!a1 } });
     else {
       await sleep(800);
@@ -206,13 +226,27 @@ export function runAuto(win, { log, logDir, shutdown }) {
       press('A', ['control', 'shift']); await sleep(1000);
       const now = await active();
       check(now === t2 && (await focusOk()), 'next-oldest-attn', { active: now, oldest: t2, focus: await focusOk() });
+      // AUTO never has the window focus, so xterm never sends ESC[I by itself: inject a focus report and a
+      // wheel report through the same IPC xterm uses. They must reach the PTY and leave attn alone
+      await js(`window.api.send('write', ${q(t2)}, '\\x1b[I'); window.api.send('write', ${q(t2)}, '\\x1b[<64;10;5M')`);
+      await sleep(1000);
+      const after = since(t0);
+      const reached = after.some((l) => l.includes(`input ${t2} "\\u001b[I"`)) && after.some((l) => l.includes(`input ${t2} "\\u001b[<64;10;5M"`));
       const cls = await markClass(t2);
-      const moved = since(t0).filter((l) => l.includes(`state ${t2} `));
-      check(/s-attn/.test(cls ?? '') && !moved.length, 'attn-stays', { mark: cls, stateLines: moved });
+      const moved = after.filter((l) => l.includes(`state ${t2} `));
+      check(reached && /s-attn/.test(cls ?? '') && !moved.length, 'attn-stays', { reached, mark: cls, stateLines: moved });
     }
     // deny both prompts: nothing gets written
-    for (const n of ['2', '1']) { press(n, ['control']); await sleep(300); press('Escape'); await sleep(600); }
-    for (const f of ['aldea-auto-a.txt', 'aldea-auto-b.txt']) fs.rmSync(path.join(SANDBOX, f), { force: true });
+    for (const [n, id] of [[2, t2], [1, t1]]) {
+      await goto(n, id);
+      const s = Date.now();
+      press('Escape');
+      if (!(await waitLog(new RegExp(`state ${id} (idle|working)`), s, 5000))) log(`auto deny-unconfirmed ${id}`);
+      await sleep(400);
+    }
+    const written = ['aldea-auto-a.txt', 'aldea-auto-b.txt'].filter((f) => fs.existsSync(path.join(SANDBOX, f)));
+    for (const f of written) fs.rmSync(path.join(SANDBOX, f), { force: true });
+    if (written.length) check(false, 'deny-prompts', { written });
 
     // ---- collapsed ----
     press('H', ['control', 'shift']); await sleep(500);
@@ -220,7 +254,7 @@ export function runAuto(win, { log, logDir, shutdown }) {
     press('H', ['control', 'shift']); await sleep(500);
 
     // ---- holding Ctrl+Shift+W closes ONE terminal (auto-repeat never fires close) ----
-    press('3', ['control']); await sleep(400);
+    await goto(3, t3);
     const before = await js(`document.querySelectorAll('.term').length`);
     ev({ type: 'keyDown', keyCode: 'W', modifiers: ['control', 'shift'] });
     for (let k = 0; k < 5; k++) { await sleep(50); ev({ type: 'keyDown', keyCode: 'W', modifiers: ['control', 'shift', 'isAutoRepeat'] }); }
@@ -229,22 +263,30 @@ export function runAuto(win, { log, logDir, shutdown }) {
     const after = await js(`document.querySelectorAll('.term').length`);
     const left = await js(`[...document.querySelectorAll('.mark')].map((m) => m.dataset.id)`);
     check(before - after === 1 && !left.includes(t3) && left.includes(t1) && left.includes(t2), 'hold-ctrl-shift-w', { views: `${before}->${after}`, left });
+    completed = true;
   }
 
   const watchdog = setTimeout(() => { check(false, 'watchdog', `still running after ${WATCHDOG_MS / 1000} s`); finish(); }, WATCHDOG_MS);
   let finished = false;
-  function finish() {
+  async function finish() {
     if (finished) return;
     finished = true;
     clearTimeout(watchdog);
-    const code = fails ? 1 : 0;
-    fs.appendFileSync(AUTO_LOG, `DONE fails=${fails} exit=${code}\n`);
-    log(`auto done fails=${fails}`);
+    try { // a failed read must not keep the process alive: shutdown always runs
+      const [was, nowClip] = [await realClip, await clipboard.readText()];
+      check(nowClip === was, 'real-clipboard', nowClip === was ? 'untouched (read-only compare)'
+        : /paste line|say hi|aldea-auto/.test(nowClip) ? `the run wrote ${q(nowClip.slice(0, 40))}` : `changed (${was.length} -> ${nowClip.length} chars, not driver text: someone else copied?)`);
+    } catch (e) { check(false, 'real-clipboard', `read failed: ${e?.message ?? e}`); }
+    if (!completed) check(false, 'incomplete', 'run() did not reach its last line');
+    const code = completed && !fails ? 0 : 1;
+    fs.appendFileSync(AUTO_LOG, `DONE fails=${fails} completed=${completed} exit=${code}\n`);
+    log(`auto done fails=${fails} completed=${completed}`);
     console.log(`aldea auto: ${fails} FAIL, log ${AUTO_LOG}`);
     shutdown(code);
   }
 
+  wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    run().catch((e) => check(false, 'driver-error', e.stack.split('\n').slice(0, 3).join(' | '))).finally(finish);
+    run().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }

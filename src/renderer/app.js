@@ -49,7 +49,8 @@ async function goId(id) {
   T.ensureView(id, snap.terminals.find((t) => t.id === id).kind);
   const t0 = performance.now();
   T.show(id);
-  if (showMs.push(performance.now() - t0) > 50) showMs.shift(); // spec risk 5: the driver checks every switch < 50 ms
+  // spec risk 5: the driver checks every switch < 50 ms, until the next frame (registered after show: after xterm's draw)
+  requestAnimationFrame(() => { if (showMs.push(performance.now() - t0) > 50) showMs.shift(); });
   changed();
   const s = states[id];
   // alive = just show it (an 'error' from StopFailure is a live claude)

@@ -16,7 +16,12 @@ const DEBUG = process.env.ALDEA_DEBUG === '1';
 
 // ---- synchronous top-level setup (before any await) ----
 // AUTO: temp userData so the real aldea.json is untouched. Before the lock: the lock is per userData.
-if (AUTO) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-auto-')));
+if (AUTO) {
+  // Chromium still holds files in userData when shutdown() deletes it: what stays behind goes on the next AUTO start.
+  // ponytail: two AUTO runs at once would delete each other's unlocked files; never done
+  for (const d of fs.readdirSync(os.tmpdir())) if (d.startsWith('aldea-auto-')) try { fs.rmSync(path.join(os.tmpdir(), d), { recursive: true, force: true }); } catch {}
+  app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-auto-')));
+}
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 if (AUTO) {
@@ -253,6 +258,8 @@ async function shutdown(code) {
   await ptys.killAll();
   log(`shutdown ptys-gone ${Date.now() - t0}ms exit=${code}`);
   saveNow();
+  // best effort: the next AUTO start sweeps the rest. Kept when the logs live in it (no ALDEA_LOGDIR)
+  if (AUTO && LOGDIR !== USER) try { fs.rmSync(USER, { recursive: true, force: true }); } catch {}
   app.exit(code);
 }
 

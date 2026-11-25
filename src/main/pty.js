@@ -71,8 +71,9 @@ export function createPtyManager({ send, onExit, onInput, log }) {
       file = which(env.Path, 'claude.exe');
       if (!file) return { error: which(env.Path, 'claude.cmd') ? 'solo está claude.cmd (npm): hace falta el binario nativo, corré `claude install`' : 'claude.exe no está en el PATH' };
       args = ['--settings', settingsPath, ...(resumeId ? ['--resume', resumeId] : [])];
-      // test-only extra args (e.g. --permission-mode default); {id} -> terminal id
-      if (process.env.ALDEA_AUTO === '1') args.push(...(process.env.ALDEA_CLAUDE_ARGS || '').replace(/\{id\}/g, id).split(' ').filter(Boolean));
+      // test-only extra args; {id} -> terminal id. Unset = --permission-mode default: Facu's global defaultMode is
+      // auto, which never asks, so the driver could never raise attn
+      if (process.env.ALDEA_AUTO === '1') args.push(...(process.env.ALDEA_CLAUDE_ARGS ?? '--permission-mode default').replace(/\{id\}/g, id).split(' ').filter(Boolean));
     } else {
       file = which(env.Path, 'pwsh.exe') || which(env.Path, 'powershell.exe') || 'powershell.exe';
     }
