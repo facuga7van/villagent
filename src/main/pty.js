@@ -36,6 +36,17 @@ export const isReport = (data) => REPORT.test(data);
 
 const FLOW_HIGH = 512 * 1024, FLOW_LOW = 128 * 1024, FLUSH_MS = 8, FLUSH_MAX = 64 * 1024;
 const KEEP_CLAUDE = /^CLAUDE_CODE_(NO_FLICKER|SCROLL_SPEED)$|^CLAUDE_CONFIG_DIR$/;
+export const validSize = (cols, rows) => [cols, rows].every((n) => Number.isInteger(n) && n >= 1 && n <= 1000);
+
+export function buildEnv(base, PATH, id) {
+  const env = { ...base };
+  // Git Bash leaves both PATH (stale) and Path: drop every casing, or the child may get the stale one
+  for (const k of Object.keys(env)) if (k.toLowerCase() === 'path') delete env[k];
+  Object.assign(env, { Path: PATH, TERM: 'xterm-256color', CLAUDE_CODE_NO_FLICKER: '1', CLAUDE_CODE_SCROLL_SPEED: '3', ALDEA_TERM_ID: id });
+  delete env.ELECTRON_RUN_AS_NODE;
+  for (const k of Object.keys(env)) if (/^CLAUDE/.test(k) && !KEEP_CLAUDE.test(k)) delete env[k]; // nested-session vars if launched from inside claude
+  return env;
+}
 
 export function createPtyManager({ send, onExit, onInput, log }) {
   // ponytail: the record object IS the spawn generation; a callback whose record is no longer in the map is stale
@@ -53,14 +64,12 @@ export function createPtyManager({ send, onExit, onInput, log }) {
   function spawn(id, { kind, cwd, cols, rows, settingsPath, resumeId }) {
     if (terms.has(id)) return { error: `ya está viva: ${id}` };
     if (!cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) return { error: `carpeta no existe: ${cwd}` };
-    cols = cols > 0 ? cols : 80; rows = rows > 0 ? rows : 24;
-    const env = { ...process.env, Path: freshPath(), TERM: 'xterm-256color', CLAUDE_CODE_NO_FLICKER: '1', CLAUDE_CODE_SCROLL_SPEED: '3', ALDEA_TERM_ID: id };
-    delete env.ELECTRON_RUN_AS_NODE;
-    for (const k of Object.keys(env)) if (/^CLAUDE/.test(k) && !KEEP_CLAUDE.test(k)) delete env[k]; // nested-session vars if launched from inside claude
+    if (!validSize(cols, rows)) { cols = 80; rows = 24; }
+    const env = buildEnv(process.env, freshPath(), id);
     let file, args = [];
     if (kind === 'claude') {
       file = which(env.Path, 'claude.exe');
-      if (!file) return { error: 'claude.exe no está en el PATH' };
+      if (!file) return { error: which(env.Path, 'claude.cmd') ? 'solo está claude.cmd (npm): hace falta el binario nativo, corré `claude install`' : 'claude.exe no está en el PATH' };
       args = ['--settings', settingsPath, ...(resumeId ? ['--resume', resumeId] : [])];
       // test-only extra args (e.g. --permission-mode default); {id} -> terminal id
       if (process.env.ALDEA_AUTO === '1') args.push(...(process.env.ALDEA_CLAUDE_ARGS || '').replace(/\{id\}/g, id).split(' ').filter(Boolean));
@@ -99,7 +108,7 @@ export function createPtyManager({ send, onExit, onInput, log }) {
 
   function resizeAll(cols, rows) {
     log(`resizeAll ${cols}x${rows}`);
-    if (!(cols > 0) || !(rows > 0)) return;
+    if (!validSize(cols, rows)) return;
     for (const t of terms.values()) {
       if (t.cols === cols && t.rows === rows) continue; // ConPTY repaints on every resize: no-op guard
       t.cols = cols; t.rows = rows;

@@ -34,7 +34,7 @@ test('invalid, unknown and inherited keys are dropped silently', () => {
     "groups": [{ "id": "g1", "name": "", "color": "#000000", "order": null, "building": "torre" }, { "id": "zz", "name": "x" }],
     "terminals": [{ "id": "t1", "label": "${'x'.repeat(61)}", "group": "g9", "order": "1", "kind": "shell", "cwd": "C:\\\\" }]
   }`));
-  applyPatch(d, { ui: { fontSize: 7.5 } }); applyPatch(d, { ui: { fontSize: 14.5 } }); applyPatch(d, { layout: { villageHeight: Infinity } });
+  applyPatch(d, { ui: { fontSize: 7.5 } }); applyPatch(d, { ui: { fontSize: 14.5 } }); applyPatch(d, { layout: { villageHeight: Infinity } }); applyPatch(d, { layout: { villageHeight: 1.5 } }); applyPatch(d, { layout: { villageHeight: -0.1 } });
   applyPatch(d, null); applyPatch(d, { groups: 'x', terminals: [null] });
   assert.equal(JSON.stringify(d), before);
   assert.equal({}.x, undefined);

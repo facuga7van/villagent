@@ -7,16 +7,16 @@ import { writeHookSettings, startHookServer } from '../src/main/hooks.js';
 
 test('settings file: 8 http events + command SessionStart, no SessionEnd', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-h-'));
-  const f = writeHookSettings(dir, 't1', 4242);
+  const f = writeHookSettings(dir, 't1', 4242, 'n7');
   assert.equal(f, path.join(dir, 't1.json'));
   const { hooks } = JSON.parse(fs.readFileSync(f, 'utf8'));
   const http = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure'];
   for (const ev of http) {
     const h = hooks[ev][0].hooks[0];
-    assert.equal(h.type, 'http'); assert.equal(h.url, `http://127.0.0.1:4242/h/t1/${ev}`); assert.equal(h.timeout, 2);
+    assert.equal(h.type, 'http'); assert.equal(h.url, `http://127.0.0.1:4242/h/t1/${ev}?g=n7`); assert.equal(h.timeout, 2);
   }
   const s = hooks.SessionStart[0].hooks[0];
-  assert.equal(s.type, 'command'); assert.match(s.command, /^curl .*http:\/\/127\.0\.0\.1:4242\/h\/t1\/SessionStart$/); assert.equal(s.timeout, 5);
+  assert.equal(s.type, 'command'); assert.match(s.command, /^curl .*"http:\/\/127\.0\.0\.1:4242\/h\/t1\/SessionStart\?g=n7"$/); assert.equal(s.timeout, 5);
   assert.equal(hooks.SessionEnd, undefined);
   assert.equal(Object.keys(hooks).length, 9);
 });
@@ -30,7 +30,14 @@ async function withServer(fn) {
 test('POST /h/<id>/<Event> calls onEvent and answers 200 empty', () => withServer(async (base, calls) => {
   const r = await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: '{"a":1}' });
   assert.equal(r.status, 200); assert.equal(await r.text(), '');
-  assert.deepEqual(calls, [['t1', 'Stop', { a: 1 }]]);
+  assert.deepEqual(calls, [['t1', 'Stop', { a: 1 }, null]]);
+}));
+
+test('nonce in the query is passed through; a malformed query is a 404', () => withServer(async (base, calls) => {
+  assert.equal((await fetch(`${base}/h/t1/Stop?g=ab12`, { method: 'POST', body: '{}' })).status, 200);
+  assert.equal((await fetch(`${base}/h/t1/Stop?g=A-1`, { method: 'POST', body: '{}' })).status, 404);
+  assert.equal((await fetch(`${base}/h/t1/Stop?x=1`, { method: 'POST', body: '{}' })).status, 404);
+  assert.deepEqual(calls, [['t1', 'Stop', {}, 'ab12']]);
 }));
 
 test('GET -> 404, no event', () => withServer(async (base, calls) => {
@@ -40,7 +47,7 @@ test('GET -> 404, no event', () => withServer(async (base, calls) => {
 
 test('bad JSON -> payload {}', () => withServer(async (base, calls) => {
   const r = await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: 'nope{' });
-  assert.equal(r.status, 200); assert.deepEqual(calls, [['t1', 'Stop', {}]]);
+  assert.equal(r.status, 200); assert.deepEqual(calls, [['t1', 'Stop', {}, null]]);
 }));
 
 test('bad path -> 404', () => withServer(async (base, calls) => {
@@ -51,12 +58,12 @@ test('bad path -> 404', () => withServer(async (base, calls) => {
 
 test('body over 1 MB is dropped but the event is delivered with {} (200)', () => withServer(async (base, calls) => {
   const r = await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: 'x'.repeat(1024 * 1024 + 1) });
-  assert.equal(r.status, 200); assert.deepEqual(calls, [['t1', 'Stop', {}]]);
+  assert.equal(r.status, 200); assert.deepEqual(calls, [['t1', 'Stop', {}, null]]);
 }));
 
 test('JSON null payload becomes {}', () => withServer(async (base, calls) => {
   await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: 'null' });
-  assert.deepEqual(calls, [['t1', 'Stop', {}]]);
+  assert.deepEqual(calls, [['t1', 'Stop', {}, null]]);
 }));
 
 test('multibyte UTF-8 is decoded once', () => withServer(async (base, calls) => {

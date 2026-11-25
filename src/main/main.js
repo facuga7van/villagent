@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain, clipboard, dialog, nativeImage } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, clipboard, dialog, nativeImage, session } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -42,7 +42,7 @@ const clip = AUTO
 
 let data;              // aldea.json contents
 const live = new Map(); // id -> reducer record, one per terminal (dormido until woken)
-const spawned = new Map(); // id -> { at, resumed }: detects a failed --resume
+const spawned = new Map(); // id -> { nonce, resumed, started }: the live spawn of each PTY
 let win = null, hook = null, pending = 0, saveTimer = null, closing = false;
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
@@ -50,10 +50,13 @@ const term = (id) => data.terminals.find((t) => t.id === id);
 const record = (t) => ({ id: t.id, kind: t.kind, state: 'dormido', tool: null, error: null, since: Date.now() });
 const withAlive = (s) => ({ ...s, alive: ptys.has(s.id) });
 
-function saveNow() {
+function saveNow(retry = true) {
   clearTimeout(saveTimer); saveTimer = null;
-  // a Windows EPERM/EBUSY on the rename leaves the old file intact; the next change retries
-  try { save(FILE, data); } catch (e) { logErr(`save-error ${e.code || e.message}`); }
+  // a Windows EPERM/EBUSY on the rename leaves the old file intact: retry once, then the next change retries
+  try { save(FILE, data); } catch (e) {
+    logErr(`save-error ${e.code || e.message}`);
+    if (retry && !closing) saveTimer = setTimeout(() => saveNow(false), 1000);
+  }
 }
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
 
@@ -78,11 +81,14 @@ function apply(id, ev) {
   updatePending();
 }
 
-function onEvent(id, name, p) {
+function onEvent(id, name, p, nonce) {
+  const s = spawned.get(id);
+  if (!s || s.nonce !== nonce) { log(`hook-stale ${id} ${name}`); return; } // a killed process (restart) or a dead one
   const extra = name === 'UserPromptSubmit' ? ` ${JSON.stringify(p.prompt)}` : '';
   log(`hook ${id} ${name} ${p.tool_name ?? p.notification_type ?? ''}${extra}`);
   const t = term(id);
   // session_id changes with /clear and /compact: the last one is what --resume uses
+  if (name === 'SessionStart') s.started = true;
   if (name === 'SessionStart' && t && typeof p.session_id === 'string' && p.session_id !== t.sessionId) { t.sessionId = p.session_id; scheduleSave(); }
   apply(id, { type: 'hook', name, payload: p });
 }
@@ -96,8 +102,8 @@ function onInput(id, d) {
 function onExit(id, code) {
   const s = spawned.get(id);
   spawned.delete(id);
-  // spec §5 flow 2: a --resume that dies fast means the session is gone
-  if (s?.resumed && code !== 0 && Date.now() - s.at < 5000) apply(id, { type: 'spawnError', message: 'no se pudo retomar la sesión' });
+  // spec §5 flow 2: a --resume that dies before any SessionStart means the session is gone
+  if (s?.resumed && !s.started && code !== 0) apply(id, { type: 'spawnError', message: 'no se pudo retomar la sesión' });
   else apply(id, { type: 'exit', code });
   send('exit', { id });
 }
@@ -106,12 +112,13 @@ const ptys = createPtyManager({ send, onExit, onInput, log });
 
 function spawnTerm(t, cols, rows, resumeId) {
   let r;
+  const nonce = newId('');
   try {
     // rewritten on EVERY spawn: the hook port is ephemeral and changes every launch
-    const settingsPath = t.kind === 'claude' ? writeHookSettings(HOOKS_DIR, t.id, hook.port) : undefined;
+    const settingsPath = t.kind === 'claude' ? writeHookSettings(HOOKS_DIR, t.id, hook.port, nonce) : undefined;
     r = ptys.spawn(t.id, { kind: t.kind, cwd: t.cwd, cols, rows, settingsPath, resumeId });
   } catch (e) { r = { error: e.message }; }
-  if (r.ok) { spawned.set(t.id, { at: Date.now(), resumed: !!resumeId }); apply(t.id, { type: 'despertar' }); }
+  if (r.ok) { spawned.set(t.id, { nonce, resumed: !!resumeId, started: false }); apply(t.id, { type: 'despertar' }); }
   else apply(t.id, { type: 'spawnError', message: r.error });
   return r;
 }
@@ -148,8 +155,9 @@ function create({ group, cwd, kind } = {}, cols, rows) {
   data.terminals.push(t);
   live.set(t.id, record(t));
   saveNow();
-  spawnTerm(t, cols, rows, null); // its state (idle or error) is pushed as a 'state' event before this resolves
-  return t;
+  spawnTerm(t, cols, rows, null);
+  // the state comes back here too: the renderer must not depend on 'state' events for an id it doesn't know yet
+  return { terminal: t, state: withAlive(live.get(t.id)) };
 }
 
 function close(id) {
@@ -158,10 +166,10 @@ function close(id) {
   data.terminals = data.terminals.filter((t) => t.id !== id);
   live.delete(id);
   if (data.ui.active === id) data.ui.active = null;
-  fs.rmSync(path.join(HOOKS_DIR, `${id}.json`), { force: true });
   saveNow();
   send('removed', { id });
   updatePending();
+  try { fs.rmSync(path.join(HOOKS_DIR, `${id}.json`), { force: true }); } catch {} // best effort: a stale file is harmless
   return { ok: true };
 }
 
@@ -243,14 +251,21 @@ app.on('second-instance', () => {
 });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { ptys.killAll(); if (data) saveNow(); });
+// ponytail: MVP logs and keeps running (one bad hook or PTY callback must not kill every terminal); a crash reporter if it hides real bugs
 process.on('uncaughtException', (e) => logErr(`uncaught ${e.stack}`));
 
 app.whenReady().then(async () => {
   if (!gotLock) return;
   Menu.setApplicationMenu(null); // otherwise Ctrl+R reloads and Ctrl+W closes (spec 4.2)
+  session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false)); // no camera, mic, notifications...
   data = load(FILE);
   for (const t of data.terminals) live.set(t.id, record(t));
   hook = await startHookServer(onEvent);
   log(`boot pid=${process.pid} hookport=${hook.port} userData=${USER}`);
   createWindow();
+}).catch((e) => {
+  // a failed boot must not leave an invisible process holding the single-instance lock
+  logErr(`boot-error ${e.stack}`);
+  if (!AUTO) dialog.showErrorBox('Aldea no pudo arrancar', String(e.message));
+  app.exit(1);
 });
