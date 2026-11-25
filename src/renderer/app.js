@@ -101,6 +101,9 @@ async function setItems(kind, changes) {
   catch (e) { for (const [x, old] of undo) Object.assign(x, old); relist(); throw e; }
 }
 
+// killing a working terminal asks first (close, restart)
+const stopOk = (id, verb) => states[id]?.state !== 'working' || window.confirm(`Esta terminal está trabajando. ¿${verb} igual?`);
+
 // a context-menu choice -> what it does. id = the group or terminal the menu was opened on
 const choose = {
   newClaude: async (g) => { const cwd = await api.invoke('pickFolder'); return cwd && create({ group: g, cwd, kind: 'claude' }); },
@@ -115,7 +118,7 @@ const choose = {
     const r = await api.invoke('deleteGroup', g);
     if (r?.error) flash = r.error; else snap.groups = snap.groups.filter((x) => x.id !== g);
   },
-  newGroup: async () => { const r = await api.invoke('createGroup', {}); if (r?.group) snap.groups.push(r.group); },
+  newGroup: async () => { const r = await api.invoke('createGroup'); if (r?.group) snap.groups.push(r.group); },
   rename: async (id) => {
     const t = snap.terminals.find((x) => x.id === id), shown = t && label(t, list);
     const s = t ? await menu.rename('terminal', id, shown) : null;
@@ -124,11 +127,12 @@ const choose = {
   move: (id, g) => setItems('terminals', moveTo(snap.terminals, id, g)),
   restart: async (id) => {
     const t = snap.terminals.find((x) => x.id === id);
-    if (!t) return;
-    T.ensureView(id, t.kind).term.reset(); // a view before the first byte (data without a view is dropped), and no old screen
+    if (!t || !stopOk(id, 'Reiniciarla')) return;
+    const v = T.ensureView(id, t.kind); // a view before the first byte: data without a view is dropped
     const { cols, rows } = T.size();
     const r = await api.invoke('restart', id, cols, rows);
-    if (r?.error) flash = r.error;
+    if (r?.error) { flash = r.error; return; }
+    v.term.reset(); // the old session's screen goes only once the new one really started
     return goId(id);
   },
   close: (id) => raw.close(id),
@@ -148,8 +152,7 @@ const raw = {
   },
   create,
   close: async (id = T.active()) => {
-    if (!id) return;
-    if (states[id]?.state === 'working' && !window.confirm('Esta terminal está trabajando. ¿Cerrarla igual?')) return;
+    if (!id || !stopOk(id, 'Cerrarla')) return;
     await api.invoke('close', id); // the view goes away on 'removed'
   },
   toggleCollapse: () => set('layout', { collapsed: !snap.layout.collapsed }),

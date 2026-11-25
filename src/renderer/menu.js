@@ -5,6 +5,7 @@ let M, A, box = null;
 export function init({ model, actions }) {
   M = model; A = actions;
   document.addEventListener('contextmenu', (e) => {
+    box?.blur(); // an open rename ends (cancelled) before another menu opens
     e.preventDefault(); // no Chromium menu anywhere (and no stray "Inspect")
     const mark = e.target.closest('.mark'), grp = e.target.closest('.gname');
     if (mark) openMenu('terminal', mark.dataset.id, e.clientX, e.clientY);
@@ -24,7 +25,8 @@ function anchor(target, id) {
   return id === M().active ? q('#titlebar .tb-label') : q(`.mark[data-id="${CSS.escape(id)}"]`);
 }
 
-// an <input> laid over the label: Enter -> the trimmed text, Esc / a click elsewhere -> null.
+// an <input> laid over the label: Enter -> the trimmed text, Esc -> null. Clicks on the chrome keep it open (app.js's
+// mousedown guard); only a click that moves the keyboard (a .term, or a strip mark's switch) blurs it -> null.
 // Aldea keys never fire inside it (app.js skips inputs) and none of its keys reach a PTY (xterm isn't focused)
 export function rename(target, id, value) {
   const a = anchor(target, id);
@@ -40,7 +42,9 @@ export function rename(target, id, value) {
     input.style.top = `${Math.round(r.top + r.height / 2 - 10)}px`;
     input.style.width = `${Math.min(Math.max(r.width + 16, 160), innerWidth - r.left - 8)}px`;
     input.style.fontWeight = getComputedStyle(a).fontWeight;
-    const end = (v) => { if (box !== input) return; box = null; input.remove(); resolve(v); };
+    const bar = a.closest('#titlebar');
+    bar?.classList.add('renaming'); // only the group name stays next to the box: no cut-off cwd behind it
+    const end = (v) => { if (box !== input) return; box = null; bar?.classList.remove('renaming'); input.remove(); resolve(v); };
     input.addEventListener('keydown', (e) => {
       if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
       e.preventDefault(); e.stopPropagation(); // prevented keydown = no keypress: the Enter never lands in the terminal

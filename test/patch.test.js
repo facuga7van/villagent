@@ -39,3 +39,12 @@ test('invalid, unknown and inherited keys are dropped silently', () => {
   assert.equal(JSON.stringify(d), before);
   assert.equal({}.x, undefined);
 });
+
+test('order is a whole number >= 0; a move to a missing group drops the whole entry', () => {
+  const d = D(), before = JSON.stringify(D());
+  for (const order of [1.5, -1, Infinity]) applyPatch(d, { groups: [{ id: 'g1', order }], terminals: [{ id: 't1', order }] });
+  applyPatch(d, { terminals: [{ id: 't1', group: 'g9', order: 4, label: 'x' }] });
+  assert.equal(JSON.stringify(d), before);
+  applyPatch(d, { terminals: [{ id: 't1', group: 'g2', order: 0 }] });
+  assert.deepEqual([d.terminals[0].group, d.terminals[0].order], ['g2', 0]);
+});

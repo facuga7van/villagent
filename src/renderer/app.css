@@ -27,6 +27,7 @@ body.top #village { order: -2; flex-direction: column-reverse; } /* the strip st
 .tb-mute[hidden], .tb-none { display: none; }
 #titlebar.empty > :not(.tb-none, .tb-fill, .tb-mute) { display: none; }
 #titlebar.empty .tb-none { display: inline; color: var(--muted); }
+#titlebar.renaming > :not(.tb-group, .tb-group + .sep, .tb-fill, .tb-mute) { visibility: hidden; } /* menu.js's rename box sits there */
 .sep { color: var(--dim); }
 
 /* ---- divider: one --px line in a 6 px hit area ---- */

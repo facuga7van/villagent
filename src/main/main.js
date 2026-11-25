@@ -198,9 +198,8 @@ async function menu({ target, id, x, y } = {}) {
   return c && { ...c, id };
 }
 
-function createGroup({ name } = {}) {
+function createGroup() {
   const g = { id: newId('g'), ...nextGroup(data.groups) };
-  if (typeof name === 'string' && name.trim() && name.length <= 60) g.name = name.trim();
   data.groups.push(g);
   saveNow();
   return { group: g };
