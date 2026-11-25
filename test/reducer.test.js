@@ -74,3 +74,9 @@ test('hooks are ignored while dormido', () => {
   const d = T('dormido');
   for (const n of ['UserPromptSubmit', 'PreToolUse', 'Stop', 'PermissionRequest']) assert.equal(reduce(d, hook(n, { tool_name: 'X' }), ctx), d);
 });
+test('late hooks after a crash do not hide the exit error', () => {
+  const e = T('error', { error: 'exit 1' });
+  assert.equal(reduce(e, hook('Stop'), ctx), e);
+  assert.equal(reduce(e, hook('UserPromptSubmit'), ctx), e);
+  assert.equal(reduce(T('error', { error: 'StopFailure' }), hook('UserPromptSubmit'), ctx).state, 'working');
+});

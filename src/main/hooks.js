@@ -20,20 +20,18 @@ export function writeHookSettings(dir, id, port) {
 
 export function startHookServer(onEvent) {
   const server = http.createServer((req, res) => {
-    const m = req.method === 'POST' ? /^\/h\/(\w+)\/(\w+)$/.exec(req.url) : null;
+    // Origin = a browser page; Claude Code and curl never send it
+    const m = req.method === 'POST' && !req.headers.origin ? /^\/h\/([a-z0-9]+)\/([A-Za-z]+)$/.exec(req.url) : null;
     if (!m) { res.writeHead(404); res.end(); req.resume(); return; }
-    let body = '', size = 0, dead = false;
-    req.on('data', (c) => {
-      if (dead) return;
-      size += c.length;
-      if (size > MAX_BODY) { dead = true; res.writeHead(413, { Connection: 'close' }); res.end(); return; }
-      body += c;
-    });
+    const chunks = []; let size = 0;
+    req.on('data', (c) => { size += c.length; if (size <= MAX_BODY) chunks.push(c); });
     req.on('end', () => {
-      if (dead) return;
       res.writeHead(200); res.end(); // empty 2xx = no decision, Claude carries on
-      let p = {}; try { p = JSON.parse(body); } catch {}
-      onEvent(m[1], m[2], p);
+      let p = {};
+      // ponytail: over the cap the body is dropped, the event (in the URL) is kept
+      if (size <= MAX_BODY) try { p = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
+      if (!p || typeof p !== 'object') p = {};
+      try { onEvent(m[1], m[2], p); } catch (e) { console.error('hook', m[1], m[2], e); }
     });
   });
   return new Promise((resolve, reject) => {

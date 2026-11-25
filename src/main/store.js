@@ -11,12 +11,13 @@ const defaults = () => ({
 
 export function load(file) {
   let raw;
-  try { raw = fs.readFileSync(file, 'utf8'); } catch { return defaults(); } // first run
+  try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return defaults(); throw e; } // only ENOENT = first run
   try {
     const p = JSON.parse(raw), d = defaults();
     return { ...d, ...p, layout: { ...d.layout, ...p.layout }, ui: { ...d.ui, ...p.ui } };
   } catch {
-    fs.renameSync(file, `${file}.bad-${Date.now()}`); // never lose user data silently
+    const bad = `${file}.bad-${Date.now()}`; // never lose user data silently
+    try { fs.renameSync(file, bad); } catch { fs.copyFileSync(file, bad); } // copy if the rename is locked; throws if that fails too
     return defaults();
   }
 }

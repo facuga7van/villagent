@@ -45,3 +45,6 @@ test('label: manual label equal to derived name takes the first slot', () => {
   const l = [{ id: 'm', cwd: 'D:\\x', label: 'primatech' }, { id: 'p', cwd: 'D:\\code\\primatech' }];
   assert.equal(label(l[1], l), 'primatech 2');
 });
+test('label tolerates a missing cwd', () => {
+  assert.equal(label({ id: 'z', cwd: null }, [{ id: 'z', cwd: null }]), '');
+});

@@ -1,4 +1,4 @@
-const base = (cwd = '') => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd;
+const base = (cwd) => (cwd ?? '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || (cwd ?? '');
 
 export function ordered(groups, terminals) {
   const g = new Map(groups.map((x) => [x.id, x.order]));

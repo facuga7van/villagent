@@ -40,3 +40,6 @@ test('newId is [a-z0-9] with prefix', () => {
   assert.match(newId('t'), /^t[a-z0-9]+$/);
   assert.notEqual(newId('t'), newId('t'));
 });
+test('load on a directory path throws (only ENOENT means first run)', () => {
+  assert.throws(() => load(path.dirname(tmp())), /EISDIR|EPERM|EACCES/);
+});

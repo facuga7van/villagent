@@ -22,8 +22,8 @@ function onHook(t, name, p, ctx) {
 
 export function reduce(t, ev, ctx) {
   switch (ev.type) {
-    // shell terminals have no hooks; a dormido terminal has no live claude, so late hooks are stale
-    case 'hook': return t.kind === 'shell' || t.state === 'dormido' ? t : onHook(t, ev.name, ev.payload ?? {}, ctx);
+    // shell: no hooks; dormido / crashed (error 'exit N'): no live claude, so late hooks are stale
+    case 'hook': return t.kind === 'shell' || t.state === 'dormido' || (t.state === 'error' && t.error?.startsWith('exit ')) ? t : onHook(t, ev.name, ev.payload ?? {}, ctx);
     case 'despertar': return to(t, 'idle', ctx, null);
     case 'focus': return t.state === 'listo' ? to(t, 'idle', ctx, null) : t;
     case 'input': return t.state === 'attn' ? to(t, 'working', ctx) : t;

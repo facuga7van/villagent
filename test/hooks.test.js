@@ -43,9 +43,40 @@ test('bad JSON -> payload {}', () => withServer(async (base, calls) => {
   assert.equal(r.status, 200); assert.deepEqual(calls, [['t1', 'Stop', {}]]);
 }));
 
-test('bad path -> 404; body over 1 MB -> 413', () => withServer(async (base, calls) => {
+test('bad path -> 404', () => withServer(async (base, calls) => {
   assert.equal((await fetch(`${base}/x`, { method: 'POST', body: '{}' })).status, 404);
-  const r = await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: 'x'.repeat(1024 * 1024 + 1) }).catch(() => null);
-  if (r) assert.equal(r.status, 413); // connection may be reset instead of a clean 413
+  assert.equal((await fetch(`${base}/h/T-1/Stop`, { method: 'POST', body: '{}' })).status, 404);
   assert.equal(calls.length, 0);
 }));
+
+test('body over 1 MB is dropped but the event is delivered with {} (200)', () => withServer(async (base, calls) => {
+  const r = await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: 'x'.repeat(1024 * 1024 + 1) });
+  assert.equal(r.status, 200); assert.deepEqual(calls, [['t1', 'Stop', {}]]);
+}));
+
+test('JSON null payload becomes {}', () => withServer(async (base, calls) => {
+  await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: 'null' });
+  assert.deepEqual(calls, [['t1', 'Stop', {}]]);
+}));
+
+test('multibyte UTF-8 is decoded once', () => withServer(async (base, calls) => {
+  await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: JSON.stringify({ s: 'é'.repeat(50000) }) });
+  assert.equal(calls[0][2].s.length, 50000);
+}));
+
+test('request with an Origin header -> 404', () => withServer(async (base, calls) => {
+  const r = await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: '{}', headers: { Origin: 'http://evil.example' } });
+  assert.equal(r.status, 404); assert.equal(calls.length, 0);
+}));
+
+test('onEvent throwing does not break the server', async () => {
+  let n = 0;
+  const srv = await startHookServer(() => { if (n++ === 0) throw new Error('boom'); });
+  const origErr = console.error; console.error = () => {};
+  try {
+    const base = `http://127.0.0.1:${srv.port}`;
+    assert.equal((await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: '{}' })).status, 200);
+    assert.equal((await fetch(`${base}/h/t1/Stop`, { method: 'POST', body: '{}' })).status, 200);
+    assert.equal(n, 2);
+  } finally { console.error = origErr; await srv.close(); }
+});
