@@ -6,7 +6,7 @@ import { label, numberOf } from '../shared/order.js';
 const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
 const grps = new Map();  // group id -> { el, ini }
-let M, row, pend;
+let M, row, pend, lastActive = null;
 
 const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
 // replaceChildren only when the order really changed: a mark under the mouse keeps its place (and its click)
@@ -26,7 +26,7 @@ export function init({ model, onChange, actions }) {
     if (m) actions.goId(m.dataset.id);
     else if (e.target.closest('.pend.some')) actions.next(); // the count never scrolls away: it reaches hidden attn marks too
   });
-  row.addEventListener('wheel', (e) => { row.scrollLeft += e.deltaY + e.deltaX; }, { passive: true }); // overflow: scroll sideways
+  row.addEventListener('wheel', (e) => { row.scrollLeft += e.deltaY; }, { passive: true }); // overflow: the vertical wheel scrolls sideways (deltaX is native)
   onChange((id) => { if (id && marks.has(id)) { update(id); count(); } else all(); });
   all();
 }
@@ -48,7 +48,8 @@ function all() {
   for (const id of grps.keys()) if (!groups.some((g) => g.id === id)) grps.delete(id);
   for (const id of seen) update(id);
   count();
-  marks.get(M().active)?.el.scrollIntoView({ inline: 'nearest', block: 'nearest' }); // overflow: the active mark stays in view
+  const { active } = M();
+  if (active !== lastActive) { lastActive = active; marks.get(active)?.el.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } // overflow: a new active mark scrolls into view
 }
 
 function mark(id) {

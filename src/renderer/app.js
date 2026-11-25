@@ -1,7 +1,7 @@
 // Boot, state cache and actions. Every action ends with the keyboard back in the active terminal (spec §4.1).
 //
 // 8b contract: app.js is the ONLY entry and nothing imports it (top-level await + an import cycle = TDZ errors).
-// app.js imports layout.js / strip.js and, after boot, calls `layout.init({ model, onChange, actions, T })`:
+// app.js imports layout.js (which owns strip.init) and, after boot, calls `layout.init({ model, onChange, actions, T })`:
 //   model()      -> { groups, terminals, layout, ui, list, states, active }
 //   onChange(cb) -> unsubscribe; cb(id) = that terminal's state changed, cb(null) = anything else
 //   actions      -> go(n), goId(id), next, cycle(d), newSame, newPick, create(o), close, toggleCollapse, toggleMute, setVillage(f)
