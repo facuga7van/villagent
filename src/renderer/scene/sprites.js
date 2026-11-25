@@ -1,0 +1,268 @@
+// The ONLY module that knows about art (plan Tasks 15/17). It reads assets/manifest.json (coordinates and names),
+// loads the Sunnyside World sheets (gitignored, assets/sunnyside/) and the m5x7 font, and draws by name on a canvas
+// in LOGICAL pixels (scene.js blits that canvas at an integer scale). Never scales or rotates a sprite: only a
+// horizontal mirror and palette swaps inside the pack's colors (visual-direction §4.5).
+// A key whose art is missing (a clone without the pack) gets a procedural stand-in and ONE console warning.
+import M from '../../../assets/manifest.json' with { type: 'json' };
+import { SPRITES as GLYPHS } from '../glyphs.js';
+
+const ASSETS = new URL('../../../assets/', import.meta.url);
+const INK = '#181425'; // the pack's outline color
+const warned = new Set();
+const warn = (k) => { if (!warned.has(k)) { warned.add(k); console.warn(`aldea art: falta ${k}, uso el reemplazo procedural`); } };
+
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const img = (rel) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = new URL(rel, ASSETS).href; });
+const hex = (s) => parseInt(s.slice(1), 16);
+
+// palette swap: every pixel within 3 per channel of a key takes its value (the pack has off-by-one twins: #e8ad7d/#e8ac7d)
+function swap(c, map) {
+  const keys = Object.entries(map).map(([a, b]) => [hex(a), hex(b)]);
+  if (!keys.length) return c;
+  const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    for (const [a, b] of keys) {
+      if (Math.abs(p[i] - (a >> 16)) <= 3 && Math.abs(p[i + 1] - ((a >> 8) & 255)) <= 3 && Math.abs(p[i + 2] - (a & 255)) <= 3) {
+        p[i] = b >> 16; p[i + 1] = (b >> 8) & 255; p[i + 2] = b & 255; break;
+      }
+    }
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
+// dormido: every color one step down its ENDESGA 32 ramp (the pack's palette). A remap, never alpha or a filter
+const RAMPS = [
+  ['#ffffff', '#c0cbdc', '#8b9bb4', '#5a6988', '#3a4466', '#262b44', '#181425'],
+  ['#e8b796', '#e4a672', '#c28569', '#b86f50', '#733e39', '#3e2731', '#181425'],
+  ['#ead4aa', '#e4a672', '#d77643', '#be4a2f', '#733e39'],
+  ['#fee761', '#feae34', '#f77622', '#be4a2f', '#733e39'],
+  ['#f6757a', '#e43b44', '#a22633', '#3e2731'],
+  ['#ff0044', '#a22633'],
+  ['#b55088', '#68386c', '#3e2731'],
+  ['#2ce8f5', '#0099db', '#124e89', '#262b44'],
+  ['#63c74d', '#3e8948', '#265c42', '#193c3e', '#181425'],
+];
+const EDG32 = [...new Set(RAMPS.flat())].map(hex);
+const DOWN = new Map(RAMPS.flatMap((r) => r.slice(0, -1).map((c, i) => [hex(c), hex(r[i + 1])])));
+function dim(c) {
+  const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height), p = d.data, memo = new Map();
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    const k = (p[i] << 16) | (p[i + 1] << 8) | p[i + 2];
+    if (!memo.has(k)) {
+      let best = EDG32[0], bd = Infinity; // the pack color's place in EDG32 (its off-palette tones snap to the nearest)
+      for (const e of EDG32) { const dd = ((e >> 16) - p[i]) ** 2 + (((e >> 8) & 255) - p[i + 1]) ** 2 + ((e & 255) - p[i + 2]) ** 2; if (dd < bd) { bd = dd; best = e; } }
+      memo.set(k, DOWN.get(best) ?? best);
+    }
+    const v = memo.get(k);
+    p[i] = v >> 16; p[i + 1] = (v >> 8) & 255; p[i + 2] = v & 255;
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
+// ---- procedural stand-ins (dev only: a clone without the pack still runs) ----
+function block(w, h, fill) {
+  const c = canvas(w, h), x = c.getContext('2d');
+  x.fillStyle = INK; x.fillRect(0, 0, w, h);
+  x.fillStyle = fill; x.fillRect(1, 1, w - 2, h - 2);
+  return c;
+}
+function glyph(name, color) { // the strip's 7x7 glyphs, same grid
+  const rows = GLYPHS[name], c = canvas(rows[0].length + 2, rows.length + 2), x = c.getContext('2d');
+  rows.forEach((r, y) => [...r].forEach((ch, i) => { if (ch === '#') { x.fillStyle = INK; x.fillRect(i, y, 3, 3); } }));
+  x.fillStyle = color;
+  rows.forEach((r, y) => [...r].forEach((ch, i) => { if (ch === '#') x.fillRect(i + 1, y + 1, 1, 1); }));
+  return c;
+}
+function figureStrip(frames, f, a) { // a 10x18 villager per frame, at the manifest's anchor
+  const c = canvas(f.w * frames, f.h), x = c.getContext('2d');
+  for (let i = 0; i < frames; i++) {
+    const ox = i * f.w + a.x - 5, oy = a.y - 18 - (i % 2);
+    x.drawImage(block(10, 10, '#3a4466'), ox, oy + 8);
+    x.drawImage(block(8, 8, '#e8b796'), ox + 1, oy + 1);
+  }
+  return c;
+}
+
+let fontReady = false;
+const texts = new Map();
+
+export async function load() {
+  const font = new FontFace('m5x7', `url(${new URL('fonts/m5x7.ttf', ASSETS).href})`);
+  const [sheets] = await Promise.all([
+    Promise.all(Object.entries(M.sheets).map(async ([k, p]) => [k, await img(M.root + p)])).then(Object.fromEntries),
+    font.load().then((f) => { document.fonts.add(f); fontReady = true; }, () => warn('fonts/m5x7.ttf')),
+  ]);
+  const layerFiles = new Map();
+  const layer = async (path) => { if (!layerFiles.has(path)) layerFiles.set(path, img(M.root + path)); return layerFiles.get(path); };
+  // every strip the scene uses, loaded up front: a frame never waits on the disk
+  const H = M.human, wanted = [];
+  for (const a of Object.values(H.anims)) for (const l of ['base', 'tools', ...H.hairs]) wanted.push(layer(a.path.replace('{layer}', l)));
+  for (const a of Object.values(M.goblin.anims)) wanted.push(layer(a.path));
+  await Promise.all(wanted);
+  const layers = new Map();
+  for (const [k, v] of layerFiles) layers.set(k, await v);
+  return art(sheets, layers);
+}
+
+function art(sheets, layers) {
+  const cache = new Map();
+  const memo = (k, make) => { if (!cache.has(k)) cache.set(k, make()); return cache.get(k); };
+
+  // a manifest sprite as its own canvas (so swaps and dims never touch the sheet)
+  const sprite = (name) => memo(`s:${name}`, () => {
+    const s = M.sprites[name], sh = s && sheets[s.sheet];
+    if (!sh) { warn(name); return block(s?.w ?? 12, s?.h ?? 12, '#8b9bb4'); }
+    const c = canvas(s.w, s.h);
+    c.getContext('2d').drawImage(sh, s.x, s.y, s.w, s.h, 0, 0, s.w, s.h);
+    return c;
+  });
+  const whole = (name, fallback) => memo(`w:${name}`, () => {
+    const sh = sheets[name];
+    if (!sh) { warn(name); return fallback(); }
+    const c = canvas(sh.width, sh.height);
+    c.getContext('2d').drawImage(sh, 0, 0);
+    return c;
+  });
+
+  // villager strips: base + hair + tools, the skin swap, optionally dimmed. variant = { hair, skin } indexes
+  const H = M.human, F = H.frame, A = H.anchor;
+  const strip = (v, anim, dimmed = false) => memo(`c:${v.hair}:${v.skin}:${anim}:${dimmed}`, () => {
+    const a = H.anims[anim];
+    if (dimmed) return dim(copy(strip(v, anim)));
+    const files = H.layers.filter((l) => !(a.noTools && l === 'tools')).map((l) => layers.get(a.path.replace('{layer}', l.replace('{hair}', H.hairs[v.hair]))));
+    if (!files[0]) { warn(a.path.replace('{layer}', 'base')); return figureStrip(a.frames, F, A); }
+    const c = canvas(F.w * a.frames, F.h), x = c.getContext('2d');
+    for (const f of files) if (f) x.drawImage(f, 0, 0);
+    return swap(c, H.skins[v.skin] ?? {});
+  });
+  const copy = (src) => { const c = canvas(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); return c; };
+
+  // draw a frame of a strip whose frame is fw x fh with its anchor at (x, y), mirrored when flip
+  function frameAt(ctx, src, i, fw, fh, ax, ay, x, y, flip) {
+    if (!flip) return ctx.drawImage(src, i * fw, 0, fw, fh, x - ax, y - ay, fw, fh);
+    // mirrored, the anchor column stays on x: column u lands on (left + fw - 1 - u)
+    const left = x - fw + 1 + ax;
+    ctx.save();
+    ctx.translate(left + fw, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(src, i * fw, 0, fw, fh, 0, y - ay, fw, fh);
+    ctx.restore();
+  }
+
+  // text in m5x7 at its native 16 px (1 font pixel = 1 logical px), thresholded: never an antialiased fringe.
+  // y = the baseline; outline = a 1 px ring in `outline` around every glyph pixel
+  const BASE = 12;
+  function textCanvas(s, color, outline) {
+    return memo(`t:${s}:${color}:${outline}`, () => {
+      const m = canvas(1, 1).getContext('2d');
+      m.font = '16px m5x7';
+      const tw = Math.ceil(m.measureText(s).width), c = canvas(tw + 4, 18), x = c.getContext('2d');
+      c.tw = tw;
+      x.font = '16px m5x7'; x.fillStyle = color; x.textBaseline = 'alphabetic';
+      x.fillText(s, 2, BASE + 1);
+      const d = x.getImageData(0, 0, c.width, c.height), p = d.data, on = new Uint8Array(c.width * c.height);
+      for (let i = 0; i < on.length; i++) on[i] = p[i * 4 + 3] >= 128;
+      const [r, g, b] = [hex(color) >> 16, (hex(color) >> 8) & 255, hex(color) & 255];
+      const [or, og, ob] = outline ? [hex(outline) >> 16, (hex(outline) >> 8) & 255, hex(outline) & 255] : [];
+      for (let i = 0; i < on.length; i++) {
+        const k = i * 4;
+        if (on[i]) { p[k] = r; p[k + 1] = g; p[k + 2] = b; p[k + 3] = 255; continue; }
+        const X = i % c.width, Y = (i / c.width) | 0;
+        const near = outline && [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].some(([dx, dy]) => on[(Y + dy) * c.width + X + dx] && X + dx >= 0 && X + dx < c.width);
+        if (near) { p[k] = or; p[k + 1] = og; p[k + 2] = ob; p[k + 3] = 255; } else p[k + 3] = 0;
+      }
+      x.putImageData(d, 0, 0);
+      return c;
+    });
+  }
+
+  // a white pack box of any size from its 3x3 slices (edges tiled, the last tile cropped); hi = its fill flashed yellow
+  const HI = { '#c0cbdc': '#fee761' };
+  function box(ctx, x, y, w, h, hi = false) {
+    const s = (k) => (hi && sheets[`box.${k}`] ? memo(`hi:${k}`, () => swap(copy(sheets[`box.${k}`]), HI)) : sheets[`box.${k}`]);
+    if (!s('c')) { warn('box'); ctx.fillStyle = INK; ctx.fillRect(x, y, w, h); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 1, y + 1, w - 2, h - 2); return; }
+    const tile = (k, X, Y, W, H) => { for (let i = 0; i < W; i += 3) for (let j = 0; j < H; j += 3) ctx.drawImage(s(k), 0, 0, Math.min(3, W - i), Math.min(3, H - j), X + i, Y + j, Math.min(3, W - i), Math.min(3, H - j)); };
+    tile('c', x + 3, y + 3, w - 6, h - 6);
+    tile('tc', x + 3, y, w - 6, 3); tile('bc', x + 3, y + h - 3, w - 6, 3);
+    tile('lc', x, y + 3, 3, h - 6); tile('rc', x + w - 3, y + 3, 3, h - 6);
+    ctx.drawImage(s('tl'), x, y); ctx.drawImage(s('tr'), x + w - 3, y); ctx.drawImage(s('bl'), x, y + h - 3); ctx.drawImage(s('br'), x + w - 3, y + h - 3);
+  }
+
+  const roof = (color) => M.roofs[color] ?? M.roofs['#E69F00'];
+  const house = (color) => memo(`h:${color}`, () => {
+    const r = roof(color), body = sprite(`house.${r.roof}`), cap = sprite(`cap.${r.roof}`);
+    const c = canvas(body.width, body.height + 3), x = c.getContext('2d');
+    x.drawImage(body, 0, 3);
+    x.drawImage(cap, 0, 0); // the ridge trim sits 3 px into the roof's peak
+    return r.swap ? swap(c, r.swap) : c;
+  });
+
+  const smokeImg = () => whole('smoke', () => block(15, 37, '#c0cbdc')); // the pack's own whites: grey smoke vanished on the grass
+  const icon = (name) => memo(`i:${name}`, () => {
+    const fb = { attn: () => glyph('attn', '#feae34'), listo: () => glyph('listo', '#63c74d'), error: () => glyph('error', '#e43b44') }[name];
+    return whole(name, fb ?? (() => block(8, 8, '#ffffff')));
+  });
+  return {
+    frame: F, anchor: A, hitbox: H.hitbox,
+    hairs: H.hairs.length, skins: H.skins.length,
+    frames: (anim) => H.anims[anim]?.frames ?? 1,
+    tool: (name) => M.tools[name] ?? M.tools['*'],
+    char(ctx, v, anim, i, x, y, flip, dimmed) {
+      const a = H.anims[anim];
+      frameAt(ctx, strip(v, anim, dimmed), i % a.frames, F.w, F.h, A.x, A.y, x, y, flip);
+    },
+    apprentice(ctx, i, x, y, flip) {
+      const g = M.goblin, a = g.anims.doing, src = layers.get(a.path);
+      if (!src) warn(a.path);
+      frameAt(ctx, src ?? memo('gob-fb', () => figureStrip(a.frames, g.frame, g.anchor)), i % a.frames, g.frame.w, g.frame.h, g.anchor.x, g.anchor.y, x, y, flip);
+    },
+    // a prop or decoration with its foot line at y, centered on x
+    size: (name) => { const s = M.sprites[name] ?? M.strips[name]; return { w: s.w, h: s.h, foot: s.foot ?? s.h }; },
+    prop(ctx, name, x, y, flip, i = 0) {
+      const st = M.strips[name];
+      if (st) return frameAt(ctx, whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff')), i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip);
+      const s = M.sprites[name], c = sprite(name);
+      frameAt(ctx, c, 0, c.width, c.height, c.width >> 1, s?.foot ?? c.height, x, y, flip);
+    },
+    // ground tiles and decorations, top-left
+    tile(ctx, name, x, y) { ctx.drawImage(sprite(name), x, y); },
+    house(ctx, color, x, y) { ctx.drawImage(house(color), x, y); },
+    houseSize: () => { const c = house('#E69F00'); return { w: c.width, h: c.height }; },
+    // the pack's wooden label, w wide (left + middle tiled + right), 13 px tall
+    plate(ctx, x, y, w) {
+      const l = sheets['plate.l'], m = sheets['plate.m'], r = sheets['plate.r'];
+      if (!l || !m || !r) { warn('plate'); ctx.drawImage(block(w, 13, '#c28569'), x, y); return; }
+      for (let i = 4; i < w - 4; i += 16) ctx.drawImage(m, 0, 0, Math.min(16, w - 4 - i), 13, x + i, y, Math.min(16, w - 4 - i), 13);
+      ctx.drawImage(l, x, y); ctx.drawImage(r, x + w - 4, y);
+    },
+    box,
+    // the bubble tail: the pack's chat bubble's bottom two rows, kitbashed under a box
+    // its rows 6-8 (the tail, cols 2-4) with the outline in the box's ink: they open the box's bottom edge
+    tail(ctx, x, y, hi = false) {
+      if (!sheets.bubble) return;
+      const t = memo(`tail:${hi}`, () => {
+        const c = canvas(3, 3);
+        c.getContext('2d').drawImage(sheets.bubble, 2, 6, 3, 3, 0, 0, 3, 3);
+        return swap(c, { '#262b44': INK, ...(hi ? HI : {}) });
+      });
+      ctx.drawImage(t, x, y);
+    },
+    // the pack's white pointer (indicator.png), its tip at (x, y)
+    pointer(ctx, x, y) {
+      const p = sheets.pointer;
+      if (!p) { warn('pointer'); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 2, y - 3, 5, 2); return; }
+      ctx.drawImage(p, x - (p.width >> 1), y - p.height + 1);
+    },
+    icon(ctx, name, x, y) { ctx.drawImage(icon(name), x, y); },
+    iconSize: (name) => { const c = icon(name); return { w: c.width, h: c.height }; },
+    smoke(ctx, i, x, y) { const s = M.strips.smoke; frameAt(ctx, smokeImg(), i % s.frames, s.w, s.h, s.w >> 1, s.h, x, y, false); },
+    smokeFrames: M.strips.smoke.frames,
+    text(ctx, s, x, y, color, outline) { if (!fontReady) return; ctx.drawImage(textCanvas(s, color, outline), x - 2, y - BASE - 1); },
+    textWidth(s) { if (!fontReady) return s.length * 6; return textCanvas(s, '#000000', null).tw; },
+    groundColor: '#63c74d',
+  };
+}

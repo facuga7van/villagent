@@ -1,0 +1,113 @@
+{
+  "about": "Coordinates and names only, no art. The art is Sunnyside World by danieldiggle (https://danieldiggle.itch.io/sunnyside), gitignored under assets/sunnyside/. Mapping and checklist: docs/research/visual-direction.md §6.",
+  "root": "sunnyside/pack/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/",
+  "sheets": {
+    "tiles": "Tileset/spr_tileset_sunnysideworld_16px.png",
+    "bird": "Elements/Animals/spr_deco_bird_01_strip4.png",
+    "smoke": "Elements/VFX/Chimney Smoke/chimneysmoke_01_strip30.png",
+    "glint": "Elements/VFX/Glint/spr_deco_glint_01_strip6.png",
+    "attn": "UI/expression_alerted.png",
+    "listo": "UI/confirm.png",
+    "error": "UI/cancel.png",
+    "bubble": "UI/expression_chat.png",
+    "pointer": "UI/indicator.png",
+    "plate.l": "UI/label_left.png",
+    "plate.m": "UI/label_middle.png",
+    "plate.r": "UI/label_right.png",
+    "box.tl": "UI/9slice_box_white/w_box_9slice_tl.png",
+    "box.tc": "UI/9slice_box_white/w_box_9slice_tc.png",
+    "box.tr": "UI/9slice_box_white/w_box_9slice_tr.png",
+    "box.lc": "UI/9slice_box_white/w_box_9slice_lc.png",
+    "box.c": "UI/9slice_box_white/w_box_9slice_c.png",
+    "box.rc": "UI/9slice_box_white/w_box_9slice_rc.png",
+    "box.bl": "UI/9slice_box_white/w_box_9slice_bl.png",
+    "box.bc": "UI/9slice_box_white/w_box_9slice_bc.png",
+    "box.br": "UI/9slice_box_white/w_box_9slice_br.png"
+  },
+  "human": {
+    "frame": { "w": 96, "h": 64 },
+    "anchor": { "x": 48, "y": 39 },
+    "hitbox": { "x": 40, "y": 18, "w": 17, "h": 22 },
+    "layers": ["base", "{hair}", "tools"],
+    "anims": {
+      "idle": { "path": "Characters/Human/IDLE/{layer}_idle_strip9.png", "frames": 9 },
+      "walk": { "path": "Characters/Human/WALKING/{layer}_walk_strip8.png", "frames": 8 },
+      "look": { "path": "Characters/Human/WAITING/{layer}_waiting_strip9.png", "frames": 9, "noTools": true },
+      "doing": { "path": "Characters/Human/DOING/{layer}_doing_strip8.png", "frames": 8 },
+      "strike": { "path": "Characters/Human/MINING/{layer}_mining_strip10.png", "frames": 10 },
+      "hurt": { "path": "Characters/Human/HURT/{layer}_hurt_strip8.png", "frames": 8 }
+    },
+    "hairs": ["shorthair", "bowlhair", "curlyhair", "longhair", "mophair", "spikeyhair"],
+    "skins": [
+      {},
+      { "#e8ad7d": "#e8b796", "#c87f5b": "#e4a672", "#bb6d53": "#c28569" },
+      { "#e8ad7d": "#b86f50", "#c87f5b": "#945542", "#bb6d53": "#733e39" }
+    ]
+  },
+  "goblin": {
+    "frame": { "w": 96, "h": 64 },
+    "anchor": { "x": 48, "y": 39 },
+    "anims": {
+      "doing": { "path": "Characters/Goblin/PNG/spr_doing_strip8.png", "frames": 8 }
+    }
+  },
+  "sprites": {
+    "house.blue": { "sheet": "tiles", "x": 520, "y": 168, "w": 32, "h": 56 },
+    "house.green": { "sheet": "tiles", "x": 520, "y": 296, "w": 32, "h": 56 },
+    "house.orange": { "sheet": "tiles", "x": 520, "y": 424, "w": 32, "h": 56 },
+    "house.red": { "sheet": "tiles", "x": 520, "y": 552, "w": 32, "h": 56 },
+    "house.purple": { "sheet": "tiles", "x": 520, "y": 680, "w": 32, "h": 56 },
+    "cap.blue": { "sheet": "tiles", "x": 520, "y": 149, "w": 32, "h": 11 },
+    "cap.green": { "sheet": "tiles", "x": 520, "y": 277, "w": 32, "h": 11 },
+    "cap.orange": { "sheet": "tiles", "x": 520, "y": 405, "w": 32, "h": 11 },
+    "cap.red": { "sheet": "tiles", "x": 520, "y": 533, "w": 32, "h": 11 },
+    "cap.purple": { "sheet": "tiles", "x": 520, "y": 661, "w": 32, "h": 11 },
+    "prop.anvil": { "sheet": "tiles", "x": 595, "y": 286, "w": 29, "h": 18, "foot": 15 },
+    "prop.table": { "sheet": "tiles", "x": 797, "y": 574, "w": 22, "h": 27, "foot": 25 },
+    "prop.shelf": { "sheet": "tiles", "x": 720, "y": 530, "w": 16, "h": 22, "foot": 20 },
+    "prop.barrel": { "sheet": "tiles", "x": 641, "y": 256, "w": 14, "h": 16, "foot": 15 },
+    "deco.bush": { "sheet": "tiles", "x": 788, "y": 22, "w": 24, "h": 21, "foot": 19 },
+    "deco.berries": { "sheet": "tiles", "x": 788, "y": 54, "w": 24, "h": 21, "foot": 19 },
+    "deco.pine": { "sheet": "tiles", "x": 833, "y": 61, "w": 14, "h": 35, "foot": 33 },
+    "deco.tuft": { "sheet": "tiles", "x": 433, "y": 18, "w": 15, "h": 13, "foot": 12 },
+    "deco.tuft2": { "sheet": "tiles", "x": 449, "y": 19, "w": 15, "h": 12, "foot": 11 },
+    "deco.flowerBlue": { "sheet": "tiles", "x": 533, "y": 18, "w": 5, "h": 6, "foot": 5 },
+    "deco.flowerRed": { "sheet": "tiles", "x": 533, "y": 34, "w": 5, "h": 6, "foot": 5 },
+    "ground.dirt": { "sheet": "tiles", "x": 144, "y": 112, "w": 16, "h": 16 },
+    "ground.dirt2": { "sheet": "tiles", "x": 160, "y": 112, "w": 16, "h": 16 },
+    "ground.dirt3": { "sheet": "tiles", "x": 176, "y": 112, "w": 16, "h": 16 },
+    "ground.dirt4": { "sheet": "tiles", "x": 144, "y": 128, "w": 16, "h": 16 },
+    "ground.edgeTop": { "sheet": "tiles", "x": 80, "y": 128, "w": 16, "h": 16 },
+    "ground.edgeBottom": { "sheet": "tiles", "x": 64, "y": 112, "w": 16, "h": 16 }
+  },
+  "strips": {
+    "bird": { "sheet": "bird", "frames": 4, "w": 16, "h": 16, "foot": 15 },
+    "smoke": { "sheet": "smoke", "frames": 30, "w": 15, "h": 37 },
+    "glint": { "sheet": "glint", "frames": 6, "w": 7, "h": 7 }
+  },
+  "roofs": {
+    "#E69F00": { "roof": "orange" },
+    "#56B4E9": { "roof": "blue" },
+    "#009E73": { "roof": "green" },
+    "#F0E442": { "roof": "orange", "swap": { "#e5a74c": "#ffffff", "#ef9734": "#fee761", "#df6a28": "#feae34", "#be4a2f": "#f77622", "#97432a": "#be4a2f" } },
+    "#0072B2": { "roof": "blue", "swap": { "#a6f9ff": "#2ce8f5", "#21d4ee": "#0099db", "#2cb8c6": "#0099db", "#8bcbd3": "#2ce8f5", "#008bc7": "#124e89", "#1e68cc": "#124e89", "#125b95": "#262b44" } },
+    "#D55E00": { "roof": "red" },
+    "#CC79A7": { "roof": "purple" },
+    "#BBBBBB": { "roof": "blue", "swap": { "#a6f9ff": "#ffffff", "#21d4ee": "#c0cbdc", "#2cb8c6": "#c0cbdc", "#8bcbd3": "#c0cbdc", "#008bc7": "#8b9bb4", "#1e68cc": "#8b9bb4", "#125b95": "#5a6988" } }
+  },
+  "tools": {
+    "Bash": { "anim": "strike", "prop": "prop.anvil", "dx": 9 },
+    "Edit": { "anim": "doing", "prop": "prop.table", "dx": 12 },
+    "Write": { "anim": "doing", "prop": "prop.table", "dx": 12 },
+    "MultiEdit": { "anim": "doing", "prop": "prop.table", "dx": 12 },
+    "NotebookEdit": { "anim": "doing", "prop": "prop.table", "dx": 12 },
+    "Read": { "anim": "look", "prop": "prop.shelf", "dx": 11 },
+    "Grep": { "anim": "look", "prop": "prop.shelf", "dx": 11 },
+    "Glob": { "anim": "look", "prop": "prop.shelf", "dx": 11 },
+    "WebFetch": { "anim": "look", "prop": "bird", "dx": 12 },
+    "WebSearch": { "anim": "look", "prop": "bird", "dx": 12 },
+    "Agent": { "anim": "doing", "prop": "apprentice", "dx": 14 },
+    "Task": { "anim": "doing", "prop": "apprentice", "dx": 14 },
+    "*": { "anim": "doing", "prop": "prop.barrel", "dx": 11 }
+  }
+}
