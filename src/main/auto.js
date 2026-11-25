@@ -21,6 +21,16 @@
 //   + real-clipboard untouched (read-only proof); changed by someone else = KNOWN
 //   + sound-synth (both voices rendered offline, silent), no-sound-in-auto (decided > 0, played 0)
 //   + badge-2 (the overlay sent during check 8 is the badge for 2: 16x16, not empty, plus 32x32; badge-2/10[@2x].png in the log dir)
+//   + first-run (no aldea.json: one empty "Personal" group and the hint), first-run-hint-gone (after __t.create)
+//   Phase 1 ends writing <logDir>/seed-phase2.json: its t1 (answered "say hi") active, t2, a claude with a fake
+//   sessionId, and window bounds far off-screen.
+//
+// Phase 2 (ALDEA_AUTO_PHASE=2, SAME ALDEA_LOGDIR as phase 1; main copies the seed in as aldea.json before boot):
+//   bounds-primary, restore (only the active one spawns, the others dormido with z marks, its conversation is back),
+//   resume-session-id (the resume's SessionStart id is stored), clear-session-id (/clear's new id is stored),
+//   resume-failed (error + "Ctrl+3 reintenta" line + tooltip), resume-failed-restart (a 2nd Ctrl+3 restarts fresh:
+//   sessionId null until SessionStart, notice in the title bar, no error), notice-fades, dormido-active (/exit:
+//   title bar "dormido", z mark). chunk2-error.png and chunk2-notice.png in the log dir.
 //
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
 //
@@ -29,16 +39,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { clipboard, nativeImage } from 'electron';
+import { clipboard, nativeImage, screen } from 'electron';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
 // screenshots go to the log dir; docs/screens/ only when asked (ALDEA_SCREENS=1), so a plain run leaves git clean
 const SCREENS = process.env.ALDEA_SCREENS === '1' ? fileURLToPath(new URL('../../docs/screens/', import.meta.url)) : null;
 const WATCHDOG_MS = 8 * 60 * 1000;
 const TRUST = /trust (the files in )?this folder|Do you trust|Yes, proceed|Yes, I trust/i; // Claude's folder-trust dialog
+const PHASE2 = process.env.ALDEA_AUTO_PHASE === '2';
+const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
+const RESUME_FAILED = 'no se pudo retomar la sesión';
 
 export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
   const wc = win.webContents;
+  const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
   const AUTO_LOG = path.join(logDir, 'auto.log');
   const realClip = clipboard.readText(); // a Promise in Electron 45. Read-only: proof the run never wrote Facu's clipboard
@@ -75,6 +89,15 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
   };
   // the keyboard is in the VISIBLE view's xterm textarea (only one view is visible)
   const focusOk = () => js(`(() => { const a = document.activeElement; return !!a && a.classList.contains('xterm-helper-textarea') && a.closest('.term')?.style.display !== 'none'; })()`);
+  const fromMain = () => js(`window.api.invoke('snapshot')`);
+  const stateIn = (snap, id) => snap.states.find((x) => x.id === id);
+  const msgText = () => js(`(() => { const m = document.getElementById('msg'); return m.hidden ? null : m.textContent; })()`);
+  const sessionOf = async (id) => (await fromMain()).terminals.find((t) => t.id === id)?.sessionId;
+  // the session id logged by `hook <id> SessionStart <source> <session_id>` since t0, or null
+  const sessionStart = async (id, source, t0, ms = 30000) => {
+    if (!(await waitLog(new RegExp(`hook ${id} SessionStart ${source} `), t0, ms))) return null;
+    return since(t0).find((l) => l.includes(`hook ${id} SessionStart ${source} `)).split(' ').pop();
+  };
   const markClass = (id) => js(`document.querySelector('.mark[data-id=${q(id)}]')?.className ?? null`);
   const rect = (sel) => js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
   const shot = async (name, chunk = 'chunk1') => {
@@ -96,11 +119,18 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     return false;
   }
 
-  async function run() {
+  async function phase1() {
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
     await sleep(500);
     await shot('boot');
+
+    // ---- first run: no aldea.json -> one empty "Personal" group and the hint line ----
+    const fresh = await fromMain();
+    const names = await js(`[...document.querySelectorAll('#strip .grp .gname')].map((g) => g.textContent)`);
+    const hint = await msgText();
+    check(fresh.groups.length === 1 && fresh.groups[0].name === 'Personal' && !fresh.terminals.length && q(names) === '["Personal"]' && /^Ctrl\+Shift\+O: nueva terminal/.test(hint ?? ''),
+      'first-run', { groups: fresh.groups.map((g) => g.name), terminals: fresh.terminals.length, strip: names, hint });
 
     // both voices render into an OfflineAudioContext: the synthesis runs, nothing is heard
     const snd = await js('__t.sound()');
@@ -113,6 +143,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
       return r.terminal.id;
     };
     const t1 = await mk('claude');
+    const hintAfter = await msgText();
+    check(hintAfter === null, 'first-run-hint-gone', { msg: hintAfter });
     if (!(await claudeReady(t1))) throw new Error(`${t1} never showed the prompt`);
     const t2 = await mk('claude');
     if (!(await claudeReady(t2))) throw new Error(`${t2} never showed the prompt`);
@@ -276,7 +308,6 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
 
     // ---- context menus (Task 12) on t1 active: the choice comes from menuQueue, everything else is real ----
     await goto(1, t1);
-    const fromMain = () => js(`window.api.invoke('snapshot')`);
     const renameOpen = () => js(`!!document.activeElement?.classList.contains('rename')`);
     const covers = (sel) => js(`(() => { const a = document.querySelector(${q(sel)})?.getBoundingClientRect(), b = document.querySelector('.rename')?.getBoundingClientRect();
       return !!a && !!b && b.left <= a.left + 1 && b.right >= a.left + 8 && b.top <= a.top + a.height / 2 && b.bottom >= a.top + a.height / 2; })()`);
@@ -382,6 +413,97 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     check(before - after === 1 && !left.includes(t3) && left.includes(t1) && left.includes(t2), 'hold-ctrl-shift-w', { views: `${before}->${after}`, left });
     const sounds = await js('__t.sounds()');
     check(sounds.decided > 0 && sounds.played === 0, 'no-sound-in-auto', sounds);
+
+    // ---- the seed for phase 2: what main holds now (= what it saves), t1 active, a dead session, off-screen bounds ----
+    const end = await fromMain();
+    const keep = [t1, t2].map((id) => end.terminals.find((t) => t.id === id));
+    if (keep.some((t) => !t?.sessionId)) throw new Error(`no sessionId to resume: ${q(keep)}`);
+    const seed = {
+      version: 1, groups: end.groups, ui: { ...end.ui, active: t1 },
+      layout: { ...end.layout, window: { x: -10000, y: -10000, w: 900, h: 1600 } },
+      terminals: [...keep.map((t, i) => ({ ...t, group: 'g1', order: i })),
+        { id: 'tfake', group: 'g1', order: 2, kind: 'claude', cwd: SANDBOX, label: 'fake', sessionId: FAKE_SESSION }],
+    };
+    fs.writeFileSync(path.join(logDir, 'seed-phase2.json'), JSON.stringify(seed, null, 1));
+    log(`auto seed t1=${t1} session=${keep[0].sessionId}`);
+    completed = true;
+  }
+
+  // ---- phase 2: a second boot on phase 1's seed ----
+  async function phase2() {
+    const seed = JSON.parse(fs.readFileSync(path.join(logDir, 'seed-phase2.json'), 'utf8'));
+    const [t1, t2, tf] = seed.terminals.map((t) => t.id);
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+
+    // saved bounds on no display -> the default size, on the primary display
+    const wb = win.getBounds(), pa = screen.getPrimaryDisplay().workArea;
+    check(wb.x >= pa.x && wb.y >= pa.y && wb.x + wb.width <= pa.x + pa.width && wb.y + wb.height <= pa.y + pa.height,
+      'bounds-primary', { window: wb, primary: pa, saved: seed.layout.window });
+
+    // only ui.active wakes; it resumes its conversation; the others stay dormido with a z
+    const back = await waitFor(`/say hi|aldea-auto-a/.test(__t.dump(${q(t1)}) || '')`, 60000);
+    const snap = await fromMain();
+    const spawns = since(T0).filter((l) => / spawn /.test(l)).map((l) => l.split(' ')[2]);
+    const zs = await js(`${q([t2, tf])}.map((id) => { const m = document.querySelector('.mark[data-id="' + id + '"]'); return !!m && m.classList.contains('s-dormido') && !!m.querySelector('.g-dormido'); })`);
+    const st = (id) => stateIn(snap, id) ?? {};
+    check(back && (await active()) === t1 && st(t1).alive && q(spawns) === q([t1]) && [t2, tf].every((id) => !st(id).alive && st(id).state === 'dormido') && zs.every(Boolean),
+      'restore', { resumed: back, active: await active(), spawns, states: snap.states.map((x) => `${x.id}:${x.state}${x.alive ? '+' : ''}`), zMarks: zs });
+
+    // the resume's SessionStart id is what's stored (same or new: --resume decides)
+    const rsId = await sessionStart(t1, 'resume', T0);
+    const rsStored = await sessionOf(t1);
+    check(!!rsId && rsStored === rsId, 'resume-session-id', { seeded: seed.terminals[0].sessionId, sessionStart: rsId, stored: rsStored });
+
+    // /clear starts a new session: the stored id follows (no model call)
+    if (!(await claudeReady(t1))) throw new Error(`${t1} never showed the prompt after the resume`);
+    let t0 = Date.now();
+    await type('/clear'); await sleep(300); press('Enter');
+    const clId = await sessionStart(t1, 'clear', t0, 20000);
+    const clStored = await sessionOf(t1);
+    check(!!clId && clId !== rsId && clStored === clId, 'clear-session-id', { before: rsId, sessionStart: clId, stored: clStored });
+
+    // a dead session: go to it -> error, the line says what to do, the tooltip carries it
+    t0 = Date.now();
+    await goto(3, tf);
+    const errAt = await waitLog(new RegExp(`state ${tf} error`), t0, 30000);
+    await sleep(400);
+    const e = stateIn(await fromMain(), tf) ?? {};
+    const line = await msgText(), tip = await js(`document.querySelector('.mark[data-id="${tf}"]').title`);
+    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line === `× ${RESUME_FAILED} · Ctrl+3 reintenta · Ctrl+Shift+W cierra` && tip.endsWith(`error: ${RESUME_FAILED}`) && (await focusOk()),
+      'resume-failed', { state: `${e.state}${e.alive ? '+' : ''}`, error: e.error, line, tip, focus: await focusOk() });
+    await shot('error', 'chunk2');
+
+    // Ctrl+3 again: a fresh claude (sessionId null until its SessionStart), a notice, no error
+    t0 = Date.now();
+    press('3', ['control']);
+    let sid0;
+    for (const stop = Date.now() + 10000; Date.now() < stop; await sleep(100)) {
+      const s = await fromMain();
+      if (stateIn(s, tf)?.alive) { sid0 = s.terminals.find((t) => t.id === tf).sessionId; break; }
+    }
+    const noteOf = () => js(`(() => { const n = document.querySelector('#titlebar .tb-note'); return { shown: !!n && n.offsetWidth > 0, text: n?.textContent }; })()`);
+    const note = await noteOf();
+    const ssId = await sessionStart(tf, 'startup', t0);
+    await sleep(800);
+    const r = stateIn(await fromMain(), tf) ?? {}, stored = await sessionOf(tf), line2 = await msgText();
+    check(sid0 === null && !!ssId && stored === ssId && stored !== FAKE_SESSION && r.alive && r.state !== 'error' && line2 === null && note.shown && /no se pudo retomar/.test(note.text) && (await focusOk()),
+      'resume-failed-restart', { sessionIdWhenAlive: sid0, sessionStart: ssId, stored, state: `${r.state}${r.alive ? '+' : ''}`, msg: line2, note, focus: await focusOk() });
+    await shot('notice', 'chunk2');
+    await sleep(6000);
+    const later = await noteOf();
+    check(!later.shown, 'notice-fades', { after: `${Date.now() - t0} ms`, note: later });
+
+    // /exit on the active terminal: it sleeps, and the title bar and its mark both say so
+    if (!(await claudeReady(tf))) throw new Error(`${tf} never showed the prompt after the restart`);
+    t0 = Date.now();
+    await type('/exit'); await sleep(300); press('Enter');
+    const slept = await waitLog(new RegExp(`state ${tf} dormido`), t0, 20000);
+    await sleep(300);
+    const tb = await js(`(() => ({ word: document.querySelector('#titlebar .tb-word').textContent, cls: document.querySelector('#titlebar .tb-state').className, z: !!document.querySelector('#titlebar .tb-state .g-dormido') }))()`);
+    const mk = await markClass(tf), mz = await js(`!!document.querySelector('.mark[data-id="${tf}"] .g-dormido')`);
+    check(!!slept && (await active()) === tf && tb.word === 'dormido' && /s-dormido/.test(tb.cls) && tb.z && /s-dormido/.test(mk ?? '') && mz,
+      'dormido-active', { titlebar: tb, mark: mk, z: mz });
     completed = true;
   }
 
@@ -408,6 +530,6 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    run().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (PHASE2 ? phase2 : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
