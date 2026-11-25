@@ -12,13 +12,15 @@ import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
 import { pendingCount } from '../shared/signals.js';
-import { runAuto } from './auto.js';
+import { runAuto, sceneSeed } from './auto.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
 const DEBUG = process.env.ALDEA_DEBUG === '1';
 // AUTO phase 2 boots on the aldea.json phase 1 left in the log dir (restore across boots, auto.js)
 const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
+// AUTO scene phase (the visual review gate): boots on a fixed village of 4 groups and 9 shells
+const SCENE = AUTO && process.env.ALDEA_AUTO_PHASE === 'scene';
 
 // ---- synchronous top-level setup (before any await) ----
 // AUTO: temp userData so the real aldea.json is untouched. Before the lock: the lock is per userData.
@@ -34,6 +36,8 @@ if (AUTO) {
   // ponytail: test-mode only, so an occluded window keeps painting for capturePage
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
   app.commandLine.appendSwitch('disable-renderer-backgrounding');
+  // the review gate's 125% run (a display scale the test machine may not have)
+  if (process.env.ALDEA_DSF) app.commandLine.appendSwitch('force-device-scale-factor', process.env.ALDEA_DSF);
 }
 
 const USER = app.getPath('userData');
@@ -318,6 +322,7 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null); // otherwise Ctrl+R reloads and Ctrl+W closes (spec 4.2)
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false)); // no camera, mic, notifications...
   if (PHASE2) fs.copyFileSync(path.join(LOGDIR, 'seed-phase2.json'), FILE); // missing = phase 1 didn't run with this ALDEA_LOGDIR
+  if (SCENE) save(FILE, sceneSeed());
   data = load(FILE);
   for (const t of data.terminals) live.set(t.id, record(t));
   hook = await startHookServer(onEvent);

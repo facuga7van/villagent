@@ -32,6 +32,13 @@
 //   sessionId null until SessionStart, notice in the title bar, no error), notice-fades, dormido-active (/exit:
 //   title bar "dormido", z mark). chunk2-error.png and chunk2-notice.png in the log dir.
 //
+// Scene phase (ALDEA_AUTO_PHASE=scene, Tasks 15-17; main boots on sceneSeed(): Facu's 4 groups, 9 shells; ALDEA_DSF=1.25 for 125%):
+//   window-1080x1920, scene-click-switches (a click on each villager wakes and switches, focus stays), scene-right-click
+//   (villager / grass / house open their own menu), scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
+//   scene-cpu (10 shells idle-wandering: renderer < 5% of one core over 10 s, app.getAppMetrics), scene-exit-home
+//   (exit in a shell: walks into its house, then dormido). The review shots scene-*.png (every state, 1080x1920 and
+//   1440x2560, collapsed, village on top) go to the log dir: the visual gate is a person looking at them.
+//
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
 //
 // Manual checks for Facu (they need the real window focus, which AUTO never takes):
@@ -48,6 +55,8 @@ const SCREENS = process.env.ALDEA_SCREENS === '1' ? fileURLToPath(new URL('../..
 const WATCHDOG_MS = 8 * 60 * 1000;
 const TRUST = /trust (the files in )?this folder|Do you trust|Yes, proceed|Yes, I trust/i; // Claude's folder-trust dialog
 const PHASE2 = process.env.ALDEA_AUTO_PHASE === '2';
+const SCENE = process.env.ALDEA_AUTO_PHASE === 'scene';
+const DSF = Number(process.env.ALDEA_DSF) || 1;
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
 export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
@@ -315,7 +324,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     const leaks = (s, id) => since(s).filter((l) => l.includes(`input ${id} `) && !/"\\u001b\[[IO]"$/.test(l)); // focus reports aside
     // right-click sel with the next choice queued; -> the action main answered ('null' = cancel, or missing/disabled)
     const viaMenu = async (sel, choice) => {
-      const s = Date.now(), p = await rect(sel);
+      const s = Date.now(), p = typeof sel === 'string' ? await rect(sel) : sel; // a selector, or a client point (the scene's grass)
       menuQueue.push(choice);
       ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'right', clickCount: 1 });
       ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'right', clickCount: 1 });
@@ -358,7 +367,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
       'menu-rename-esc', { menu: r, opened: opened2, ctrl2Ignored: keptBox, tbLabel: tbAfter, leaked, focus: await focusOk() });
 
     // groups: new (grass), rename, color, move a middle terminal in (the source stays dense), delete refused, move back, delete
-    r = await viaMenu('#soon', { action: 'newGroup' });
+    r = await viaMenu(await js('__t.grass()'), { action: 'newGroup' });
     const ng = (await fromMain()).groups.find((g) => g.id !== 'g1');
     if (!ng) throw new Error(`newGroup made nothing (menu ${r})`);
     const gSel = `.grp[data-id="${ng.id}"] .gname`;
@@ -511,6 +520,113 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     completed = true;
   }
 
+
+  // ---- scene phase (ALDEA_AUTO_PHASE=scene): the village, its input, its loop, its cost, and the review shots ----
+  async function phaseScene() {
+    const { app } = await import('electron');
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
+    const ids = (await fromMain()).terminals.map((t) => t.id); // seed order = Aldea order
+    const size = (w, h) => { win.setContentSize(Math.round(w / DSF), Math.round(h / DSF)); return sleep(700); };
+    const tag = DSF === 1 ? '' : `@${DSF}`;
+    const sceneShot = (name) => shot(`${name}${tag}`, 'scene');
+    await size(1080, 1920);
+    const got = win.getContentSize().map((n) => Math.round(n * DSF));
+    check(got[0] === 1080 && got[1] === 1920 ? true : 'KNOWN', 'window-1080x1920', { physical: got, scene: await js('__t.scene()') });
+
+    // clicking a villager wakes and switches to it, and the keyboard stays in the terminal (spec §4.1)
+    let clicks = 0;
+    for (let i = 0; i < ids.length; i++) {
+      const p = await js(`__t.villager(${i})`);
+      if (!p) continue;
+      ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      if (await waitFor(`__t.active() === ${q(ids[i])}`, 5000)) clicks++;
+      await sleep(300);
+    }
+    check(clicks === ids.length && (await focusOk()), 'scene-click-switches', { clicks, of: ids.length, focus: await focusOk() });
+
+    // a right-click opens the menu of what's under it (the menu queue answers), and the keyboard comes back
+    const rightClick = async (p) => {
+      const s0 = Date.now();
+      menuQueue.push(null);
+      ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'right', clickCount: 1 });
+      ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'right', clickCount: 1 });
+      await waitLog(/^\d+ menu /, s0, 5000); await sleep(300);
+      return (since(s0).find((l) => /^\d+ menu /.test(l)) ?? '').split(' ').slice(1).join(' ');
+    };
+    const mv = await rightClick(await js('__t.villager(5)')); // Westock's only villager: nobody stands in front of it
+    const mg = await rightClick(await js('__t.grass()'));
+    const mh = await rightClick(await js(`__t.house('g1')`));
+    check(mv === `menu terminal ${ids[5]} null` && mg === 'menu grass null null' && mh === 'menu group g1 null' && (await focusOk()),
+      'scene-right-click', { villager: mv, grass: mg, house: mh, focus: await focusOk() });
+
+    // the loop: frames while expanded, none while collapsed (spec §4.5)
+    await sleep(1500);
+    const fA = await js('__t.frames()'); await sleep(1000); const fB = await js('__t.frames()');
+    press('H', ['control', 'shift']); await sleep(400);
+    const f0 = await js('__t.frames()'); await sleep(1000); const f1 = await js('__t.frames()');
+    await sceneShot('collapsed');
+    press('H', ['control', 'shift']); await sleep(400);
+    check(f1 - f0 === 0 && fB - fA > 0, 'scene-loop-collapsed', { expanded1s: fB - fA, collapsed1s: f1 - f0 });
+
+    // cost: 10 shells idle-wandering, renderer CPU over 10 s < 5% of one core (spec §4.5)
+    await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
+    await waitFor('__t.scene().villagers === 10', 5000);
+    await sleep(2000);
+    const pid = wc.getOSProcessId();
+    const gpuOf = (ms) => ms.filter((m) => m.type === 'GPU').reduce((s, m) => s + m.cpu.percentCPUUsage, 0);
+    app.getAppMetrics(); const fp0 = await js('__t.frames()');
+    await sleep(10000);
+    const ms = app.getAppMetrics(), fp1 = await js('__t.frames()');
+    const cpu = ms.find((m) => m.pid === pid)?.cpu.percentCPUUsage, gpu = gpuOf(ms);
+    check(cpu !== undefined && cpu < 5, 'scene-cpu', { rendererPct: cpu?.toFixed(2), gpuPct: gpu.toFixed(2), drawsPerSec: ((fp1 - fp0) / 10).toFixed(1), villagers: 10 });
+    const t10 = (await fromMain()).terminals.find((t) => !ids.includes(t.id))?.id;
+    if (t10) { await js(`window.api.invoke('close', ${q(t10)})`); await waitFor('__t.scene().villagers === 9', 5000); }
+
+    // exit on a shell: the villager walks into its house, then sleeps by the door (spec §4.4)
+    await goto(9, ids[8]);
+    const t0 = Date.now();
+    await type('exit'); press('Return');
+    await waitLog(new RegExp(`state ${ids[8]} dormido`), t0, 10000);
+    await sleep(250);
+    await sceneShot('exit-walk');
+    const going = await js(`__t.villagers().find((v) => v.id === ${q(ids[8])})?.home`);
+    await sleep(4000);
+    const after = await js(`__t.villagers().find((v) => v.id === ${q(ids[8])})`);
+    check(going === 'going' && after?.st === 'dormido' && !after.home, 'scene-exit-home', { walking: going, after });
+
+    // ---- the review shots: every state, both sizes ----
+    const rec = (id, state, tool = null) => ({ id, kind: 'shell', state, tool, error: state === 'error' ? 'el proceso salió con código 1' : null, since: Date.now(), alive: true });
+    const setAll = async (rows) => { for (const [i, [s, tl]] of rows.entries()) await js(`__t.fakeState(${q(rec(ids[i], s, tl))})`); };
+    const A = [['working', 'Bash'], ['working', 'Edit'], ['working', 'Read'], ['attn'], ['idle'], ['listo'], ['working', 'WebFetch'], ['error'], ['working', 'Agent']];
+    const B = [['idle'], ['working', 'mcp__linear__get_issue'], ['idle'], ['idle'], ['idle'], ['idle'], ['idle'], ['dormido'], ['dormido']];
+    const C = [['idle'], ['dormido'], ['dormido'], ['dormido'], ['dormido'], ['dormido'], ['dormido'], ['dormido'], ['dormido']];
+    for (const [w, h] of [[1080, 1920], [1440, 2560]]) {
+      if (DSF !== 1 && w !== 1080) continue;
+      await size(w, h);
+      await goto(1, ids[0]);
+      await setAll(C); await sleep(5000); await sceneShot(`${w}-dormido`);
+      await setAll(B); await sleep(6000); await sceneShot(`${w}-idle`);
+      await sleep(3000); await sceneShot(`${w}-idle2`);
+      await setAll(A); await sleep(40); await sceneShot(`${w}-states-pop`);
+      await sleep(1500); await sceneShot(`${w}-states`);
+      await sleep(500); await sceneShot(`${w}-states-flash`);
+    }
+    if (DSF === 1) {
+      await size(1080, 1920);
+      // the village on top: the grass menu's choice, through the real path
+      menuQueue.push({ action: 'village', value: 'top' });
+      const g = await js('__t.grass()');
+      ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'right', clickCount: 1 });
+      ev({ type: 'mouseUp', x: g.x, y: g.y, button: 'right', clickCount: 1 });
+      await sleep(1500);
+      await sceneShot('1080-top');
+    }
+    completed = true;
+  }
+
   const watchdog = setTimeout(() => { check(false, 'watchdog', `still running after ${WATCHDOG_MS / 1000} s`); finish(); }, WATCHDOG_MS);
   let finished = false;
   async function finish() {
@@ -534,6 +650,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (PHASE2 ? phase2 : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : PHASE2 ? phase2 : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
+}
+
+// the scene phase's village (main writes it as aldea.json before boot): Facu's 4 groups and 9 shells
+export function sceneSeed() {
+  const g = [['g1', 'Personal', '#E69F00', 'granja'], ['g2', 'Westock', '#56B4E9', 'deposito'], ['g3', 'dardo', '#009E73', 'forja'], ['g4', 'whatsnap', '#F0E442', 'correo']];
+  const t = [['g1', 'primatech'], ['g1', 'aldea'], ['g1', 'facturador'], ['g1', 'notas'], ['g1', 'dotfiles'], ['g2', 'westock'], ['g3', 'dardo'], ['g3', 'dardo-api'], ['g4', 'whatsnap']];
+  const order = {};
+  return {
+    version: 1,
+    groups: g.map(([id, name, color, building], i) => ({ id, name, color, building, order: i })),
+    terminals: t.map(([group, label], i) => ({ id: `t${i + 1}`, group, order: (order[group] = (order[group] ?? -1) + 1), kind: 'shell', cwd: SANDBOX, label, sessionId: null })),
+    layout: { village: 'bottom', villageHeight: 0.3, collapsed: false, window: { x: 0, y: 0, w: 1080, h: 1920 } },
+    ui: { active: null, muted: false, motion: true, fontSize: 14, recentCwds: [] },
+  };
 }
