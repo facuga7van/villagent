@@ -15,13 +15,15 @@
 //   8 next-oldest-attn, attn-stays (focus and mouse reports reach the PTY and must not clear attn)
 //   + hold-ctrl-shift-w closes ONE terminal
 //   + real-clipboard untouched (read-only proof)
+//   + sound-synth (both voices rendered offline, silent), no-sound-in-auto (decided > 0, played 0)
+//   + badge-2 (the overlay sent during check 8 is a 16x16 image for 2, not empty; badge-2/badge-10.png in the log dir)
 //
 // Manual checks for Facu (they need the real window focus, which AUTO never takes):
 //   - spec §5 flow 3: a terminal in `listo` turns `idle` when it is active AND the window gets focus.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { clipboard } from 'electron';
+import { clipboard, nativeImage } from 'electron';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
 const SCREENS = fileURLToPath(new URL('../../docs/screens/', import.meta.url));
@@ -91,6 +93,10 @@ export function runAuto(win, { log, logDir, shutdown }) {
     await js('__t.ready');
     await sleep(500);
     await shot('boot');
+
+    // both voices render into an OfflineAudioContext: the synthesis runs, nothing is heard
+    const snd = await js('__t.sound()');
+    check(snd.peak.bell > 0.05 && snd.peak.bell < 0.3 && snd.peak.soft > 0.03 && snd.peak.soft < 0.15 && snd.state === 'running', 'sound-synth', snd);
 
     // ---- setup: t1, t2 claude, t3 shell (list positions 1, 2, 3) ----
     const mk = async (kind) => {
@@ -222,6 +228,17 @@ export function runAuto(win, { log, logDir, shutdown }) {
     else {
       await sleep(800);
       await shot('attn');
+      // two attn = pending 2: the overlay last sent must be the badge for 2, a 16x16 image with outline and digit
+      const url = await js('__t.badge()');
+      const img = url ? nativeImage.createFromDataURL(url) : null;
+      const px = img?.toBitmap() ?? Buffer.alloc(0); // BGRA
+      let opaque = 0, dark = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 3] === 255) { opaque++; if (px[i + 2] < 0x40) dark++; }
+      check(!!img && img.getSize().width === 16 && img.getSize().height === 16 && opaque > 150 && dark > 0 && url === (await js('__t.badge(2)')),
+        'badge-2', { size: img?.getSize(), opaque, digitPx: dark });
+      if (img) fs.writeFileSync(path.join(logDir, 'badge-2.png'), img.toPNG());
+      const ten = await js('__t.badge(10)');
+      if (ten) fs.writeFileSync(path.join(logDir, 'badge-10.png'), nativeImage.createFromDataURL(ten).toPNG());
       t0 = Date.now();
       press('A', ['control', 'shift']); await sleep(1000);
       const now = await active();
@@ -263,6 +280,8 @@ export function runAuto(win, { log, logDir, shutdown }) {
     const after = await js(`document.querySelectorAll('.term').length`);
     const left = await js(`[...document.querySelectorAll('.mark')].map((m) => m.dataset.id)`);
     check(before - after === 1 && !left.includes(t3) && left.includes(t1) && left.includes(t2), 'hold-ctrl-shift-w', { views: `${before}->${after}`, left });
+    const sounds = await js('__t.sounds()');
+    check(sounds.decided > 0 && sounds.played === 0, 'no-sound-in-auto', sounds);
     completed = true;
   }
 

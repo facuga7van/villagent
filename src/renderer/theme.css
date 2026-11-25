@@ -10,6 +10,7 @@
   --text-strong: #ffffff;
   --attn:        #feae34;  /* "!" and the pending count, nothing else */
   --attn-hi:     #fee761;  /* the attn blink: a palette flash, not a glow */
+  --attn-lo:     #f77622;  /* the taskbar badge's 1 px outline (the darker shade of --attn) */
   --listo:       #63c74d;
   --error:       #e43b44;
   --grass:       #63c74d;  /* the scene's ground: no flash before the canvas paints */

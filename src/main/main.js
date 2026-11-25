@@ -134,6 +134,7 @@ const snapshot = () => ({
   groups: data.groups, terminals: data.terminals, layout: data.layout, ui: data.ui,
   states: [...live.values()].map(withAlive),
   build: Number(os.release().split('.')[2]) || 0, // the sandboxed preload can't require('os')
+  auto: AUTO, // the renderer never plays a sound in AUTO
 });
 
 function wake(id, cols, rows) {

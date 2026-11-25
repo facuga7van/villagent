@@ -10,6 +10,9 @@ import { ordered, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
 import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
 import * as layout from './layout.js';
+import { decideSound, pendingCount } from '../shared/signals.js';
+import * as sound from './sound.js';
+import * as badge from './badge.js';
 
 const api = window.api;
 const RESUME_FAILED = 'no se pudo retomar la sesión'; // same literal main.js sends on a failed --resume
@@ -17,7 +20,8 @@ const HINT = 'Ctrl+Shift+O: nueva terminal · click derecho en la aldea: grupos'
 const PICK = 'Ctrl+1..9: ir a una terminal · Ctrl+Shift+O: nueva terminal';
 const msgEl = document.querySelector('#msg span');
 
-let snap = null, list = [], flash = null;
+let snap = null, list = [], flash = null, auto = false;
+const soundMem = { byTerm: {}, lastAny: 0 }, sounds = { decided: 0, played: 0 };
 const states = {}; // id -> reducer record (+alive); accepts ids it doesn't know yet
 const waking = new Set();
 const subs = new Set();
@@ -25,7 +29,7 @@ const showMs = []; // the last 50 show() durations; read and cleared by __t.show
 
 const model = () => ({ ...snap, list, states, active: T.active() });
 function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
-function changed(id = null) { if (!snap) return; renderMsg(); for (const cb of subs) cb(id); }
+function changed(id = null) { if (!snap) return; renderMsg(); badge.update(api, pendingCount(states)); for (const cb of subs) cb(id); }
 
 const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
@@ -125,9 +129,35 @@ window.__t = {
   showMs: () => showMs.splice(0),
   villager: () => null, // the scene arrives in Chunk 3
   frames: () => null,
+  sounds: () => ({ ...sounds }),
+  badge: (n) => (n === undefined ? badge.lastBadge() : badge.render(n)),
+  // renders both voices offline (silent): proof the synthesis runs, plus the real context's state, never played
+  sound: async () => {
+    const out = {};
+    for (const [name, voice] of Object.entries(sound.VOICES)) {
+      const c = new OfflineAudioContext(1, 44100, 44100);
+      voice(c, 0);
+      out[name] = Math.max(...(await c.startRendering()).getChannelData(0).map(Math.abs));
+    }
+    const real = sound.audio();
+    await real.resume();
+    return { peak: out, state: real.state };
+  },
 };
 
-api.on('state', (r) => { states[r.id] = r; changed(r.id); });
+// spec §4.3: a sound when a terminal enters attn/listo out of sight. AUTO never plays one (Task 7 fix)
+function signal(r) {
+  const prev = states[r.id]?.state;
+  states[r.id] = r;
+  if (!snap) return;
+  const s = decideSound(prev, r.state, { id: r.id, now: Date.now(), isActive: r.id === T.active(), windowFocused: document.hasFocus(), muted: !!snap.ui.muted }, soundMem);
+  if (!s) return;
+  sounds.decided++;
+  if (auto) return;
+  sounds.played++;
+  try { sound.play(s); } catch (e) { console.error(e); } // a broken audio device must not stop the repaint
+}
+api.on('state', (r) => { signal(r); changed(r.id); });
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
 api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; changed(id); });
 api.on('removed', ({ id }) => {
@@ -155,6 +185,7 @@ window.addEventListener('focus', () => T.focusActive());
 // boot: only ui.active wakes (open question 2)
 try {
   const boot = await api.invoke('snapshot');
+  auto = !!boot.auto;
   T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run });
   for (const r of boot.states) states[r.id] = r;
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui };
