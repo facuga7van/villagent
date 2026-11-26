@@ -1,12 +1,5 @@
 // Scene geometry in logical px (spec §4.5). Pure.
 
-// integer device-pixel scale (the backing store is in device px): as big as the width allows (360 logical px across),
-// capped so minH logical px fit in the height. 0 = not even 1x fits (the scene hides, only the strip shows)
-export function scale(cssWidth, dpr = 1, cssHeight = Infinity, minH = 1) {
-  const fitH = Math.floor((cssHeight * dpr) / minH);
-  return fitH < 1 ? 0 : Math.max(1, Math.min(Math.floor((cssWidth * dpr) / 360), fitH));
-}
-
 // counts: { [groupId]: n }. Widths ~ max(2, count), floor minZone; the leftover goes to the last flexible zone.
 export function zones(groups, counts = {}, widthLogical, heightLogical, opts = {}) {
   widthLogical = Math.floor(widthLogical);

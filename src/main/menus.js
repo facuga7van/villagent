@@ -12,7 +12,7 @@ const sep = { type: 'separator' };
 const sub = (key, items) => item(key, items.length ? { submenu: items } : { enabled: false });
 
 export function build(target, id, data, home) {
-  if (target === 'grass') return [
+  if (target === 'island') return [
     item('menu.newGroup', { action: 'newGroup' }),
     data.layout.village === 'top' ? item('menu.villageBottom', { action: 'village', value: 'bottom' }) : item('menu.villageTop', { action: 'village', value: 'top' }),
     item(data.ui.muted ? 'menu.unmute' : 'menu.mute', { action: 'mute' }),

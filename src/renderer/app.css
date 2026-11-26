@@ -1,20 +1,18 @@
 /* Layout and chrome. Colors only through theme.css variables; group colors come inline from the data.
    Pixel-art HUD: square corners, flat fills, lines of one sprite pixel (--px), no transitions. */
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--text); font: 12px/1 var(--chrome-font); }
-body { display: flex; flex-direction: column; user-select: none; cursor: default; }
+/* main's geometry (layout.js sets the variables): the chrome sits in the panel rect, the scene in the island rect.
+   ponytail: no #panel wrapper yet, the body is the panel (Task 26a wraps it) */
+body { display: flex; flex-direction: column; user-select: none; cursor: default; position: absolute;
+  left: var(--panel-x, 0); top: var(--panel-y, 0); width: var(--panel-w, 100%); height: var(--panel-h, 100%); }
 
-/* order: title bar sits on the terminal; the village goes below (default) or above (body.top) */
+/* order: title bar sits on the terminal; the divider and the strip go below it */
 #titlebar { order: 0; }
 #terms { order: 1; flex: 1; min-height: 0; position: relative; }
 /* the page is transparent (the desktop shows through, overlay spec §2); the terminal block stays opaque */
 #titlebar, #terms { background: var(--bg); }
-/* ponytail: the gate's layout (Task 20a): a band of nothing between the terminal block and the village, so the
-   window below shows through. Tasks 22/24 lay out the island and the panel */
-#divider { margin-bottom: 15vh; }
 #divider { order: 2; }
 #village { order: 3; }
-body.top #divider { order: -1; }
-body.top #village { order: -2; flex-direction: column-reverse; } /* the strip stays next to the divider */
 
 /* ---- title bar: grupo · etiqueta · cwd · estado ---- */
 #titlebar {
@@ -36,21 +34,22 @@ body.top #village { order: -2; flex-direction: column-reverse; } /* the strip st
 #titlebar.renaming > :not(.tb-group, .tb-group + .sep, .tb-fill, .tb-mute) { visibility: hidden; } /* menu.js's rename box sits there */
 .sep { color: var(--dim); }
 
-/* ---- divider: one --px line in a 6 px hit area ---- */
-#divider { flex: none; height: 6px; position: relative; cursor: row-resize; }
+/* ---- divider: one --px line in a 6 px band of the panel (opaque: no see-through seam). Inert until Task 26b ---- */
+#divider { flex: none; height: 6px; position: relative; background: var(--bg); }
 #divider::before { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - var(--px) / 2); height: var(--px); background: var(--border); }
 #divider:hover::before { background: var(--muted); }
-#guide { position: fixed; left: 0; right: 0; height: var(--px); background: var(--text-strong); pointer-events: none; z-index: 20; }
 
-/* ---- village: the strip, then the scene ---- */
-#village { flex: none; display: flex; flex-direction: column; height: clamp(28px, calc(var(--village, 0.3) * 100vh), 60vh); background: var(--bg); }
-body.collapsed #village { height: 28px; }
-/* the scene (scene.js): a canvas in device pixels, blitted at an integer scale; grass under the leftover sliver */
-#scene { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--grass); }
+/* ---- village: the strip (in the panel), then the scene (the island, out of the flow) ---- */
+#village { flex: none; display: flex; flex-direction: column; background: transparent; }
+/* the scene (scene.js): a canvas in device pixels, blitted at an integer scale, in the island's own box. Transparent:
+   only what the layout paints is the island (spec §3). Under the panel when the panel goes over it (spec §6) */
+#scene { position: fixed; z-index: -1; left: var(--island-x, 0); top: var(--island-y, 0); width: var(--island-w, 0); height: var(--island-h, 0);
+  overflow: hidden; background: transparent; }
+/* window mode (a full-screen island) is a normal window: never a see-through hole, whatever the layout paints */
+body.full #scene { background: var(--bg); }
 #scene canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
 body.collapsed #scene { display: none; }
-#scene.tiny { background: var(--bg); } /* too short for the scene even at 1x: only the strip */
-#scene.tiny canvas { visibility: hidden; }
+#scene.tiny canvas { visibility: hidden; } /* too short for the scene even at 1x: only the strip */
 /* the hover tooltip: same HUD as the rename box (flat surface, one --px line, square, chrome font) */
 #scene-tip { position: fixed; z-index: 25; pointer-events: none; white-space: nowrap; padding: 4px 6px; font: 12px/1 var(--chrome-font);
   color: var(--text); background: var(--surface); border: var(--px) solid var(--border); }

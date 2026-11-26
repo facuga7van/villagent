@@ -1,5 +1,6 @@
-// Title bar, divider, village top/bottom and collapse (spec §4.1). Never imports app.js: it gets everything in init().
-import { svg, stateOf, stateWord, clampVillage } from './glyphs.js';
+// Title bar, divider, the island and panel rects, and collapse (spec §4.1, overlay spec §2). Never imports app.js: it
+// gets everything in init().
+import { svg, stateOf, stateWord } from './glyphs.js';
 import { label } from '../shared/order.js';
 import * as strip from './strip.js';
 import * as scene from './scene/scene.js';
@@ -31,15 +32,17 @@ function snapPx() {
   matchMedia(`(resolution: ${d}dppx)`).addEventListener('change', snapPx, { once: true });
 }
 
-// instant: classes and one variable, no transitions (spec §4.1)
+// instant: classes and variables, no transitions (spec §4.1). The rects are main's geometry, relative to the window
 function applyLayout() {
-  const { layout, ui } = M();
-  body.classList.toggle('top', layout.village === 'top');
+  const { layout, ui, geometry: g } = M();
   body.classList.toggle('collapsed', !!layout.collapsed);
   body.classList.toggle('still', ui.motion === false);
-  // ponytail: the store dropped villageHeight (Task 22): the divider's height lives for the session until Task 24 sizes the scene
-  if (layout.villageHeight != null) body.style.setProperty('--village', layout.villageHeight);
-  scene.reflow(); // a top/bottom flip moves the canvas without resizing it: realign it on the device pixels
+  body.classList.toggle('full', !!g?.full);
+  for (const [k, r] of [['island', g?.island], ['panel', g?.panel]]) {
+    if (!r) continue;
+    for (const [v, n] of [['x', r.x], ['y', r.y], ['w', r.width], ['h', r.height]]) body.style.setProperty(`--${k}-${v}`, `${n}px`);
+  }
+  scene.reflow(); // a move without a resize (no ResizeObserver call): realign the canvas on the device pixels
 }
 
 const span = (cls, text = '') => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
@@ -91,44 +94,8 @@ function renderBar() {
   tb.word.textContent = stateWord(s);
 }
 
-// drag: only a guide line moves; the size applies on release (one PTY resize, spec §4.1).
-// Every way out (release, lost capture, window blur, Esc) goes through end(): never a stuck guide or dragging flag
+// ponytail: the divider is inert until it becomes the panel's grip (Task 26b; its old guide-line drag is in git history,
+// before Task 24). A double click still collapses
 function divider() {
-  let guide = null, y0 = 0, h = 0, moved = false;
-  const target = (y) => {
-    const top = M().layout.village === 'top', half = div.offsetHeight / 2;
-    h = clampVillage(top ? y - half : innerHeight - y - half, innerHeight);
-    guide.style.top = `${(top ? h + half : innerHeight - h - half) - guide.offsetHeight / 2}px`;
-  };
-  const end = (commit) => {
-    if (!guide) return;
-    guide.remove(); guide = null;
-    if (commit && moved) {
-      const f = h / innerHeight;
-      body.style.setProperty('--village', f); // applied BEFORE the refit, so fit measures the new size
-      body.classList.remove('collapsed');
-      T.setDragging(false);
-      return A.setVillage(f); // patch (main validates 0..1) + focusActive + repaint
-    }
-    T.setDragging(false); // a plain click, half a dblclick, or a cancel: nothing applies
-    T.focusActive();
-  };
-  // app.js's document mousedown guard keeps focus off the divider
-  div.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || guide) return;
-    div.setPointerCapture(e.pointerId);
-    T.setDragging(true);
-    y0 = e.clientY; moved = false;
-    guide = document.createElement('div');
-    guide.id = 'guide';
-    body.append(guide);
-    target(e.clientY);
-  });
-  div.addEventListener('pointermove', (e) => { if (guide) { moved ||= e.clientY !== y0; target(e.clientY); } });
-  div.addEventListener('pointerup', () => end(true));
-  div.addEventListener('lostpointercapture', () => end(false));
-  addEventListener('blur', () => end(false));
-  // capture phase: the Esc that cancels a drag never reaches the terminal
-  addEventListener('keydown', (e) => { if (guide && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } }, true);
   div.addEventListener('dblclick', () => A.toggleCollapse());
 }

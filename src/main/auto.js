@@ -34,15 +34,20 @@
 //   sessionId null until SessionStart, notice in the title bar, no error), notice-fades, dormido-active (/exit:
 //   title bar "dormido", z mark). chunk2-error.png and chunk2-notice.png in the log dir.
 //
-// Scene phase (ALDEA_AUTO_PHASE=scene, Tasks 15-17; main boots on sceneSeed(): Facu's 4 groups, 9 shells; ALDEA_DSF=1.25 for 125%):
-//   window-1080x1920, scene-click-switches (a click on each villager wakes and switches, focus stays), scene-right-click
-//   (villager / grass / house open their own menu), scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
+// Scene phase (ALDEA_AUTO_PHASE=scene, Tasks 15-17, 24; main boots on sceneSeed(): Facu's 4 groups, 9 shells, on the real
+// screen's geometry; ALDEA_DSF=1.25 for 125%). Task 24: scene-island-box (the scene fills geometry.island at pickScale's
+//   scale), scene-transparent (a canvas corner has alpha 0 on the canvas itself and no hit; #scene is transparent, opaque
+//   --bg with a full geometry), scene-hit-mask (null where nothing is drawn, island on the ground, terminal on a villager;
+//   main's ignore 0|1 follows the pointer), scene-no-trails (a villager's old spot is alpha 0 once it walked away),
+//   scene-tip-side (the tooltip above the head with the dock at the bottom, under the feet at the top).
+//   Then scene-click-switches (a click on each villager wakes and switches, focus stays), scene-right-click
+//   (villager / island / house open their own menu), scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
 //   scene-cpu (10 shells idle-wandering: renderer < 5% of one core over 30 s, GPU process reported, app.getAppMetrics),
-//   scene-exit-home (exit in a shell: walks into its house, then dormido), scene-short-window (1440x883: the scale is
-//   capped by the height, every villager inside), scene-too-short (under minHeight at 1x: strip only, no frames).
-//   window-WxH lines are KNOWN when the screen clamps the size. The review shots scene-*.png (every state at 1080x1920,
-//   and at a true 1440x2560 through an offscreen window of the same app; collapsed, 1440x883, village on top) go to
-//   the log dir: the visual gate is a person looking at them.
+//   scene-exit-home (exit in a shell: walks into its house, then dormido), scene-short-window (a 1440x236 island: the
+//   scale is capped by the height, every villager inside), scene-too-short (an island under minHeight at 1x: strip
+//   only, no frames); the fake islands go through __t.setGeometry, the renderer's real path. The review shots
+//   scene-*.png (hover, pressed, every state in the real window, and at a 1440x2560 display's default island through
+//   sceneAt; collapsed, short) go to the log dir: the visual gate is a person looking at them.
 //
 // English phase (ALDEA_AUTO_PHASE=en; main boots on { ui: { language: 'en' } } and doesn't pin the language):
 //   en-chrome (snapshot lang, first-run hint, empty title bar, strip count word), en-menus (grass and group labels
@@ -74,6 +79,7 @@ import { RESUME_FAILED } from '../shared/reducer.js';
 import * as menus from './menus.js';
 import * as win32 from './win32.js';
 import { fakeDisplays, geometry } from './overlay.js';
+import { pickScale } from '../shared/scale.js';
 import { reconcile, islandBox, panelRect, windowRect } from './placement.js';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
@@ -260,16 +266,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // ---- AUTO safety (Task 20a): over the terminal block and a press on it, the setters are logged, never made ----
     t0 = Date.now();
     const tbar = await rect('#titlebar .tb-fill');
-    // the title bar (-> ignore 0, skipped), a press on it (-> focusable 1, skipped), then out to the transparent band
-    // under the divider (-> ignore 1, really made: it's the safe direction)
-    const gapY = await js(`Math.round(document.getElementById('divider').getBoundingClientRect().bottom + innerHeight * 0.075)`);
-    ev({ type: 'mouseMove', x: tbar.x, y: gapY }); await sleep(100); // a known start: earlier steps may have left the pointer on us
+    // the title bar (-> ignore 0, skipped), a press on it (-> focusable 1, skipped), then out to a scene pixel where
+    // nothing is drawn (-> ignore 1, really made: it's the safe direction)
+    const gap = await js('__t.clear()');
+    if (!gap) throw new Error('no transparent scene pixel to move to');
+    ev({ type: 'mouseMove', x: gap.x, y: gap.y }); await sleep(100); // a known start: earlier steps may have left the pointer on us
     t0 = Date.now();
     ev({ type: 'mouseMove', x: tbar.x, y: tbar.y });
     ev({ type: 'mouseDown', x: tbar.x, y: tbar.y, button: 'left', clickCount: 1 });
     ev({ type: 'mouseUp', x: tbar.x, y: tbar.y, button: 'left', clickCount: 1 });
     await sleep(100);
-    ev({ type: 'mouseMove', x: tbar.x, y: gapY });
+    ev({ type: 'mouseMove', x: gap.x, y: gap.y });
     await sleep(500);
     const set = since(t0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(ignore|focusable|skipTaskbar|alwaysOnTop|focus) /.test(l));
     // a dangerous setter logged WITHOUT auto-skip, anywhere in this boot, means it was really called
@@ -282,15 +289,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'auto-setters-logged', { logged: set, made, real, ex: `0x${(ex >>> 0).toString(16)}` });
     await sleep(300);
 
-    // ---- 3c: a divider drag, released (pointer events through the real input path) ----
+    // ---- 3c: a divider drag, released (pointer events through the real input path). Task 24: the divider is inert until
+    // it becomes the panel's grip (Task 26b's panel-grip-release replaces this): nothing resizes, the keyboard stays ----
     const d = await rect('#divider');
-    const h0 = await js(`document.getElementById('village').offsetHeight`);
+    const h0 = await js(`document.getElementById('scene').offsetHeight`);
     ev({ type: 'mouseDown', x: d.x, y: d.y, button: 'left', clickCount: 1 });
     for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: d.x, y: d.y - k * 10, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
     ev({ type: 'mouseUp', x: d.x, y: d.y - 60, button: 'left', clickCount: 1 });
     await sleep(600);
-    const h1 = await js(`document.getElementById('village').offsetHeight`);
-    check(h1 > h0 && (await active()) === t2 && (await focusOk()), 'focus-divider-release', { village: `${h0}->${h1}`, active: await active(), focus: await focusOk() });
+    const h1 = await js(`document.getElementById('scene').offsetHeight`);
+    check(h1 === h0 && (await active()) === t2 && (await focusOk()), 'focus-divider-release', { scene: `${h0}->${h1}`, active: await active(), focus: await focusOk() });
     await sleep(500); // the refit's resizeAll (80 ms debounce) lands before check 5 starts counting
 
     // ---- 4: scroll kept across switches (shell) ----
@@ -390,7 +398,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const leaks = (s, id) => since(s).filter((l) => l.includes(`input ${id} `) && !/"\\u001b\[[IO]"$/.test(l)); // focus reports aside
     // right-click sel with the next choice queued; -> the action main answered ('null' = cancel, or missing/disabled)
     const viaMenu = async (sel, choice) => {
-      const s = Date.now(), p = typeof sel === 'string' ? await rect(sel) : sel; // a selector, or a client point (the scene's grass)
+      const s = Date.now(), p = typeof sel === 'string' ? await rect(sel) : sel; // a selector, or a client point (the island's ground)
       menuQueue.push(choice);
       ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'right', clickCount: 1 });
       ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'right', clickCount: 1 });
@@ -432,8 +440,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(r === 'rename' && opened2 && keptBox && tbAfter === 'api' && !leaked.length && !(await renameOpen()) && (await focusOk()),
       'menu-rename-esc', { menu: r, opened: opened2, ctrl2Ignored: keptBox, tbLabel: tbAfter, leaked, focus: await focusOk() });
 
-    // groups: new (grass), rename, color, move a middle terminal in (the source stays dense), delete refused, move back, delete
-    r = await viaMenu(await js('__t.grass()'), { action: 'newGroup' });
+    // groups: new (island), rename, color, move a middle terminal in (the source stays dense), delete refused, move back, delete
+    r = await viaMenu(await js('__t.island()'), { action: 'newGroup' });
     const ng = (await fromMain()).groups.find((g) => g.id !== 'g1');
     if (!ng) throw new Error(`newGroup made nothing (menu ${r})`);
     const gSel = `.grp[data-id="${ng.id}"] .gname`;
@@ -598,8 +606,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(s.lang === 'en' && s.ui.language === 'en' && hint === 'Ctrl+Shift+O: new terminal · right-click the village: groups' && none === 'no active terminal' && pend === 'pending',
       'en-chrome', { lang: s.lang, setting: s.ui.language, hint, none, pend });
     const labels = (target, id) => menus.build(target, id, s, os.homedir()).map((i) => i.label ?? '-');
-    const grass = labels('grass', null), group = labels('group', s.groups[0].id);
-    check(q(grass) === q(['New group', 'Village on top', 'Mute']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { grass, group });
+    const island = labels('island', null), group = labels('group', s.groups[0].id);
+    check(q(island) === q(['New group', 'Village on top', 'Mute']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
     const r = await js(`__t.create({ group: ${q(s.groups[0].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
       ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
@@ -614,17 +622,73 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js('__t.ready');
     if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
     const ids = (await fromMain()).terminals.map((t) => t.id); // seed order = Aldea order
-    // the window at w x h physical px; a size the screen clamps is KNOWN in the log, never a silent pass
-    const size = async (w, h, gate = true) => {
-      win.setContentSize(Math.round(w / DSF), Math.round(h / DSF));
-      await sleep(700);
-      const got = win.getContentSize().map((n) => Math.round(n * DSF)), ok = got[0] === w && got[1] === h;
-      if (gate) check(ok ? true : 'KNOWN', `window-${w}x${h}`, { physical: got, scene: await js('__t.scene()') });
-      return ok;
-    };
     const tag = DSF === 1 ? '' : `@${DSF}`;
     const sceneShot = (name) => shot(`${name}${tag}`, 'scene');
-    await size(1080, 1920);
+    const figureH = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8')).human.figureH;
+    const vsize = (await fromMain()).ui.villagerSize;
+    // the island is main's geometry.island (the real screen here); a fake one goes through the renderer's real path
+    const geo0 = await js('__t.geometry()');
+    const setGeo = async (g) => { await js(`__t.setGeometry(${q(g)})`); await sleep(500); };
+    const lines = (from) => since(from).map((l) => l.split(' ').slice(1).join(' '));
+
+    // ---- Task 24: the scene is an island ----
+    // its box is geometry.island, its scale pickScale's (overlay spec §5)
+    const box = await js(`(() => { const f = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+      return { scene: f(document.getElementById('scene')), canvas: f(document.querySelector('#scene canvas')) }; })()`);
+    const i0 = await js('__t.scene()');
+    const p0 = pickScale({ boxW: geo0.island.width, boxH: geo0.island.height, scaleFactor: i0.dpr, figureH, size: vsize, need: { minW: 360, minH: i0.minH } });
+    const near = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
+    check(near(box.scene, geo0.island) && i0.S === p0.S && i0.W === p0.w && i0.H === p0.h && Math.abs(box.canvas.x - box.scene.x) < 1 && Math.abs(box.canvas.y - box.scene.y) < 1
+      && box.canvas.width <= box.scene.width + 0.5 && box.canvas.height <= box.scene.height + 0.5,
+      'scene-island-box', { island: geo0.island, box, scene: i0, pickScale: p0 });
+
+    // transparent around the island: a canvas corner is alpha 0 on the canvas itself, and not ours; window mode is opaque
+    const c0 = { x: Math.ceil(box.canvas.x) + 1, y: Math.ceil(box.canvas.y) + 1 };
+    const corner = await js(`__t.alphaAt(${c0.x}, ${c0.y})`), cornerHit = await js(`__t.hitAt(${c0.x}, ${c0.y})`);
+    const bg = () => js(`getComputedStyle(document.getElementById('scene')).backgroundColor`);
+    const bgOverlay = await bg();
+    await setGeo({ ...geo0, full: true });
+    const bgFull = await bg();
+    await setGeo(geo0);
+    check(corner === 0 && cornerHit === null && bgOverlay === 'rgba(0, 0, 0, 0)' && bgFull === 'rgb(24, 20, 37)' && (await bg()) === bgOverlay,
+      'scene-transparent', { corner: { at: c0, alpha: corner, hit: cornerHit }, bgOverlay, bgFull });
+
+    // the hit mask: nothing drawn -> null, island ground -> island, a villager -> terminal; main's click-through follows
+    const clear = await js('__t.clear()'), isl = await js('__t.island()');
+    const hitOf = (p) => (p ? js(`__t.hitAt(${p.x}, ${p.y})`) : null);
+    const move = async (p) => { ev({ type: 'mouseMove', x: p.x, y: p.y }); await sleep(150); };
+    if (clear) await move(clear); // a known start
+    let t0 = Date.now();
+    const vp = await js('__t.villager(5)'); // Westock's only villager: nobody stands in front of it
+    await move(vp);
+    if (clear) await move(clear);
+    if (isl) await move(isl);
+    if (clear) await move(clear);
+    const ign = lines(t0).filter((l) => /^ignore /.test(l));
+    const [hc, hi, hv] = [await hitOf(clear), await hitOf(isl), await hitOf(vp)];
+    check(!!clear && !!isl && hc === null && hi?.kind === 'island' && hv?.kind === 'terminal' && q(ign) === q(['ignore 0 auto-skip', 'ignore 1', 'ignore 0 auto-skip', 'ignore 1']),
+      'scene-hit-mask', { clear: [clear, hc], island: [isl, hi], villager: [vp, hv], ignore: ign });
+
+    // the tooltip goes on the panel's side: above the head with the island docked at the bottom, under the feet at the top
+    const tipVs = async () => {
+      await move(await js('__t.villager(5)'));
+      return js(`(() => { const t = document.getElementById('scene-tip'), p = __t.villager(5); if (t.hidden || !p) return null;
+        const r = t.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, villager: p }; })()`);
+    };
+    const above = await tipVs();
+    const ti = geo0.island, tp = geo0.panel; // the island on top: the panel goes under it
+    await setGeo({ ...geo0, dock: 'top', island: { ...ti, y: 0 }, panel: { ...tp, y: ti.height } });
+    const below = await tipVs();
+    if (clear) await move(clear);
+    await setGeo(geo0);
+    check(geo0.dock === 'bottom' && !!above && above.bottom <= above.villager.y && !!below && below.top >= below.villager.y, 'scene-tip-side', { dock: geo0.dock, above, below });
+
+    // hover = a 1 px light outline, pressed = 1 px down (looked at in the shots)
+    const hv5 = await js('__t.villager(5)');
+    await move(hv5); await sceneShot('hover');
+    ev({ type: 'mouseDown', x: hv5.x, y: hv5.y, button: 'left', clickCount: 1 }); await sleep(150); await sceneShot('pressed');
+    if (clear) await move(clear);
+    ev({ type: 'mouseUp', x: clear?.x ?? hv5.x, y: clear?.y ?? hv5.y, button: 'left', clickCount: 1 }); await sleep(200);
 
     // clicking a villager wakes and switches to it, and the keyboard stays in the terminal (spec §4.1)
     let clicks = 0;
@@ -647,11 +711,29 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await waitLog(/^\d+ menu /, s0, 5000); await sleep(300);
       return (since(s0).find((l) => /^\d+ menu /.test(l)) ?? '').split(' ').slice(1).join(' ');
     };
-    const mv = await rightClick(await js('__t.villager(5)')); // Westock's only villager: nobody stands in front of it
-    const mg = await rightClick(await js('__t.grass()'));
+    const mv = await rightClick(await js('__t.villager(5)'));
+    const mi = await rightClick(await js('__t.island()'));
     const mh = await rightClick(await js(`__t.house('g1')`));
-    check(mv === `menu terminal ${ids[5]} null` && mg === 'menu grass null null' && mh === 'menu group g1 null' && (await focusOk()),
-      'scene-right-click', { villager: mv, grass: mg, house: mh, focus: await focusOk() });
+    check(mv === `menu terminal ${ids[5]} null` && mi === 'menu island null null' && mh === 'menu group g1 null' && (await focusOk()),
+      'scene-right-click', { villager: mv, island: mi, house: mh, focus: await focusOk() });
+
+    // no trails (review 1): a villager walks away and its old spot is clear on the canvas itself (only spots that are
+    // bare once it left: off the ground, houses, signs, others, and above the tufts along the bottom edge)
+    const vs0 = await js('__t.villagers()');
+    let trail = null;
+    for (const end = Date.now() + 30000; !trail && Date.now() < end; await sleep(250)) {
+      trail = await js(`(() => { const vs0 = ${q(vs0)};
+        for (const v of __t.villagers()) {
+          const o = vs0.find((x) => x.id === v.id);
+          if (!o || o.home || v.home || Math.hypot(v.x - o.x, v.y - o.y) < 30 || o.y - 10 > __t.scene().H - 30) continue;
+          const a = __t.at(o.x, o.y - 10), b = __t.at(v.x, v.y - 10);
+          if (__t.hitAt(a.x, a.y) !== null) continue;
+          return { id: v.id, from: o, to: v, old: __t.alphaAt(a.x, a.y), now: __t.alphaAt(b.x, b.y) };
+        }
+        return null; })()`);
+    }
+    const why = trail ? null : { none: 'no villager walked 30 px off a bare spot in 30 s', before: vs0, after: await js('__t.villagers()') };
+    check(!!trail && trail.old === 0 && trail.now > 0, 'scene-no-trails', trail ?? why);
 
     // the loop: frames while expanded, none while collapsed (spec §4.5)
     await sleep(1500);
@@ -678,7 +760,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // exit on a shell: the villager walks into its house, then sleeps by the door (spec §4.4)
     await goto(9, ids[8]);
-    const t0 = Date.now();
+    t0 = Date.now();
     await type('exit'); press('Return');
     await waitLog(new RegExp(`state ${ids[8]} dormido`), t0, 10000);
     await sleep(250);
@@ -688,18 +770,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const after = await js(`__t.villagers().find((v) => v.id === ${q(ids[8])})`);
     check(going === 'going' && home, 'scene-exit-home', { walking: going, after, ms: Date.now() - t0 });
 
-    // a short window: the 1440 px window the screen clamps to 883 px. The scale drops (height-capped), nobody vanishes
-    await size(1440, 883, false);
+    // a short island (1440 x 236 css px, what a 1440x883 window's village was): the scale drops, nobody vanishes
+    await setGeo({ ...geo0, island: { ...geo0.island, width: 1440, height: 236 } });
     const short = await js('__t.scene()'), inside = await js(`__t.villagers().every((v) => v.y >= 0 && v.y <= ${short.H})`);
-    await sceneShot('1440x883');
+    await sceneShot('short');
     check(!short.tiny && short.S >= 1 && short.H >= short.minH && inside, 'scene-short-window', short);
     // shorter than minHeight even at 1x: the strip alone, no frames
-    await js(`document.body.style.setProperty('--village', 0.05)`); await sleep(600);
+    await setGeo({ ...geo0, island: { ...geo0.island, height: 16 } });
     const tinyInfo = await js('__t.scene()');
     const tf0 = await js('__t.frames()'); await sleep(1000); const tf1 = await js('__t.frames()');
     await sceneShot('tiny-strip-only');
-    await js(`document.body.style.setProperty('--village', 0.3)`);
-    await sleep(600);
+    await setGeo(geo0);
     check(tinyInfo.tiny && tf1 === tf0 && !(await js('__t.scene()')).tiny, 'scene-too-short', { tiny: tinyInfo, frames1s: tf1 - tf0 });
 
     // ---- the review shots: every state ----
@@ -718,28 +799,22 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await sleep(1500); await snap(`${tag}-states`);
       await sleep(500); await snap(`${tag}-states-flash`);
     };
-    if (await size(1080, 1920)) { await goto(1, ids[0]); await series('1080', js, sceneShot); }
+    // the whole window on this screen: the panel and the island, transparent around it
+    await goto(1, ids[0]); await series('island', js, sceneShot);
     if (DSF === 1) {
-      // a window can't be taller than the screen: the true 1440x2560 shots are the scene canvas drawn at that window's
-      // village size (30% of 2560 = 768 css px, minus the 28 px strip), same states, same renderer
-      const sceneCss = Math.round(2560 * 0.3) - 28;
+      // a window can't be taller than the screen: the 1440x2560 shots are the scene canvas drawn at the island that
+      // display's default place gets (placement), same states, same renderer
+      const [d1440] = fakeDisplays('1440x2560@1,bottom');
+      const g1440 = geometry({ places: {} }, [d1440], d1440.id, { minW: 360, minH: i0.minH }, { figureH, size: vsize });
+      const ib = g1440.island, p1440 = pickScale({ boxW: ib.width, boxH: ib.height, scaleFactor: 1, figureH, size: vsize, need: { minW: 360, minH: i0.minH } });
       const atShot = async (name) => {
-        const url = await js(`__t.sceneAt(1440, ${sceneCss}, 1)`);
+        const url = await js(`__t.sceneAt(${ib.width}, ${ib.height}, 1)`);
         if (url) fs.writeFileSync(path.join(SCREENS ?? logDir, `scene-${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
         return url;
       };
       const probe = nativeImage.createFromDataURL((await atShot('1440-probe')) ?? 'data:,').getSize();
-      check(probe.width === 1440 && probe.height === sceneCss ? true : 'KNOWN', 'scene-1440x2560', { canvas: `${probe.width}x${probe.height}`, expected: `1440x${sceneCss}` });
+      check(probe.width === p1440.w * p1440.S && probe.height === p1440.h * p1440.S, 'scene-1440x2560', { island: ib, canvas: `${probe.width}x${probe.height}`, pickScale: p1440 });
       await series('1440', js, atShot);
-
-      await size(1080, 1920);
-      // the village on top: the grass menu's choice, through the real path
-      menuQueue.push({ action: 'village', value: 'top' });
-      const g = await js('__t.grass()');
-      ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'right', clickCount: 1 });
-      ev({ type: 'mouseUp', x: g.x, y: g.y, button: 'right', clickCount: 1 });
-      await sleep(1500);
-      await sceneShot('1080-top');
     }
     completed = true;
   }

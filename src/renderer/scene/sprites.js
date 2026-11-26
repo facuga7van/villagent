@@ -155,6 +155,21 @@ function art(sheets, layers) {
     return swap(c, H.skins[v.skin] ?? {});
   });
   const copy = (src) => { const c = canvas(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); return c; };
+  // a strip's 1 px outline in `color`: every clear pixel with a solid 4-neighbor in the same frame (drawn under the
+  // strip itself, so only the ring shows)
+  const ring = (v, anim, dimmed, color) => memo(`r:${v.hair}:${v.skin}:${anim}:${dimmed}:${color}`, () => {
+    const src = strip(v, anim, dimmed), w = src.width, h = src.height, c = copy(src), x = c.getContext('2d');
+    const d = x.getImageData(0, 0, w, h), p = d.data, on = (X, Y) => p[(Y * w + X) * 4 + 3] > 0;
+    const out = new Uint8Array(w * h), rgb = [hex(color) >> 16, (hex(color) >> 8) & 255, hex(color) & 255];
+    for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) {
+      if (on(X, Y)) continue;
+      const f = X % F.w; // the frame's own columns: a ring never bleeds into the next frame
+      out[Y * w + X] = (f > 0 && on(X - 1, Y)) || (f < F.w - 1 && on(X + 1, Y)) || (Y > 0 && on(X, Y - 1)) || (Y < h - 1 && on(X, Y + 1));
+    }
+    for (let i = 0; i < out.length; i++) { const k = i * 4; if (out[i]) { [p[k], p[k + 1], p[k + 2]] = rgb; p[k + 3] = 255; } else p[k + 3] = 0; }
+    x.putImageData(d, 0, 0);
+    return c;
+  });
 
   // draw a frame of a strip whose frame is fw x fh with its anchor at (x, y), mirrored when flip
   function frameAt(ctx, src, i, fw, fh, ax, ay, x, y, flip) {
@@ -223,12 +238,14 @@ function art(sheets, layers) {
     return whole(name, fb ?? (() => block(8, 8, '#ffffff')));
   });
   return {
-    frame: F, anchor: A, hitbox: H.hitbox,
+    frame: F, anchor: A, hitbox: H.hitbox, figureH: H.figureH,
     hairs: H.hairs.length, skins: H.skins.length,
     frames: (anim) => H.anims[anim]?.frames ?? 1,
     tool: (name) => M.tools[name] ?? M.tools['*'],
-    char(ctx, v, anim, i, x, y, flip, dimmed) {
+    // outline: a color = the hovered villager's 1 px ring
+    char(ctx, v, anim, i, x, y, flip, dimmed, outline) {
       const a = H.anims[anim];
+      if (outline) frameAt(ctx, ring(v, anim, dimmed, outline), i % a.frames, F.w, F.h, A.x, A.y, x, y, flip);
       frameAt(ctx, strip(v, anim, dimmed), i % a.frames, F.w, F.h, A.x, A.y, x, y, flip);
     },
     apprentice(ctx, i, x, y, flip) {
@@ -299,6 +316,5 @@ function art(sheets, layers) {
     },
     text(ctx, s, x, y, color, outline) { if (!fontReady) return; ctx.drawImage(textCanvas(s, color, outline), x - 2, y - BASE - 1); },
     textWidth(s) { if (!fontReady) return s.length * 6; return textCanvas(s, '#000000', null).tw; },
-    groundColor: '#63c74d',
   };
 }

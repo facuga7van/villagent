@@ -13,7 +13,6 @@
   --attn-lo:     #f77622;  /* the taskbar badge's 1 px outline (the darker shade of --attn) */
   --listo:       #63c74d;
   --error:       #e43b44;
-  --grass:       #63c74d;  /* the scene's ground: no flash before the canvas paints */
 
   --px: 2px;               /* one sprite pixel; layout.js snaps it to whole device pixels */
   --chrome-font: 'Cascadia Mono', Consolas, monospace;

@@ -4,7 +4,7 @@
 // app.js imports layout.js (which owns strip.init) and, after boot, calls `layout.init({ model, onChange, actions, T })`:
 //   model()      -> { groups, terminals, layout, ui, list, states, active }
 //   onChange(cb) -> unsubscribe; cb(id) = that terminal's state changed, cb(null) = anything else
-//   actions      -> go(n), goId(id), next, cycle(d), newSame, newPick, create(o), close(id?), toggleCollapse, toggleMute, setVillage(f),
+//   actions      -> go(n), goId(id), next, cycle(d), newSame, newPick, create(o), close(id?), toggleCollapse, toggleMute,
 //                   menu(target, id, x, y) (the context menu and its choice, Task 12)
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
 import { ordered, label, numberOf, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
@@ -167,7 +167,6 @@ const raw = {
   },
   toggleCollapse: () => set('layout', { collapsed: !snap.layout.collapsed }),
   toggleMute: () => set('ui', { muted: !snap.ui.muted }),
-  setVillage: (f) => set('layout', { villageHeight: f, collapsed: false }), // the divider's release (layout.js)
   // cancel included, it ends in the wrapper's focusActive (a rename resolves first: Enter / Esc / click away)
   menu: async (target, id, x, y) => {
     const c = await api.invoke('menu', { target, id, x, y });
@@ -195,10 +194,15 @@ window.__t = {
   create: (o) => actions.create(o),
   showMs: () => showMs.splice(0),
   villager: (i) => scene.point(i), // the i-th villager (0-based, Aldea order) as a client point, or null
-  grass: () => scene.grassPoint(),
+  island: () => scene.islandPoint(), // a client point on bare island ground
+  clear: () => scene.clearPoint(), // a client point where the scene draws nothing (click-through)
+  alphaAt: (x, y) => scene.alphaAt(x, y), // the scene canvas's own alpha there (0..255, null off it)
+  hitAt: (x, y) => scene.hit(x, y),
+  at: (x, y) => scene.clientOf(x, y), // a logical scene point (as villagers() reports it) as a client point
   house: (gid) => scene.housePoint(gid),
   frames: () => scene.frameCount(),
   geometry: () => snap?.geometry ?? null, // main's last geometry (Task 23a)
+  setGeometry: (g) => onGeometry(g), // a fake one through the real path (main sends the real one again on its next change)
   vis: () => ({ ...vis }), // how many hidden / shown events arrived (Task 23b)
   close: (id) => actions.close(id), // the real close action, its confirm included
   scene: () => scene.info(),
@@ -235,11 +239,12 @@ function signal(r) {
   try { sound.play(s); } catch (e) { console.error(e); } // a broken audio device must not stop the repaint
 }
 api.on('state', (r) => { signal(r); changed(r.id); });
-// the island and the panel inside the window (Task 23a: kept; Task 24 lays the scene out in it)
+// the island and the panel inside the window (Task 23a); layout.js places the chrome and the scene from it (Task 24)
 const vis = { hidden: 0, shown: 0 };
 api.on('hidden', () => { vis.hidden++; });
 api.on('shown', () => { vis.shown++; });
-api.on('geometry', (g) => { lastGeo = g; if (snap) snap.geometry = g; });
+function onGeometry(g) { lastGeo = g; if (snap) { snap.geometry = g; changed(); } }
+api.on('geometry', onGeometry);
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
 api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; changed(id); });
 api.on('removed', ({ id }) => {
@@ -264,14 +269,16 @@ document.addEventListener('keydown', (ev) => {
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, input, button, textarea')) e.preventDefault(); });
 window.addEventListener('focus', () => { if (!menu.renaming()) T.focusActive(); }); // back from another window: an open rename keeps the keyboard
 // click-through (overlay spec §3): main ignores the mouse until the pointer is over something of ours, then takes it.
-// ponytail: the gate's rule (Task 20a): anything but the bare page is ours. Task 24's hit.js asks the scene per pixel
+// ponytail: anything but the bare page is ours, and over the scene only what it draws (its hit: villager, building,
+// sign or island ground; null passes through). Task 25's hit.js (zones, per-frame re-decide) replaces this.
 // ours = a press that began in this document (it only gets one while interactive), never another app's drag passing over
 let hitOn = false, last = null, pressed = false;
 function decideHit() {
   if (!last) return;
   // a drag of ours in progress keeps the mouse even off our pixels (spec §3 rule 1)
   const el = document.elementFromPoint(last.x, last.y);
-  const on = pressed || (!!el && el !== document.body && el !== document.documentElement);
+  const on = pressed || (!!el && el !== document.body && el !== document.documentElement
+    && (!el.closest('#scene') || !!scene.hit(last.x, last.y)));
   if (on !== hitOn) { hitOn = on; api.send('hit', on); }
 }
 document.addEventListener('mousemove', (e) => { last = { x: e.clientX, y: e.clientY }; decideHit(); });

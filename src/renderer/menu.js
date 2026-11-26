@@ -1,5 +1,5 @@
 // Context menus and rename (spec §4.4). Never imports app.js: it gets model and actions in init().
-// The scene answers what's under the mouse (setSceneTarget): a villager, a building or grass.
+// The scene answers what's under the mouse (setSceneTarget): a villager, a building or the island's ground.
 let M, A, box = null, sceneHit = null;
 
 export function init({ model, actions }) {
@@ -10,12 +10,12 @@ export function init({ model, actions }) {
     const mark = e.target.closest('.mark'), grp = e.target.closest('.gname');
     if (mark) openMenu('terminal', mark.dataset.id, e.clientX, e.clientY);
     else if (grp) openMenu('group', grp.parentElement.dataset.id, e.clientX, e.clientY);
-    else if (e.target.closest('#strip')) openMenu('grass', null, e.clientX, e.clientY);
+    else if (e.target.closest('#strip')) openMenu('island', null, e.clientX, e.clientY);
     else if (e.target.closest('#scene')) { const h = sceneHit?.(e.clientX, e.clientY); if (h) openMenu(h.target, h.id, e.clientX, e.clientY); }
   });
 }
 
-// the scene answers what's under a point: { target: 'terminal' | 'group' | 'grass', id }
+// the scene answers what's under a point: { target: 'terminal' | 'group' | 'island', id }, or null (not ours)
 export const setSceneTarget = (fn) => { sceneHit = fn; };
 
 // the native menu, then its action, then the keyboard back in the terminal (actions.menu, app.js)

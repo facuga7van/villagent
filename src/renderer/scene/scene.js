@@ -3,16 +3,20 @@
 // sprite, glyph and letter sits on the same grid (no fractional scale, no smoothing). Art comes only from sprites.js;
 // where things go from village.js (the layout interface); how villagers behave from villagers.js.
 // Loop: rAF while someone walks; otherwise a timer to the next frame change (8 fps animations, the z's, a wait that
-// ends); nothing at all when everything is still, minimized, collapsed or too short to draw.
+// ends); nothing at all when everything is still, hidden, collapsed or too short to draw.
+// The desktop overlay (overlay spec §3, §5): the scene is an island. Its box is #scene, placed by layout.js at main's
+// geometry.island; nothing outside what the layout paints is drawn (transparent), and a 1-bit mask of the baked
+// ground tells click-through where the island is.
 import { layout as village, minHeight } from '../../shared/village.js';
-import { scale as scaleOf } from '../../shared/layout-scene.js';
+import { pickScale } from '../../shared/scale.js';
+import * as mask from '../../shared/mask.js';
 import * as B from '../../shared/villagers.js';
 import { markTitle } from '../glyphs.js';
 import { label, numberOf } from '../../shared/order.js';
 import * as menu from '../menu.js';
 import * as sprites from './sprites.js';
 
-const INK = '#181425';
+const INK = '#181425', HOVER = '#ffffff';
 
 const wrap = document.getElementById('scene');
 const cv = wrap.querySelector('canvas');
@@ -24,9 +28,9 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
 let M, A, art = null, measure = null, MIN_H = 118;
 let W = 0, H = 0, S = 2, dpr = 1, cssW = 0, cssH = 0, watchedDpr = 0, scrollX = 0, scrollW = 0, tiny = false;
-let L = null, ground = null, statics = [], colorOf = new Map(), layoutSig = '';
+let L = null, ground = null, solidMask = null, statics = [], colorOf = new Map(), layoutSig = '';
 const world = B.world(), warmed = new Set();
-let raf = 0, timer = 0, last = 0, lastWait = 0, minimized = false, frames = 0, hoverId = null;
+let raf = 0, timer = 0, last = 0, lastWait = 0, minimized = false, frames = 0, hoverId = null, pressId = null;
 let nextAt = Infinity; // filled while drawing: the soonest frame change of anything animated
 
 const now = () => performance.now() / 1000;
@@ -46,16 +50,20 @@ export async function init({ model, onChange, actions }) {
   reduce.addEventListener('change', () => wake());
   onChange(() => { sync(); wake(); });
   menu.setSceneTarget(hitMenu);
+  // the scene never takes focus itself (spec §8): a villager click is an action (Task 26a opens the panel from it)
   wrap.addEventListener('click', (e) => { const v = hit(e.clientX, e.clientY); if (v?.kind === 'terminal') A.goId(v.id); });
   wrap.addEventListener('mousemove', (e) => hover(e));
-  wrap.addEventListener('mouseleave', () => hover(null));
+  wrap.addEventListener('mouseleave', () => { hover(null); press(null); });
+  wrap.addEventListener('pointerdown', (e) => { const v = e.button === 0 && hit(e.clientX, e.clientY); press(v?.kind === 'terminal' ? v.id : null); });
+  addEventListener('pointerup', () => press(null));
+  addEventListener('blur', () => press(null));
   wrap.addEventListener('wheel', (e) => { if (scrollW > W) { scrollX = Math.max(0, Math.min(scrollW - W, scrollX + Math.sign(e.deltaY || e.deltaX) * 24)); wake(); } }, { passive: true });
   resize();
 }
 
 // ---- geometry ----
-// the scale: integer, as big as the width allows (360 logical px across) but never so big that minHeight doesn't fit.
-// Too short even at 1x: only the strip shows
+// the box is #scene's content box (= geometry.island); the scale is pickScale's (overlay spec §5): the biggest S in the
+// villager-size range that fits the layout's need. Too short even at 1x: only the strip shows
 function resize() {
   if (!art) return;
   dpr = devicePixelRatio || 1;
@@ -72,12 +80,11 @@ function resize() {
 }
 // the scale, the canvas and the layout for a scene of cssW x cssH at dpr. false = too short: strip only
 function fit(cw, ch, d) {
-  const s = scaleOf(cw, d, ch, MIN_H);
-  tiny = s === 0;
+  const p = pickScale({ boxW: cw, boxH: ch, scaleFactor: d, figureH: art.figureH, size: M().ui.villagerSize, need: need() });
+  tiny = p.S === 0;
   wrap.classList.toggle('tiny', tiny);
   if (tiny) { stop(); tip.hidden = true; return false; }
-  S = s;
-  W = Math.floor((cw * d) / S); H = Math.floor((ch * d) / S);
+  S = p.S; W = p.w; H = p.h;
   cv.width = W * S; cv.height = H * S; // this clears the canvas: the caller redraws it, paused or not
   cv.style.width = `${(W * S) / d}px`; cv.style.height = `${(H * S) / d}px`;
   buf.width = W; buf.height = H;
@@ -90,7 +97,7 @@ function align() {
   const r = wrap.getBoundingClientRect();
   cv.style.transform = `translate(${-((r.left * dpr) % 1) / dpr}px, ${-((r.top * dpr) % 1) / dpr}px)`;
 }
-// layout.js after a top/bottom flip or a collapse: same size, other place (no ResizeObserver call)
+// layout.js after a geometry change or a collapse: maybe the same size in another place (no ResizeObserver call)
 export function reflow() {
   if (!art) return;
   if (wrap.clientWidth !== cssW || wrap.clientHeight !== cssH || (devicePixelRatio || 1) !== dpr) resize();
@@ -103,7 +110,8 @@ function layout() {
   const gs = [...groups].sort((a, b) => a.order - b.order);
   const counts = {};
   for (const t of list) counts[t.group] = (counts[t.group] ?? 0) + 1;
-  L = village(gs, counts, W, H, 7, measure);
+  // full: the island fills a normal window (spec §6); Chunk 6's generator may paint its own opaque backdrop for it
+  L = village(gs, counts, W, H, 7, measure, { full: full() });
   scrollW = L.width;
   scrollX = Math.min(scrollX, Math.max(0, scrollW - W));
   colorOf = new Map(gs.map((g) => [g.id, g.color]));
@@ -114,13 +122,13 @@ function layout() {
   // things that stand, sorted once by their foot; each frame merges the villagers in (they walk behind a house)
   statics = [...L.objects.map((o) => ({ y: o.y, o })), ...L.labels.map((l) => ({ y: l.foot, l }))].sort((a, b) => a.y - b.y);
   ground = paintGround();
+  solidMask = mask.build(ground.getContext('2d').getImageData(0, 0, scrollW, H).data, scrollW, H);
 }
 
-// grass and the flat tiles: drawn once per layout
+// the flat tiles, drawn once per layout: they ARE the island (nothing under them, the rest stays transparent)
 function paintGround() {
   const c = document.createElement('canvas'); c.width = scrollW; c.height = H;
   const g = c.getContext('2d');
-  g.fillStyle = art.groundColor; g.fillRect(0, 0, scrollW, H);
   for (const t of L.ground) art.tile(g, t.name, t.x, t.y);
   return c;
 }
@@ -129,7 +137,7 @@ function sync() {
   if (!art || !M) return;
   reportNeed(); // before the W check: a scene too short to draw must still ask for room
   const { list, states, groups } = M();
-  const sig = JSON.stringify([groups.map((g) => [g.id, g.name, g.color, g.order]), list.map((x) => x.group)]);
+  const sig = JSON.stringify([groups.map((g) => [g.id, g.name, g.color, g.order]), list.map((x) => x.group), full()]);
   if (sig !== layoutSig && W) { layoutSig = sig; layout(); }
   if (!W) return;
   B.sync(world, list, states, now(), env());
@@ -144,8 +152,10 @@ function sync() {
 // main sizes the window from this (Task 23a), deduped. ponytail: the band scrolls, so it has no minWidth and its
 // minHeight doesn't depend on the groups; Task 48's layout returns minWidth / minHeight per groups and counts
 let needSent = '';
+const need = () => ({ minW: 360, minH: MIN_H });
+const full = () => !!M().geometry?.full;
 function reportNeed() {
-  const n = { minW: 360, minH: MIN_H }, s = `${n.minW}x${n.minH}`;
+  const n = need(), s = `${n.minW}x${n.minH}`;
   if (s !== needSent) { needSent = s; window.api.send('need', n); }
 }
 
@@ -192,7 +202,7 @@ function draw(t) {
   for (const x of list) {
     const v = world.V.get(x.id);
     if (!v || v.home === 'inside' || v.sx === undefined) continue;
-    const X = Math.round(v.sx) - sx, Y = Math.round(v.sy);
+    const X = Math.round(v.sx) - sx, Y = Math.round(v.sy) + (x.id === pressId ? 1 : 0); // pressed: 1 px down
     let flip = v.sface === 'left', anim = 'idle', f = 0, dimmed = false;
     if (v.walking || v.home === 'going' || v.settle) { anim = 'walk'; f = fr(t, 0, 8); }
     else if (v.st === 'working') {
@@ -204,7 +214,8 @@ function draw(t) {
       const k = fr(t, v.vari.at, 8);
       if (k < art.frames(v.vari.anim)) { anim = v.vari.anim; f = k; } else v.vari = null;
     }
-    items.push({ y: Y, draw: () => art.char(bx, v.look, anim, f, X, Y, flip, dimmed) });
+    const ring = x.id === hoverId ? HOVER : null; // hovered: a 1 px light outline (a palette color, never a glow)
+    items.push({ y: Y, draw: () => art.char(bx, v.look, anim, f, X, Y, flip, dimmed, ring) });
     overlays.push({ v, x, X, Y, flip });
   }
   items.sort((a, b) => a.y - b.y);
@@ -315,8 +326,8 @@ function bubble(o, name, t, still, loud, active) {
 // ---- input ----
 // client point -> what's under it, in reverse draw order (the same y-sort as draw(): front-most first, so a click on
 // a house never picks a villager standing behind it): a villager's body, a house or its sign; then a villager's
-// hitbox grown 2x (spec §4); else grass
-function hit(cx, cy) {
+// hitbox grown 2x (spec §4); then the island's ground (the mask); null = not ours, the click goes through (spec §3)
+export function hit(cx, cy) {
   if (!W || tiny || collapsed()) return null;
   const r = cv.getBoundingClientRect();
   if (cx < r.left || cy < r.top || cx >= r.right || cy >= r.bottom) return null;
@@ -333,26 +344,34 @@ function hit(cx, cy) {
   ].sort((p, q) => q.y - p.y || q.k - p.k);
   for (const o of order) if (inside(o.rect)) return o.out;
   for (const v of [...vs].sort((p, q) => q.sy - p.sy)) if (inside(box(v, 1))) return { kind: 'terminal', id: v.id };
-  return { kind: 'grass', id: null };
+  return mask.solid(solidMask, lx, ly) ? { kind: 'island', id: null } : null;
 }
+// for Task 25's drag: is this client point island ground?
+export function solidAt(cx, cy) { return hit(cx, cy)?.kind === 'island'; }
 function hitMenu(cx, cy) { const h = hit(cx, cy); return h && { target: h.kind, id: h.id }; }
 
 function hover(e) {
-  const h = e && hit(e.clientX, e.clientY);
-  hoverId = h?.kind === 'terminal' ? h.id : null;
+  const h = e && hit(e.clientX, e.clientY), id = h?.kind === 'terminal' ? h.id : null;
+  if (id !== hoverId) { hoverId = id; redraw(); }
   wrap.style.cursor = hoverId ? 'pointer' : '';
   refreshTip();
 }
-// the tooltip follows its villager (over its head) and its state; every frame while it's shown
+function press(id) { if (id !== pressId) { pressId = id; redraw(); } }
+// one frame now (the loop may be asleep until its next change)
+function redraw() { if (!paused()) draw(now()); }
+// the tooltip follows its villager and its state, every frame while it's shown. It goes on the panel's side (above the
+// head when the island docks at the bottom, under the feet when at the top), where the window has room, clamped to it
 function refreshTip() {
   const v = hoverId && world.V.get(hoverId), { groups, list, states } = M(), t = v && list.find((x) => x.id === hoverId);
   if (!v || !t || v.home === 'inside' || tiny) { tip.hidden = true; return; }
   tip.textContent = markTitle(groups.find((g) => g.id === t.group)?.name ?? '?', label(t, list), states[hoverId]);
   tip.hidden = false;
   const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight;
-  const x = r.left + ((v.sx - scrollX) * S) / dpr, y = r.top + ((v.sy - 24) * S) / dpr;
-  tip.style.left = `${Math.round(Math.max(4, Math.min(x - w / 2, innerWidth - w - 4)))}px`;
-  tip.style.top = `${Math.round(Math.max(4, y - hh - 4))}px`;
+  const x = r.left + ((v.sx - scrollX) * S) / dpr, below = M().geometry?.dock === 'top';
+  const y = below ? r.top + ((v.sy + 14) * S) / dpr + 4 : r.top + ((v.sy - 24) * S) / dpr - hh - 4;
+  const clamp = (n, hi) => Math.round(Math.max(4, Math.min(n, hi - 4)));
+  tip.style.left = `${clamp(x - w / 2, innerWidth - w)}px`;
+  tip.style.top = `${clamp(y, innerHeight - hh)}px`;
 }
 
 // ---- test hooks (the AUTO driver) ----
@@ -364,8 +383,29 @@ export function point(i) {
   const r = cv.getBoundingClientRect(), hb = art.hitbox, a = art.anchor;
   return { x: Math.round(r.left + ((v.sx + hb.x + hb.w / 2 - a.x - scrollX) * S) / dpr), y: Math.round(r.top + ((v.sy + hb.y + hb.h / 2 - a.y) * S) / dpr) };
 }
-// a client point on open grass (bottom-right corner of the walk area) and on a group's house
-export function grassPoint() { const r = cv.getBoundingClientRect(); return { x: Math.round(r.right - 6), y: Math.round(r.bottom - 6) }; }
+// the first visible logical pixel (scanned from the right, every 4 px) whose hit passes `ok`, as a client point
+function scan(ok) {
+  if (!W || tiny) return null;
+  const r = cv.getBoundingClientRect();
+  for (let ly = 0; ly < H; ly += 4) for (let lx = W - 1; lx >= 0; lx -= 4) {
+    const p = { x: Math.round(r.left + ((lx + 0.5) * S) / dpr), y: Math.round(r.top + ((ly + 0.5) * S) / dpr) };
+    if (ok(hit(p.x, p.y), p)) return p;
+  }
+  return null;
+}
+// a client point on bare island ground (the island menu), and one where nothing is drawn (click-through)
+export const islandPoint = () => scan((h) => h?.kind === 'island');
+export const clearPoint = () => scan((h, p) => h === null && alphaAt(p.x, p.y) === 0);
+// the canvas's own alpha at a client point (0..255; null off the canvas): the overlay's see-through proof
+export function alphaAt(cx, cy) {
+  const r = cv.getBoundingClientRect(), x = Math.floor((cx - r.left) * dpr), y = Math.floor((cy - r.top) * dpr);
+  return x >= 0 && y >= 0 && x < cv.width && y < cv.height ? ctx.getImageData(x, y, 1, 1).data[3] : null;
+}
+// a logical scene point (scroll space, as villagers() reports) as a client point
+export function clientOf(lx, ly) {
+  const r = cv.getBoundingClientRect();
+  return { x: Math.round(r.left + ((lx - scrollX + 0.5) * S) / dpr), y: Math.round(r.top + ((ly + 0.5) * S) / dpr) };
+}
 export function housePoint(gid) {
   const l = L?.lots.find((x) => x.group === gid), r = cv.getBoundingClientRect();
   return l && { x: Math.round(r.left + ((l.house.x + l.house.w / 2 - scrollX) * S) / dpr), y: Math.round(r.top + ((Math.max(0, l.house.y) + l.house.h / 2) * S) / dpr) };

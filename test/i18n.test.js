@@ -54,7 +54,7 @@ test('every menus.build label is a table key in both languages (data labels asid
     layout: { village: 'bottom' }, ui: { muted: false, recentCwds: ['D:/r&d'] }, ...o,
   });
   const DATA = new Set(['A&&B', 'Personal', 'D:/r&&d']); // group names and cwds: data, never translated
-  const cases = [['grass', null, data()], ['grass', null, data({ layout: { village: 'top' }, ui: { muted: true, recentCwds: [] } })],
+  const cases = [['island', null, data()], ['island', null, data({ layout: { village: 'top' }, ui: { muted: true, recentCwds: [] } })],
     ['group', 'g1', data()], ['group', 'g2', data()], ['terminal', 't1', data()]];
   for (const lang of ['es', 'en']) {
     setLang(lang);
@@ -69,6 +69,6 @@ test('every menus.build label is a table key in both languages (data labels asid
     for (const [target, id, d] of cases) walk(build(target, id, d, 'C:/Users/me'));
   }
   setLang('en');
-  assert.equal(build('grass', null, data(), '')[0].label, 'New group');
+  assert.equal(build('island', null, data(), '')[0].label, 'New group');
   setLang('es');
 });

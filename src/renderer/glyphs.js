@@ -19,9 +19,6 @@ export const stateWord = (s) => tr(`state.${stateOf(s)}`) + (s?.state === 'worki
 // tooltip: the error message only lives here and in the terminal area (spec §5 Errores)
 export const markTitle = (group, label, s) => [group, label, stateWord(s) + (s?.state === 'error' && s.error ? `: ${tr(s.error)}` : '')].join(' · ');
 
-// village height in px: 28 (just the strip) .. 60% of the window
-export const clampVillage = (h, winH) => Math.round(Math.min(Math.max(h, 28), winH * 0.6));
-
 // one path, a run of pixels per row: crisp under shape-rendering crispEdges
 export function pathOf(rows) {
   let d = '';

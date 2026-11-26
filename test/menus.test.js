@@ -36,9 +36,9 @@ test('terminal menu: Mover a lists the other groups only', () => {
   assert.equal(build('nope', null, D(), ''), null);
 });
 
-test('grass menu shows the other village side and the other sound state', () => {
-  assert.deepEqual(labels(build('grass', null, D(), '')), ['Nuevo grupo', 'Aldea arriba', 'Silenciar']);
-  assert.deepEqual(labels(build('grass', null, D({ layout: { village: 'top' }, ui: { muted: true } }), '')), ['Nuevo grupo', 'Aldea abajo', 'Activar sonido']);
+test('island menu shows the other village side and the other sound state', () => {
+  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Aldea arriba', 'Silenciar']);
+  assert.deepEqual(labels(build('island', null, D({ layout: { village: 'top' }, ui: { muted: true } }), '')), ['Nuevo grupo', 'Aldea abajo', 'Activar sonido']);
 });
 
 test('pick: enabled items only, into submenus, value optional, null = cancel', () => {
