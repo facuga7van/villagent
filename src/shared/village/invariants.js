@@ -13,9 +13,8 @@
 //   walkAreas { [group]: { rects: [rect], spots: [{ x, y, side, kind }] } }
 //   labels    [{ group, name, x, y, w, h }]
 // measure.size(name) -> { w, h, foot }: the sprite is centered on x with its foot line `foot` px from its top.
-import { hit, touch, grow, boxAt, BUBBLE, BODY } from './geom.js';
+import { hit, touch, grow, boxAt, BUBBLE, BODY, FEET } from './geom.js';
 
-const FEET = { dx: -7, dy: -3, w: 14, h: 5 };   // where a standing villager's feet are (what an apron must not hold)
 const v = (rule, msg, a, b) => ({ rule, msg, a, b });
 const inRect = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
 const key = (o) => o.id ?? o.name;

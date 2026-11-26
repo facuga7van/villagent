@@ -14,6 +14,7 @@ export const bucket = (n) => Math.floor(n / BUCKET) * BUCKET;
 // the one size of a marker bubble and of a standing villager, relative to the feet (x, y). Tasks 38, 45, 48 and 50 all use these
 export const BUBBLE = { dx: -9, dy: -47, w: 18, h: 26 };   // the '!' (the largest): 16x20 + its white rim + the tail
 export const BODY = { dx: -8, dy: -21, w: 17, h: 34 };     // figure + the number plate under the feet
+export const FEET = { dx: -7, dy: -3, w: 14, h: 5 };       // the feet alone: what wander positions and sleep spots keep out of an apron
 export const boxAt = (b, x, y) => ({ x: x + b.dx, y: y + b.dy, w: b.w, h: b.h });
 
 // one independent stream per slot: adding a slot never shifts another slot's draws
