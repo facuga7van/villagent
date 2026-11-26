@@ -105,6 +105,11 @@ test('6/8 edges: a hut cut by the edge', () => {
   assert.deepEqual(broken((L) => { L.ground.island.top[2] = 1; }), ['edges']);
 });
 
+test('6/8 edges: a label in the cut corner of a diagonal tile', () => {
+  assert.deepEqual(broken((L) => Object.assign(L.labels[0], { x: 2, y: 17 })), ['edges']);   // column 0's top cell is 'tl'
+  assert.deepEqual(broken((L) => Object.assign(L.labels[0], { x: 16, y: 17 })), []);
+});
+
 test('6/8 edges: mill blades are a disc', () => {
   assert.deepEqual(broken((L) => L.objects.push({ name: 'mill.blades', kind: 'blades', x: 128, y: 118 })), []);
   assert.deepEqual(broken((L) => L.objects.push({ name: 'mill.blades', kind: 'blades', x: 220, y: 118 })), ['edges']);

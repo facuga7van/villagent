@@ -2,7 +2,7 @@
 // docs/research/village-mock/scene3.py. Each returns [{ rule, msg, a?, b? }]; check() is their union (empty = legal).
 //
 // The layout they read (rects are { x, y, w, h }; every coordinate absolute, logical px):
-//   ground.island  { x0, yb, cols, rows, top: [n], bottom: [n] }: per 16 px column, the cells missing at the top / bottom
+//   ground.island  { x0, yb, cols, rows, top: [n], bottom: [n], cliffRows } (island.js silhouette): per 16 px column, the cells missing at the top / bottom
 //   objects   [{ id?, name, kind, x, y, z?, lift?, grp?, pen?, footprint: rect | null, door? }]
 //             x, y = the foot; z = draw order (default y); grp = composition group (same grp may overlap);
 //             kind: building | part | prop | tree | forest | crop | fence | animal | flat | blades;
@@ -14,6 +14,7 @@
 //   labels    [{ group, name, x, y, w, h }]
 // measure.size(name) -> { w, h, foot }: the sprite is centered on x with its foot line `foot` px from its top.
 import { hit, touch, grow, boxAt, BUBBLE, BODY, FEET } from './geom.js';
+import { inside } from './island.js';
 
 const v = (rule, msg, a, b) => ({ rule, msg, a, b });
 const inRect = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
@@ -23,17 +24,6 @@ function sprite(o, measure) {
   const s = measure.size(o.name);
   if (!s) throw new Error(`unknown sprite ${o.name}`);
   return { x: o.x - (s.w >> 1), y: o.y - s.foot - (o.lift ?? 0), w: s.w, h: s.h };
-}
-
-// ponytail: square cells, no diagonal cut corners. Task 40's island.inside() replaces this (it knows the corner tiles).
-function grass(sil, x, y) {
-  const c = Math.floor((x - sil.x0) / 16);
-  return c >= 0 && c < sil.cols && y >= sil.yb - 16 * (sil.rows - sil.top[c]) && y < sil.yb - 16 * sil.bottom[c];
-}
-function onIsland(sil, r, inset = 0) {   // the 4 corners and the center (World.on)
-  const x0 = Math.floor(r.x), y0 = Math.floor(r.y), x1 = x0 + Math.floor(r.w) - 1, y1 = y0 + Math.floor(r.h) - 1;
-  return [[x0 + inset, y0 + inset], [x1 - inset, y0 + inset], [x0 + inset, y1 - inset], [x1 - inset, y1 - inset], [x0 + (Math.floor(r.w) >> 1), y0 + (Math.floor(r.h) >> 1)]]
-    .every(([x, y]) => grass(sil, x, y));
 }
 
 const allSpots = (L) => Object.values(L.walkAreas ?? {}).flatMap((w) => w.spots);
@@ -78,10 +68,11 @@ function farEnd(p) {
   const h = Math.min(16, p.h), w = Math.min(16, p.w);
   return { top: { x: p.x, y: p.y, w: p.w, h }, bottom: { x: p.x, y: p.y + p.h - h, w: p.w, h }, left: { x: p.x, y: p.y, w, h: p.h }, right: { x: p.x + p.w - w, y: p.y, w, h: p.h } }[p.far];
 }
-// the point just past a path's far side
+// the pixel just past a path's far side
 function beyond(p) {
   const cx = p.x + (p.w >> 1), cy = p.y + (p.h >> 1);
-  return { top: [cx, p.y - 3], bottom: [cx, p.y + p.h + 2], left: [p.x - 3, cy], right: [p.x + p.w + 2, cy] }[p.far];
+  const [x, y] = { top: [cx, p.y - 3], bottom: [cx, p.y + p.h + 2], left: [p.x - 3, cy], right: [p.x + p.w + 2, cy] }[p.far];
+  return { x, y, w: 1, h: 1 };
 }
 
 // 3: every path reachable from the street; each far end touches what it declares
@@ -97,7 +88,7 @@ export function network(L) {
     let ok = false;
     if (kind === 'door') ok = buildings(L).some((b) => b.id === ref && b.door && far && hit(far, b.door.apron));
     else if (kind === 'gate') ok = L.pens.some((e) => e.id === ref && far && touch(far, e.gate));
-    else if (kind === 'edge') ok = !!far && !grass(L.ground.island, ...beyond(p));
+    else if (kind === 'edge') ok = !!far && !inside(L.ground.island, beyond(p));
     else if (kind === 'path') ok = L.paths.filter((q) => q !== p && touch(p, q)).length >= 2;
     if (!ok) out.push(v('network', `path ${p.id} ends nowhere (${kind} ${ref ?? ''})`, p.id));
   }
@@ -130,11 +121,11 @@ export function animals(L) {
 
 // 6 + 8: only the forest may hang over the island's edge (it keeps its footprint on); mill blades are checked as a disc
 export function edges(L, measure) {
-  const out = [], sil = L.ground.island, off = (what, r, inset) => { if (!onIsland(sil, r, inset)) out.push(v('edges', `off the island: ${what}`, what)); };
+  const out = [], sil = L.ground.island, off = (what, r, inset) => { if (!inside(sil, r, inset)) out.push(v('edges', `off the island: ${what}`, what)); };
   for (const o of L.objects) {
     if (o.kind === 'blades') {
       const r = sprite(o, measure), hx = o.x, hy = r.y + (r.h >> 1);
-      const ok = onIsland(sil, { x: hx - 34, y: hy - 34, w: 68, h: 68 }) && [[-47, 0], [47, 0], [0, -47], [0, 47]].every(([dx, dy]) => onIsland(sil, { x: hx + dx - 1, y: hy + dy - 1, w: 3, h: 3 }));
+      const ok = inside(sil, { x: hx - 34, y: hy - 34, w: 68, h: 68 }) && [[-47, 0], [47, 0], [0, -47], [0, 47]].every(([dx, dy]) => inside(sil, { x: hx + dx - 1, y: hy + dy - 1, w: 3, h: 3 }));
       if (!ok) out.push(v('edges', `mill blades leave the island: ${key(o)}`, key(o)));
     } else if (o.kind === 'forest') off(key(o), o.footprint);
     else off(key(o), sprite(o, measure));
