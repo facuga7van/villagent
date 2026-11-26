@@ -11,9 +11,16 @@ function fake() {
     calls,
     setIgnoreMouseEvents: rec('setIgnoreMouseEvents'), setFocusable: rec('setFocusable'), setSkipTaskbar: rec('setSkipTaskbar'),
     setAlwaysOnTop: rec('setAlwaysOnTop'), setMinimizable: rec('setMinimizable'), focus: rec('focus'),
+    webContents: { send: rec('send') },
   };
 }
-const make = (auto) => { const win = fake(), lines = []; const ov = control(win, { auto, log: (s) => lines.push(s) }); return { win, lines, ov }; };
+// a fake win32: the foreground is another app's window 42 (or ours, pid = process.pid); setForeground lands in win.calls
+const make = (auto, pid = 1) => {
+  const win = fake(), lines = [];
+  const w32 = { foreground: () => ({ hwnd: 42, pid }), setForeground: (h) => { win.calls.push(['setForeground', h]); return true; } };
+  const ov = control(win, { auto, log: (s) => lines.push(s), w32 });
+  return { win, lines, ov };
+};
 const DANGER = (c) => (c[0] === 'setIgnoreMouseEvents' && c[1] === false) || (c[0] === 'setFocusable' && c[1] === true)
   || (c[0] === 'setSkipTaskbar' && c[1] === false) || c[0] === 'setAlwaysOnTop' || c[0] === 'focus';
 
@@ -53,6 +60,28 @@ test('AUTO: releaseFocus never hands the foreground anywhere', () => {
   const { win, ov } = make(true);
   ov.takeFocus(); ov.releaseFocus({ restore: true });
   assert.deepEqual(win.calls.filter(DANGER), []);
+  assert.ok(!win.calls.some((c) => c[0] === 'setForeground'));
+});
+
+test('restore: the saved window gets the foreground BEFORE focusability goes', () => {
+  const { win, ov, lines } = make(false);
+  ov.takeFocus(); ov.releaseFocus({ restore: true });
+  const i = win.calls.findIndex((c) => c[0] === 'setForeground' && c[1] === 42);
+  const j = win.calls.findIndex((c) => c[0] === 'setFocusable' && c[1] === false);
+  assert.ok(i > 0 && j > i, JSON.stringify(win.calls));
+  assert.ok(lines.includes('restore ok'));
+});
+
+test('restore: our own foreground window is never saved', () => {
+  const { win, ov } = make(false, process.pid);
+  ov.takeFocus(); ov.releaseFocus({ restore: true });
+  assert.ok(!win.calls.some((c) => c[0] === 'setForeground'));
+});
+
+test('restore: a blur in between forgets the saved window', () => {
+  const { win, ov } = make(false);
+  ov.takeFocus(); ov.releaseFocus({ restore: false }); ov.releaseFocus({ restore: true });
+  assert.ok(!win.calls.some((c) => c[0] === 'setForeground'));
 });
 
 test('mode window: on top off, interactive, focusable, in the taskbar, minimizable; and back', () => {
@@ -62,16 +91,17 @@ test('mode window: on top off, interactive, focusable, in the taskbar, minimizab
   ov.hit(false); ov.rearm('x'); ov.releaseFocus({ restore: true }); // no click-through, no focus juggling in window mode
   assert.equal(win.calls.length, 5);
   ov.setMode('overlay');
-  assert.deepEqual(win.calls.slice(5), [['setMinimizable', false], ['setFocusable', false], ['setIgnoreMouseEvents', true, { forward: true }], ['setAlwaysOnTop', true]]);
+  assert.deepEqual(win.calls.slice(5), [['setMinimizable', false], ['setFocusable', false], ['setIgnoreMouseEvents', true, { forward: true }], ['setAlwaysOnTop', true], ['send', 'rearm']]);
 });
 
 test('rearm re-installs the mouse hook: ignore without, then with forward', () => {
   const { win, ov, lines } = make(true);
   ov.hit(true); ov.rearm('unresponsive');
-  assert.deepEqual(win.calls.slice(1), [['setIgnoreMouseEvents', true], ['setIgnoreMouseEvents', true, { forward: true }]]);
+  // the renderer is told to drop its cached hit (it still thinks the pointer is ours)
+  assert.deepEqual(win.calls.slice(1), [['setIgnoreMouseEvents', true], ['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
   assert.ok(lines.includes('rearm unresponsive'));
   ov.hit(false); // already ignoring after the rearm: deduped
-  assert.equal(win.calls.length, 3);
+  assert.equal(win.calls.length, 4);
 });
 
 test('toolStyle: TOOLWINDOW on drops APPWINDOW, off restores it', () => {

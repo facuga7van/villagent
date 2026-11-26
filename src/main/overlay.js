@@ -1,12 +1,12 @@
 // The overlay window (overlay spec §2, §3, §8) and the ONE door for the setters that touch the desktop:
 // setIgnoreMouseEvents, setFocusable, setSkipTaskbar, setAlwaysOnTop and setMinimizable are called here and nowhere else.
-// control() is pure over the window object (unit-tested with a fake); createOverlay() builds the real one.
+// control() is pure over the window object and the win32 module (unit-tested with fakes); createOverlay() builds the real one.
 import * as win32 from './win32.js';
 
 // AUTO never makes a call that could cover Facu's screen, eat his mouse or take his focus: it logs it and skips it
 const unsafe = (name, on) => name === 'alwaysOnTop' || (name === 'ignore' && !on) || (name === 'focusable' && on) || (name === 'skipTaskbar' && !on);
 
-export function control(win, { auto, log }) {
+export function control(win, { auto, log, w32 = win32 }) {
   const set = {
     ignore: (on) => (on ? win.setIgnoreMouseEvents(true, { forward: true }) : win.setIgnoreMouseEvents(false)),
     focusable: (on) => win.setFocusable(on),
@@ -37,7 +37,11 @@ export function control(win, { auto, log }) {
     state.ignore = true;
     win.setIgnoreMouseEvents(true);
     win.setIgnoreMouseEvents(true, { forward: true });
+    resync();
   }
+
+  // main is ignoring again: the renderer drops its cached hit and re-decides at the last pointer position
+  const resync = () => win.webContents?.send('rearm');
 
   // the renderer says whether the pointer is over something of ours
   const hit = (on) => { if (mode === 'overlay') apply('ignore', !on); };
@@ -46,7 +50,7 @@ export function control(win, { auto, log }) {
 
   function takeFocus() {
     if (mode !== 'overlay') return focus();
-    const fg = win32.foreground();
+    const fg = w32.foreground();
     if (fg && fg.pid !== process.pid) saved = fg.hwnd; // Windows won't hand the foreground back by itself
     apply('focusable', true);
     apply('skipTaskbar', true); // SetFocusable(true) just brought the taskbar button back
@@ -58,7 +62,7 @@ export function control(win, { auto, log }) {
     const back = restore && !auto ? saved : 0;
     saved = 0;
     // before giving up focusability: only the foreground process may hand the foreground over
-    if (back) win32.setForeground(back);
+    if (back) log(`restore ${w32.setForeground(back) ? 'ok' : 'refused'}`);
     apply('focusable', false);
   }
 
@@ -72,6 +76,7 @@ export function control(win, { auto, log }) {
     } else {
       saved = 0;
       apply('minimizable', false); apply('focusable', false); apply('skipTaskbar', true); apply('ignore', true); apply('alwaysOnTop', true);
+      resync();
     }
   }
 

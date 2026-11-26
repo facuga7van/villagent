@@ -255,12 +255,22 @@ document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, in
 window.addEventListener('focus', () => { if (!menu.renaming()) T.focusActive(); }); // back from another window: an open rename keeps the keyboard
 // click-through (overlay spec §3): main ignores the mouse until the pointer is over something of ours, then takes it.
 // ponytail: the gate's rule (Task 20a): anything but the bare page is ours. Task 24's hit.js asks the scene per pixel
-let hitOn = false;
-document.addEventListener('mousemove', (e) => {
-  const el = document.elementFromPoint(e.clientX, e.clientY);
-  const on = !!el && el !== document.body && el !== document.documentElement;
+// ours = a press that began in this document (it only gets one while interactive), never another app's drag passing over
+let hitOn = false, last = null, pressed = false;
+function decideHit() {
+  if (!last) return;
+  // a drag of ours in progress keeps the mouse even off our pixels (spec §3 rule 1)
+  const el = document.elementFromPoint(last.x, last.y);
+  const on = pressed || (!!el && el !== document.body && el !== document.documentElement);
   if (on !== hitOn) { hitOn = on; api.send('hit', on); }
-});
+}
+document.addEventListener('mousemove', (e) => { last = { x: e.clientX, y: e.clientY }; decideHit(); });
+document.addEventListener('mousedown', () => { pressed = true; }, true);
+addEventListener('mouseup', () => { pressed = false; decideHit(); }, true);
+addEventListener('blur', () => { pressed = false; });
+// main went back to ignoring (a rearm, back to overlay mode): forget the cached hit and re-decide where the pointer is,
+// or the first click after a dialog lands in the app underneath
+api.on('rearm', () => { hitOn = false; decideHit(); });
 // the overlay never takes the keyboard by itself (spec §8): a press on the terminal block asks for it
 for (const id of ['titlebar', 'terms']) document.getElementById(id).addEventListener('mousedown', () => api.send('panelFocus', true));
 

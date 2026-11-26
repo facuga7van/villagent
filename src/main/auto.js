@@ -247,6 +247,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     // the title bar (-> ignore 0, skipped), a press on it (-> focusable 1, skipped), then out to the transparent band
     // under the divider (-> ignore 1, really made: it's the safe direction)
     const gapY = await js(`Math.round(document.getElementById('divider').getBoundingClientRect().bottom + innerHeight * 0.075)`);
+    ev({ type: 'mouseMove', x: tbar.x, y: gapY }); await sleep(100); // a known start: earlier steps may have left the pointer on us
+    t0 = Date.now();
     ev({ type: 'mouseMove', x: tbar.x, y: tbar.y });
     ev({ type: 'mouseDown', x: tbar.x, y: tbar.y, button: 'left', clickCount: 1 });
     ev({ type: 'mouseUp', x: tbar.x, y: tbar.y, button: 'left', clickCount: 1 });

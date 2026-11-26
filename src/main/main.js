@@ -314,7 +314,7 @@ async function shutdown(code) {
 app.on('second-instance', () => {
   if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
-  win.show(); ov.takeFocus();
+  win.showInactive(); ov.takeFocus();
 });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { ptys.killAll(); if (data) saveNow(); });
