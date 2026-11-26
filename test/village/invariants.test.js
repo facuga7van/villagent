@@ -18,7 +18,7 @@ function base() {
       { name: 'fence.gate', kind: 'fence', x: 120, y: 142, grp: 'pen', footprint: { x: 112, y: 136, w: 16, h: 6 } },
       run(104, 158), run(120, 158), run(136, 158),
       { name: 'animal.cow', kind: 'animal', x: 120, y: 149, pen: 'pen', footprint: { x: 114, y: 145, w: 12, h: 4 } },
-      { name: 'crop.wheat', kind: 'crop', x: 24, y: 150, footprint: { x: 21, y: 147, w: 6, h: 3 } },
+      { name: 'crop.wheat.5', kind: 'crop', x: 24, y: 150, footprint: { x: 21, y: 147, w: 6, h: 3 } },
     ],
     paths: [
       { id: 'street', x: 0, y: 96, w: 256, h: 16, end: null },
@@ -97,7 +97,7 @@ test('4 fences: a lone fence segment, and a gate facing no path', () => {
 });
 
 test('5 animals: a chicken in the crops, and one outside its pen', () => {
-  assert.deepEqual(broken((L) => L.objects.push({ name: 'crop.wheat', kind: 'crop', x: 120, y: 152, footprint: { x: 117, y: 149, w: 6, h: 3 } })), ['animals']);
+  assert.deepEqual(broken((L) => L.objects.push({ name: 'crop.wheat.5', kind: 'crop', x: 120, y: 152, footprint: { x: 117, y: 149, w: 6, h: 3 } })), ['animals']);
   assert.deepEqual(broken((L) => Object.assign(L.objects.find((o) => o.kind === 'animal'), { pen: 'nope' })), ['animals']);
 });
 

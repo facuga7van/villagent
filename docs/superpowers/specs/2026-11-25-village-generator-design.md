@@ -92,7 +92,7 @@ Coordenadas **relativas al lote**: `x` desde su borde izquierdo; `y` desde la ca
     { "x": 12, "y": 16, "w": 16, "h": 20, "end": { "kind": "door", "ref": 1 } }
   ],
   "parts": [
-    { "name": "prop.chimney3", "x": 70, "y": -14, "lift": 14, "on": 0, "smoke": true },
+    { "name": "part.chimney3", "x": 70, "y": -14, "lift": 14, "on": 0, "smoke": true },
     { "name": "prop.forge", "x": 72, "y": 46 }, { "name": "prop.trough", "x": 64, "y": 98 },
     { "name": "prop.ore", "x": 46, "y": 40 }, { "name": "tree.pine", "x": 12, "y": -24 }
   ],

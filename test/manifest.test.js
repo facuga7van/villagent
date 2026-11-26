@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PALETTE } from '../src/shared/palette.js';
+import { measure } from './village/measure.js';
 
 const M = JSON.parse(fs.readFileSync(new URL('../assets/manifest.json', import.meta.url), 'utf8'));
 
@@ -33,4 +34,75 @@ test('strips point at sheets, sprites at the tileset, frames fit the anchor and 
 test('human.figureH is the drawn villager height the scale uses, inside the padded hitbox', () => {
   assert.equal(M.human.figureH, 18);
   assert.ok(M.human.figureH <= M.human.hitbox.h);
+});
+
+// ---- the village generator's part of the manifest (Task 39)
+const EDG32 = ['#be4a2f', '#d77643', '#ead4aa', '#e4a672', '#b86f50', '#733e39', '#3e2731', '#a22633', '#e43b44', '#f77622', '#feae34', '#fee761',
+  '#63c74d', '#3e8948', '#265c42', '#193c3e', '#124e89', '#0099db', '#2ce8f5', '#ffffff', '#c0cbdc', '#8b9bb4', '#5a6988', '#3a4466',
+  '#262b44', '#181425', '#ff0044', '#68386c', '#b55088', '#f6757a', '#e8b796', '#c28569'];
+// the pack files other than the 1024x1024 tileset, measured once from the pack (a strip is frames x frame size)
+const SHEET = {
+  bird: [64, 16], smoke: [450, 37], 'smoke.2': [300, 30], 'smoke.3': [540, 21], 'smoke.4': [600, 32], 'smoke.5': [720, 19],
+  'animal.chicken': [128, 32], 'animal.cow': [128, 32], 'animal.pig': [128, 32], 'animal.sheep': [128, 32], 'animal.duck': [64, 16],
+  'tree.oak': [128, 34], 'tree.fir': [112, 43], 'mill.blades': [1008, 112],
+  'flat.mushroomBlue1': [64, 16], 'flat.mushroomBlue2': [64, 16], 'flat.mushroomBlue3': [64, 16], 'flat.mushroomRed': [64, 16],
+  'crop.beetroot.5': [16, 16], 'crop.cabbage.5': [12, 11], 'crop.carrot.5': [12, 12], 'crop.cauliflower.5': [12, 12], 'crop.kale.5': [14, 11],
+  'crop.parsnip.5': [14, 14], 'crop.potato.5': [10, 10], 'crop.pumpkin.5': [12, 14], 'crop.radish.5': [12, 15], 'crop.sunflower.5': [13, 16],
+  'crop.wheat.5': [13, 13], 'decal.soil0': [16, 12], 'decal.soil1': [16, 12], 'decal.soil3': [16, 12], 'decal.soil4': [16, 12], 'prop.log': [11, 11],
+};
+
+test('every sprite and strip fits inside its sheet, and so does every recipe tile', () => {
+  for (const [k, s] of Object.entries(M.sprites)) {
+    const [w, h] = s.sheet === 'tiles' ? [1024, 1024] : SHEET[s.sheet] ?? assert.fail(`${k}: no size for sheet ${s.sheet}`);
+    assert.ok(s.x >= 0 && s.y >= 0 && s.x + s.w <= w && s.y + s.h <= h && (s.foot ?? s.h) <= s.h, k);
+  }
+  for (const [k, s] of Object.entries(M.strips)) assert.deepEqual(SHEET[s.sheet], [s.w * s.frames, s.h], k);
+  const B = M.buildings, f = B.flat;
+  for (const y0 of Object.values(B.y0)) {
+    assert.ok(B.hut.x + B.hut.w <= 1024 && y0 + B.hut.dy + B.hut.h <= 1024);
+    for (const [x, w] of Object.values(f.cols)) for (const dy of [f.ridge.dy, ...Object.values(f.roof), ...Object.values(f.wall)]) assert.ok(x + w <= 1024 && y0 + dy + 16 <= 1024);
+  }
+});
+
+test('the island, path and fence tiles are all there, and the cliff rows per profile', () => {
+  for (const c of ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br', 'cliff1.l', 'cliff1.m', 'cliff1.r', 'cliff2.l', 'cliff2.m', 'cliff2.r', 'grass', 'grass1', 'grass2', 'grass3']) assert.ok(M.sprites[`island.${c}`], c);
+  for (const c of ['dirt1', 'dirt2', 'dirt3', 'dirt4', 'dirt5', 'dirt6', 'top', 'bottom', 'left', 'right']) assert.ok(M.sprites[`path.${c}`], c);
+  for (const c of ['gate', 'run', 'side', 'tl', 'tr', 'bl', 'br']) assert.ok(M.sprites[`fence.${c}`] && measure.size(`fence.${c}`).footprint, c);
+  assert.deepEqual(M.island.cliffRows, { deep: 2, shallow: 1 });
+});
+
+test('every building recipe yields its documented size, in every roof color', () => {
+  for (const roof of Object.keys(M.buildings.y0)) {
+    for (const b of ['hut', 'hut-door', 'mill']) { const s = measure.size(`bld.${b}.${roof}`); assert.deepEqual([s.w, s.h], [32, 56], b); }
+    for (let n = 1; n <= 4; n++) for (let r = 2; r <= 3; r++) {
+      const s = measure.size(`bld.flat-${n}x${r}.${roof}`);
+      assert.deepEqual([s.w, s.h, s.foot], [16 + 16 * n, 24 + 16 * r, 24 + 16 * r], `flat-${n}x${r}`);
+    }
+  }
+  assert.equal(measure.size('bld.flat-5x2.orange'), undefined);
+  assert.equal(measure.size('bld.gable.orange'), undefined);
+  assert.equal(M.buildings.mill.blades.name, 'mill.blades'); assert.ok(M.strips['mill.blades']);
+});
+
+test('door ramps: the kit has its 3 reds, and every group color a ramp of 3 EDG32 colors', () => {
+  assert.deepEqual(M.doors.kit, ['#f6757a', '#e43b44', '#a22633']);
+  for (const c of PALETTE) {
+    const r = M.doors.ramps[c];
+    assert.ok(r && r.length === 3 && r.every((x) => EDG32.includes(x)), `door ramp of ${c}`);
+  }
+  assert.equal(M.roofs['#56B4E9'].swap['#32dce8'], '#12a2d5');
+});
+
+test('footprints: buildings their width x 12, props their base, flats and blades none', () => {
+  assert.deepEqual(measure.size('bld.hut.orange').footprint, { dx: -15, dy: -12, w: 30, h: 12 });
+  assert.deepEqual(measure.size('prop.crates3').footprint, { dx: -15, dy: -7, w: 30, h: 7 });
+  assert.deepEqual(measure.size('tree.oak').footprint, { dx: -5, dy: -6, w: 10, h: 5 });
+  assert.deepEqual(measure.size('animal.cow').footprint, { dx: -6, dy: -4, w: 12, h: 4 });
+  assert.deepEqual(measure.size('crop.wheat.5').footprint, { dx: -3, dy: -3, w: 6, h: 3 });
+  assert.deepEqual(measure.size('fence.side').footprint, { dx: -3, dy: -14, w: 6, h: 16 });
+  assert.equal(measure.size('flat.daisy').footprint, null);
+  assert.equal(measure.size('mill.blades').footprint, null);
+  for (const k of [...Object.keys(M.sprites), ...Object.keys(M.strips)]) {
+    if (['prop', 'tree', 'crop', 'animal', 'fence'].includes(k.split('.')[0])) assert.ok(measure.size(k).footprint, k);
+  }
 });
