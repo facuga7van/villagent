@@ -110,6 +110,10 @@ test("homeDoor: where /exit walks to is the villager's own group's MAIN door (fr
   }
   const back = { buildings: [{ main: true, x: 50, y: 100, door: { side: 'back', x: 50, apron: { x: 42, y: 28, w: 16, h: 16 } } }] };
   assert.deepEqual(B.homeDoor(back), { x: 50, y: 36 });
+  assert.deepEqual(B.homeDoor({ x: 10, w: 80, buildings: [] }), { x: 50, y: 0 });   // no building: never undefined
+  const W = B.world();
+  B.useLayout(W, { ...L, lots: L.lots.map((l, i) => (i ? l : { ...l, buildings: [] })) });
+  assert.ok([...W.lots.values()].every((l) => Number.isFinite(l.home.x) && Number.isFinite(l.home.y)) && !('door' in W.lots.get('g1')));
 });
 
 test('after a quiet spell nobody teleports: movement integrates at most 100 ms', () => {

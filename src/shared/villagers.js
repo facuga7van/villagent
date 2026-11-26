@@ -23,14 +23,15 @@ export const zonesFrom = (L) => new Map(L.lots.map((l) => {
 }));
 // a layout's zones, lots and labels into the world
 // where a villager of this lot goes home (/exit) and comes out: its group's main door. A front door's point is 2 px under
-// the foot (on the apron); a back door's, the middle of its apron behind the roof
+// the foot (on the apron); a back door's, the middle of its apron behind the roof. A lot with no building: its core
 export function homeDoor(lot) {
-  const b = lot.buildings.find((x) => x.main) ?? lot.buildings[0];
+  const b = lot.buildings?.find((x) => x.main) ?? lot.buildings?.[0];
+  if (!b) return { x: lot.core?.x ?? lot.x + (lot.w >> 1), y: lot.core?.y ?? 0 };
   return { x: b.door.x, y: b.door.side === 'front' ? b.y + 2 : b.door.apron.y + 8 };
 }
 export function useLayout(w, L) {
   w.zones = zonesFrom(L);
-  w.lots = new Map(L.lots.map((l) => [l.group, l.buildings?.length ? { ...l, door: homeDoor(l) } : l]));
+  w.lots = new Map(L.lots.map((l) => [l.group, { ...l, home: homeDoor(l) }]));
   w.labels = L.labels;
   w.island = L.island;
 }
@@ -75,7 +76,7 @@ export function relocate(w, oldL, newL, env) {
     if (!z || !z.rects.length) continue;
     if (!onIsland(newL.island, { x: Math.floor(v.x), y: Math.floor(v.y), w: 1, h: 1 })) Object.assign(v, nearest(z.rects, v));
     const lot = w.lots.get(v.gid);
-    if (v.home === 'going' && lot) { v.tx = lot.door.x; v.ty = lot.door.y; continue; }
+    if (v.home === 'going' && lot) { v.tx = lot.home.x; v.ty = lot.home.y; continue; }
     if (v.home || v.st === 'dormido') continue; // sleepers lie on their lot's spots (place() reads them every frame)
     const s = v.st !== 'idle' ? z.spots[v.k] : null, o = a.get(v.gid) ?? { x: 0, y: 0 }, n = b.get(v.gid) ?? o;
     let p = s ? { x: s.x, y: s.y } : { x: n.x + (v.x - o.x), y: n.y + (v.y - o.y) };
@@ -94,13 +95,13 @@ export function transition(w, v, from, to, t, z, env) {
   const lot = w.lots.get(v.gid);
   if (to === 'dormido' && from !== 'dormido') {
     // /exit and friends: walk into the house, then sleep by its door (spec §4.4)
-    if (lot && !env.frozen) { v.home = 'going'; v.settle = false; v.tx = lot.door.x; v.ty = lot.door.y; v.walking = true; v.facing = lot.door.x < v.x ? 'left' : 'right'; }
+    if (lot && !env.frozen) { v.home = 'going'; v.settle = false; v.tx = lot.home.x; v.ty = lot.home.y; v.walking = true; v.facing = lot.home.x < v.x ? 'left' : 'right'; }
     return;
   }
   if (from === 'dormido') {
     // waking up: out of the door and off to a free place of its region
     v.home = null;
-    if (lot) { v.x = lot.door.x; v.y = lot.door.y; }
+    if (lot) { v.x = lot.home.x; v.y = lot.home.y; }
     if (lot && to === 'idle' && !env.frozen) {
       const taken = [...w.V.values()].filter((o) => o !== v && o.gid === v.gid).map((o) => ({ x: o.tx ?? o.x, y: o.ty ?? o.y }));
       let p = null;

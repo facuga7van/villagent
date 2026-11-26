@@ -204,3 +204,12 @@ test('neighbors (spec §4): one-building stamps hut, hut-door, flat-1x2, flat-2x
     assert.ok(hut ? b.y > 16 : b.y < 0, `${s.id}: ${hut ? 'the hut shows its back from the front row' : 'a back-row house'}`);
   }
 });
+
+test('an expanded sleep spot with `on` keeps its building id in `of` (deep and shallow): a dropped hut takes its sleepers', () => {
+  let seen = 0;
+  for (const s of catalog) for (const profile of ['deep', 'shallow']) {
+    const e = expand(s, measure, '#E69F00', profile), ids = new Set(e.objects.filter((o) => o.kind === 'building').map((o) => o.id));
+    for (const z of e.sleep) if (z.of !== undefined) { seen++; assert.ok(ids.has(z.of), `${s.id} ${profile}: ${z.of}`); }
+  }
+  assert.ok(seen > 10, `${seen} sleep spots with an owner`);
+});

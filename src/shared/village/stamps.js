@@ -8,7 +8,7 @@
 //   pens:   [{ x, y, cols, rows, gate: { side: 'top' | 'bottom', col }, animals: ['cow', …] }],
 //   parts:  [{ name, x, y, lift?, on?: building index, smoke?, only? }],     x = center, y = foot (like every sprite)
 //   crops:  [{ x, y, w, kinds: [one per row], stage?, soil?, only? }],     columns every 11 px (odd rows +3), rows every 12
-//   spots:  [{ x, y, side, kind, only? }], sleep: [{ x, y, facing, on?, only? }] }
+//   spots:  [{ x, y, side, kind, only? }], sleep: [{ x, y, facing, on?, only? }] }   expanded, a sleep spot with `on` keeps `of`: its building's id
 // `on` = moves with that building; `only: 'deep' | 'shallow'` = that profile alone (the shallow mockup's own spots).
 // A mill is `bld.mill.{roof}` + a `mill.blades` part on it at the foot + 3 (hub 10 px under the roof top), and the stamp
 // declares `needs: { clear: 96 }`; without that room it is fallback(stamp): a hut-door, no blades.
@@ -117,7 +117,7 @@ export function expand(stamp, measure, color, profile = 'deep') {
     return { ...head,
       objects: [...B, ...stamp.parts.filter(has).map((q) => part(q, B, 0, 0, measure)), ...P.flatMap((p) => p.objects), ...C.flatMap((c) => c.objects)],
       paths: stamp.paths.map((p, i) => path(p, `p${i}`, sil)), pens: P.map((p) => p.pen),
-      spots: stamp.spots.filter(has).map(bare), sleep: stamp.sleep.filter(has).map(bare), decals: C.flatMap((c) => c.decals) };
+      spots: stamp.spots.filter(has).map(bare), sleep: stamp.sleep.filter(has).map((s) => ({ ...bare(s), ...(s.on !== undefined && { of: `b${s.on}` }) })), decals: C.flatMap((c) => c.decals) };
   }
 
   // shallow: every building to the back row, pens to the front at 2 rows, then each piece only if it keeps the stamp legal.
@@ -137,7 +137,7 @@ export function expand(stamp, measure, color, profile = 'deep') {
       if (sprites.some((s) => hit(s, r))) continue;
       const unit = { objects: [o, ...stamp.parts.filter((q) => q.on === i && has(q)).map((q) => part(q, [], x - b.x, y - b.y, measure, o))],
         paths: [{ id: `p.b${i}`, x: o.door.x - 8, y, w: 16, h: -y, far: 'top', end: { kind: 'door', ref: o.id } }],
-        sleep: stamp.sleep.filter((s) => s.on === i && has(s)).map((s) => ({ ...bare(s), x: s.x + x - b.x, y: s.y + y - b.y })) };
+        sleep: stamp.sleep.filter((s) => s.on === i && has(s)).map((s) => ({ ...bare(s), x: s.x + x - b.x, y: s.y + y - b.y, of: o.id })) };
       if (take(unit)) { sprites.push(r); break; }
     }
   }

@@ -87,10 +87,10 @@ function build(groups, counts, W, H, seed, measure, catalog, profile, full) {
     const fits = (x) => { const s = reach(p, x); return s.l >= left && s.r <= right; };
     const k = Array.from({ length: 15 }, (_, j) => j + 1).flatMap((d) => [p.x + d, p.x - d]).find((x) => fits(x) && clear(x));
     if (k !== undefined) { p.x = k; continue; }
-    // no room to slide: a side building still cut is dropped, never forced (with what hangs on it and its path)
+    // no room to slide: a side building still cut is dropped, never forced (with what hangs on it, its path and its sleepers)
     const objs = at(p.e, p.x, ys, p.group).objects, cut = new Set(p.e.objects.filter((o, j) => o.kind === 'building' && !o.main
       && keepOf(objs[j]).some((r) => r.y < top + 16 && !inside(realBox, r))).map((o) => o.id));
-    if (cut.size) p.e = { ...p.e, objects: p.e.objects.filter((o) => !cut.has(o.id) && !cut.has(o.grp)), paths: p.e.paths.filter((q) => !cut.has(q.end.ref)) };
+    if (cut.size) p.e = { ...p.e, objects: p.e.objects.filter((o) => !cut.has(o.id) && !cut.has(o.grp)), paths: p.e.paths.filter((q) => !cut.has(q.end.ref)), sleep: p.e.sleep.filter((s) => !cut.has(s.of)) };
   }
   const box = { ...silhouette(cols, g0.rows, seed, { full: true, x0, yb: cYb }), cliffRows: deep ? 2 : 1 };   // the canonical island's rows, end corners kept
   const M = placed.map((p) => at(p.e, p.x, p.y, p.group));

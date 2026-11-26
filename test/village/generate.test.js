@@ -58,3 +58,23 @@ test('generate returns the contract: ground tiles and decals, lots with building
     assert.ok(label.y + label.h > main.y - s.foot && label.y < main.y - s.foot + 9, `${l.group}: the label is not on the roof`);
   }
 });
+
+// Task 49 review: a side hut the end corner cuts, with no room to slide, is dropped with its sleeper (never a sleeper
+// beside nothing). The stamp fills the whole island and a barrel holds its right end, so the core can't move
+import { generate } from '../../src/shared/village/generate.js';
+import { load } from '../../src/shared/village/stamps.js';
+test('a dropped corner hut takes its sleeper with it', () => {
+  const stamp = { id: 'test.esquina', type: 'forja', w: 352, back: 78, front: 82,
+    buildings: [
+      { name: 'bld.flat-2x2.{roof}', x: 176, y: -14, main: true, wall: 'wd', door: { side: 'front', x: 184 } },
+      { name: 'bld.hut.{roof}', x: 16, y: 92, door: { side: 'back', x: 16 } }],
+    paths: [{ x: 176, y: -14, w: 16, h: 14, end: { kind: 'door', ref: 0 } }, { x: 8, y: 16, w: 16, h: 20, end: { kind: 'door', ref: 1 } }],
+    parts: [{ name: 'prop.barrel', x: 345, y: -6 }],
+    sleep: [{ x: 32, y: 96, facing: 'left', on: 1 }] };
+  const groups = [{ id: 'g', name: 'g', color: '#E69F00', building: 'forja', order: 0 }];
+  const L = generate(groups, { g: 0 }, 360, 176, 1, measure, load({ stamps: [stamp] }));
+  const lot = L.lots[0];
+  assert.deepEqual(lot.buildings.map((b) => b.name), ['bld.flat-2x2.orange'], 'the hut is dropped');
+  assert.ok(lot.sleep.every((s) => Math.abs(s.x - lot.buildings[0].door.x) <= 40), JSON.stringify(lot.sleep));
+  assert.deepEqual(checkAll(L).filter((v) => v.rule === 'edges'), []);
+});
