@@ -1,0 +1,92 @@
+{
+    "layout":  {
+                   "window":  "0,548 2562x824",
+                   "scale":  1.5,
+                   "clusters":  [
+                                    "18-27",
+                                    "51-84",
+                                    "107-139"
+                                ],
+                   "marksEstimated":  false,
+                   "points":  {
+                                  "outside":  {
+                                                  "y":  368,
+                                                  "x":  2203
+                                              },
+                                  "strip":  {
+                                                "y":  1146,
+                                                "x":  1409
+                                            },
+                                  "gname":  {
+                                                "y":  1146,
+                                                "x":  22
+                                            },
+                                  "gap":  {
+                                              "y":  1063,
+                                              "x":  2203
+                                          },
+                                  "divider":  {
+                                                  "y":  996,
+                                                  "x":  2203
+                                              },
+                                  "terms":  {
+                                                "y":  788,
+                                                "x":  2203
+                                            },
+                                  "mark1":  {
+                                                "y":  1146,
+                                                "x":  68
+                                            },
+                                  "mark2":  {
+                                                "y":  1146,
+                                                "x":  123
+                                            }
+                              },
+                   "ex":  "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE"
+               },
+    "gates":  {
+                  "G12":  {
+                              "result":  "FAIL",
+                              "evidence":  {
+                                               "fgBefore":  "ours",
+                                               "visibleWhileHidden":  false,
+                                               "fgWhileHidden":  "ours",
+                                               "visibleAfter":  true,
+                                               "fgAfterShow":  "ours",
+                                               "ex":  "0x8200008 TOPMOST|NOREDIRECTIONBITMAP|NOACTIVATE",
+                                               "clickThrough":  {
+                                                                    "fgAfterGap":  "below",
+                                                                    "fgAfterOpaque":  "below",
+                                                                    "gapLanded":  true,
+                                                                    "rowA":  38,
+                                                                    "rowB":  38,
+                                                                    "adjacent":  true
+                                                                },
+                                               "termsLeftClickTakesFocus":  false,
+                                               "fgAfterRightClickThenLeft":  "ours",
+                                               "focusLines":  [
+                                                                  "focusable 1"
+                                                              ],
+                                               "log":  [
+                                                           "gate F8",
+                                                           "ignore 1",
+                                                           "ignore 0"
+                                                       ]
+                                           }
+                          },
+                  "G6":  {
+                             "result":  "PASS",
+                             "evidence":  {
+                                              "ready":  [
+                                                            "true drawn webgl",
+                                                            "false drawn webgl"
+                                                        ],
+                                              "bestMeanDiff":  "0 at 2,0",
+                                              "distinctTransparent":  1136,
+                                              "distinctOpaque":  1136,
+                                              "chroma40Line1Transparent":  2296,
+                                              "chroma40Line1Opaque":  2296
+                                          }
+                         }
+              }
+}

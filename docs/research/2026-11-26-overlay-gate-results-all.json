@@ -1,0 +1,585 @@
+{
+    "layout":  {
+                   "window":  "0,548 2562x824",
+                   "scale":  1.5,
+                   "clusters":  [
+                                    "18-27",
+                                    "51-84",
+                                    "107-139"
+                                ],
+                   "marksEstimated":  false,
+                   "points":  {
+                                  "outside":  {
+                                                  "y":  368,
+                                                  "x":  2203
+                                              },
+                                  "strip":  {
+                                                "y":  1146,
+                                                "x":  1409
+                                            },
+                                  "gname":  {
+                                                "y":  1146,
+                                                "x":  22
+                                            },
+                                  "gap":  {
+                                              "y":  1063,
+                                              "x":  2203
+                                          },
+                                  "divider":  {
+                                                  "y":  996,
+                                                  "x":  2203
+                                              },
+                                  "terms":  {
+                                                "y":  788,
+                                                "x":  2203
+                                            },
+                                  "mark1":  {
+                                                "y":  1146,
+                                                "x":  68
+                                            },
+                                  "mark2":  {
+                                                "y":  1146,
+                                                "x":  123
+                                            }
+                              },
+                   "ex":  "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE"
+               },
+    "gates":  {
+                  "G1":  {
+                             "result":  "PASS",
+                             "evidence":  {
+                                              "gapVsBeforeMeanDiff":  0,
+                                              "gapDistinctColors":  53,
+                                              "gapWhiteFraction":  0,
+                                              "shots":  "before.png, g1-full.png, g1-gap.png"
+                                          }
+                         },
+                  "G2":  {
+                             "result":  "PASS",
+                             "evidence":  {
+                                              "fgAfterGap":  "below",
+                                              "fgAfterOpaque":  "below",
+                                              "gapLanded":  true,
+                                              "rowA":  38,
+                                              "rowB":  38,
+                                              "adjacent":  true,
+                                              "focusableLines":  [
+
+                                                                 ]
+                                          }
+                         },
+                  "G7":  {
+                             "result":  "PASS",
+                             "evidence":  {
+                                              "fgAfterIslandClick":  "below",
+                                              "focusableLines":  [
+
+                                                                 ]
+                                          }
+                         },
+                  "G3":  {
+                             "result":  "PASS",
+                             "evidence":  {
+                                              "firstWorkingDelayMs":  0,
+                                              "trials":  [
+                                                             {
+                                                                 "delayMs":  0,
+                                                                 "switched":  true,
+                                                                 "ignore0AfterMs":  8
+                                                             }
+                                                         ]
+                                          }
+                         },
+                  "G5":  {
+                             "result":  "PASS",
+                             "evidence":  {
+                                              "framesThatMoved":  7,
+                                              "frames":  [
+                                                             {
+                                                                 "bgFraction":  0.96,
+                                                                 "blackFraction":  0,
+                                                                 "distinct":  423
+                                                             },
+                                                             {
+                                                                 "bgFraction":  0.94,
+                                                                 "blackFraction":  0,
+                                                                 "distinct":  443,
+                                                                 "diffPrev":  7.1
+                                                             },
+                                                             {
+                                                                 "bgFraction":  0.94,
+                                                                 "blackFraction":  0,
+                                                                 "distinct":  414,
+                                                                 "diffPrev":  6.18
+                                                             },
+                                                             {
+                                                                 "bgFraction":  0.94,
+                                                                 "blackFraction":  0,
+                                                                 "distinct":  448,
+                                                                 "diffPrev":  6.36
+                                                             },
+                                                             {
+                                                                 "bgFraction":  0.95,
+                                                                 "blackFraction":  0,
+                                                                 "distinct":  407,
+                                                                 "diffPrev":  6.04
+                                                             },
+                                                             {
+                                                                 "bgFraction":  0.95,
+                                                                 "blackFraction":  0,
+                                                                 "distinct":  313,
+                                                                 "diffPrev":  4.47
+                                                             },
+                                                             {
+                                                                 "bgFraction":  0.94,
+                                                                 "blackFraction":  0,
+                                                                 "distinct":  450,
+                                                                 "diffPrev":  5.79
+                                                             },
+                                                             {
+                                                                 "bgFraction":  0.94,
+                                                                 "blackFraction":  0,
+                                                                 "distinct":  430,
+                                                                 "diffPrev":  6.33
+                                                             }
+                                                         ],
+                                              "rendererErrors":  [
+
+                                                                 ]
+                                          }
+                         },
+                  "G8":  {
+                             "result":  "PASS",
+                             "evidence":  {
+                                              "fgAfterTermsClick":  {
+                                                                        "who":  "ours",
+                                                                        "pid":  20816,
+                                                                        "cls":  "Chrome_WidgetWin_1",
+                                                                        "title":  "Aldea"
+                                                                    },
+                                              "focusLines":  [
+                                                                 "focusable 1"
+                                                             ],
+                                              "ptyGot":  "echo g8probe\r",
+                                              "fgAfterBlur":  "below",
+                                              "blurLines":  [
+                                                                "focusable 0"
+                                                            ],
+                                              "fgAfterSecondClick":  "ours",
+                                              "f9Lines":  [
+                                                              "focusable 1",
+                                                              "gate F9",
+                                                              "restore ok",
+                                                              "focusable 0",
+                                                              "restore again ok"
+                                                          ],
+                                              "fgAfterF9":  {
+                                                                "who":  "below",
+                                                                "pid":  19228,
+                                                                "cls":  "WindowsForms10.Window.8.app.0.2d708c6_r17_ad1",
+                                                                "title":  "aldea-gate-below"
+                                                            }
+                                          }
+                         },
+                  "G9":  {
+                             "result":  "SEE",
+                             "evidence":  {
+                                              "fg":  "below",
+                                              "ex":  "0x8200008 TOPMOST|NOREDIRECTIONBITMAP|NOACTIVATE",
+                                              "taskbarUia":  {
+
+                                                             },
+                                              "shots":  "g9-taskbar.png, g9-alttab.png"
+                                          }
+                         },
+                  "G9b":  {
+                              "result":  "SEE",
+                              "evidence":  {
+                                               "fg":  "ours",
+                                               "ex":  "0x200008 TOPMOST|NOREDIRECTIONBITMAP",
+                                               "taskbarUia":  {
+
+                                                              },
+                                               "fgAfterAltTabEsc":  "below",
+                                               "shots":  "g9b-taskbar.png, g9b-alttab.png"
+                                           }
+                          },
+                  "G10":  {
+                              "result":  "PASS",
+                              "evidence":  {
+                                               "window":  {
+                                                              "fg":  "ours",
+                                                              "ex":  "0x200000 NOREDIRECTIONBITMAP",
+                                                              "taskbarUia":  "Electron: 1 ventana en ejecución",
+                                                              "lines":  [
+                                                                            "mode window",
+                                                                            "alwaysOnTop 0",
+                                                                            "skipTaskbar 0",
+                                                                            "minimizable 1"
+                                                                        ]
+                                                          },
+                                               "overlay":  {
+                                                               "fg":  "below",
+                                                               "ex":  "0x8200008 TOPMOST|NOREDIRECTIONBITMAP|NOACTIVATE",
+                                                               "taskbarUia":  {
+
+                                                                              },
+                                                               "lines":  [
+                                                                             "mode overlay",
+                                                                             "minimizable 0",
+                                                                             "focusable 0",
+                                                                             "ignore 1",
+                                                                             "alwaysOnTop 1",
+                                                                             "ignore 0"
+                                                                         ]
+                                                           },
+                                               "termsDiffBeforeAfter":  0,
+                                               "respawnOrExit":  [
+
+                                                                 ],
+                                               "termsBgFractionOverActiveNotepad":  0.95
+                                           }
+                          },
+                  "G11":  {
+                              "result":  "PASS",
+                              "evidence":  {
+                                               "mouseItem":  {
+                                                                 "menuRect":  [
+                                                                                  "1373,1127-1612,1362"
+                                                                              ],
+                                                                 "target":  "1499,1186",
+                                                                 "cursorAtClick":  "1499,1186",
+                                                                 "log":  [
+                                                                             "menu grass null newGroup"
+                                                                         ],
+                                                                 "note":  "item picked with the mouse: the log must say newGroup"
+                                                             },
+                                               "without":  {
+                                                               "fgBefore":  "below",
+                                                               "menuRects":  "1373,1127-1612,1362",
+                                                               "cursor":  "1409,1146",
+                                                               "fgWhileOpen":  "below",
+                                                               "openAfterOutsideClick":  "1373,1127-1612,1362",
+                                                               "neededEsc":  true,
+                                                               "fgAfter":  "below",
+                                                               "log":  [
+
+                                                                       ]
+                                                           },
+                                               "with":  {
+                                                            "fgBefore":  "ours",
+                                                            "menuRects":  "1373,1127-1612,1362",
+                                                            "cursor":  "1409,1146",
+                                                            "fgWhileOpen":  "ours",
+                                                            "openAfterOutsideClick":  {
+
+                                                                                      },
+                                                            "neededEsc":  false,
+                                                            "fgAfter":  "below",
+                                                            "log":  [
+                                                                        "menu grass null null",
+                                                                        "focusable 0"
+                                                                    ]
+                                                        }
+                                           }
+                          },
+                  "G13":  {
+                              "result":  "PASS",
+                              "evidence":  {
+                                               "shape":  {
+                                                             "frames":  [
+                                                                            {
+                                                                                "i":  0,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0.25
+                                                                            },
+                                                                            {
+                                                                                "i":  1,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0.25
+                                                                            },
+                                                                            {
+                                                                                "i":  2,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  3,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  4,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  5,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  6,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  7,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  8,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  9,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  10,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  11,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  12,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  13,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  14,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            },
+                                                                            {
+                                                                                "i":  15,
+                                                                                "termsBg":  0.95,
+                                                                                "dividerLine":  0
+                                                                            }
+                                                                        ],
+                                                             "log":  [
+                                                                         "gate F7",
+                                                                         "gate shape [{\"x\":0,\"y\":0,\"width\":1708,\"height\":297},{\"x\":0,\"y\":385,\"width\":1708,\"height\":165}]"
+                                                                     ]
+                                                         },
+                                               "dividerClick":  {
+                                                                    "fg":  "below",
+                                                                    "landedInNotepad":  true,
+                                                                    "ptyGot":  ""
+                                                                },
+                                               "full":  {
+                                                            "frames":  [
+                                                                           {
+                                                                               "i":  0,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0
+                                                                           },
+                                                                           {
+                                                                               "i":  1,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0
+                                                                           },
+                                                                           {
+                                                                               "i":  2,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  3,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  4,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  5,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  6,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  7,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  8,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  9,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  10,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  11,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  12,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  13,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  14,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           },
+                                                                           {
+                                                                               "i":  15,
+                                                                               "termsBg":  0.95,
+                                                                               "dividerLine":  0.25
+                                                                           }
+                                                                       ],
+                                                            "log":  [
+                                                                        "gate F7",
+                                                                        "gate shape [{\"x\":0,\"y\":0,\"width\":1708,\"height\":550}]"
+                                                                    ]
+                                                        }
+                                           }
+                          },
+                  "G15":  {
+                              "result":  "PASS",
+                              "evidence":  {
+                                               "menu":  "-15,788-320,1200",
+                                               "dialogOpened":  1,
+                                               "fgWhileDialog":  "#32770",
+                                               "dialogLeft":  0,
+                                               "clickThrough":  {
+                                                                    "fgAfterGap":  "below",
+                                                                    "fgAfterOpaque":  "below",
+                                                                    "gapLanded":  true,
+                                                                    "rowA":  38,
+                                                                    "rowB":  38,
+                                                                    "adjacent":  true
+                                                                },
+                                               "log":  [
+                                                           "menu group g1 newClaude",
+                                                           "focusable 0",
+                                                           "ignore 1",
+                                                           "ignore 0"
+                                                       ]
+                                           }
+                          },
+                  "G14":  {
+                              "result":  "SEE",
+                              "evidence":  {
+                                               "startMenu":  {
+                                                                 "fg":  "Windows.UI.Core.CoreWindow",
+                                                                 "ourVisible":  true
+                                                             },
+                                               "winD":  {
+                                                            "ourVisible":  true,
+                                                            "ourIconic":  false,
+                                                            "ex":  "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE",
+                                                            "notepadIconic":  false
+                                                        },
+                                               "winDBack":  {
+                                                                "notepadIconic":  false
+                                                            },
+                                               "newDesktop":  {
+                                                                  "ourCloaked":  0,
+                                                                  "ourVisible":  true
+                                                              },
+                                               "backDesktop":  {
+                                                                   "ourCloaked":  0
+                                                               }
+                                           }
+                          },
+                  "G12":  {
+                              "result":  "FAIL",
+                              "evidence":  {
+                                               "fgBefore":  "StartMenuExperienceHost",
+                                               "visibleWhileHidden":  true,
+                                               "fgWhileHidden":  "StartMenuExperienceHost",
+                                               "visibleAfter":  true,
+                                               "fgAfterShow":  "StartMenuExperienceHost",
+                                               "ex":  "0x8200008 TOPMOST|NOREDIRECTIONBITMAP|NOACTIVATE",
+                                               "clickThrough":  {
+                                                                    "fgAfterGap":  "below",
+                                                                    "fgAfterOpaque":  "below",
+                                                                    "gapLanded":  true,
+                                                                    "rowA":  38,
+                                                                    "rowB":  38,
+                                                                    "adjacent":  true
+                                                                },
+                                               "termsLeftClickTakesFocus":  true,
+                                               "fgAfterRightClickThenLeft":  null,
+                                               "focusLines":  [
+                                                                  "focusable 1"
+                                                              ],
+                                               "log":  [
+                                                           "ignore 1",
+                                                           "ignore 0"
+                                                       ]
+                                           }
+                          },
+                  "G4":  {
+                             "result":  "PASS",
+                             "evidence":  {
+                                              "interactiveBeforeKill":  true,
+                                              "killed":  [
+                                                             12296
+                                                         ],
+                                              "log":  [
+                                                          "ignore 0",
+                                                          "rearm render-process-gone"
+                                                      ],
+                                              "clickThrough":  {
+                                                                   "fgAfterGap":  "below",
+                                                                   "fgAfterOpaque":  "below",
+                                                                   "gapLanded":  true,
+                                                                   "rowA":  38,
+                                                                   "rowB":  42,
+                                                                   "adjacent":  false
+                                                               },
+                                              "note":  "PASS = the click on the formerly opaque strip moved the Notepad caret (not adjacent)"
+                                          }
+                         },
+                  "G6":  {
+                             "result":  "CHECK",
+                             "evidence":  {
+                                              "ready":  [
+                                                            "true drawn webgl",
+                                                            "false drawn webgl"
+                                                        ],
+                                              "bestMeanDiff":  "24.568 at -18,-18",
+                                              "distinctTransparent":  1136,
+                                              "distinctOpaque":  1,
+                                              "chroma40Line1Transparent":  2296,
+                                              "chroma40Line1Opaque":  0
+                                          }
+                         }
+              }
+}
