@@ -57,18 +57,34 @@ test("minWidth: Facu's 4 groups fit in 360, 8 groups of 1 need exactly 360; the 
   }
 });
 
-// at 360 the lots are 128/72/80/72: a stamp wider than its lot there (casona is 132) gives way to the next that fits
-test('pickStamp: of its type; the same at 640 and 1024 and with a 5th group; at 360 only where the 640 one no longer fits', () => {
+test('pickStamp: of its type; the same at 360, 640 and 1024 and with a 5th group', () => {
   const at = (gs, cs, w) => pickAll(gs, cs, w).map((l) => l.stamp?.id);
   const b = at(groups, counts, 640);
-  pickAll(groups, counts, 360).forEach((l, i) => {
-    assert.equal(l.stamp.type, groups[i].building); assert.ok(l.stamp.w <= l.w);
-    const wide = catalog.find((s) => s.id === b[i]);
-    if (wide.w <= l.w) assert.equal(l.stamp, wide, groups[i].id);
-  });
+  pickAll(groups, counts, 360).forEach((l, i) => { assert.equal(l.stamp.type, groups[i].building); assert.ok(l.stamp.w <= l.w); });
+  assert.deepEqual(at(groups, counts, 360), b);
   assert.deepEqual(at(groups, counts, 1024), b);
   const five = [...groups, { id: 'g5', building: 'posada' }];
   assert.deepEqual(at(five, { ...counts, g5: 1 }, 640).slice(0, 4), b);
+});
+
+// the approved mockup (docs/research/village-mock/aldea-village-mockup-1080.png) is the default village
+test("Facu's 4 groups at 360x251 are the approved mockup's four neighborhoods, and check() is clean", () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const L = village(groups, counts, 360, 251, seed);
+    assert.deepEqual(L.placed.map((p) => p.e.id ?? pickAll(groups, counts, 360, seed).find((l) => l.group === p.group).stamp.id),
+      ['granja.casona', 'deposito.galpon-adelante', 'forja.taller-y-casita', 'correo.casita-y-huerta'], `seed ${seed}`);
+    assert.deepEqual(checkAll(L).map((v) => v.msg), [], `seed ${seed}`);
+  }
+});
+
+test('pickStamp: a lead stamp comes first when it fits; adding a stamp to the catalog never reorders the others', () => {
+  for (const g of ones(8)) for (let seed = 1; seed <= 20; seed++) {
+    const lead = catalog.find((s) => s.type === g.building && s.lead), got = pickStamp(g, { w: 1024 }, seed, catalog);
+    if (lead) assert.equal(got, lead);
+    const extra = { ...catalog.find((s) => s.type === g.building && !s.lead && s.w > 44), id: 'zz.extra' };
+    const order = (cat) => { const out = [], left = [...cat]; for (let p; (p = pickStamp(g, { w: 1024 }, seed, left)); ) { out.push(p.id); left.splice(left.indexOf(p), 1); } return out; };
+    assert.deepEqual(order([...catalog, extra]).filter((id) => id !== 'zz.extra'), order(catalog));
+  }
 });
 
 test('pickStamp: changes only when the lot gets narrower than the stamp, and comes back when it widens', () => {

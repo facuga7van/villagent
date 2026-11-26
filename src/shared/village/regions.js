@@ -76,26 +76,43 @@ export function spots(lot, placed, region, labels, count, seed, world) {
       && !any(labels, bubble) && !any(labels, body) && !any(sleepers, bubble);
   };
   const apart = (s, t) => { const p = boxes(s), q = boxes(t); return !hit(p.body, q.body) && !hit(p.bubble, q.body) && !hit(q.bubble, p.body) && !hit(p.bench, q.body) && !hit(q.bench, p.body) && !hit(p.bench, q.bench); };
-  // every 4 px of a box centered on the stamp, 24 px per villager at least (a small stamp with many terminals reaches into
-  // its margin), in a seeded order. Never depends on the lot, so the spots don't move when the island grows (the region clips)
-  const bw = Math.max(e.w, 24 * (count + 1)), bx = placed.x + ((e.w - bw) >> 1), y0 = placed.y - e.back, grid = [];
-  for (let x = bx; x < bx + bw; x += 4) for (let y = y0; y < placed.y + 16 + e.front; y += 4) grid.push({ x, y, side: (x + y) % 8 ? 'right' : 'left', kind: 'yard' });
-  const seeded = shuffled(grid, rngFor(seed, placed.group, 'spots'));
   // a spot whose bench doesn't fit on its side tries the other one: where it stands is what was designed
   const sided = (s) => [s, { ...s, side: s.side === 'left' ? 'right' : 'left' }].find(alone);
-  const others = world.spots ?? [], fits = (s, chosen) => [...others, ...chosen].every((t) => apart(s, t));
-  const chosen = [];
-  for (const s of a.spots.map(sided)) if (s && chosen.length < count + 1 && fits(s, chosen)) chosen.push(s);
-  const pool = seeded.map(sided).filter(Boolean);
-  while (chosen.length < count + 1) {
-    let best = null, bd = -1;
-    for (const s of pool) {
-      if (chosen.includes(s) || !fits(s, chosen)) continue;
-      const d = chosen.length ? Math.min(...chosen.map((t) => Math.abs(t.y - s.y))) : Infinity;
-      if (d > bd) { bd = d; best = s; }
+  const others = (world.spots ?? []).filter((t) => Math.abs(t.x - placed.x - (e.w >> 1)) < e.w + 48), mine = (s, chosen) => chosen.every((t) => apart(s, t));
+  const lead = [];
+  for (const s of a.spots.map(sided)) if (s && lead.length < count + 1 && mine(s, [...others, ...lead])) lead.push(s);
+  const greedy = (pool, start) => {
+    const chosen = [...start];
+    while (chosen.length < count + 1) {
+      let best = null, bd = -1;
+      for (const s of pool) {
+        if (chosen.includes(s) || !mine(s, chosen)) continue;
+        const d = chosen.length ? Math.min(...chosen.map((t) => Math.abs(t.y - s.y))) : Infinity;
+        if (d > bd) { bd = d; best = s; }
+      }
+      if (!best) break;
+      chosen.push(best);
     }
-    if (!best) break;
-    chosen.push(best);
+    return chosen;
+  };
+  // the candidates: a grid over a box centered on the stamp, 24 px per villager at least (a small stamp with many terminals
+  // reaches into its margin), in a seeded order; 4 px apart, then 2 px when that comes up short. Never depends on the lot,
+  // so the spots don't move when the island grows (the region clips them). Farthest-first can box itself in: when it comes
+  // up short it starts again from each of the first 40 candidates in turn
+  const bw = Math.max(e.w, 24 * (count + 1)), bx = placed.x + ((e.w - bw) >> 1), y0 = placed.y - e.back;
+  let chosen = lead;
+  for (const step of [4, 2]) {
+    const grid = [];
+    for (let x = bx; x < bx + bw; x += step) for (let y = y0; y < placed.y + 16 + e.front; y += step) grid.push({ x, y, side: (x - placed.x + y - placed.y) % 8 ? 'right' : 'left', kind: 'yard' });
+    const pool = shuffled(grid, rngFor(seed, placed.group, 'spots', step)).map(sided).filter((s) => s && mine(s, others));
+    chosen = greedy(pool, lead);
+    for (const s of pool.slice(0, 40)) {
+      if (chosen.length >= count + 1) break;
+      if (!mine(s, lead)) continue;
+      const t = greedy(pool, [...lead, s]);
+      if (t.length > chosen.length) chosen = t;
+    }
+    if (chosen.length >= count + 1) break;
   }
   return chosen.map(({ x, y, side, kind }) => ({ x, y, side, kind }));
 }

@@ -50,9 +50,12 @@ export function village(groups, counts, W, H, seed = 7) {
   const objects = A.flatMap((a) => a.objects).filter(live), pens = A.flatMap((a) => a.pens).filter((p) => !gone.has(p.id));
   const sleep = A.flatMap((a) => a.sleep), lotOf = (i) => picked[i].lot;
   // content first: the spots are chosen on a full island (only its rows count), then the island is kept under them,
-  // so a group's spots don't depend on how ragged the edge came out at this width. The full island keeps its two end
-  // corners: those diagonals are there at any width, and no flatten removes them
-  const full = { ...silhouette(cols, rows, seed, { full: true, x0, yb }), cliffRows: sil.cliffRows }, world = { sil: full, objects, paths: first, sleep, spots: [] };
+  // so a group's spots don't depend on how ragged the edge came out at this width. That island keeps its two end corners
+  // (no flatten removes them) and, deep, leaves the top row out but where a sprite already needs it (flatten takes the
+  // neighbor columns too): bubbles never flatten the ragged edge, they only use what the buildings took anyway
+  const need = Array(cols).fill(1);
+  for (const r of objects.map(sprite)) if (r.y < top + 16) for (let c = Math.floor((r.x - x0) / 16) - 1; c <= Math.floor((r.x + r.w - 1 - x0) / 16) + 1; c++) if (c >= 0 && c < cols) need[c] = 0;
+  const full = { ...silhouette(cols, rows, seed, { full: true, x0, yb }), cliffRows: sil.cliffRows, top: deep ? need : Array(cols).fill(0) }, world = { sil: full, objects, paths: first, sleep, spots: [] };
   const chosen = placed.map((p, i) => {
     const S = spots(lotOf(i), { ...p, a: A[i] }, region(lotOf(i), full, objects, pens, measure), [], counts[p.group] ?? 0, seed, world);
     world.spots.push(...S);

@@ -1,7 +1,8 @@
 // Lots (spec §5.3): each group's column of the village, its stamp, the depth of each building and where the stamp sits
 // in the lot. Pure. Identity (stamp, depths) depends on the group, the seed and "does it fit", never on the size.
 import { zones } from '../layout-scene.js';
-import { rngFor, shuffled, touch } from './geom.js';
+import { rngFor, touch } from './geom.js';
+import { hash } from '../villagers.js';
 import { validate } from './stamps.js';
 
 export const MIN = 72, COMPACT = 44;
@@ -26,10 +27,12 @@ export function widths(groups, counts, w) {
 // the lots' compact minimums, rounded up to whole island columns, + the 8 px around the island
 export const minWidth = (groups, counts) => 16 * Math.ceil(groups.reduce((s, g) => s + Math.max(COMPACT, 16 * Math.ceil((counts[g.id] ?? 0) / 3) + 12), 0) / 16) + 8;
 
-// the first stamp of the group's own order of preference (drawn once) that fits the lot; null when none does.
-// The 44 px huts are for compact lots: a full lot takes one only when nothing bigger fits
+// the first stamp of the group's own order of preference that fits the lot; null when none does. A `lead` stamp (the
+// approved mockup's neighborhood of its type) comes first; the rest by a draw per stamp id, so adding a stamp to the
+// catalog never reorders the others. The 44 px huts are for compact lots: a full lot takes one only when nothing bigger fits
 export function pickStamp(group, lot, seed, catalog) {
-  const order = shuffled(catalog.filter((s) => s.type === group.building), rngFor(seed, group.id, 'stamp'));
+  const rank = (s) => (s.lead ? -1 : hash(`${seed}:${group.id}:${s.id}`));
+  const order = catalog.filter((s) => s.type === group.building).sort((a, b) => rank(a) - rank(b));
   const fits = (s) => s.w <= lot.w && (s.needs?.clear ?? 0) <= lot.w;
   return (lot.w >= MIN && order.find((s) => s.w > COMPACT && fits(s))) || order.find(fits) || null;
 }

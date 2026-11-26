@@ -77,7 +77,7 @@ test('exits: one per ~250 px of width, the stamps own ways out counted', () => {
 });
 
 test('crossroads: a gate branch within 8 px of a back door branch is aligned with it', () => {
-  const s = catalog.find((x) => x.id === 'granja.casona');   // main door branch at x 76, the corral's gate branch at 70
+  const s = catalog.find((x) => x.id === 'granja.casona');   // main door branch at x 72, the corral's gate branch at 66
   const { L } = alone(s);
   const door = L.paths.find((p) => p.end?.kind === 'door' && p.end.ref === 's.b1'), gate = L.paths.find((p) => p.end?.kind === 'gate');
   assert.equal(gate.x, door.x);

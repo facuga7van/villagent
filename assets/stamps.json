@@ -2,28 +2,28 @@
   "about": "Village stamps (spec section 4), format in src/shared/village/stamps.js. Lot-local: x from the lot's left edge, y from the street's top edge (negative = the back). Written for the deep profile; expand() derives the shallow one. The first four are the mockup's neighborhoods: docs/research/village-mock/scene4.py at 360x251 (lot-local y = y - 114) checked against scene5.py.",
   "stamps": [
     {
-      "id": "granja.casona", "type": "granja", "w": 132, "back": 76, "front": 82,
+      "id": "granja.casona", "type": "granja", "lead": true, "w": 128, "back": 76, "front": 82,
       "buildings": [
-        { "name": "bld.hut-door.{roof}", "x": 52, "y": -18, "door": { "side": "front", "x": 52 } },
-        { "name": "bld.flat-3x2.{roof}", "x": 100, "y": -12, "main": true, "wall": "dww", "cross": [2], "door": { "side": "front", "x": 84 } }
+        { "name": "bld.hut-door.{roof}", "x": 48, "y": -18, "door": { "side": "front", "x": 48 } },
+        { "name": "bld.flat-3x2.{roof}", "x": 96, "y": -12, "main": true, "wall": "dww", "cross": [2], "door": { "side": "front", "x": 80 } }
       ],
       "paths": [
-        { "x": 44, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } },
-        { "x": 76, "y": -12, "w": 16, "h": 12, "end": { "kind": "door", "ref": 1 } },
-        { "x": 70, "y": 16, "w": 16, "h": 42, "end": { "kind": "gate", "ref": 0 } }
+        { "x": 40, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } },
+        { "x": 72, "y": -12, "w": 16, "h": 12, "end": { "kind": "door", "ref": 1 } },
+        { "x": 66, "y": 16, "w": 16, "h": 42, "end": { "kind": "gate", "ref": 0 } }
       ],
-      "pens": [{ "x": 38, "y": 50, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 2 }, "animals": ["cow", "chicken"] }],
-      "parts": [{ "name": "part.chimney1", "x": 78, "y": -12, "lift": 14, "on": 1, "smoke": true }],
-      "crops": [{ "x": 11, "y": 28, "w": 24, "kinds": ["wheat", "pumpkin", "kale"] }],
+      "pens": [{ "x": 34, "y": 50, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 2 }, "animals": ["cow", "chicken"] }],
+      "parts": [{ "name": "part.chimney1", "x": 74, "y": -12, "lift": 14, "on": 1, "smoke": true }],
+      "crops": [{ "x": 8, "y": 28, "w": 24, "kinds": ["wheat", "pumpkin", "kale"] }],
       "spots": [
-        { "x": 122, "y": 36, "side": "left", "kind": "yard" },
-        { "x": 96, "y": 84, "side": "right", "kind": "yard" },
-        { "x": 20, "y": -2, "side": "right", "kind": "street" }
+        { "x": 118, "y": 36, "side": "left", "kind": "yard" },
+        { "x": 92, "y": 84, "side": "right", "kind": "yard" },
+        { "x": 16, "y": -2, "side": "right", "kind": "street" }
       ],
-      "sleep": [{ "x": 104, "y": -10, "facing": "left", "on": 1 }]
+      "sleep": [{ "x": 100, "y": -10, "facing": "left", "on": 1 }]
     },
     {
-      "id": "deposito.galpon-adelante", "type": "deposito", "w": 72, "back": 76, "front": 82,
+      "id": "deposito.galpon-adelante", "type": "deposito", "lead": true, "w": 72, "back": 76, "front": 82,
       "buildings": [
         { "name": "bld.flat-2x2.{roof}", "x": 44, "y": 76, "main": true, "wall": "dw", "cross": [1], "door": { "side": "front", "x": 36 } }
       ],
@@ -41,7 +41,7 @@
       "sleep": [{ "x": 55, "y": 79, "facing": "left", "on": 0, "only": "deep" }, { "x": 56, "y": -12, "facing": "left", "only": "shallow" }]
     },
     {
-      "id": "forja.taller-y-casita", "type": "forja", "w": 84, "back": 78, "front": 82,
+      "id": "forja.taller-y-casita", "type": "forja", "lead": true, "w": 80, "back": 78, "front": 82,
       "buildings": [
         { "name": "bld.flat-2x2.{roof}", "x": 56, "y": -14, "main": true, "wall": "wd", "cross": [0], "door": { "side": "front", "x": 64 } },
         { "name": "bld.hut.{roof}", "x": 20, "y": 92, "door": { "side": "back", "x": 20 } }
@@ -55,7 +55,7 @@
         { "name": "tree.pineL", "x": 12, "y": -24 },
         { "name": "prop.stump", "x": 22, "y": -6 },
         { "name": "prop.log", "x": 9, "y": -4 },
-        { "name": "prop.forge", "x": 72, "y": 46 },
+        { "name": "prop.forge", "x": 70, "y": 46 },
         { "name": "prop.trough", "x": 64, "y": 98 },
         { "name": "prop.ore", "x": 46, "y": 40 }
       ],
@@ -67,7 +67,7 @@
       "sleep": [{ "x": 46, "y": -12, "facing": "right", "on": 0 }]
     },
     {
-      "id": "correo.casita-y-huerta", "type": "correo", "w": 72, "back": 76, "front": 84,
+      "id": "correo.casita-y-huerta", "type": "correo", "lead": true, "w": 72, "back": 76, "front": 84,
       "buildings": [
         { "name": "bld.hut-door.{roof}", "x": 40, "y": -18, "main": true, "door": { "side": "front", "x": 40 } }
       ],
