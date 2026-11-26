@@ -39,13 +39,15 @@ test('segmentInside: false across a building, true along a path', () => {
   assert.equal(contains(R, { x: b.x, y }), false);
 });
 
-test("the spots rule of check() holds, and every group gets count + 1 spots at 3+ depths (Facu's 4 groups)", () => {
+test("the spots rule of check() holds, and every group gets a spot per villager (+1 where its lot allows) at 3+ depths (Facu's 4 groups)", () => {
   for (const [w, h] of [[360, 251], [360, 326], [640, 326], [640, 360]]) for (let seed = 1; seed <= 5; seed++) {
     const L = village(groups, counts, w, h, seed), tag = `${w}x${h} seed ${seed}`;
     assert.deepEqual(checkAll(L).map((v) => v.msg), [], tag);
     for (const g of groups) {
-      const S = L.walkAreas[g.id].spots, n = counts[g.id] + 1;
-      assert.equal(S.length, n, `${tag} ${g.id}`);
+      // one spot per villager always, plus the spare where the lot is wider than its stamp: at 360 every lot is exactly its
+      // stamp, and whatsnap's label covers the back of its yard
+      const S = L.walkAreas[g.id].spots, tight = L.lots.find((l) => l.group === g.id).w <= L.placed.find((p) => p.group === g.id).e.w, n = counts[g.id] + (tight ? 0 : 1);
+      assert.ok(S.length >= n && S.length <= counts[g.id] + 1, `${tag} ${g.id}: ${S.length} spots`);
       assert.ok(new Set(S.map((s) => Math.floor(s.y / 8))).size >= Math.min(3, n), `${tag} ${g.id}: depths ${S.map((s) => s.y)}`);
       for (const s of S) assert.ok(['left', 'right'].includes(s.side) && s.kind);
     }
