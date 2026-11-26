@@ -12,12 +12,13 @@ export const FACU = {
 };
 
 // A rough assembly of Tasks 40-43 (lots, stamps, island, paths) for the tests and the throwaway renders, until Task 47a's
-// generate(). Not the generator: no labels, regions, fill or density, and what gets dropped is only filtered out.
+// generate(). Not the generator: no labels, fill or density, and what gets dropped is only filtered out.
 import { widths, pickStamp, depths, core, restamp, span } from '../../src/shared/village/lots.js';
 import { expand, at, SHALLOW } from '../../src/shared/village/stamps.js';
-import { silhouette, flatten } from '../../src/shared/village/island.js';
+import { silhouette, flatten, inside } from '../../src/shared/village/island.js';
 import { branches, exits } from '../../src/shared/village/paths.js';
-import { boxAt, BUBBLE, BODY } from '../../src/shared/village/geom.js';
+import { region, spots, contains } from '../../src/shared/village/regions.js';
+import { boxAt, BUBBLE, BODY, BENCH } from '../../src/shared/village/geom.js';
 import { check } from '../../src/shared/village/invariants.js';
 import { measure } from './measure.js';
 
@@ -44,13 +45,29 @@ export function village(groups, counts, W, H, seed = 7) {
     ...A.flatMap((a) => a.paths.filter((p) => p.far !== 'bottom' || p.end.kind !== 'edge').map((p) => (p.end.kind === 'edge' ? toTop(p) : p))),
     ...exits(placed, sil, seed).filter((x) => x.far === 'top').map((x) => toTop({ x: x.x, y: ys, w: 16, h: 0 })),
   ]);
-  const { paths, dropped } = branches(placed, sil, seed), gone = new Set(dropped);
+  const { paths: first, dropped } = branches(placed, sil, seed), gone = new Set(dropped);
   const live = (o) => ![o.id, o.grp, o.pen].some((k) => gone.has(k));
-  return { profile, ys, placed, dropped, ground: { island: sil }, paths,
-    objects: A.flatMap((a) => a.objects).filter(live), pens: A.flatMap((a) => a.pens).filter((p) => !gone.has(p.id)),
-    decals: A.flatMap((a) => a.decals), spots: A.flatMap((a) => a.spots), sleep: A.flatMap((a) => a.sleep) };
+  const objects = A.flatMap((a) => a.objects).filter(live), pens = A.flatMap((a) => a.pens).filter((p) => !gone.has(p.id));
+  const sleep = A.flatMap((a) => a.sleep), lotOf = (i) => picked[i].lot;
+  // content first: the spots are chosen on a full island (only its rows count), then the island is kept under them,
+  // so a group's spots don't depend on how ragged the edge came out at this width. The full island keeps its two end
+  // corners: those diagonals are there at any width, and no flatten removes them
+  const full = { ...silhouette(cols, rows, seed, { full: true, x0, yb }), cliffRows: sil.cliffRows }, world = { sil: full, objects, paths: first, sleep, spots: [] };
+  const chosen = placed.map((p, i) => {
+    const S = spots(lotOf(i), { ...p, a: A[i] }, region(lotOf(i), full, objects, pens, measure), [], counts[p.group] ?? 0, seed, world);
+    world.spots.push(...S);
+    return S;
+  });
+  sil = flatten(sil, chosen.flat().flatMap((s) => [boxAt(BODY, s.x, s.y), boxAt(BUBBLE, s.x, s.y), boxAt(BENCH[s.side], s.x, s.y)]));
+  const { paths } = branches(placed, sil, seed), walkAreas = {};
+  placed.forEach((p, i) => {
+    const rects = region(lotOf(i), sil, objects, pens, measure);
+    walkAreas[p.group] = { rects, spots: chosen[i].filter((s) => contains(rects, s) && [BODY, BUBBLE, BENCH[s.side]].every((b) => inside(sil, boxAt(b, s.x, s.y)))) };
+  });
+  return { profile, ys, placed, dropped, ground: { island: sil }, paths, objects, pens, walkAreas, decals: A.flatMap((a) => a.decals),
+    lots: picked.map((p, i) => ({ group: p.group, x: p.lot.x, w: p.lot.w, sleep: A[i].sleep })),
+    spots: Object.values(walkAreas).flatMap((w) => w.spots), sleep };
 }
 
-// check() of an assembled village: no labels yet, and one walk region over everything until regions exist (Task 45)
-export const checkAll = (L) => check({ ...L, labels: [], lots: [{ group: 'all', sleep: L.sleep }],
-  walkAreas: { all: { rects: [{ x: -1e4, y: -1e4, w: 2e4, h: 2e4 }], spots: L.spots } } }, measure);
+// check() of an assembled village (no labels yet)
+export const checkAll = (L) => check({ ...L, labels: [] }, measure);

@@ -16,6 +16,8 @@ export const BUBBLE = { dx: -9, dy: -47, w: 18, h: 26 };   // the '!' (the large
 export const BODY = { dx: -8, dy: -21, w: 17, h: 34 };     // figure + the number plate under the feet
 export const FEET = { dx: -7, dy: -3, w: 14, h: 5 };       // the feet alone: what wander positions and sleep spots keep out of an apron
 export const boxAt = (b, x, y) => ({ x: x + b.dx, y: y + b.dy, w: b.w, h: b.h });
+// the workbench a working villager pulls out, on its spot's side, at its feet (Tasks 45, 50)
+export const BENCH = { left: { dx: -25, dy: -12, w: 16, h: 14 }, right: { dx: 9, dy: -12, w: 16, h: 14 } };
 
 // one independent stream per slot: adding a slot never shifts another slot's draws
 export const rngFor = (seed, ...keys) => mulberry32((seed ^ hash(keys.join(':'))) >>> 0);

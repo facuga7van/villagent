@@ -1,0 +1,108 @@
+// Walk regions and workspots (spec §5.5). A group's region is its lot's column of the island, 6 px in from the edge,
+// minus footprints (grown by 2), whole building sprites and pens, as a union of rectangles. A villager walks a straight
+// segment only when it stays inside (sampled every 4 px): no pathfinder. Pure.
+import { hit, grow, boxAt, rngFor, shuffled, BODY, BUBBLE, BENCH } from './geom.js';
+import { inside } from './island.js';
+
+const CELL = 16, IN = 6;
+const inRect = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+const sprite = (o, measure) => { const s = measure.size(o.name); return { x: o.x - (s.w >> 1), y: o.y - s.foot - (o.lift ?? 0), w: s.w, h: s.h }; };
+
+// the walkable y range of island column c: below its top cell when that one is a diagonal corner, IN px in
+function column(sil, c) {
+  if (c < 0 || c >= sil.cols) return null;
+  const diag = sil.cliffRows > 0 && (c === 0 || c === sil.cols - 1 || sil.top[c - 1] > sil.top[c] || sil.top[c + 1] > sil.top[c]);
+  return [sil.yb - CELL * (sil.rows - sil.top[c]) + (diag ? CELL : 0) + IN, sil.yb - CELL * sil.bottom[c] - IN];
+}
+
+// [x0, x1) intervals minus others
+function subtract(runs, cuts) {
+  for (const [a, b] of cuts) runs = runs.flatMap(([x, y]) => (b <= x || a >= y ? [[x, y]] : [...(a > x ? [[x, a]] : []), ...(b < y ? [[b, y]] : [])]));
+  return runs;
+}
+
+// region(lot, sil, objects, pens, measure) -> [rect]. Bands are cut at every edge that matters, so it is exact for points
+export function region(lot, sil, objects, pens, measure) {
+  const x0 = lot.x, x1 = lot.x + lot.w;
+  const block = [...objects.filter((o) => o.footprint).map((o) => grow(o.footprint, 2)), ...objects.filter((o) => o.kind === 'building').map((o) => sprite(o, measure)), ...pens.map((p) => p.rect)]
+    .filter((r) => r.x < x1 && r.x + r.w > x0);
+  const c0 = Math.max(0, Math.floor((x0 - sil.x0) / CELL)), c1 = Math.min(sil.cols - 1, Math.floor((x1 - 1 - sil.x0) / CELL));
+  const span = new Map();
+  for (let c = c0 - 1; c <= c1 + 1; c++) span.set(c, column(sil, c));
+  const ys = [...new Set([...[...span.values()].filter(Boolean).flat(), ...block.flatMap((r) => [r.y, r.y + r.h])])].sort((a, b) => a - b);
+  const out = [];
+  for (let k = 0; k + 1 < ys.length; k++) {
+    const a = ys[k], b = ys[k + 1], ok = (c) => { const s = span.get(c); return !!s && s[0] <= a && b <= s[1]; };
+    let runs = [];
+    for (let c = c0; c <= c1; c++) if (ok(c)) {
+      const l = sil.x0 + CELL * c + (ok(c - 1) ? 0 : IN), r = sil.x0 + CELL * (c + 1) - (ok(c + 1) ? 0 : IN);
+      if (runs.length && runs.at(-1)[1] === sil.x0 + CELL * c && ok(c - 1)) runs.at(-1)[1] = r; else runs.push([l, r]);
+    }
+    runs = subtract(runs.map(([l, r]) => [Math.max(l, x0), Math.min(r, x1)]).filter(([l, r]) => r > l), block.filter((r) => r.y < b && r.y + r.h > a).map((r) => [r.x, r.x + r.w]));
+    for (const [l, r] of runs) {
+      const up = out.find((q) => q.x === l && q.w === r - l && q.y + q.h === a);   // the same run one band up: grow it
+      if (up) up.h += b - a; else out.push({ x: l, y: a, w: r - l, h: b - a });
+    }
+  }
+  return out;
+}
+
+export const contains = (rects, p) => rects.some((r) => inRect(r, p));
+
+// the straight walk from a to b stays inside, sampled every 4 px (both ends included)
+export function segmentInside(rects, a, b) {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
+  for (let k = 0; k <= n; k++) if (!contains(rects, { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n })) return false;
+  return true;
+}
+
+// spots(lot, placed, region, labels, count, seed, world) -> count + 1 workspots [{ x, y, side, kind }].
+// placed = { group, x, y, e, a }: the stamp (e lot-local, a absolute) at its core; world = { sil, objects, paths, sleep,
+// spots: the other groups' spots so far }. The stamp's own spots come first, then seeded ones inside the stamp's box (so they
+// don't move when the island grows) farthest-first on y. Each stands in the region (so its feet are 2 px off every
+// footprint, the rule the stamps are validated with), keeps its body off aprons and doors,
+// its bench off footprints, aprons and paths, its bubble off labels and doors, all three on the island, clear of every
+// other spot and sleeper
+export function spots(lot, placed, region, labels, count, seed, world) {
+  const { e, a } = placed, F = world.objects.filter((o) => o.footprint).map((o) => o.footprint);
+  const B = world.objects.filter((o) => o.kind === 'building' && o.door);
+  const aprons = B.map((b) => b.door.apron), doorsAt = (s) => B.filter((b) => b.door.side === 'back' || s.y > b.y).map((b) => (b.door.side === 'front' ? b.door.rect : b.door.apron));
+  const boxes = (s) => ({ body: boxAt(BODY, s.x, s.y), bubble: boxAt(BUBBLE, s.x, s.y), bench: boxAt(BENCH[s.side], s.x, s.y) });
+  const sleepers = world.sleep.map((s) => boxAt(BODY, s.x, s.y));
+  const alone = (s) => {
+    const { body, bubble, bench } = boxes(s), any = (rs, r) => rs.some((q) => hit(q, r)), D = doorsAt(s);
+    return contains(region, s) && [body, bubble, bench].every((r) => inside(world.sil, r)) && !any(F, bench)
+      && !any(aprons, body) && !any(aprons, bench) && !any(world.paths, bench) && !any(D, body) && !any(D, bubble)
+      && !any(labels, bubble) && !any(labels, body) && !any(sleepers, bubble);
+  };
+  const apart = (s, t) => { const p = boxes(s), q = boxes(t); return !hit(p.body, q.body) && !hit(p.bubble, q.body) && !hit(q.bubble, p.body) && !hit(p.bench, q.body) && !hit(q.bench, p.body) && !hit(p.bench, q.bench); };
+  // every 4 px of a box centered on the stamp, 24 px per villager at least (a small stamp with many terminals reaches into
+  // its margin), in a seeded order. Never depends on the lot, so the spots don't move when the island grows (the region clips)
+  const bw = Math.max(e.w, 24 * (count + 1)), bx = placed.x + ((e.w - bw) >> 1), y0 = placed.y - e.back, grid = [];
+  for (let x = bx; x < bx + bw; x += 4) for (let y = y0; y < placed.y + 16 + e.front; y += 4) grid.push({ x, y, side: (x + y) % 8 ? 'right' : 'left', kind: 'yard' });
+  const seeded = shuffled(grid, rngFor(seed, placed.group, 'spots'));
+  // a spot whose bench doesn't fit on its side tries the other one: where it stands is what was designed
+  const sided = (s) => [s, { ...s, side: s.side === 'left' ? 'right' : 'left' }].find(alone);
+  const others = world.spots ?? [], fits = (s, chosen) => [...others, ...chosen].every((t) => apart(s, t));
+  const chosen = [];
+  for (const s of a.spots.map(sided)) if (s && chosen.length < count + 1 && fits(s, chosen)) chosen.push(s);
+  const pool = seeded.map(sided).filter(Boolean);
+  while (chosen.length < count + 1) {
+    let best = null, bd = -1;
+    for (const s of pool) {
+      if (chosen.includes(s) || !fits(s, chosen)) continue;
+      const d = chosen.length ? Math.min(...chosen.map((t) => Math.abs(t.y - s.y))) : Infinity;
+      if (d > bd) { bd = d; best = s; }
+    }
+    if (!best) break;
+    chosen.push(best);
+  }
+  return chosen.map(({ x, y, side, kind }) => ({ x, y, side, kind }));
+}
+
+// where a sleeper of this building lies: beside its door (or, for a back door, beside the house), off the apron
+export function sleepSpots(b, measure) {
+  if (b.door.side === 'front') { const a = b.door.apron; return [{ x: a.x + a.w + 8, y: b.y + 4, facing: 'left' }, { x: a.x - 9, y: b.y + 4, facing: 'right' }]; }
+  const half = measure.size(b.name).w >> 1;
+  return [{ x: b.x + half + 9, y: b.y - 2, facing: 'left' }, { x: b.x - half - 9, y: b.y - 2, facing: 'right' }];
+}
