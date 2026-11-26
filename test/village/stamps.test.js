@@ -8,6 +8,7 @@ import { measure } from './measure.js';
 
 const catalog = load(JSON.parse(fs.readFileSync(new URL('../../assets/stamps.json', import.meta.url), 'utf8')));
 const each = (f) => { for (const s of catalog) f(s); };
+const hood = (f) => { for (const s of catalog) if (s.role !== 'neighbor') f(s); };   // neighbors have no type, no main building, no spots
 const PROFILES = ['deep', 'shallow'];
 
 test('the catalog has the four mockup neighborhoods, frozen', () => {
@@ -17,9 +18,8 @@ test('the catalog has the four mockup neighborhoods, frozen', () => {
 });
 
 // spec §13: 3-4 per type, with variety; one of them compact (Task 41b: one small building, one yard piece, w <= 71)
-const DONE = ['granja', 'deposito', 'forja', 'correo', 'molino', 'taller'];
-test('every finished type has 3-4 stamps, one of them compact, no two alike', () => {
-  for (const type of DONE) {
+test('every type has 3-4 stamps, one of them compact, no two alike', () => {
+  for (const type of BUILDINGS) {
     const S = catalog.filter((s) => s.type === type);
     assert.ok(S.length >= 3 && S.length <= 4, `${type}: ${S.length} stamps`);
     assert.ok(S.some((s) => s.w <= 71 && s.buildings.length === 1), `${type}: no compact stamp`);
@@ -34,8 +34,8 @@ test('every stamp validates with zero violations, in both profiles', () => {
 
 test('every stamp: a type of BUILDINGS, one main building, every building with a front or back door and its path to the street', () => {
   each((s) => {
-    assert.ok(BUILDINGS.includes(s.type), s.id);
-    assert.equal(s.buildings.filter((b) => b.main).length, 1, s.id);
+    if (s.role !== 'neighbor') assert.ok(BUILDINGS.includes(s.type), s.id);
+    assert.equal(s.buildings.filter((b) => b.main).length, s.role === 'neighbor' ? 0 : 1, s.id);
     s.buildings.forEach((b, i) => {
       assert.ok(!b.name.includes('gable'), `${s.id}: no gable house`);
       assert.ok(['front', 'back'].includes(b.door?.side), `${s.id} building ${i}: door side`);
@@ -52,8 +52,8 @@ test('every stamp: a type of BUILDINGS, one main building, every building with a
 });
 const grow1 = (r) => ({ x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 });
 
-test('every stamp has 2+ workspots and a sleep spot (deep)', () => {
-  each((s) => {
+test('every neighborhood has 2+ workspots and a sleep spot (deep)', () => {
+  hood((s) => {
     assert.ok(s.spots.filter((p) => p.only !== 'shallow').length >= 2, s.id);
     assert.ok(s.sleep.length >= 1, s.id);
   });
@@ -114,14 +114,14 @@ test('shallow: the same neighborhood, every building in the back row at 14 (main
     const d = expand(s, measure, PALETTE[0], 'deep'), h = expand(s, measure, PALETTE[0], 'shallow');
     const B = (e) => e.objects.filter((o) => o.kind === 'building');
     assert.deepEqual(B(h).map((b) => b.id).sort(), B(d).map((b) => b.id).sort(), `${s.id}: same buildings`);
-    assert.equal(B(h).find((b) => b.main).name, B(d).find((b) => b.main).name.replace(/x3\./, 'x2.'), `${s.id}: same main building (a roof row lower)`);
+    if (s.role !== 'neighbor') assert.equal(B(h).find((b) => b.main).name, B(d).find((b) => b.main).name.replace(/x3\./, 'x2.'), `${s.id}: same main building (a roof row lower)`);
     for (const b of B(h)) {
       assert.equal(b.y, b.main ? -14 : -18, `${s.id} ${b.id}`);
       assert.equal(b.door.side, 'front', `${s.id} ${b.id}: a back-row house faces the street`);
     }
     assert.equal(h.pens.length, s.pens.length, `${s.id}: same pens`);
     for (const p of h.pens) assert.equal(p.rect.h, 32, `${s.id}: 2-row pens`);
-    assert.ok(h.spots.length >= 1, `${s.id}: a workspot left in shallow`);
+    if (s.role !== 'neighbor') assert.ok(h.spots.length >= 1, `${s.id}: a workspot left in shallow`);
     assert.equal(h.back, 82); assert.equal(h.front, 46);
   });
 });
@@ -186,4 +186,17 @@ test('shallow: a 3-row flat house loses a roof row in the back row; deep keeps i
   const at = (p) => expand(s, measure, PALETTE[0], p).objects.find((o) => o.id === `b${i}`);
   assert.match(at('deep').name, /^bld\.flat-\dx3\./);
   assert.match(at('shallow').name, /^bld\.flat-\dx2\./);
+});
+
+test('neighbors (spec §4): one-building stamps hut, hut-door, flat-1x2, flat-2x2, flat-1x3, each with its door path', () => {
+  const N = catalog.filter((s) => s.role === 'neighbor');
+  assert.deepEqual(N.map((s) => s.buildings[0].name.split('.')[1]).sort(), ['flat-1x2', 'flat-1x3', 'flat-2x2', 'hut', 'hut-door']);
+  for (const s of N) {
+    assert.equal(s.buildings.length, 1, s.id);
+    assert.equal(s.type, undefined, `${s.id}: a neighbor is no neighborhood`);
+    assert.deepEqual([s.pens.length, s.spots.length, s.sleep.length], [0, 0, 0], s.id);
+    const [b] = s.buildings, hut = b.name.startsWith('bld.hut.');
+    assert.equal(b.door.side, hut ? 'back' : 'front', s.id);
+    assert.ok(hut ? b.y > 16 : b.y < 0, `${s.id}: ${hut ? 'the hut shows its back from the front row' : 'a back-row house'}`);
+  }
 });

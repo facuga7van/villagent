@@ -475,6 +475,192 @@
         { "x": 12, "y": 88, "side": "right", "kind": "yard" }
       ],
       "sleep": [{ "x": 9, "y": -10, "facing": "right", "on": 0 }]
+    },
+{
+      "id": "posada.casona-dos-chimeneas", "type": "posada", "w": 112, "back": 76, "front": 82,
+      "buildings": [
+        { "name": "bld.flat-4x2.{roof}", "x": 56, "y": -14, "main": true, "wall": "wwdw", "cross": [0, 3], "door": { "side": "front", "x": 64 } }
+      ],
+      "paths": [{ "x": 56, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }],
+      "parts": [
+        { "name": "part.chimney1", "x": 28, "y": -14, "lift": 14, "on": 0, "smoke": true },
+        { "name": "part.chimney2", "x": 84, "y": -14, "lift": 14, "on": 0, "smoke": true },
+        { "name": "prop.pot1", "x": 46, "y": -4 },
+        { "name": "prop.table", "x": 30, "y": 47 },
+        { "name": "prop.bench", "x": 82, "y": 40 },
+        { "name": "flat.redL", "x": 104, "y": 70 }
+      ],
+      "spots": [
+        { "x": 15, "y": 48, "side": "right", "kind": "yard" },
+        { "x": 78, "y": 48, "side": "left", "kind": "yard" },
+        { "x": 48, "y": 84, "side": "right", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 80, "y": -12, "facing": "left", "on": 0 }]
+    },
+    {
+      "id": "posada.casa-y-aljibe", "type": "posada", "w": 104, "back": 90, "front": 86,
+      "buildings": [
+        { "name": "bld.flat-3x3.{roof}", "x": 48, "y": -14, "main": true, "wall": "wdw", "cross": [0], "door": { "side": "front", "x": 48 } }
+      ],
+      "paths": [{ "x": 40, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }],
+      "parts": [
+        { "name": "part.chimney3", "x": 72, "y": -14, "lift": 14, "on": 0, "smoke": true },
+        { "name": "prop.wellRoof", "x": 84, "y": 56 },
+        { "name": "prop.bucket", "x": 96, "y": 66 },
+        { "name": "prop.bench", "x": 28, "y": 36 }
+      ],
+      "spots": [
+        { "x": 64, "y": 48, "side": "right", "kind": "yard" },
+        { "x": 24, "y": 46, "side": "right", "kind": "yard" },
+        { "x": 44, "y": 88, "side": "right", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 64, "y": -12, "facing": "left", "on": 0 }]
+    },
+    {
+      "id": "posada.fonda", "type": "posada", "w": 112, "back": 80, "front": 84,
+      "buildings": [
+        { "name": "bld.hut-door.{roof}", "x": 24, "y": -22, "door": { "side": "front", "x": 24 } },
+        { "name": "bld.flat-2x2.{roof}", "x": 72, "y": -14, "main": true, "wall": "dw", "cross": [1], "door": { "side": "front", "x": 64 } }
+      ],
+      "paths": [
+        { "x": 16, "y": -22, "w": 16, "h": 22, "end": { "kind": "door", "ref": 0 } },
+        { "x": 56, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 1 } }
+      ],
+      "parts": [
+        { "name": "part.chimney1", "x": 88, "y": -14, "lift": 14, "on": 1, "smoke": true },
+        { "name": "prop.barrelA", "x": 104, "y": -10 },
+        { "name": "prop.campfire", "x": 56, "y": 56 },
+        { "name": "prop.bench", "x": 56, "y": 76 }
+      ],
+      "spots": [
+        { "x": 28, "y": 48, "side": "right", "kind": "yard" },
+        { "x": 82, "y": 48, "side": "left", "kind": "yard" },
+        { "x": 56, "y": 86, "side": "left", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 46, "y": -10, "facing": "right", "on": 1 }]
+    },
+    {
+      "id": "posada.parador", "type": "posada", "w": 64, "back": 76, "front": 86,
+      "buildings": [
+        { "name": "bld.flat-1x2.{roof}", "x": 20, "y": -14, "main": true, "wall": "d", "cross": [0], "door": { "side": "front", "x": 20 } }
+      ],
+      "paths": [{ "x": 12, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }],
+      "parts": [
+        { "name": "prop.pot2", "x": 56, "y": -4 },
+        { "name": "prop.bench", "x": 36, "y": 40 }
+      ],
+      "spots": [
+        { "x": 40, "y": 48, "side": "left", "kind": "yard" },
+        { "x": 16, "y": 88, "side": "right", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 40, "y": -12, "facing": "left", "on": 0 }]
+    },
+    {
+      "id": "torre.torre-y-casita", "type": "torre", "w": 100, "back": 90, "front": 82,
+      "buildings": [
+        { "name": "bld.flat-1x3.{roof}", "x": 36, "y": -14, "main": true, "wall": "d", "cross": [0], "door": { "side": "front", "x": 36 } },
+        { "name": "bld.hut-door.{roof}", "x": 76, "y": -18, "door": { "side": "front", "x": 76 } }
+      ],
+      "paths": [
+        { "x": 28, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } },
+        { "x": 68, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 1 } }
+      ],
+      "parts": [
+        { "name": "prop.rockA", "x": 20, "y": 46 },
+        { "name": "prop.rockB", "x": 14, "y": 70 },
+        { "name": "prop.bushS", "x": 60, "y": 52 },
+        { "name": "prop.bush", "x": 84, "y": 48 }
+      ],
+      "spots": [
+        { "x": 40, "y": 48, "side": "right", "kind": "yard" },
+        { "x": 58, "y": 2, "side": "right", "kind": "street" },
+        { "x": 80, "y": 84, "side": "left", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 14, "y": -10, "facing": "right", "on": 0 }]
+    },
+    {
+      "id": "torre.dos-torres", "type": "torre", "w": 96, "back": 92, "front": 82,
+      "buildings": [
+        { "name": "bld.flat-1x3.{roof}", "x": 24, "y": -14, "main": true, "wall": "d", "door": { "side": "front", "x": 24 } },
+        { "name": "bld.flat-1x3.{roof}", "x": 72, "y": -18, "wall": "d", "cross": [0], "door": { "side": "front", "x": 72 } }
+      ],
+      "paths": [
+        { "x": 16, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } },
+        { "x": 64, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 1 } }
+      ],
+      "parts": [
+        { "name": "tree.pine", "x": 48, "y": -30 },
+        { "name": "prop.bushOrange", "x": 20, "y": 52 },
+        { "name": "prop.rockM", "x": 76, "y": 48 },
+        { "name": "flat.white2", "x": 48, "y": 74 }
+      ],
+      "spots": [
+        { "x": 48, "y": 48, "side": "right", "kind": "yard" },
+        { "x": 12, "y": 84, "side": "right", "kind": "yard" },
+        { "x": 80, "y": 76, "side": "left", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 42, "y": -12, "facing": "left", "on": 0 }]
+    },
+    {
+      "id": "torre.estatua", "type": "torre", "w": 104, "back": 90, "front": 82,
+      "buildings": [
+        { "name": "bld.flat-1x3.{roof}", "x": 24, "y": -14, "main": true, "wall": "d", "cross": [0], "door": { "side": "front", "x": 24 } }
+      ],
+      "paths": [{ "x": 16, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }],
+      "parts": [
+        { "name": "tree.oak", "x": 64, "y": -30 },
+        { "name": "prop.statue2", "x": 68, "y": 58 },
+        { "name": "prop.bushS", "x": 40, "y": 60 },
+        { "name": "prop.bushS", "x": 94, "y": 60 },
+        { "name": "prop.rockA", "x": 88, "y": 30 }
+      ],
+      "spots": [
+        { "x": 20, "y": 40, "side": "right", "kind": "yard" },
+        { "x": 68, "y": 84, "side": "left", "kind": "yard" },
+        { "x": 60, "y": 4, "side": "right", "kind": "street" }
+      ],
+      "sleep": [{ "x": 42, "y": -10, "facing": "left", "on": 0 }]
+    },
+    {
+      "id": "torre.atalaya", "type": "torre", "w": 56, "back": 90, "front": 86,
+      "buildings": [
+        { "name": "bld.flat-1x3.{roof}", "x": 20, "y": -14, "main": true, "wall": "d", "door": { "side": "front", "x": 20 } }
+      ],
+      "paths": [{ "x": 12, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }],
+      "parts": [
+        { "name": "prop.rockA", "x": 42, "y": 50 },
+        { "name": "prop.rockC", "x": 30, "y": 66 }
+      ],
+      "spots": [
+        { "x": 16, "y": 44, "side": "right", "kind": "yard" },
+        { "x": 40, "y": 86, "side": "left", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 40, "y": -10, "facing": "left", "on": 0 }]
+    },
+    {
+      "id": "neighbor.hut", "role": "neighbor", "w": 48, "back": 16, "front": 78,
+      "buildings": [{ "name": "bld.hut.{roof}", "x": 24, "y": 92, "door": { "side": "back", "x": 24 } }],
+      "paths": [{ "x": 16, "y": 16, "w": 16, "h": 20, "end": { "kind": "door", "ref": 0 } }]
+    },
+    {
+      "id": "neighbor.hut-door", "role": "neighbor", "w": 48, "back": 76, "front": 8,
+      "buildings": [{ "name": "bld.hut-door.{roof}", "x": 24, "y": -18, "door": { "side": "front", "x": 24 } }],
+      "paths": [{ "x": 16, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } }]
+    },
+    {
+      "id": "neighbor.flat-1x2", "role": "neighbor", "w": 48, "back": 76, "front": 8,
+      "buildings": [{ "name": "bld.flat-1x2.{roof}", "x": 24, "y": -14, "wall": "d", "door": { "side": "front", "x": 24 } }],
+      "paths": [{ "x": 16, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }]
+    },
+    {
+      "id": "neighbor.flat-2x2", "role": "neighbor", "w": 64, "back": 76, "front": 8,
+      "buildings": [{ "name": "bld.flat-2x2.{roof}", "x": 32, "y": -14, "wall": "wd", "cross": [0], "door": { "side": "front", "x": 40 } }],
+      "paths": [{ "x": 32, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }]
+    },
+    {
+      "id": "neighbor.flat-1x3", "role": "neighbor", "w": 48, "back": 90, "front": 8,
+      "buildings": [{ "name": "bld.flat-1x3.{roof}", "x": 24, "y": -14, "wall": "d", "door": { "side": "front", "x": 24 } }],
+      "paths": [{ "x": 16, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }]
     }
   ]
 }
