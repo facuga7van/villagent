@@ -25,6 +25,7 @@ const api = window.api;
 const msgEl = document.querySelector('#msg span');
 
 let snap = null, list = [], flash = null, auto = false;
+let lastGeo = null; // a 'geometry' that lands before snap exists (between the snapshot reply and boot's assignment)
 const soundMem = { byTerm: {}, lastAny: 0 }, sounds = { decided: 0, played: 0 };
 const states = {}; // id -> reducer record (+alive); accepts ids it doesn't know yet
 const waking = new Set();
@@ -232,7 +233,7 @@ function signal(r) {
 }
 api.on('state', (r) => { signal(r); changed(r.id); });
 // the island and the panel inside the window (Task 23a: kept; Task 24 lays the scene out in it)
-api.on('geometry', (g) => { if (snap) snap.geometry = g; });
+api.on('geometry', (g) => { lastGeo = g; if (snap) snap.geometry = g; });
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
 api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; changed(id); });
 api.on('removed', ({ id }) => {
@@ -284,7 +285,7 @@ try {
   setLang(boot.lang); // before anything renders a word
   T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run });
   for (const r of boot.states) states[r.id] = r;
-  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: boot.geometry };
+  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry };
   relist();
   layout.init({ model, onChange, actions, T });
   menu.init({ model, actions });

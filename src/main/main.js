@@ -126,7 +126,7 @@ function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => 
 
 // the renderer's only way to change a place (presets, custom size, panel size): the whole place goes to r.key
 function placeIpc(partial) {
-  if (!partial || typeof partial !== 'object' || Array.isArray(partial)) return { error: 'bad place' };
+  if (!partial || typeof partial !== 'object' || Array.isArray(partial)) return { error: tr('err.badPlace') };
   const { r } = computeGeometry();
   setPlace(data, r.key, placeFor(r, partial));
   saveNow();

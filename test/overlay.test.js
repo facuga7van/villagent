@@ -217,17 +217,20 @@ test('placeFor: setPlace writes the whole place, never the bare partial, with th
   assert.deepEqual(placeFor(fresh, {}), { ...defaultPlace(), bounds: ds[0].bounds });
 });
 
-test('setRect: setBounds read back, re-applied at most twice when Windows changes it', () => {
+test('setRect: setBounds read back, re-applied at most twice when Windows changes it; 1 px is the same', () => {
   const want = { x: 0, y: 0, width: 800, height: 600 };
-  const win = (answers) => {
+  // the window starts at `now`; each setBounds lands on the next answer (the last one repeats)
+  const win = (now, answers) => {
     const calls = [];
-    return { calls, setBounds: (r) => calls.push(r), getBounds: () => answers[Math.min(calls.length, answers.length) - 1] };
+    return { calls, setBounds: (r) => { calls.push(r); now = answers[Math.min(calls.length, answers.length) - 1]; }, getBounds: () => now };
   };
-  const ok = win([want]);
+  const there = win({ ...want, width: 801 }, []); // 125 %: DIP rounding leaves it 1 px off -> already there
+  assert.deepEqual(setRect(there, want), { ...want, width: 801 }); assert.equal(there.calls.length, 0);
+  const ok = win({ x: 5, y: 5, width: 10, height: 10 }, [want]);
   assert.deepEqual(setRect(ok, want), want); assert.equal(ok.calls.length, 1);
-  const dpi = win([{ ...want, width: 1000, height: 750 }, want]); // the mixed-DPI resize, then it sticks
+  const dpi = win({ x: 5, y: 5, width: 10, height: 10 }, [{ ...want, width: 1000, height: 750 }, want]); // the mixed-DPI resize, then it sticks
   assert.deepEqual(setRect(dpi, want), want); assert.equal(dpi.calls.length, 2);
-  const stuck = win([{ ...want, width: 640 }]);
+  const stuck = win({ x: 5, y: 5, width: 10, height: 10 }, [{ ...want, width: 640 }]);
   assert.deepEqual(setRect(stuck, want), { ...want, width: 640 }); assert.equal(stuck.calls.length, 3);
 });
 

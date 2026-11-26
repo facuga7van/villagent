@@ -21,12 +21,14 @@ export const placeFor = (r, partial) => ({
   ...r.place, ...partial, panel: { ...r.place.panel, ...partial.panel }, bounds: { ...r.display.bounds },
 });
 
-const sameRect = (a, b) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+// 1 px apart is the same: at 125 % a DIP rect comes back rounded through physical px
+const sameRect = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) <= 1);
 
-// setBounds, read back: across monitors with different DPI Windows may resize it (spec §4). At most two re-applies
+// setBounds, read back: across monitors with different DPI Windows may resize it (spec §4). Nothing when it is already
+// there; at most two re-applies
 export function setRect(win, rect) {
-  let got;
-  for (let i = 0; i < 3; i++) { win.setBounds(rect); got = win.getBounds(); if (sameRect(got, rect)) break; }
+  let got = win.getBounds();
+  for (let i = 0; i < 3 && !sameRect(got, rect); i++) { win.setBounds(rect); got = win.getBounds(); }
   return got;
 }
 
