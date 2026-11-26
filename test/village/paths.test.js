@@ -39,7 +39,7 @@ test("network() holds for Facu's 4 groups at the four reference sizes, nothing d
     const L = village(FACU.groups, FACU.counts, w, h, seed);
     assert.deepEqual(network(L), [], `${name} seed ${seed}`);
     assert.deepEqual(L.dropped, [], `${name} seed ${seed}`);
-    assert.equal(L.objects.filter((o) => o.kind === 'building').length, L.placed.reduce((n, p) => n + p.e.objects.filter((o) => o.kind === 'building').length, 0));
+    assert.equal(L.objects.filter((o) => o.kind === 'building').length, [...L.placed, ...L.extra].reduce((n, p) => n + p.e.objects.filter((o) => o.kind === 'building').length, 0));
   }
 });
 

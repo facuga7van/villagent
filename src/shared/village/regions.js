@@ -49,6 +49,10 @@ export function region(lot, sil, objects, pens, measure) {
 
 export const contains = (rects, p) => rects.some((r) => inRect(r, p));
 
+// the x span a group's workspots are looked for in: its stamp, widened to 24 px per villager (centered); the margin
+// fillers treat it as the core, so the spots never depend on what the margins hold at this width
+export const spotSpan = (placed, count) => { const bw = Math.max(placed.e.w, 24 * (count + 1)), x = placed.x + ((placed.e.w - bw) >> 1); return [x, x + bw]; };
+
 // the straight walk from a to b stays inside, sampled every 4 px (both ends included)
 export function segmentInside(rects, a, b) {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
@@ -99,7 +103,7 @@ export function spots(lot, placed, region, labels, count, seed, world) {
   // reaches into its margin), in a seeded order; 4 px apart, then 2 px when that comes up short. Never depends on the lot,
   // so the spots don't move when the island grows (the region clips them). Farthest-first can box itself in: when it comes
   // up short it starts again from each of the first 40 candidates in turn
-  const bw = Math.max(e.w, 24 * (count + 1)), bx = placed.x + ((e.w - bw) >> 1), y0 = placed.y - e.back;
+  const [bx, bx1] = spotSpan(placed, count), bw = bx1 - bx, y0 = placed.y - e.back;
   let chosen = lead;
   for (const step of [4, 2]) {
     const grid = [];

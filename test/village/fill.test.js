@@ -86,3 +86,53 @@ test('growing the island only adds pieces: the 360 trees and flats are a subset 
     assert.ok(compared >= 5, `360x${h}: only ${compared} compared`);
   }
 });
+
+// ---- Task 46b: neighbors, fields, extra pens, extra props, density
+
+import { neighborCount, density } from '../../src/shared/village/fill.js';
+import { network, doors } from '../../src/shared/village/invariants.js';
+
+const NB = (L, g) => L.objects.filter((o) => o.kind === 'building' && o.neighbor && o.group === g);
+
+test('neighborCount: 0-1 terminals none, 2-3 one, 4-6 two, 7+ three, minus the stamp\'s other buildings', () => {
+  const two = { buildings: [{ main: true }, {}] }, one = { buildings: [{ main: true }] };
+  assert.deepEqual([0, 1, 2, 3, 4, 6, 7, 9].map((c) => neighborCount(c, one)), [0, 0, 1, 1, 2, 2, 3, 3]);
+  assert.deepEqual([1, 3, 5, 7].map((c) => neighborCount(c, two)), [0, 0, 1, 2]);
+});
+
+test('Personal (5 terminals, a 2-building stamp) gets 1 neighbor when its lot has room, 0 at its minimum width; doors on the network', () => {
+  const at = (w) => village(groups, counts, w, 326);
+  assert.equal(NB(at(640), 'g1').length, 1);
+  assert.equal(NB(at(360), 'g1').length, 0);   // 360: the lot is exactly the casona
+  for (const w of [640, 1024]) {
+    const L = at(w);
+    assert.deepEqual(network(L), []);
+    for (const b of NB(L, 'g1')) assert.ok(L.paths.some((p) => hit(p, b.door.apron)), `${w}: ${b.id}`);
+    assert.deepEqual(doors(L, measure), []);
+  }
+});
+
+test('the neighbors of a group are the same houses at 640 and 1024', () => {
+  const houses = (L) => NB(L, 'g1').map((b) => b.name);
+  assert.deepEqual(houses(village(groups, counts, 1024, 326)), houses(village(groups, counts, 640, 326)));
+});
+
+test('density: never over 18 %; under 12 % only after the second pass of groves and props', () => {
+  const sets = [[groups, counts], ...[1, 2, 6, 8].map((n) => { const gs = Array.from({ length: n }, (_, i) => ({ id: `n${i}`, name: `g${i}`, building: ['granja', 'deposito', 'forja', 'correo', 'molino', 'taller', 'posada', 'torre'][i], color: '#E69F00' })); return [gs, Object.fromEntries(gs.map((g, i) => [g.id, (i * 3) % 7]))]; })];
+  for (const [gs, cs] of sets) for (const [w, h] of [[360, 176], [360, 251], [360, 326], [640, 326], [1024, 640]]) {
+    const L = village(gs, cs, w, h), d = density(L, measure);
+    assert.ok(d <= 0.18, `${gs.length} groups ${w}x${h}: ${(100 * d).toFixed(1)} %`);
+    if (d < 0.12) assert.ok(L.passes === 2, `${gs.length} groups ${w}x${h}: ${(100 * d).toFixed(1)} % after ${L.passes} pass`);
+    assert.deepEqual(checkAll(L).map((v) => v.msg), [], `${gs.length} groups ${w}x${h}`);
+  }
+});
+
+test('the margins are claimed in order: neighbors, field columns, extra pens, extra props, then groves', () => {
+  for (const [w, h] of [[640, 326], [1024, 640]]) {
+    const L = village(groups, counts, w, h), order = ['neighbor', 'field', 'pen', 'prop', 'grove'];
+    const rank = (o) => order.indexOf(o.slot?.split(':')[0] === 'xpen' ? 'pen' : o.neighbor ? 'neighbor' : o.slot?.split(':')[0]);
+    const seq = L.objects.filter((o) => rank(o) >= 0).map(rank);
+    assert.deepEqual(seq, [...seq].sort((a, b) => a - b), `${w}x${h}: pieces placed out of order`);
+    assert.ok(L.objects.some((o) => o.slot?.startsWith('field')) || L.objects.some((o) => o.slot?.startsWith('prop')), `${w}x${h}: no field or prop in the margins`);
+  }
+});
