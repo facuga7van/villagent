@@ -1,6 +1,6 @@
 // The es/en string table (spec §14.3), used by main and renderer. t(key, ...args): {0} placeholders; a [one, other]
 // pair picks by args[0] === 1; a missing key returns the key itself (so an untranslated error message passes through).
-// Files that use `t` as a local name import it as `tr`; test/i18n.test.js scans src/ for literal tr(<quoted key>) calls.
+// Files that use `t` as a local name import it as `tr`; test/i18n.test.js scans src/ for literal t(<quoted key>) / tr(<quoted key>) calls.
 export const TABLE = {
   es: {
     // first run, hints and notices (app.js)
@@ -64,7 +64,7 @@ export const TABLE = {
     'err.groupNotEmpty': 'el grupo tiene terminales: solo se borra vacío',
     'err.alive': 'ya está viva: {0}',
     'err.noFolder': 'carpeta no existe: {0}',
-    'err.claudeCmd': 'solo está claude.cmd (npm): hace falta el binario nativo, corré `claude install`',
+    'err.claudeCmd': 'solo está claude.cmd (npm): hace falta el binario nativo: ejecutar `claude install`',
     'err.noClaude': 'claude.exe no está en el PATH',
   },
   en: {

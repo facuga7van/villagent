@@ -1,4 +1,5 @@
 import { t as tr } from '../shared/i18n.js';
+import { GLYPH } from '../shared/palette.js';
 
 // Pixel-art glyphs on ONE integer grid (1 sprite px = --px CSS px), plus the chrome's words. Pure except svg().
 // '#' = a pixel in currentColor. Every glyph is 7x7 with 1 px strokes; attn is the only filled one (most urgent).
@@ -13,9 +14,7 @@ export const SPRITES = {
   mute: ['...#.....', '..##.....', '####.#.#.', '####..#..', '####.#.#.', '..##.....', '...#.....'],
 };
 
-const STATES = new Set(['attn', 'listo', 'working', 'idle', 'dormido', 'error']); // words: the i18n table's state.*
-
-export const stateOf = (s) => (s && STATES.has(s.state) ? s.state : 'dormido'); // unknown yet = no PTY
+export const stateOf = (s) => (s && Object.hasOwn(GLYPH, s.state) ? s.state : 'dormido'); // unknown yet = no PTY; words: the table's state.*
 export const stateWord = (s) => tr(`state.${stateOf(s)}`) + (s?.state === 'working' && s.tool ? ` ${s.tool}` : '');
 // tooltip: the error message only lives here and in the terminal area (spec §5 Errores)
 export const markTitle = (group, label, s) => [group, label, stateWord(s) + (s?.state === 'error' && s.error ? `: ${tr(s.error)}` : '')].join(' · ');

@@ -52,9 +52,9 @@
 //   - spec §5 flow 3: a terminal in `listo` turns `idle` when it is active AND the window gets focus.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { clipboard, nativeImage, screen } from 'electron';
-import os from 'node:os';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import * as menus from './menus.js';
 
@@ -531,8 +531,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
   }
 
 
-  // ---- scene phase (ALDEA_AUTO_PHASE=scene): the village, its input, its loop, its cost, and the review shots ----
-  // the language comes from ui.language, not the system locale and not a pin
+  // ---- English phase (ALDEA_AUTO_PHASE=en): the language comes from ui.language, not the system locale and not a pin ----
   async function phaseEn() {
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
@@ -552,6 +551,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     completed = true;
   }
 
+  // ---- scene phase (ALDEA_AUTO_PHASE=scene): the village, its input, its loop, its cost, and the review shots ----
   async function phaseScene() {
     const { app } = await import('electron');
     await waitFor('!!window.__t', 20000);

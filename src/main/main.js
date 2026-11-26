@@ -331,7 +331,8 @@ app.whenReady().then(async () => {
   if (SCENE) save(FILE, sceneSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
   // the first run's group is named in the system language ('auto' = the default); then the saved setting wins
-  const pickLang = (setting) => { lang = LANG_PIN || resolveLang(setting, app.getLocale()); setLang(lang); };
+  // an invalid pin falls back like 'auto'
+  const pickLang = (setting) => { lang = resolveLang(LANG_PIN || setting, app.getLocale()); setLang(lang); };
   pickLang('auto');
   data = load(FILE);
   pickLang(data.ui.language);

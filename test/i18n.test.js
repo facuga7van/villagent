@@ -5,6 +5,7 @@ import path from 'node:path';
 import { setLang, t, has, resolveLang, TABLE } from '../src/shared/i18n.js';
 import { build } from '../src/main/menus.js';
 import { PALETTE, GLYPH } from '../src/shared/palette.js';
+import { RESUME_FAILED } from '../src/shared/reducer.js';
 
 test('placeholders, plural pair, missing key returns the input', () => {
   setLang('es');
@@ -35,11 +36,13 @@ test('every key of es exists in en and the reverse, same shape', () => {
   for (const k of Object.keys(TABLE.es)) assert.equal(Array.isArray(TABLE.es[k]), Array.isArray(TABLE.en[k]), k);
 });
 
-// every literal tr('key') in src/ and every state word is a key in both languages (replaces any grep for accents)
+// every literal t('key') / tr('key') in src/, every state word and the resume-failed code are keys in both languages
+// (replaces any grep for accents)
 test('every key used in src/ exists in both languages', () => {
   const files = fs.readdirSync('src', { recursive: true }).filter((f) => f.endsWith('.js'));
-  const used = new Set(files.flatMap((f) => [...fs.readFileSync(path.join('src', f), 'utf8').matchAll(/\btr\(\s*'([^']+)'/g)].map((m) => m[1])));
+  const used = new Set(files.flatMap((f) => [...fs.readFileSync(path.join('src', f), 'utf8').matchAll(/\btr?\(\s*'([^']+)'/g)].map((m) => m[1])));
   for (const s of Object.keys(GLYPH)) used.add(`state.${s}`);
+  used.add(RESUME_FAILED); // a code shown as t(error), never a literal call
   assert.ok(used.size > 30, `only ${used.size} keys found`);
   for (const k of used) assert.ok(has(k, 'es') && has(k, 'en'), k);
 });
