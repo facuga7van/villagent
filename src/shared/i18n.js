@@ -31,8 +31,6 @@ export const TABLE = {
     'state.error': 'error',
     // context menus (menus.js)
     'menu.newGroup': 'Nuevo grupo',
-    'menu.villageTop': 'Aldea arriba',
-    'menu.villageBottom': 'Aldea abajo',
     'menu.mute': 'Silenciar',
     'menu.unmute': 'Activar sonido',
     'menu.newClaude': 'Nuevo claude acá…',
@@ -96,8 +94,6 @@ export const TABLE = {
     'state.dormido': 'asleep',
     'state.error': 'error',
     'menu.newGroup': 'New group',
-    'menu.villageTop': 'Village on top',
-    'menu.villageBottom': 'Village at the bottom',
     'menu.mute': 'Mute',
     'menu.unmute': 'Unmute',
     'menu.newClaude': 'New claude here…',

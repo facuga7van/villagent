@@ -22,7 +22,6 @@ const screen = (d, i, { primary, current }) => item(d.id === primary ? 'menu.dis
 export function build(target, id, data, home, screens) {
   if (target === 'island') return [
     item('menu.newGroup', { action: 'newGroup' }),
-    data.layout.village === 'top' ? item('menu.villageBottom', { action: 'village', value: 'bottom' }) : item('menu.villageTop', { action: 'village', value: 'top' }),
     item(data.ui.muted ? 'menu.unmute' : 'menu.mute', { action: 'mute' }),
     sep,
     sub('menu.moveTo', (screens?.list ?? []).map((d, i) => screen(d, i, screens))),

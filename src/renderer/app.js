@@ -4,8 +4,8 @@
 // app.js imports layout.js (which owns strip.init) and, after boot, calls `layout.init({ model, onChange, actions, T })`:
 //   model()      -> { groups, terminals, layout, ui, list, states, active }
 //   onChange(cb) -> unsubscribe; cb(id) = that terminal's state changed, cb(null) = anything else
-//   actions      -> go(n), goId(id), next, cycle(d), newSame, newPick, create(o), close(id?), toggleCollapse, toggleMute,
-//                   menu(target, id, x, y) (the context menu and its choice, Task 12)
+//   actions      -> go(n), goId(id), pick(id), wake(id), next, cycle(d), newSame, newPick, create(o), close(id?),
+//                   toggleCollapse, toggleMute, menu(target, id, x, y) (the context menu and its choice, Task 12)
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
 import { ordered, label, numberOf, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
 import { moveTo } from '../shared/groups.js';
@@ -21,6 +21,7 @@ import * as menu from './menu.js';
 import * as scene from './scene/scene.js';
 import * as hit from './hit.js';
 import { setLang, t as tr } from '../shared/i18n.js';
+import { pick as panelPick } from '../shared/panel-rule.js';
 
 const api = window.api;
 const msgEl = document.querySelector('#msg span');
@@ -32,10 +33,11 @@ const states = {}; // id -> reducer record (+alive); accepts ids it doesn't know
 const waking = new Set();
 const subs = new Set();
 const showMs = []; // the last 50 show() durations; read and cleared by __t.showMs()
+const openMs = []; // the same for openPanel() (closed -> open, until the next frame), read and cleared by __t.openMs()
 
 const model = () => ({ ...snap, list, states, active: T.active() });
 function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
-function changed(id = null) { if (!snap) return; renderMsg(); badge.update(api, pendingCount(states)); for (const cb of subs) cb(id); }
+function changed(id = null) { if (!snap) return; renderMsg(); badge.update(api, pendingCount(states)); for (const cb of subs) cb(id); pushPanel(); }
 
 const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
@@ -59,12 +61,47 @@ function renderMsg() {
   showMsg(id ? '' : snap.terminals.length ? tr('hint.pick') : tr('hint.first'), false);
 }
 
-async function goId(id) {
+// ---- the panel (overlay spec §7): open = shown + the WebGL context + the keyboard (main takes the window's focus and
+// gives it back on close). Not saved: closed at boot, except with no terminal at all (the first run: its hint is in the
+// panel, and there is no villager to click). Opening or closing never resizes a PTY ----
+let panelOpen = false, fakeFocus = null; // fakeFocus: the driver's stand-in for document.hasFocus() (AUTO never has focus)
+const hasFocus = () => fakeFocus ?? document.hasFocus();
+function openPanel() {
+  if (!panelOpen) {
+    const t0 = performance.now();
+    panelOpen = true;
+    document.body.classList.add('open');
+    T.attachGL();
+    requestAnimationFrame(() => { if (openMs.push(performance.now() - t0) > 50) openMs.shift(); });
+    changed(); // hit.js re-decides under a still pointer; main hears panelState (the clip follows)
+  }
+  api.send('panelFocus', true); // open on an unfocused panel = focus it (spec §7)
+  T.focusActive();
+}
+function closePanel() {
+  if (!panelOpen) return;
+  T.detachGL();
+  panelOpen = false;
+  document.body.classList.remove('open');
+  api.send('panelFocus', false); // main hands the foreground back to the app that had it
+  changed();
+}
+// main caches { open, active, focused } (it can't ask the renderer): pushed on every change, deduped
+let panelSent = '';
+function pushPanel() {
+  const s = { open: panelOpen, active: T.active(), focused: document.hasFocus() };
+  const k = JSON.stringify(s);
+  if (k !== panelSent) { panelSent = k; api.send('panelState', s); }
+}
+
+// switch to `id` and wake it; open = the panel opens on it too (every action that ends in a terminal, spec §7)
+async function goId(id, open = true) {
   if (!snap.terminals.some((t) => t.id === id)) return;
   const fresh = !T.view(id); // a new view on a live PTY (after a renderer crash) needs the program to repaint
   T.ensureView(id, snap.terminals.find((t) => t.id === id).kind);
   const t0 = performance.now();
   T.show(id);
+  if (open) openPanel(); // after show: the context goes straight to the new active view
   // spec risk 5: the driver checks every switch < 50 ms, until the next frame (registered after show: after xterm's draw)
   requestAnimationFrame(() => { if (showMs.push(performance.now() - t0) > 50) showMs.shift(); });
   changed();
@@ -90,6 +127,7 @@ async function create(o) {
   relist();
   T.ensureView(r.terminal.id, r.terminal.kind);
   T.show(r.terminal.id);
+  openPanel();
   return r;
 }
 
@@ -121,6 +159,7 @@ const choose = {
   recent: (g, cwd) => create({ group: g, cwd, kind: 'claude' }),
   newShell: (g, cwd) => create({ group: g, cwd, kind: 'shell' }),
   renameGroup: async (g) => {
+    openPanel(); // the rename box needs its anchor on screen (the strip)
     const name = await menu.rename('group', g, snap.groups.find((x) => x.id === g)?.name ?? '');
     if (name) await setItems('groups', [{ id: g, name }]); // a group name can't be empty: empty = cancel
   },
@@ -132,6 +171,7 @@ const choose = {
   newGroup: async () => { const r = await api.invoke('createGroup'); if (r?.group) snap.groups.push(r.group); },
   rename: async (id) => {
     const t = snap.terminals.find((x) => x.id === id), shown = t && label(t, list);
+    if (t) openPanel(); // its anchor: the title bar or its strip mark
     const s = t ? await menu.rename('terminal', id, shown) : null;
     if (s !== null && s !== shown) await setItems('terminals', [{ id, label: s || null }]); // empty = back to the folder name
   },
@@ -144,16 +184,24 @@ const choose = {
     const r = await api.invoke('restart', id, cols, rows);
     if (r?.error) { flash = r.error; return; }
     v.term.reset(); // the old session's screen goes only once the new one really started
-    return goId(id);
+    return goId(id); // opens the panel too
   },
   close: (id) => raw.close(id),
-  village: (_, v) => set('layout', { village: v }),
   mute: () => raw.toggleMute(),
 };
 
 const raw = {
   go: (n) => list[n - 1] && goId(list[n - 1].id),
-  goId,
+  goId: (id) => goId(id),
+  wake: (id) => goId(id, false), // switch and wake, the panel stays as it is (boot)
+  // a click on a villager or its strip mark: open / switch / close / focus (the rule: shared/panel-rule.js). focused =
+  // at the press, before the press itself asked main for the focus
+  pick: (id) => {
+    const r = panelPick({ open: panelOpen, active: T.active(), id, focused: pressFocused });
+    if (r === 'close') return closePanel();
+    if (r === 'focus') return openPanel();
+    return goId(id);
+  },
   next: () => { const id = nextNeedsYou(list, states); return id && goId(id); },
   cycle: (d) => { const id = nextAwake(list, states, T.active(), d); return id && goId(id); },
   newSame: () => { const t = activeTerm(); return t ? create({ group: t.group, cwd: t.cwd, kind: 'claude' }) : raw.newPick(); },
@@ -194,6 +242,10 @@ window.__t = {
   scrollLines: (id, n) => T.view(id)?.term.scrollLines(n),
   create: (o) => actions.create(o),
   showMs: () => showMs.splice(0),
+  openMs: () => openMs.splice(0),
+  // the panel: open / close it (true / false), and how it is: open, WebGL contexts, the active view's one
+  panel: (o) => { if (o === true) openPanel(); else if (o === false) closePanel(); return { open: panelOpen, gl: T.glCount(), activeGl: !!T.view(T.active())?.webgl }; },
+  fakeFocus: (v) => { fakeFocus = v; }, // true / false stands in for document.hasFocus() in the close rule; null = real
   villager: (i) => scene.point(i), // the i-th villager (0-based, Aldea order) as a client point, or null
   island: () => scene.islandPoint(), // a client point on bare island ground
   clear: () => scene.clearPoint(), // a client point where the scene draws nothing (click-through)
@@ -245,15 +297,17 @@ function signal(r) {
 api.on('state', (r) => { signal(r); changed(r.id); });
 // the island and the panel inside the window (Task 23a); layout.js places the chrome and the scene from it (Task 24)
 const vis = { hidden: 0, shown: 0 };
-api.on('hidden', () => { vis.hidden++; });
-api.on('shown', () => { vis.shown++; });
+// hidden (tray, a fullscreen app): no WebGL context (spec §12); back with the panel open: the context again
+api.on('hidden', () => { vis.hidden++; T.detachGL(); });
+api.on('shown', () => { vis.shown++; if (panelOpen) T.attachGL(); });
 function onGeometry(g) { lastGeo = g; if (snap) { snap.geometry = g; changed(); } }
 api.on('geometry', onGeometry);
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
 api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; changed(id); });
 api.on('removed', ({ id }) => {
   if (!snap) return;
-  const next = T.active() === id ? nextAwake(list, states, id, 1) : null; // never wakes a dormido
+  // closed: no next one (it would open the panel); the next click picks one
+  const next = T.active() === id && panelOpen ? nextAwake(list, states, id, 1) : null; // never wakes a dormido
   snap.terminals = snap.terminals.filter((t) => t.id !== id);
   delete states[id];
   T.dispose(id);
@@ -271,11 +325,20 @@ document.addEventListener('keydown', (ev) => {
 });
 // clicks on gaps, the title bar or the strip never take the keyboard away from the terminal (spec §4.1)
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, input, button, textarea')) e.preventDefault(); });
-window.addEventListener('focus', () => { if (!menu.renaming()) T.focusActive(); }); // back from another window: an open rename keeps the keyboard
+window.addEventListener('focus', () => { if (!menu.renaming()) T.focusActive(); pushPanel(); }); // back from another window: an open rename keeps the keyboard
+// Esc never closes the panel (it's Claude's) and losing the focus doesn't either, unless ui.closeOnBlur (spec §7).
+// ponytail: a native menu or dialog may blur the window too: with closeOnBlur on, the panel closes under it; guard it
+// when Task 33a puts the setting on screen
+window.addEventListener('blur', () => { if (snap?.ui.closeOnBlur && panelOpen) closePanel(); pushPanel(); });
 // click-through and the island drag (overlay spec §3, §4): hit.js. Window mode (a full-screen island) is a normal window
 hit.init({ api, isWindow: () => !!snap?.geometry?.full });
-// the overlay never takes the keyboard by itself (spec §8): a press on the terminal block asks for it
-for (const id of ['titlebar', 'terms']) document.getElementById(id).addEventListener('mousedown', () => api.send('panelFocus', true));
+// the overlay never takes the keyboard by itself (spec §8): a press inside the open panel or on a villager asks for it
+// (open but unfocused: the click then reads, spec §7). pressFocused = whether it had the focus before that press
+let pressFocused = false;
+document.addEventListener('pointerdown', (e) => {
+  pressFocused = hasFocus();
+  if (panelOpen && (e.target.closest('#panel') || scene.hit(e.clientX, e.clientY)?.kind === 'terminal')) api.send('panelFocus', true);
+}, true);
 
 // boot: only ui.active wakes (open question 2)
 try {
@@ -289,7 +352,8 @@ try {
   layout.init({ model, onChange, actions, T });
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer
   menu.init({ model, actions });
-  if (boot.ui.active) await actions.goId(boot.ui.active); else changed();
+  if (!snap.terminals.length) openPanel(); // the first run: the hint lives in the panel
+  if (boot.ui.active) await actions.wake(boot.ui.active); else changed();
 } catch (e) {
   console.error(e);
   showMsg(`${tr('boot.failed')}: ${e.message}`, true);

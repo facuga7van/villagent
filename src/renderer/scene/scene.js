@@ -57,8 +57,9 @@ export async function init({ model, onChange, actions }) {
   reduce.addEventListener('change', () => wake());
   onChange(() => { sync(); wake(); });
   menu.setSceneTarget(hitMenu);
-  // the scene never takes focus itself (spec §8): a villager click is an action (Task 26a opens the panel from it)
-  wrap.addEventListener('click', (e) => { const v = hit(e.clientX, e.clientY); if (v?.kind === 'terminal') A.goId(v.id); });
+  // the scene never takes focus itself (spec §8): a villager click is an action (app.js: it opens, switches, closes or
+  // focuses the panel)
+  wrap.addEventListener('click', (e) => { const v = hit(e.clientX, e.clientY); if (v?.kind === 'terminal') A.pick(v.id); });
   // hover comes from hit.js (one scene hit per mouse move, shared with click-through)
   wrap.addEventListener('mouseleave', () => press(null));
   wrap.addEventListener('pointerdown', (e) => { const v = e.button === 0 && hit(e.clientX, e.clientY); press(v?.kind === 'terminal' ? v.id : null); });

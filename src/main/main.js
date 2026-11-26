@@ -75,7 +75,9 @@ const spawned = new Map(); // id -> { nonce, resumed, started }: the live spawn 
 let win = null, ov = null, hook = null, pending = 0, saveTimer = null, closing = false, lang = 'es';
 // the overlay's geometry (Task 23a): the renderer's need (its layout's minWidth/minHeight, logical px; a constant until
 // the first report), the fake displays (AUTO only), the last geometry sent
-let need = { minW: 360, minH: 176 }, fake = null, geo = null, screenTimer = null;
+let need = { minW: 360, minH: 176 }, fake = null, geo = null, lastG = null, screenTimer = null;
+// the renderer's panel (Task 26a), cached: main can't ask it. Tasks 23b and 28a read it
+let panelState = { open: false, active: null, focused: false };
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empty = yes: AUTO never asks)
 
@@ -122,7 +124,8 @@ function applyGeometry() {
   ov?.setMode(g.full ? 'window' : 'overlay'); // spec §2, §6: a full-screen island is a normal window
   if (was !== 'window' && ov?.mode() === 'window') updatePending(true); // the title carries the count again
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
-  ov?.shape(shapeOf(g), g.scaleFactor); // after the bounds: the clip is relative to the window
+  lastG = g;
+  ov?.shape(shapeOf(g, panelState.open), g.scaleFactor); // after the bounds: the clip is relative to the window
   const { island, panel, side, over, dock, full, scaleFactor } = g;
   geo = { island, panel, side, over, dock, full, scaleFactor };
   send('geometry', geo);
@@ -400,8 +403,17 @@ ipcMain.on('need', (_e, n) => {
   log(`need ${need.minW}x${need.minH}`);
   if (win && !win.isDestroyed()) applyGeometry();
 });
-// a mousedown on the terminal block takes the keyboard; false hands it back to the app that had it (spec §8)
+// a press in the open panel or on a villager takes the keyboard; false hands it back to the app that had it (spec §8)
 ipcMain.on('panelFocus', (_e, on) => { if (on) ov?.takeFocus(); else ov?.releaseFocus({ restore: true }); });
+// the panel's state on every change (open/close, switch, window focus/blur). The clip follows open/close (not during a
+// drag: there is no clip until its drop)
+ipcMain.on('panelState', (_e, s) => {
+  if (!s || typeof s !== 'object') return;
+  const was = panelState.open;
+  panelState = { open: !!s.open, active: typeof s.active === 'string' ? s.active : null, focused: !!s.focused };
+  log(`panel ${panelState.open ? 'open' : 'closed'} ${panelState.active ?? '-'} ${panelState.focused ? 'focused' : 'unfocused'}`);
+  if (panelState.open !== was && lastG && !drag) ov?.shape(shapeOf(lastG, panelState.open), lastG.scaleFactor);
+});
 ipcMain.on('focus', (_e, id) => {
   if (!live.has(id)) return;
   if (data.ui.active !== id) { data.ui.active = id; scheduleSave(); }
@@ -457,7 +469,7 @@ async function createWindow() {
   // nothing closes the window but quit(): Alt+F4 on the focused panel or in window mode asks it, never closes on its own
   win.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } });
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag } });
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }) });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 

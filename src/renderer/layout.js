@@ -1,4 +1,4 @@
-// Title bar, divider, the island and panel rects, and collapse (spec §4.1, overlay spec §2). Never imports app.js: it
+// Title bar, the island and panel rects, the panel's side, and collapse (spec §4.1, overlay spec §2, §7). Never imports app.js: it
 // gets everything in init().
 import { svg, stateOf, stateWord } from './glyphs.js';
 import { label } from '../shared/order.js';
@@ -8,7 +8,6 @@ import { t as tr } from '../shared/i18n.js';
 
 const body = document.body;
 const bar = document.getElementById('titlebar');
-const div = document.getElementById('divider');
 let M, A, T;
 const tb = {};
 
@@ -16,7 +15,6 @@ export function init({ model, onChange, actions, T: t }) {
   M = model; A = actions; T = t;
   snapPx();
   buildBar();
-  divider();
   strip.init({ model, onChange, actions });
   scene.init({ model, onChange, actions }).catch((e) => console.error(e)); // the art loads in the background: the terminal never waits on it
   // one line: cheap enough on every change; a state change only matters here for the active terminal
@@ -38,6 +36,9 @@ function applyLayout() {
   body.classList.toggle('collapsed', !!layout.collapsed);
   body.classList.toggle('still', ui.motion === false);
   body.classList.toggle('full', !!g?.full);
+  // where the panel sits: 'down' (below the island) mirrors its order; over the island the grip is its inner edge
+  body.classList.toggle('over', !!g?.over);
+  if (g?.side) body.dataset.side = g.side;
   for (const [k, r] of [['island', g?.island], ['panel', g?.panel]]) {
     if (!r) continue;
     for (const [v, n] of [['x', r.x], ['y', r.y], ['w', r.width], ['h', r.height]]) body.style.setProperty(`--${k}-${v}`, `${n}px`);
@@ -92,10 +93,4 @@ function renderBar() {
   if (st !== tb.st) { const n = svg(st); tb.glyph.replaceWith(n); tb.glyph = n; tb.st = st; }
   tb.state.className = `tb-state s-${st}`;
   tb.word.textContent = stateWord(s);
-}
-
-// ponytail: the divider is inert until it becomes the panel's grip (Task 26b; its old guide-line drag is in git history,
-// before Task 24). A double click still collapses
-function divider() {
-  div.addEventListener('dblclick', () => A.toggleCollapse());
 }

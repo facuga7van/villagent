@@ -18,7 +18,7 @@ function zoneOf(el) {
   if (el.closest('.rename')) return 'rename';
   if (el.closest('#strip')) return 'strip';
   if (el.closest('#scene')) return 'canvas';
-  if (el.closest('#titlebar, #terms, #divider')) return 'panel';
+  if (el.closest('#panel')) return 'panel'; // grip, title bar, terminal (the strip is its own zone, above)
   return 'none';
 }
 
@@ -29,7 +29,7 @@ export function at(x, y) {
 }
 
 // decide the last pointer position again: on every move, every scene frame where something moved, a change of the
-// model (geometry, collapse; Task 26a adds the panel's open/close), after a rearm and when a drag ends
+// model (geometry, collapse, the panel opening or closing), after a rearm and when a drag ends
 export function redecide() {
   if (!last) return;
   const r = at(last.x, last.y);

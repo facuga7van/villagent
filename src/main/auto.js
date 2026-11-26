@@ -6,7 +6,7 @@
 //   hooks-settings  StopFailure/PostToolUseFailure load without a settings warning (Task 5 fix)
 //   1 listo-hidden  "say hi" reaches listo on the hidden claude
 //   2 shift-enter, paste-no-submit, ctrlc-copy
-//   3 focus-ctrl2, focus-strip-click, focus-divider-release
+//   3 focus-ctrl2, focus-strip-click, focus-divider-release (on the inert #grip until Task 26b)
 //   + context menus (Task 12): a native menu can't be clicked by sendInputEvent, so main answers `menu` from
 //     menuQueue (AUTO only, the real popup is never shown); the right-click, the target, the action and the rename
 //     input are real. focus-menu-cancel, menu-rename-enter, menu-rename-esc (no Aldea key fires, no ESC in the PTY),
@@ -23,12 +23,13 @@
 //   + badge-2 (the overlay sent during check 8 is the badge for 2: 16x16, not empty, plus 32x32; badge-2/10[@2x].png in the log dir)
 //   + auto-setters-logged (Task 20a: pointer and press on the title bar log `ignore 0` / `focusable 1` with auto-skip,
 //     no dangerous setter was really called, the window is still not focusable, not on top, click-through: ex-style)
-//   + first-run (no aldea.json: one empty "Personal" group and the hint), first-run-hint-gone (after __t.create)
+//   + first-run (no aldea.json: one empty "Personal" group, the hint, the panel open: Task 26a), first-run-hint-gone (after __t.create)
 //   Phase 1 ends writing <logDir>/seed-phase2.json: its t1 (answered "say hi") active, t2, a claude with a fake
 //   sessionId, and window bounds far off-screen.
 //
 // Phase 2 (ALDEA_AUTO_PHASE=2, SAME ALDEA_LOGDIR as phase 1; main copies the seed in as aldea.json before boot):
-//   bounds-primary, restore (only the active one spawns, the others dormido with z marks, its conversation is back),
+//   bounds-primary, restore (only the active one spawns, the others dormido with z marks, its conversation is back, the
+//   panel closed at boot: Task 26a; the driver opens it to type),
 //   resume-session-id (the resume's SessionStart id is stored), clear-session-id (/clear's new id is stored),
 //   resume-failed (error sprite + "Ctrl+3 empieza de cero" line + tooltip), resume-failed-restart (a 2nd Ctrl+3 restarts fresh:
 //   sessionId null until SessionStart, notice in the title bar, no error), notice-fades, dormido-active (/exit:
@@ -44,7 +45,13 @@
 //   drag-threshold (a 2 px press stays a click; 12 px starts main's drag, the mouse stays ours off our pixels, the drop
 //   over a villager doesn't switch to it, and with no fake cursor fed main stores nothing).
 //   Then scene-click-switches (a click on each villager wakes and switches, focus stays), scene-right-click
-//   (villager / island / house open their own menu), scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
+//   (villager / island / house open their own menu). Task 26a (the panel, closed at boot: panel-boot-closed):
+//   panel-close-rules (unfocused, a click on the active villager focuses and keeps it open; Esc never closes; focused,
+//   the active villager or its mark closes it), panel-open-no-resize (0 resizeAll over 4 close/open), panel-open-under-50ms,
+//   panel-gl (one WebGL context on the active view while open, none closed or hidden), panel-focus (xterm's textarea
+//   after a villager click, a mark click and a menu cancel), panel-closed-keeps-reading (a shell's output lands while
+//   closed), panel-state-cached (main's cache and the clip follow open/close/switch), panel-closed-click-through (the
+//   title bar's spot passes through once closed); scene-panel-open / -closed shots. scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
 //   scene-cpu (10 shells idle-wandering: renderer < 5% of one core over 30 s, GPU process reported, app.getAppMetrics),
 //   scene-exit-home (exit in a shell: walks into its house, then dormido), scene-short-window (a 1440x236 island: the
 //   scale is capped by the height, every villager inside), scene-too-short (an island under minHeight at 1x: strip
@@ -68,7 +75,8 @@
 // docked on 2's top edge, loose in 2's middle, docked on 1's bottom with 1's own size; the window never moved for real,
 // the magnet guide showed the right edge, no clip while moving and island + panel after, the
 // docked drops settled unless reduced motion), move-to-menu ("Mover a" 2 brings back 2's place; "Volver al lugar por
-// defecto" = the default on the primary).
+// defecto" = the default on the primary). Task 26a: over-island-anchor (a full landscape place: the panel is the island's
+// right column, the DOM follows it with the grip on its left edge).
 //
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
@@ -109,7 +117,7 @@ export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache }) {
   const wc = win.webContents;
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
@@ -198,9 +206,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // ---- first run: no aldea.json -> one empty "Personal" group and the hint line ----
     const fresh = await fromMain();
     const names = await js(`[...document.querySelectorAll('#strip .grp .gname')].map((g) => g.textContent)`);
-    const hint = await msgText();
-    check(fresh.groups.length === 1 && fresh.groups[0].name === 'Personal' && !fresh.terminals.length && q(names) === '["Personal"]' && /^Ctrl\+Shift\+O: nueva terminal/.test(hint ?? ''),
-      'first-run', { groups: fresh.groups.map((g) => g.name), terminals: fresh.terminals.length, strip: names, hint });
+    const hint = await msgText(), firstPanel = await js('__t.panel()'); // no terminal: the panel opens by itself (the hint is in it)
+    check(fresh.groups.length === 1 && fresh.groups[0].name === 'Personal' && !fresh.terminals.length && q(names) === '["Personal"]' && /^Ctrl\+Shift\+O: nueva terminal/.test(hint ?? '') && firstPanel.open,
+      'first-run', { groups: fresh.groups.map((g) => g.name), terminals: fresh.terminals.length, strip: names, hint, panel: firstPanel });
 
     // both voices render into an OfflineAudioContext: the synthesis runs, nothing is heard
     const snd = await js('__t.sound()');
@@ -293,18 +301,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await sleep(500);
     const set = since(t0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(ignore|focusable|skipTaskbar|alwaysOnTop|focus) /.test(l));
     // a dangerous setter logged WITHOUT auto-skip, anywhere in this boot, means it was really called
-    const made = since(T0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(ignore 0|focusable 1|skipTaskbar 0|alwaysOnTop [01])/.test(l) && !/auto-skip$/.test(l));
+    const boot = since(T0).map((l) => l.split(' ').slice(1).join(' '));
+    const made = boot.filter((l) => /^(ignore 0|focusable 1|skipTaskbar 0|alwaysOnTop [01])/.test(l) && !/auto-skip$/.test(l));
     const ex = win32.exStyle(win32.handle(win)) ?? 0;
     const real = { focusable: win.isFocusable(), onTop: win.isAlwaysOnTop(), focused: win.isFocused(),
       clickThrough: !!(ex & 0x20), noActivate: !!(ex & 0x08000000), topmost: !!(ex & 0x8) }; // WS_EX_TRANSPARENT, NOACTIVATE, TOPMOST
-    check(set.includes('ignore 1') && set.includes('ignore 0 auto-skip') && set.includes('focusable 1 auto-skip') && !made.length && win32.available
+    // focusable 1: the first-run panel already asked at boot (deduped since), so it's looked for in the whole boot
+    check(set.includes('ignore 1') && set.includes('ignore 0 auto-skip') && boot.includes('focusable 1 auto-skip') && !made.length && win32.available
       && !real.focusable && !real.onTop && !real.focused && real.clickThrough && real.noActivate && !real.topmost,
       'auto-setters-logged', { logged: set, made, real, ex: `0x${(ex >>> 0).toString(16)}` });
     await sleep(300);
 
     // ---- 3c: a divider drag, released (pointer events through the real input path). Task 24: the divider is inert until
     // it becomes the panel's grip (Task 26b's panel-grip-release replaces this): nothing resizes, the keyboard stays ----
-    const d = await rect('#divider');
+    const d = await rect('#grip');
     const h0 = await js(`document.getElementById('scene').offsetHeight`);
     ev({ type: 'mouseDown', x: d.x, y: d.y, button: 'left', clickCount: 1 });
     for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: d.x, y: d.y - k * 10, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
@@ -546,8 +556,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const spawns = since(T0).filter((l) => / spawn /.test(l)).map((l) => l.split(' ')[2]);
     const zs = await js(`${q([t2, tf])}.map((id) => { const m = document.querySelector('.mark[data-id="' + id + '"]'); return !!m && m.classList.contains('s-dormido') && !!m.querySelector('.g-dormido'); })`);
     const st = (id) => stateIn(snap, id) ?? {};
-    check(back && (await active()) === t1 && st(t1).alive && q(spawns) === q([t1]) && [t2, tf].every((id) => !st(id).alive && st(id).state === 'dormido') && zs.every(Boolean),
-      'restore', { resumed: back, active: await active(), spawns, states: snap.states.map((x) => `${x.id}:${x.state}${x.alive ? '+' : ''}`), zMarks: zs });
+    const bootPanel = await js('__t.panel()'); // the panel isn't saved: closed at boot, the active one woken behind it
+    check(back && (await active()) === t1 && st(t1).alive && q(spawns) === q([t1]) && [t2, tf].every((id) => !st(id).alive && st(id).state === 'dormido') && zs.every(Boolean)
+      && !bootPanel.open && bootPanel.gl === 0,
+      'restore', { resumed: back, active: await active(), spawns, states: snap.states.map((x) => `${x.id}:${x.state}${x.alive ? '+' : ''}`), zMarks: zs, panel: bootPanel });
+    await js('__t.panel(true)'); await sleep(200); // the keyboard reaches xterm only with the panel open
 
     // the resume's SessionStart id is what's stored (same or new: --resume decides)
     const rsId = await sessionStart(t1, 'resume', T0);
@@ -620,7 +633,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'en-chrome', { lang: s.lang, setting: s.ui.language, hint, none, pend });
     const labels = (target, id) => menus.build(target, id, s, os.homedir()).map((i) => i.label ?? '-');
     const island = labels('island', null), group = labels('group', s.groups[0].id);
-    check(q(island) === q(['New group', 'Village on top', 'Mute', '-', 'Move to', 'Back to the default place']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
+    check(q(island) === q(['New group', 'Mute', '-', 'Move to', 'Back to the default place']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
     const r = await js(`__t.create({ group: ${q(s.groups[0].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
       ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
@@ -643,6 +656,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const geo0 = await js('__t.geometry()');
     const setGeo = async (g) => { await js(`__t.setGeometry(${q(g)})`); await sleep(500); };
     const lines = (from) => since(from).map((l) => l.split(' ').slice(1).join(' '));
+    const bootPanel = await js('__t.panel()'); // checked with the panel block below
 
     // ---- Task 24: the scene is an island ----
     // its box is geometry.island, its scale pickScale's (overlay spec §5)
@@ -683,6 +697,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'scene-hit-mask', { clear: [clear, hc], island: [isl, hi], villager: [vp, hv], ignore: ign });
 
     // ---- Task 25: click-through's answer at a point (hit.js zones + hit-rule.js), and the island drag's threshold ----
+    await js('__t.panel(true)'); await sleep(200); // the title bar is only ours while the panel shows (Task 26a)
     const dAt = (p) => (p ? js(`__t.decideAt(${p.x}, ${p.y})`) : null);
     const [dc, di, dv, dp] = [await dAt(clear), await dAt(isl), await dAt(await js('__t.villager(5)')), await dAt(await rect('#titlebar'))];
     check(dc?.zone === 'canvas' && dc.on === false && di?.on === true && dv?.on === true && dv.sceneHit?.kind === 'terminal' && dp?.zone === 'panel' && dp.on === true,
@@ -715,7 +730,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // the tooltip goes on the panel's side: above the head with the island docked at the bottom, under the feet at the top
     const tipVs = async () => {
       await move(await js('__t.villager(5)'));
-      return js(`(() => { const t = document.getElementById('scene-tip'), p = __t.villager(5); if (t.hidden || !p) return null;
+      return js(`(() => { const t = document.getElementById('scene-tip'), p = __t.villager(5);
+        if (t.hidden || !p) return { hidden: t.hidden, at: p && __t.decideAt(p.x, p.y), p, scene: document.getElementById('scene').getBoundingClientRect().y };
         const r = t.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, villager: p }; })()`);
     };
     const above = await tipVs();
@@ -761,6 +777,107 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const mh = await rightClick(await js(`__t.house('g1')`));
     check(mv === `menu terminal ${ids[5]} null` && mi === 'menu island null null' && mh === 'menu group g1 null' && (await focusOk()),
       'scene-right-click', { villager: mv, island: mi, house: mh, focus: await focusOk() });
+
+    // ---- Task 26a: the panel ----
+    check(!bootPanel.open && bootPanel.gl === 0, 'panel-boot-closed', bootPanel);
+    {
+      const P = () => js('__t.panel()');
+      const click = async (p) => {
+        ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+        ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+        await sleep(300);
+      };
+      // the active villager's point once it really hits it (it may stand behind a house a moment: villagers wander)
+      const activeVillager = async () => {
+        for (let k = 0; k < 50; k++, await sleep(100)) {
+          const id = await active(), p = await js(`__t.villager(${ids.indexOf(id)})`);
+          if (p && (await js(`__t.hitAt(${p.x}, ${p.y})`))?.id === id) return p;
+        }
+        throw new Error(`the active villager ${await active()} never stood clear to click`);
+      };
+      const activeMark = async () => rect(`.mark[data-id="${await active()}"]`);
+      const shapes = (from) => lines(from).filter((l) => /^shape /.test(l)).map((l) => l.split(' ').length - 1); // rects per clip
+      if (clear) await move(clear);
+      const a = await active();
+
+      // the close rule through real clicks. Unfocused (AUTO's truth): the active villager focuses, never closes; Esc is
+      // Claude's (here a shell's), never the panel's
+      await js('__t.fakeFocus(false)');
+      let s0 = Date.now();
+      await click(await activeVillager());
+      const unfocused = { panel: await P(), asked: lines(s0).includes('focus auto-skip') };
+      press('Escape'); await sleep(300);
+      const esc = await P();
+      // focused: the active villager closes, a click opens it again; its strip mark closes it too
+      await js('__t.fakeFocus(true)');
+      await click(await activeVillager());
+      const byVillager = await P();
+      await click(await activeVillager());
+      const reopened = await P();
+      await click(await activeMark());
+      const byMark = await P();
+      check(unfocused.panel.open && unfocused.asked && esc.open && !byVillager.open && reopened.open && !byMark.open && (await active()) === a,
+        'panel-close-rules', { unfocused, esc, byVillager, reopened, byMark, active: [a, await active()] });
+
+      // 4 open/close through the rule: no PTY resize, each open under 50 ms, one WebGL context only while open; main's
+      // cache and the clip (island alone closed, island + panel open) follow
+      await js('__t.openMs()');
+      s0 = Date.now();
+      const seq = [], cached = [];
+      for (let k = 0; k < 4; k++) {
+        await click(await activeVillager()); seq.push(await P()); cached.push(panelCache()); // open
+        await click(await activeVillager()); seq.push(await P()); cached.push(panelCache()); // close
+      }
+      const resizes = lines(s0).filter((l) => /^resizeAll /.test(l)).length, opens = (await js('__t.openMs()')).map((x) => Math.round(x * 10) / 10);
+      const clips = shapes(s0);
+      check(resizes === 0 && seq.every((x, i) => x.open === (i % 2 === 0)), 'panel-open-no-resize', { resizeAll: resizes, seq: seq.map((x) => x.open) });
+      check(opens.length === 4 && opens.every((x) => x < 50), 'panel-open-under-50ms', { ms: opens });
+
+      // hidden (tray): no context even open; shown: back on the active view. Closed and hidden/shown: still none
+      await click(await activeVillager()); // open
+      ov.hideOverlay('tray'); await sleep(300);
+      const hiddenOpen = await P();
+      ov.showOverlay('tray'); await sleep(300);
+      const shownOpen = await P();
+      await click(await activeVillager()); // close
+      ov.hideOverlay('tray'); await sleep(200); ov.showOverlay('tray'); await sleep(300);
+      const shownClosed = await P();
+      const glOk = (x) => (x.open ? x.gl === 1 && x.activeGl : x.gl === 0);
+      check(seq.every(glOk) && hiddenOpen.open && hiddenOpen.gl === 0 && glOk(shownOpen) && shownOpen.open && !shownClosed.open && shownClosed.gl === 0,
+        'panel-gl', { seq: seq.map((x) => `${x.open ? 'open' : 'closed'}:${x.gl}`), hiddenOpen, shownOpen, shownClosed });
+
+      // the title bar's spot passes the click through once closed (visibility: hidden is never under the pointer)
+      const barAt = await rect('#titlebar');
+      const closedHit = await js(`__t.decideAt(${barAt.x}, ${barAt.y})`);
+      check(closedHit?.on === false && closedHit.zone !== 'panel', 'panel-closed-click-through', closedHit);
+      await sceneShot('panel-closed');
+
+      // a shell's output lands while the panel is closed: it's in the buffer when it opens again
+      await js(`window.api.send('write', ${q(a)}, "echo ('aldea' + '-26a')\\r")`);
+      const read = await waitFor(`/^aldea-26a\\s*$/m.test(__t.dump(${q(a)}) || '')`, 10000);
+      const stillClosed = !(await P()).open;
+      await click(await activeVillager()); // open
+      check(read && stillClosed && /^aldea-26a\s*$/m.test(await dump(a)), 'panel-closed-keeps-reading', { read, stillClosed });
+
+      // the keyboard is in xterm after a villager click (above: open), a mark click (a switch) and a menu cancel
+      const afterVillager = await focusOk();
+      const other = ids[ids.indexOf(a) - 1] ?? ids[ids.indexOf(a) + 1]; // its neighbor: on screen in a strip that overflows
+      s0 = Date.now();
+      await click(await rect(`.mark[data-id="${other}"]`));
+      const afterMark = { focus: await focusOk(), active: await active() };
+      const switched = panelCache();
+      const m = await rightClick(await rect(`.mark[data-id="${other}"]`));
+      const afterMenu = await focusOk();
+      check(afterVillager && afterMark.focus && afterMark.active === other && m === `menu terminal ${other} null` && afterMenu,
+        'panel-focus', { afterVillager, afterMark, menu: m, afterMenu });
+      check(cached.every((c, i) => c.open === (i % 2 === 0) && c.active === a) && switched.open && switched.active === other
+        && clips.length === 8 && clips.every((n, i) => n === (i % 2 === 0 ? 2 : 1)),
+        'panel-state-cached', { cached, switched, clips });
+      await js('__t.fakeFocus(null)');
+      if (clear) await move(clear);
+      await sleep(300);
+      await sceneShot('panel-open');
+    }
 
     // no trails (review 1): a villager walks away and its old spot shows the island's ground again on the canvas itself
     // (Task 48: villagers walk on the island, so the spot is ground, not alpha 0; only spots no sign or sprite covers)
@@ -884,6 +1001,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
     const ds = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || GEO_DISPLAYS);
+    // the first run opened the panel (and asked for the focus): closed, the mode switch below logs every setter again
+    await js('__t.panel(false)'); await sleep(200);
     const figureH = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8')).human.figureH;
     const wants = (t0) => since(t0).map((l) => / geometry want=(-?\d+),(-?\d+),(\d+)x(\d+) /.exec(l)).filter(Boolean)
       .map((m) => ({ x: +m[1], y: +m[2], width: +m[3], height: +m[4] }));
@@ -959,6 +1078,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // ---- Task 25: the island drag. The press and the moves are real (sendInputEvent on the title bar); main's cursor is
     // the driver's (AUTO: no timer, setPosition only logged). Each drop stores the place on the display under the island
     // (that display's own size), docked inside the magnet, then the full geometry with its clip ----
+    await js('__t.panel(true)'); await sleep(200); // the drags start on the title bar
     await js(`(() => { window.__settles = []; new MutationObserver(() => { const m = /settle-(top|bottom)/.exec(document.body.className); if (m && __settles.at(-1) !== m[1]) __settles.push(m[1]); })
       .observe(document.body, { attributes: true, attributeFilter: ['class'] }); })()`);
     const still = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('still')`);
@@ -1012,6 +1132,25 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(to2.c?.action === 'moveTo' && to2.display === '2' && to2.place.docked === false && to2.place.x === 400 && q(to2.want) === q(to2.expected)
       && reset.c?.action === 'resetPlace' && reset.display === '1' && isDeepStrictEqual(reset.place, { ...defaultPlace(), bounds: ds[0].bounds }) && q(reset.want) === q(reset.expected),
       'move-to-menu', { to2, reset });
+
+    // ---- Task 26a: a full landscape place puts the panel over the island, anchored as its right column (spec §6); the
+    // DOM follows main's rects (fed through the renderer's real path), the grip on the column's left edge ----
+    {
+      const g0 = await js('__t.geometry()'), sn = await fromMain();
+      const gx = geometry({ ...sn.layout, display: '2', places: { 2: { preset: 'full' } } }, ds, ds[0].id, need0, { figureH, size: sn.ui.villagerSize });
+      const { island: ii, panel: pp } = gx;
+      await js('__t.panel(true)');
+      await js(`__t.setGeometry(${q({ island: ii, panel: pp, side: gx.side, over: gx.over, dock: gx.dock, full: gx.full, scaleFactor: gx.scaleFactor })})`);
+      await sleep(300);
+      const dom = await js(`(() => { const f = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+        return { panel: f('#panel'), grip: f('#grip'), over: document.body.classList.contains('over'), side: document.body.dataset.side }; })()`);
+      const near = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
+      check(gx.full && gx.over && gx.side === 'right' && pp.x + pp.width === ii.x + ii.width && pp.y === ii.y && pp.height === ii.height
+        && pp.width === Math.min(960, Math.round(ii.width / 2)) && near(dom.panel, pp) && dom.over && dom.side === 'right'
+        && Math.abs(dom.grip.x - pp.x) < 1 && dom.grip.width === 6 && Math.abs(dom.grip.height - pp.height) < 1,
+        'over-island-anchor', { island: ii, panel: pp, side: gx.side, dom });
+      await js(`__t.setGeometry(${q(g0)})`); await sleep(200);
+    }
 
     // ---- Task 23b: confirm is async in main; the driver's canned answers ----
     const g1 = (await fromMain()).groups[0].id;

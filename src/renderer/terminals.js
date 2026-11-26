@@ -26,7 +26,7 @@ export function init(o) {
 
 export const active = () => activeId;
 export const view = (id) => views.get(id);
-// ponytail: nothing calls it since the divider went inert (Task 24); kept for Task 26b's panel grip (the size applies on release)
+// ponytail: nothing calls it while the grip is inert (Tasks 24-26a); kept for Task 26b's grip (the size applies on release)
 export const setDragging = (b) => { dragging = !!b; if (!dragging) fitVisible(); };
 export const focusActive = () => views.get(activeId)?.term.focus();
 
@@ -120,24 +120,40 @@ function onKey(v, ev) {
   return true;
 }
 
+// the ONE WebGL context lives on the active view only while the panel shows (overlay spec §7, §12: closed or hidden =
+// no context; the terminals keep reading through xterm's model). gl = the panel allows it
+let gl = false;
+function load(v) {
+  if (!v || v.webgl) return;
+  let w = null;
+  try {
+    w = new WebglAddon.WebglAddon();
+    w.onContextLoss(() => { w.dispose(); if (v.webgl === w) v.webgl = null; });
+    v.term.loadAddon(w); v.webgl = w;
+  } catch (e) { w?.dispose(); console.warn(`webgl-fail ${e.message}`); } // falls back to the DOM renderer
+}
+function unload(v) { v?.webgl?.dispose(); if (v) v.webgl = null; }
+// the panel opened (or came back from hidden): the context on `id` (the active view). show() on an already-active id
+// never recreates it, so open/close call these directly
+export function attachGL(id = activeId) { gl = true; load(views.get(id)); }
+export function detachGL() { gl = false; unload(views.get(activeId)); }
+export const glCount = () => [...views.values()].filter((v) => v.webgl).length;
+
 // switch = hide + show + move the WebGL context, all in one frame. Never scrolls, never resizes (spec §4.1)
 export function show(id) {
   const v = views.get(id);
   if (!v) return;
   if (activeId !== id) {
     const a = views.get(activeId);
-    if (a) { a.el.style.display = 'none'; a.webgl?.dispose(); a.webgl = null; }
+    if (a) { a.el.style.display = 'none'; unload(a); }
     activeId = id;
     v.el.style.display = '';
-    let w = null;
-    try {
-      w = new WebglAddon.WebglAddon();
-      w.onContextLoss(() => { w.dispose(); if (v.webgl === w) v.webgl = null; });
-      v.term.loadAddon(w); v.webgl = w;
-    } catch (e) { w?.dispose(); console.warn(`webgl-fail ${e.message}`); } // falls back to the DOM renderer
+    if (gl) load(v);
     api.send('focus', id);
   }
-  // the first size was measured with the DOM renderer; WebGL rounds cells differently: fit once for real
+  // the first size was measured with the DOM renderer; WebGL rounds cells differently: fit once for real.
+  // ponytail: a view first fitted with the panel closed (DOM renderer) keeps that size when WebGL attaches on open
+  // (opening never resizes, spec §7); the next real resize refits it
   if (!fitted) fitVisible();
   v.term.focus();
 }
@@ -161,7 +177,7 @@ export function fitVisible() {
 export function dispose(id) {
   const v = views.get(id);
   if (!v) return;
-  v.webgl?.dispose();
+  unload(v);
   v.term.dispose();
   v.el.remove();
   views.delete(id);

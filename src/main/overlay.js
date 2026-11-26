@@ -30,16 +30,22 @@ export function dropPlace(layout, displays, primaryId, island) {
   return { key: p.key, edge: p.docked ? dock(r.display) : null, place: placeFor(r, { docked: p.docked, x: p.x, y: p.y }) };
 }
 
-// the clip (gate G13), relative to the window: the island and the open panel (until Task 26a the panel is always open).
-// Beside: the island grows across the gap to the panel, where the hover tooltip and the dock settle draw. Full: the
-// whole window. ponytail: Task 26a's closed panel must keep a tooltip margin on that side, or the tooltip gets cut
-export function shapeOf(g) {
+// the margin past the island's edge where the hover tooltip (above the heads on a bottom dock, under the feet on a top
+// one) and the 2-frame dock settle draw. ponytail: a fixed 48 DIP (a tooltip is ~26 tall + its 4 px gap, over a head
+// near the edge); measure the renderer's tooltip if a villager ever walks closer to the edge. Vertical only: a tooltip
+// that sticks out sideways past the island is cut (as before Task 26a)
+export const TIP = 48;
+
+// the clip (gate G13), relative to the window: the island grown by TIP on the tooltip's side (clamped to the window),
+// plus the panel while it is open (it covers the gap to the island beside it). The same in the `over` case: with the
+// panel closed nothing else covers a tooltip there. Full: the whole window
+export function shapeOf(g, open = true) {
   const { island: i, panel: p } = g;
   if (g.full) return [{ x: 0, y: 0, width: g.want.width, height: g.want.height }];
-  if (g.over) return [i, p];
-  const top = g.side === 'up' ? Math.min(i.y, p.y + p.height) : i.y;
-  const end = g.side === 'down' ? Math.max(i.y + i.height, p.y) : i.y + i.height;
-  return [{ x: i.x, y: top, width: i.width, height: end - top }, p];
+  const top = g.dock === 'top' ? i.y : Math.max(0, i.y - TIP);
+  const end = g.dock === 'top' ? Math.min(g.want.height, i.y + i.height + TIP) : i.y + i.height;
+  const grown = { x: i.x, y: top, width: i.width, height: end - top };
+  return open ? [grown, p] : [grown];
 }
 
 // one 16 ms tick of the island drag: follow the cursor while the button is held; a release the renderer never reported

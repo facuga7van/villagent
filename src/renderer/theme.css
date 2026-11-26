@@ -3,7 +3,7 @@
 :root {
   --bg:          #181425;  /* terminal, title bar, strip */
   --surface:     #262b44;  /* hover, tooltip, rename input */
-  --border:      #3a4466;  /* divider, 1 px lines */
+  --border:      #3a4466;  /* the grip, 1 px lines */
   --dim:         #5a6988;  /* separators only: 3:1, never body text */
   --muted:       #8b9bb4;
   --text:        #c0cbdc;

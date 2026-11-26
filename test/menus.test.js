@@ -6,7 +6,7 @@ import { PALETTE } from '../src/shared/palette.js';
 const D = (o = {}) => ({
   groups: [{ id: 'g1', name: 'Personal', color: PALETTE[0], order: 0 }, { id: 'g2', name: 'A&B', color: PALETTE[1], order: 1 }],
   terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'D:/code/x' }, { id: 't2', group: 'g1', order: 1, cwd: 'D:/code/y' }],
-  layout: { village: 'bottom' }, ui: { muted: false, recentCwds: [] }, ...o,
+  layout: {}, ui: { muted: false, recentCwds: [] }, ...o,
 });
 const labels = (items) => items.map((i) => i.label ?? '-');
 
@@ -36,9 +36,9 @@ test('terminal menu: Mover a lists the other groups only', () => {
   assert.equal(build('nope', null, D(), ''), null);
 });
 
-test('island menu shows the other village side and the other sound state', () => {
-  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Aldea arriba', 'Silenciar', '-', 'Mover a', 'Volver al lugar por defecto']);
-  assert.deepEqual(labels(build('island', null, D({ layout: { village: 'top' }, ui: { muted: true } }), '')).slice(0, 3), ['Nuevo grupo', 'Aldea abajo', 'Activar sonido']);
+test('island menu shows the other sound state; no "Aldea arriba/abajo" (the taskbar side decides, overlay spec §11)', () => {
+  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Silenciar', '-', 'Mover a', 'Volver al lugar por defecto']);
+  assert.deepEqual(labels(build('island', null, D({ ui: { muted: true } }), '')).slice(0, 2), ['Nuevo grupo', 'Activar sonido']);
 });
 
 test('island menu: Mover a lists every display (n · physical size · principal), the current one checked', () => {

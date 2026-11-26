@@ -24,7 +24,7 @@ export function init({ model, onChange, actions }) {
   // non-focusable spans; app.js's document mousedown guard keeps the keyboard in the terminal
   root.addEventListener('click', (e) => {
     const m = e.target.closest('.mark');
-    if (m) actions.goId(m.dataset.id);
+    if (m) actions.pick(m.dataset.id); // open / switch / close / focus, like its villager (spec §7)
     else if (e.target.closest('.pend.some')) actions.next(); // the count never scrolls away: it reaches hidden attn marks too
   });
   row.addEventListener('wheel', (e) => { row.scrollLeft += e.deltaY; }, { passive: true }); // overflow: the vertical wheel scrolls sideways (deltaX is native)

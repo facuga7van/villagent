@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, fakeDisplays, geometry, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto } from '../src/main/overlay.js';
+import { control, fakeDisplays, geometry, placeFor, dropPlace, shapeOf, TIP, dragTick, setRect, clampInto } from '../src/main/overlay.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace } from '../src/main/placement.js';
 import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
@@ -277,20 +277,29 @@ test('dropPlace: the display under the island, that display\'s own place moved t
   assert.deepEqual(dropPlace(layout, ds, 1, isl(-900, -900)).place, { docked: false, x: 0, y: 0, preset: 'grande', panel: { w: 1, h: 0.5 }, bounds: ds[0].bounds });
 });
 
-test('shapeOf: the island grown across the gap to the panel (the tooltip sits there), and the panel; full = the window', () => {
+test('shapeOf: the island grown by the tooltip margin on the side the tooltip and the settle draw (away from the dock), plus the panel while it is open; full = the window', () => {
   const ds = fakeDisplays(V2);
-  const up = geometry(lay(), ds, 1, NEED23, SC23); // vertical Normal: the panel above the island
+  const up = geometry(lay(), ds, 1, NEED23, SC23); // vertical Normal, bottom dock: the panel above the island, the tooltip above heads
   assert.equal(up.side, 'up');
-  const pb = up.panel.y + up.panel.height;
-  assert.deepEqual(shapeOf(up), [{ x: up.island.x, y: pb, width: up.island.width, height: up.island.y + up.island.height - pb }, up.panel]);
+  const i = up.island, grown = { x: i.x, y: i.y - TIP, width: i.width, height: i.height + TIP };
+  assert.ok(TIP >= 8 && grown.y < up.panel.y + up.panel.height, 'the margin covers the gap to the panel');
+  assert.deepEqual(shapeOf(up, true), [grown, up.panel]);
+  assert.deepEqual(shapeOf(up), [grown, up.panel]); // open is the default
+  assert.deepEqual(shapeOf(up, false), [grown]); // closed: the margin stays, or a tooltip over a head near the edge is cut
   const down = geometry(lay({ display: '2', places: { 2: { preset: 'chica' } } }), ds, 1, NEED23, SC23); // top dock: the panel below
   assert.equal(down.side, 'down');
-  assert.deepEqual(shapeOf(down), [{ ...down.island, height: down.panel.y - down.island.y }, down.panel]);
+  const d = down.island, dg = { ...d, height: d.height + TIP }; // the tooltip under the feet
+  assert.deepEqual(shapeOf(down, true), [dg, down.panel]);
+  assert.deepEqual(shapeOf(down, false), [dg]);
+  // over (no side with 320 DIP): the same margin, clamped to the window; closed, nothing covers it but the margin
   const over = geometry(lay(), ds, 1, { minW: 360, minH: 800 }, SC23);
   assert.ok(over.over);
-  assert.deepEqual(shapeOf(over), [over.island, over.panel]);
+  const o = over.island, top = Math.max(0, o.y - TIP), og = { x: o.x, y: top, width: o.width, height: o.y + o.height - top };
+  assert.deepEqual(shapeOf(over, true), [og, over.panel]);
+  assert.deepEqual(shapeOf(over, false), [og]);
+  assert.ok(og.y >= 0 && og.y + og.height <= over.want.height);
   const full = geometry(lay({ display: '2', places: { 2: { preset: 'full' } } }), ds, 1, NEED23, SC23);
-  assert.deepEqual(shapeOf(full), [{ x: 0, y: 0, width: full.want.width, height: full.want.height }]);
+  for (const open of [true, false]) assert.deepEqual(shapeOf(full, open), [{ x: 0, y: 0, width: full.want.width, height: full.want.height }]);
 });
 
 test('placeFor: setPlace writes the whole place, never the bare partial, with the display\'s bounds', () => {
