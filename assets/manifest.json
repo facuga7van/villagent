@@ -27,6 +27,7 @@
     "frame": { "w": 96, "h": 64 },
     "anchor": { "x": 48, "y": 39 },
     "hitbox": { "x": 40, "y": 18, "w": 17, "h": 22 },
+    "figureH": 18,
     "layers": ["base", "{hair}", "tools"],
     "anims": {
       "idle": { "path": "Characters/Human/IDLE/{layer}_idle_strip9.png", "frames": 9 },

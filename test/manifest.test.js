@@ -29,3 +29,8 @@ test('strips point at sheets, sprites at the tileset, frames fit the anchor and 
   assert.ok(a.x < f.w && a.y < f.h && h.x + h.w <= f.w && h.y + h.h <= f.h);
   for (const a2 of Object.values(M.human.anims)) assert.ok(a2.path.includes('{layer}') && a2.frames >= 4, a2.path); // walk cycles: 4+ frames
 });
+
+test('human.figureH is the drawn villager height the scale uses, inside the padded hitbox', () => {
+  assert.equal(M.human.figureH, 18);
+  assert.ok(M.human.figureH <= M.human.hitbox.h);
+});
