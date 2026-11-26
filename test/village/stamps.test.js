@@ -11,9 +11,21 @@ const each = (f) => { for (const s of catalog) f(s); };
 const PROFILES = ['deep', 'shallow'];
 
 test('the catalog has the four mockup neighborhoods, frozen', () => {
-  assert.deepEqual(catalog.map((s) => s.type).sort(), ['correo', 'deposito', 'forja', 'granja']);
+  for (const id of ['granja.casona', 'deposito.galpon-adelante', 'forja.taller-y-casita', 'correo.casita-y-huerta']) assert.ok(catalog.some((s) => s.id === id), id);
   assert.ok(Object.isFrozen(catalog) && Object.isFrozen(catalog[0]) && Object.isFrozen(catalog[0].buildings[0].door));
   assert.equal(new Set(catalog.map((s) => s.id)).size, catalog.length);
+});
+
+// spec §13: 3-4 per type, with variety; one of them compact (Task 41b: one small building, one yard piece, w <= 71)
+const DONE = ['granja', 'deposito', 'forja'];
+test('every finished type has 3-4 stamps, one of them compact, no two alike', () => {
+  for (const type of DONE) {
+    const S = catalog.filter((s) => s.type === type);
+    assert.ok(S.length >= 3 && S.length <= 4, `${type}: ${S.length} stamps`);
+    assert.ok(S.some((s) => s.w <= 71 && s.buildings.length === 1), `${type}: no compact stamp`);
+    const look = (s) => s.buildings.map((b) => `${b.name}@${b.y > 0 ? 'front' : 'back'}`).sort().join() + '|' + s.pens.length + '|' + s.crops.length;
+    assert.equal(new Set(S.map(look)).size, S.length, `${type}: two stamps with the same buildings and yard`);
+  }
 });
 
 test('every stamp validates with zero violations, in both profiles', () => {
@@ -132,4 +144,17 @@ test('validate names the profile and the rule of a broken stamp', () => {
   const bad = { ...s, parts: [...s.parts, { name: 'prop.barrel', x: s.buildings[1].door.x, y: s.buildings[1].y + 8 }] };   // a barrel in an apron
   const v = validate(bad, measure);
   assert.ok(v.some((x) => x.profile === 'deep' && x.rule === 'doors'), JSON.stringify(v));
+});
+
+test("validate: a door apron that the stamp's own paths do not reach is a violation", () => {
+  const s = catalog.find((x) => x.id === 'deposito.galpon-adelante');
+  const cut = { ...s, paths: s.paths.filter((p) => !(p.end.kind === 'door')) };   // the L link to the front door
+  const v = validate(cut, measure);
+  assert.ok(v.some((x) => x.profile === 'deep' && x.rule === 'doors' && /not on the path network/.test(x.msg)), JSON.stringify(v));
+});
+
+test('validate: a sleeper lies beside its door, never on a path (it would read as a blocked road)', () => {
+  const s = catalog.find((x) => x.id === 'forja.taller-y-casita'), p = s.paths[0];
+  const bad = { ...s, sleep: [{ x: p.x + 8, y: p.y + 6, facing: 'right' }] };
+  assert.ok(validate(bad, measure).some((x) => x.rule === 'spots' && /on a path/.test(x.msg)));
 });

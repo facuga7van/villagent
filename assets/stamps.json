@@ -33,12 +33,12 @@
         { "x": 18, "y": 76, "w": 26, "h": 16, "far": "right", "end": { "kind": "door", "ref": 0 } }
       ],
       "pens": [{ "x": 20, "y": -50, "cols": 3, "rows": 3, "gate": { "side": "bottom", "col": 1 }, "animals": ["sheep", "sheep"] }],
-      "parts": [{ "name": "prop.crates1", "x": 61, "y": 98 }],
+      "parts": [{ "name": "prop.barrelA", "x": 62, "y": -54, "only": "deep" }, { "name": "prop.barrelB", "x": 50, "y": -55, "only": "deep" }],
       "spots": [
         { "x": 10, "y": -28, "side": "right", "kind": "road" },
         { "x": 10, "y": 48, "side": "right", "kind": "road" }
       ],
-      "sleep": [{ "x": 16, "y": 78, "facing": "right", "on": 0, "only": "deep" }, { "x": 56, "y": -12, "facing": "left", "only": "shallow" }]
+      "sleep": [{ "x": 55, "y": 79, "facing": "left", "on": 0, "only": "deep" }, { "x": 56, "y": -12, "facing": "left", "only": "shallow" }]
     },
     {
       "id": "forja.taller-y-casita", "type": "forja", "w": 84, "back": 78, "front": 82,
@@ -88,6 +88,184 @@
         { "x": 58, "y": 20, "side": "left", "kind": "street", "only": "shallow" }
       ],
       "sleep": [{ "x": 22, "y": -14, "facing": "right", "on": 0 }]
+    },
+{
+      "id": "granja.casona-sola", "type": "granja", "w": 112, "back": 76, "front": 84,
+      "buildings": [
+        { "name": "bld.flat-4x2.{roof}", "x": 64, "y": -14, "main": true, "wall": "wdww", "cross": [3], "door": { "side": "front", "x": 56 } }
+      ],
+      "paths": [
+        { "x": 48, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } },
+        { "x": 60, "y": 16, "w": 16, "h": 40, "end": { "kind": "gate", "ref": 0 } }
+      ],
+      "pens": [{ "x": 60, "y": 48, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 0 }, "animals": ["sheep", "sheep"] }],
+      "parts": [
+        { "name": "part.chimney2", "x": 92, "y": -14, "lift": 14, "on": 0, "smoke": true },
+        { "name": "tree.pine", "x": 12, "y": -24 },
+        { "name": "prop.bushRed", "x": 44, "y": 66 },
+        { "name": "flat.daisy", "x": 20, "y": 70 }
+      ],
+      "spots": [
+        { "x": 20, "y": 46, "side": "right", "kind": "yard" },
+        { "x": 40, "y": 86, "side": "right", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 38, "y": -11, "facing": "right", "on": 0 }]
+    },
+    {
+      "id": "granja.huerta-y-chiquero", "type": "granja", "w": 112, "back": 76, "front": 90,
+      "buildings": [
+        { "name": "bld.flat-2x2.{roof}", "x": 80, "y": -18, "main": true, "wall": "dw", "cross": [1], "door": { "side": "front", "x": 72 } }
+      ],
+      "paths": [
+        { "x": 64, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } },
+        { "x": 76, "y": 16, "w": 16, "h": 40, "end": { "kind": "gate", "ref": 0 } }
+      ],
+      "pens": [{ "x": 60, "y": 48, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 1 }, "animals": ["pig", "chicken"] }],
+      "parts": [
+        { "name": "part.chimney1", "x": 94, "y": -18, "lift": 14, "on": 0, "smoke": true },
+        { "name": "prop.bushS", "x": 30, "y": -44 },
+        { "name": "flat.tuft2", "x": 104, "y": 6 }
+      ],
+      "crops": [{ "x": 10, "y": 36, "w": 40, "kinds": ["cabbage", "carrot", "beetroot", "potato"] }],
+      "spots": [
+        { "x": 24, "y": 92, "side": "right", "kind": "yard" },
+        { "x": 24, "y": -8, "side": "right", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 50, "y": -14, "facing": "right", "on": 0 }]
+    },
+    {
+      "id": "granja.chacra", "type": "granja", "w": 70, "back": 76, "front": 84,
+      "buildings": [
+        { "name": "bld.hut-door.{roof}", "x": 40, "y": -18, "main": true, "door": { "side": "front", "x": 40 } }
+      ],
+      "paths": [
+        { "x": 32, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } },
+        { "x": 16, "y": 16, "w": 16, "h": 44, "end": { "kind": "gate", "ref": 0 } }
+      ],
+      "pens": [{ "x": 0, "y": 52, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 1 }, "animals": ["chicken", "chicken"] }],
+      "parts": [{ "name": "prop.bushS", "x": 60, "y": 50 }],
+      "crops": [{ "x": 8, "y": -40, "w": 14, "kinds": ["carrot"] }],
+      "spots": [
+        { "x": 40, "y": 30, "side": "left", "kind": "street" },
+        { "x": 60, "y": 80, "side": "left", "kind": "yard" },
+        { "x": 60, "y": 22, "side": "left", "kind": "street", "only": "shallow" }
+      ],
+      "sleep": [{ "x": 21, "y": -14, "facing": "right", "on": 0 }]
+    },
+    {
+      "id": "deposito.galpon-fondo", "type": "deposito", "w": 104, "back": 84, "front": 82,
+      "buildings": [
+        { "name": "bld.flat-3x2.{roof}", "x": 40, "y": -26, "main": true, "wall": "wdw", "cross": [0, 2], "door": { "side": "front", "x": 40 } }
+      ],
+      "paths": [{ "x": 32, "y": -26, "w": 16, "h": 26, "end": { "kind": "door", "ref": 0 } }],
+      "parts": [
+        { "name": "prop.pallet", "x": 88, "y": -26 },
+        { "name": "prop.barrelA", "x": 80, "y": -6 },
+        { "name": "prop.barrelB", "x": 93, "y": -5 },
+        { "name": "prop.crates3", "x": 80, "y": 52 },
+        { "name": "prop.barrelA", "x": 56, "y": 50 }
+      ],
+      "spots": [
+        { "x": 24, "y": 64, "side": "right", "kind": "yard" },
+        { "x": 14, "y": 4, "side": "right", "kind": "street" },
+        { "x": 88, "y": 84, "side": "left", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 56, "y": -22, "facing": "left", "on": 0 }]
+    },
+    {
+      "id": "deposito.galpon-y-corral", "type": "deposito", "w": 96, "back": 76, "front": 80,
+      "buildings": [
+        { "name": "bld.flat-2x2.{roof}", "x": 28, "y": -18, "main": true, "wall": "wd", "cross": [0], "door": { "side": "front", "x": 36 } }
+      ],
+      "paths": [
+        { "x": 28, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } },
+        { "x": 28, "y": 16, "w": 16, "h": 36, "end": { "kind": "gate", "ref": 0 } }
+      ],
+      "pens": [{ "x": 28, "y": 44, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 0 }, "animals": ["sheep", "sheep"] }],
+      "parts": [
+        { "name": "prop.crates1", "x": 60, "y": -18 },
+        { "name": "prop.crates2", "x": 76, "y": -20 },
+        { "name": "prop.ladder", "x": 88, "y": -6 }
+      ],
+      "spots": [
+        { "x": 86, "y": 40, "side": "left", "kind": "yard" },
+        { "x": 12, "y": 60, "side": "right", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 18, "y": -14, "facing": "right", "on": 0 }]
+    },
+    {
+      "id": "deposito.cobertizo", "type": "deposito", "w": 56, "back": 76, "front": 82,
+      "buildings": [
+        { "name": "bld.flat-1x2.{roof}", "x": 24, "y": -18, "main": true, "wall": "d", "cross": [0], "door": { "side": "front", "x": 24 } }
+      ],
+      "paths": [{ "x": 16, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } }],
+      "parts": [
+        { "name": "prop.crates2", "x": 46, "y": 48 },
+        { "name": "prop.barrelA", "x": 46, "y": 64 }
+      ],
+      "spots": [
+        { "x": 16, "y": 40, "side": "right", "kind": "yard" },
+        { "x": 34, "y": 84, "side": "right", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 42, "y": -14, "facing": "left", "on": 0 }]
+    },
+    {
+      "id": "forja.taller-grande", "type": "forja", "w": 100, "back": 76, "front": 82,
+      "buildings": [
+        { "name": "bld.flat-3x2.{roof}", "x": 56, "y": -14, "main": true, "wall": "wwd", "cross": [0], "door": { "side": "front", "x": 72 } }
+      ],
+      "paths": [{ "x": 64, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }],
+      "parts": [
+        { "name": "part.chimney3", "x": 34, "y": -14, "lift": 14, "on": 0, "smoke": true },
+        { "name": "tree.pine", "x": 12, "y": -30 },
+        { "name": "prop.log", "x": 14, "y": -20 },
+        { "name": "prop.stump", "x": 12, "y": -4 },
+        { "name": "prop.anvil", "x": 55, "y": 46 },
+        { "name": "prop.oreIron", "x": 86, "y": 50 },
+        { "name": "prop.campfire", "x": 16, "y": 76 }
+      ],
+      "spots": [
+        { "x": 36, "y": 46, "side": "right", "kind": "yard" },
+        { "x": 90, "y": 4, "side": "left", "kind": "street" },
+        { "x": 70, "y": 84, "side": "right", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 54, "y": -10, "facing": "right", "on": 0 }]
+    },
+    {
+      "id": "forja.fragua-al-aire", "type": "forja", "w": 100, "back": 76, "front": 82,
+      "buildings": [
+        { "name": "bld.hut-door.{roof}", "x": 24, "y": -18, "main": true, "door": { "side": "front", "x": 24 } }
+      ],
+      "paths": [{ "x": 16, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } }],
+      "parts": [
+        { "name": "prop.forge", "x": 60, "y": -14 },
+        { "name": "prop.trough", "x": 84, "y": -12 },
+        { "name": "prop.anvil", "x": 43, "y": 48 },
+        { "name": "prop.oreGold", "x": 86, "y": 52 },
+        { "name": "prop.stump", "x": 50, "y": 80 }
+      ],
+      "spots": [
+        { "x": 24, "y": 48, "side": "right", "kind": "yard" },
+        { "x": 86, "y": 84, "side": "left", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 42, "y": -14, "facing": "left", "on": 0 }]
+    },
+    {
+      "id": "forja.yunque", "type": "forja", "w": 64, "back": 76, "front": 82,
+      "buildings": [
+        { "name": "bld.flat-1x2.{roof}", "x": 20, "y": -14, "main": true, "wall": "d", "door": { "side": "front", "x": 20 } }
+      ],
+      "paths": [{ "x": 12, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }],
+      "parts": [
+        { "name": "part.chimney3", "x": 30, "y": -14, "lift": 14, "on": 0, "smoke": true },
+        { "name": "prop.forgeB", "x": 56, "y": -10 },
+        { "name": "prop.anvil", "x": 44, "y": 40 }
+      ],
+      "spots": [
+        { "x": 22, "y": 40, "side": "right", "kind": "yard" },
+        { "x": 48, "y": 84, "side": "left", "kind": "yard" }
+      ],
+      "sleep": [{ "x": 39, "y": -10, "facing": "left", "on": 0 }]
     }
   ]
 }

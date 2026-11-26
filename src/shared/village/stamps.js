@@ -102,6 +102,9 @@ function violations(e, sil, measure) {
     const at = { x: p.x, y: p.y, w: 1, h: 1 };
     if (e.pens.some((q) => hit(at, q.rect)) || F.some((o) => hit(at, grow(o.footprint, 2)))) out.push({ rule: 'spots', msg: `(${p.x},${p.y}) stands in a pen or on a footprint` });
   }
+  // a sleeper lies beside its door, off the road: one on a path hides the way to the door it sleeps by
+  const roads = layoutOf(e, sil).paths;
+  for (const p of e.sleep) if (roads.some((r) => hit(boxAt(FEET, p.x, p.y), r))) out.push({ rule: 'spots', msg: `sleeper (${p.x},${p.y}) on a path` });
   return out;
 }
 
