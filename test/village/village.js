@@ -13,11 +13,12 @@ export const FACU = {
 
 // A rough assembly of Tasks 40-43 (lots, stamps, island, paths) for the tests and the throwaway renders, until Task 47a's
 // generate(). Not the generator: no labels, regions, fill or density, and what gets dropped is only filtered out.
-import { widths, pickStamp, depths, core, restamp } from '../../src/shared/village/lots.js';
+import { widths, pickStamp, depths, core, restamp, span } from '../../src/shared/village/lots.js';
 import { expand, at, SHALLOW } from '../../src/shared/village/stamps.js';
 import { silhouette, flatten } from '../../src/shared/village/island.js';
 import { branches, exits } from '../../src/shared/village/paths.js';
-import { boxAt, BUBBLE } from '../../src/shared/village/geom.js';
+import { boxAt, BUBBLE, BODY } from '../../src/shared/village/geom.js';
+import { check } from '../../src/shared/village/invariants.js';
 import { measure } from './measure.js';
 
 const sprite = (o) => {
@@ -28,16 +29,18 @@ const sprite = (o) => {
 export function village(groups, counts, W, H, seed = 7) {
   const deep = H >= 240, profile = deep ? 'deep' : 'shallow';
   const picked = widths(groups, counts, W).map((lot, i) => ({ group: lot.group, lot, color: groups[i].color, stamp: pickStamp(groups[i], lot, seed, catalog) })).filter((p) => p.stamp);
-  const D = depths(picked, seed, profile, measure);
-  const cols = Math.floor((W - 8) / 16), x0 = (W - 16 * cols) >> 1, yb = H - (deep ? 34 : 18), rows = Math.floor((yb - 14) / 16), top = yb - 16 * rows;
+  const { cols, x0 } = span(W), yb = H - (deep ? 34 : 18), rows = Math.floor((yb - 14) / 16), top = yb - 16 * rows;
+  const ys = deep ? Math.min(top + ((16 * rows - 16) >> 1), yb - 16 - Math.max(...picked.map((p) => p.stamp.front))) : yb - 16 - SHALLOW.front;
+  // the top row stays clear: at the island's ends its cell is a diagonal corner
+  const D = depths(picked, seed, profile, measure, { back: ys - top - 12, front: yb - 16 - ys });
   const E = picked.map((p, i) => expand(deep ? restamp(p.stamp, D[i]) : p.stamp, measure, p.color, profile));
-  const ys = deep ? Math.min(top + ((16 * rows - 16) >> 1), yb - 16 - Math.max(...E.map((e) => e.front))) : yb - 16 - SHALLOW.front;
   const placed = picked.map((p, i) => ({ group: p.group, x: core(p.lot, p.stamp, seed), y: ys, e: E[i] }));
   let sil = silhouette(cols, rows, seed, { profile, x0, yb });
   const A = placed.map((p) => at(p.e, p.x, p.y, p.group));
   const toTop = (r) => ({ ...r, y: top, h: r.y + r.h - top });   // a way out to the back edge: the ground under it is kept
   sil = flatten(sil, [
-    ...A.flatMap((a) => a.objects.map(sprite)), ...A.flatMap((a) => a.spots.map((s) => boxAt(BUBBLE, s.x, s.y))),
+    ...A.flatMap((a) => a.objects.map(sprite)), ...A.flatMap((a) => a.spots.flatMap((s) => [boxAt(BUBBLE, s.x, s.y), boxAt(BODY, s.x, s.y)])),
+    ...A.flatMap((a) => a.sleep.map((s) => boxAt(BODY, s.x, s.y))),
     ...A.flatMap((a) => a.paths.filter((p) => p.far !== 'bottom' || p.end.kind !== 'edge').map((p) => (p.end.kind === 'edge' ? toTop(p) : p))),
     ...exits(placed, sil, seed).filter((x) => x.far === 'top').map((x) => toTop({ x: x.x, y: ys, w: 16, h: 0 })),
   ]);
@@ -47,3 +50,7 @@ export function village(groups, counts, W, H, seed = 7) {
     objects: A.flatMap((a) => a.objects).filter(live), pens: A.flatMap((a) => a.pens).filter((p) => !gone.has(p.id)),
     decals: A.flatMap((a) => a.decals), spots: A.flatMap((a) => a.spots), sleep: A.flatMap((a) => a.sleep) };
 }
+
+// check() of an assembled village: no labels yet, and one walk region over everything until regions exist (Task 45)
+export const checkAll = (L) => check({ ...L, labels: [], lots: [{ group: 'all', sleep: L.sleep }],
+  walkAreas: { all: { rects: [{ x: -1e4, y: -1e4, w: 2e4, h: 2e4 }], spots: L.spots } } }, measure);

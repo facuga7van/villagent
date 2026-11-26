@@ -1,44 +1,72 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { widths, minWidth, pickStamp, depths, core, restamp, BACK, FRONT } from '../../src/shared/village/lots.js';
+import { widths, minWidth, pickStamp, depths, core, restamp, span, BACK, FRONT } from '../../src/shared/village/lots.js';
 import { expand, validate } from '../../src/shared/village/stamps.js';
 import { BUILDINGS, PALETTE } from '../../src/shared/palette.js';
 import { measure } from './measure.js';
-import { catalog, FACU } from './village.js';
+import { catalog, FACU, village, checkAll } from './village.js';
 
 const { groups, counts } = FACU;
 const ones = (n) => Array.from({ length: n }, (_, i) => ({ id: `n${i}`, building: BUILDINGS[i % 8] }));
 const pickAll = (gs, cs, w, seed = 7) => widths(gs, cs, w).map((l, i) => ({ ...l, stamp: pickStamp(gs[i], l, seed, catalog) }));
 const mainOf = (stamp) => stamp.buildings.findIndex((b) => b.main);
 
-test("widths: Facu's 4 groups at 360 are 132/72/84/72, at 640 the same order and every lot wider", () => {
+// the lots cover the island, not the window: 22 columns from x 4 at 360, 39 from x 8 at 640
+test("widths: Facu's 4 groups at 360 are 128/72/80/72, at 640 the same order and every lot wider", () => {
   const a = widths(groups, counts, 360), b = widths(groups, counts, 640);
-  [132, 72, 84, 72].forEach((w, i) => assert.ok(Math.abs(a[i].w - w) <= 1, `lot ${i}: ${a[i].w}`));
+  assert.deepEqual([span(360), span(640)], [{ x0: 4, cols: 22 }, { x0: 8, cols: 39 }]);
+  [128, 72, 80, 72].forEach((w, i) => assert.ok(Math.abs(a[i].w - w) <= 1, `lot ${i}: ${a[i].w}`));
   assert.deepEqual(a.map((l) => l.group), ['g1', 'g2', 'g3', 'g4']);
   assert.deepEqual(b.map((l) => l.group), ['g1', 'g2', 'g3', 'g4']);
   for (const [i, l] of b.entries()) assert.ok(l.w >= a[i].w, `lot ${i}`);
   for (const L of [a, b]) {
-    assert.equal(L.reduce((s, l) => s + l.w, 0), L === a ? 360 : 640);
+    assert.equal(L.reduce((s, l) => s + l.w, 0), L === a ? 352 : 624);
+    assert.equal(L[0].x, L === a ? 4 : 8);
     L.forEach((l, i) => { assert.equal(l.tier, 'full'); if (i) assert.equal(l.x, L[i - 1].x + L[i - 1].w); });
   }
 });
 
-test('widths: 8 groups at 360 are all compact, 44-71 px', () => {
+test('widths: 8 groups at 360 are all compact, 44 px, and every one gets a stamp', () => {
   const L = widths(ones(8), {}, 360);
-  for (const l of L) { assert.equal(l.tier, 'compact'); assert.ok(l.w >= 44 && l.w < 72, `${l.w}`); }
-  assert.equal(L.reduce((s, l) => s + l.w, 0), 360);
+  for (const l of L) { assert.equal(l.tier, 'compact'); assert.equal(l.w, 44); }
+  assert.equal(L.reduce((s, l) => s + l.w, 0), 352);
+  for (let seed = 1; seed <= 20; seed++) ones(8).forEach((g, i) => assert.ok(pickStamp(g, L[i], seed, catalog), `${g.building} seed ${seed}`));
 });
 
-test("minWidth: Facu's 4 groups fit in 360, 8 groups of 1 need exactly 360", () => {
+test('pickStamp: a full lot never gets a 44 px stamp while a bigger one fits', () => {
+  for (let seed = 1; seed <= 40; seed++) for (const g of ones(8)) for (const w of [72, 100, 360]) assert.ok(pickStamp(g, { w }, seed, catalog).w > 44, `${g.building} ${w} seed ${seed}`);
+});
+
+test("check() is clean for 8 groups at 360 and for Facu's 4 groups at 360 (whatsnap's villagers inside the island)", () => {
+  const eight = ones(8), c8 = Object.fromEntries(eight.map((g, i) => [g.id, 1]));
+  for (const h of [176, 251, 326]) for (let seed = 1; seed <= 5; seed++) {
+    for (const [gs, cs] of [[eight, c8], [groups, counts]]) {
+      const L = village(gs.map((g, i) => ({ color: PALETTE[i], ...g })), cs, 360, h, seed);
+      assert.equal(L.placed.length, gs.length, `${gs.length} groups 360x${h} seed ${seed}: a lot without a stamp`);
+      assert.deepEqual(checkAll(L).map((v) => v.msg), [], `${gs.length} groups 360x${h} seed ${seed}`);
+    }
+  }
+});
+
+test("minWidth: Facu's 4 groups fit in 360, 8 groups of 1 need exactly 360; the lots always fit the island at minWidth", () => {
   assert.ok(minWidth(groups, counts) <= 360, `${minWidth(groups, counts)}`);
   assert.equal(minWidth(ones(8), Object.fromEntries(ones(8).map((g) => [g.id, 1]))), 360);
+  for (let n = 1; n <= 8; n++) for (let c = 0; c <= 9; c++) {
+    const gs = ones(n), cs = Object.fromEntries(gs.map((g, i) => [g.id, (c + i) % 10])), w = minWidth(gs, cs);
+    assert.ok(widths(gs, cs, w).every((l) => l.w >= 44), `${n} groups, counts from ${c}: ${w}`);
+  }
 });
 
-test('pickStamp: of its type; the same at 360, at 640 and with a 5th group', () => {
+// at 360 the lots are 128/72/80/72: a stamp wider than its lot there (casona is 132) gives way to the next that fits
+test('pickStamp: of its type; the same at 640 and 1024 and with a 5th group; at 360 only where the 640 one no longer fits', () => {
   const at = (gs, cs, w) => pickAll(gs, cs, w).map((l) => l.stamp?.id);
-  const a = at(groups, counts, 360), b = at(groups, counts, 640);
-  pickAll(groups, counts, 360).forEach((l, i) => { assert.equal(l.stamp.type, groups[i].building); assert.ok(l.stamp.w <= l.w); });
-  assert.deepEqual(a, b);
+  const b = at(groups, counts, 640);
+  pickAll(groups, counts, 360).forEach((l, i) => {
+    assert.equal(l.stamp.type, groups[i].building); assert.ok(l.stamp.w <= l.w);
+    const wide = catalog.find((s) => s.id === b[i]);
+    if (wide.w <= l.w) assert.equal(l.stamp, wide, groups[i].id);
+  });
+  assert.deepEqual(at(groups, counts, 1024), b);
   const five = [...groups, { id: 'g5', building: 'posada' }];
   assert.deepEqual(at(five, { ...counts, g5: 1 }, 640).slice(0, 4), b);
 });
@@ -68,6 +96,14 @@ test('depths: two neighbor lots never share a main-building depth (deep); every 
 test('depths: shallow puts the main building at 14 and the rest at 18, behind the street', () => {
   const L = pickAll(groups, counts, 360), D = depths(L, 7, 'shallow', measure);
   L.forEach((l, i) => l.stamp.buildings.forEach((b, k) => assert.equal(D[i][k], b.main ? -14 : -18)));
+});
+
+test('depths: a depth that needs more room than the island has is not offered', () => {
+  const L = pickAll(groups, counts, 640), room = { back: 76, front: 88 };
+  for (let seed = 1; seed <= 30; seed++) depths(L, seed, 'deep', measure, room).forEach((ys, i) => {
+    const s = L[i].stamp, t = restamp(s, Object.fromEntries(Object.entries(ys).filter(([k, y]) => y !== s.buildings[k].y)));
+    assert.ok(t.back <= Math.max(room.back, s.back) && t.front <= Math.max(room.front, s.front), `${s.id} seed ${seed}: ${JSON.stringify(ys)}`);
+  });
 });
 
 test('restamp: every catalog stamp stays legal at every depth depths() can give it', () => {

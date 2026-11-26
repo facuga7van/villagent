@@ -10,21 +10,28 @@ export const BACK = [-14, -18, -26], FRONT = [76, 92];
 const SHALLOW = { main: -14, other: -18 };   // = stamps.js SHALLOW: expand() puts them there itself
 const weight = (c) => 3 + c;
 
-// [{ group, x, w, tier }] across w: weight 3 + count, 72 px minimum; when even that overflows, the 44 px compact minimum
+// the island across a window w wide: whole 16 px columns, at least 4 px in from each side, centered
+export const span = (w) => { const cols = Math.floor((w - 8) / 16); return { x0: (w - 16 * cols) >> 1, cols }; };
+
+// [{ group, x, w, tier }] across the island (not the window): weight 3 + count, 72 px minimum; when even that
+// overflows, the 44 px compact minimum
 export function widths(groups, counts, w) {
-  const fill = (minZone) => zones(groups, counts, w, 0, { minZone, weight }).zones;
+  const { x0, cols } = span(w), fill = (minZone) => zones(groups, counts, 16 * cols, 0, { minZone, weight }).zones;
   let Z = fill(MIN);
-  if (Z.reduce((s, z) => s + z.w, 0) > w) Z = fill(COMPACT);
+  if (Z.reduce((s, z) => s + z.w, 0) > 16 * cols) Z = fill(COMPACT);
   // ponytail: one shared 44 px floor; a lot of 7+ terminals relies on its weight to reach its own compact minimum
-  return Z.map((z) => ({ group: z.id, x: z.x, w: z.w, tier: z.w < MIN ? 'compact' : 'full' }));
+  return Z.map((z) => ({ group: z.id, x: x0 + z.x, w: z.w, tier: z.w < MIN ? 'compact' : 'full' }));
 }
 
-export const minWidth = (groups, counts) => groups.reduce((s, g) => s + Math.max(COMPACT, 16 * Math.ceil((counts[g.id] ?? 0) / 3) + 12), 0) + 8;
+// the lots' compact minimums, rounded up to whole island columns, + the 8 px around the island
+export const minWidth = (groups, counts) => 16 * Math.ceil(groups.reduce((s, g) => s + Math.max(COMPACT, 16 * Math.ceil((counts[g.id] ?? 0) / 3) + 12), 0) / 16) + 8;
 
-// the first stamp of the group's own order of preference (drawn once) that fits the lot; null when none does
+// the first stamp of the group's own order of preference (drawn once) that fits the lot; null when none does.
+// The 44 px huts are for compact lots: a full lot takes one only when nothing bigger fits
 export function pickStamp(group, lot, seed, catalog) {
-  const own = catalog.filter((s) => s.type === group.building);
-  return shuffled(own, rngFor(seed, group.id, 'stamp')).find((s) => s.w <= lot.w && (s.needs?.clear ?? 0) <= lot.w) ?? null;
+  const order = shuffled(catalog.filter((s) => s.type === group.building), rngFor(seed, group.id, 'stamp'));
+  const fits = (s) => s.w <= lot.w && (s.needs?.clear ?? 0) <= lot.w;
+  return (lot.w >= MIN && order.find((s) => s.w > COMPACT && fits(s))) || order.find(fits) || null;
 }
 
 // the stamp with building i's foot at ys[i] (deep coordinates): what hangs on it moves along, its door path stretches
@@ -68,8 +75,9 @@ function options(stamp, i, measure) {
 
 // lots: [{ group, stamp }] in order -> per lot { [building index]: foot y }. Deep: drawn per building, re-drawn (next value
 // of its stream) while it equals the left neighbor's main depth, or the right neighbor's when that one has no choice.
-// Shallow: main 14, the rest 18 (spec §5.2)
-export function depths(lots, seed, profile, measure) {
+// Shallow: main 14, the rest 18 (spec §5.2). room = { back, front }: px the island has behind and in front of the street;
+// a depth that would make the stamp need more is not offered (its own depth always is)
+export function depths(lots, seed, profile, measure, room = { back: Infinity, front: Infinity }) {
   const out = [], mainOpts = lots.map(({ stamp }) => { const m = stamp.buildings.findIndex((b) => b.main); return m < 0 ? [] : options(stamp, m, measure); });
   let left;
   for (const [n, { group, stamp }] of lots.entries()) {
@@ -77,7 +85,7 @@ export function depths(lots, seed, profile, measure) {
     const ys = {};
     stamp.buildings.forEach((b, i) => {
       if (profile !== 'deep') { ys[i] = b.main ? SHALLOW.main : SHALLOW.other; return; }
-      const opt = options(stamp, i, measure);
+      const opt = options(stamp, i, measure).filter((y) => { if (y === b.y) return true; const t = restamp(stamp, { [i]: y }); return t.back <= room.back && t.front <= room.front; });
       if (!opt.length) { ys[i] = b.y; return; }
       const r = rngFor(seed, group, 'depth', i), draw = () => opt[Math.floor(r() * opt.length)];
       let y = draw();

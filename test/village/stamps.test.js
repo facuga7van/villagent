@@ -17,12 +17,16 @@ test('the catalog has the four mockup neighborhoods, frozen', () => {
   assert.equal(new Set(catalog.map((s) => s.id)).size, catalog.length);
 });
 
-// spec §13: 3-4 per type, with variety; one of them compact (Task 41b: one small building, one yard piece, w <= 71)
-test('every type has 3-4 stamps, one of them compact, no two alike', () => {
+// spec §13: 3-4 per type, with variety; one of them compact (Task 41b: one small building, one yard piece, w <= 71);
+// plus the 44 px one a compact lot always fits (8 groups in 360): one 32 px hut, two workspots, a sleeper
+test('every type has 3-4 stamps, one of them compact, plus its 44 px hut; no two alike', () => {
   for (const type of BUILDINGS) {
-    const S = catalog.filter((s) => s.type === type);
-    assert.ok(S.length >= 3 && S.length <= 4, `${type}: ${S.length} stamps`);
-    assert.ok(S.some((s) => s.w <= 71 && s.buildings.length === 1), `${type}: no compact stamp`);
+    const S = catalog.filter((s) => s.type === type), tiny = S.filter((s) => s.w <= 44);
+    assert.equal(tiny.length, 1, `${type}: one 44 px stamp`);
+    const [t] = tiny;
+    assert.ok(t.buildings.length === 1 && /^bld\.hut(-door)?\./.test(t.buildings[0].name) && t.spots.length >= 2 && t.sleep.length >= 1, t.id);
+    assert.ok(S.length - 1 >= 3 && S.length - 1 <= 4, `${type}: ${S.length - 1} stamps`);
+    assert.ok(S.some((s) => s.w > 44 && s.w <= 71 && s.buildings.length === 1), `${type}: no compact stamp`);
     const look = (s) => s.buildings.map((b) => `${b.name}@${b.y > 0 ? 'front' : 'back'}`).sort().join() + '|' + s.pens.length + '|' + s.crops.length + '|' + [...new Set(s.parts.map((q) => q.name))].sort().join();
     assert.equal(new Set(S.map(look)).size, S.length, `${type}: two stamps with the same buildings and yard`);
   }

@@ -661,6 +661,62 @@
       "id": "neighbor.flat-1x3", "role": "neighbor", "w": 48, "back": 90, "front": 8,
       "buildings": [{ "name": "bld.flat-1x3.{roof}", "x": 24, "y": -14, "wall": "d", "door": { "side": "front", "x": 24 } }],
       "paths": [{ "x": 16, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }]
+    },
+    {
+      "id": "granja.casita", "type": "granja", "w": 44, "back": 76, "front": 82,
+      "buildings": [{"name": "bld.hut-door.{roof}", "x": 19, "y": -18, "main": true, "door": {"side": "front", "x": 19}}],
+      "paths": [{"x": 11, "y": -18, "w": 16, "h": 18, "end": {"kind": "door", "ref": 0}}],
+      "spots": [{"x": 12, "y": 40, "side": "right", "kind": "yard"}, {"x": 30, "y": 72, "side": "left", "kind": "yard"}],
+      "sleep": [{"x": 35, "y": -14, "facing": "left", "on": 0}]
+    },
+    {
+      "id": "deposito.casita", "type": "deposito", "w": 44, "back": 76, "front": 82,
+      "buildings": [{"name": "bld.hut-door.{roof}", "x": 25, "y": -18, "main": true, "door": {"side": "front", "x": 25}}],
+      "paths": [{"x": 17, "y": -18, "w": 16, "h": 18, "end": {"kind": "door", "ref": 0}}],
+      "spots": [{"x": 32, "y": 40, "side": "left", "kind": "yard"}, {"x": 14, "y": 72, "side": "right", "kind": "yard"}],
+      "sleep": [{"x": 8, "y": -14, "facing": "right", "on": 0}]
+    },
+    {
+      "id": "forja.casita", "type": "forja", "w": 44, "back": 76, "front": 82,
+      "buildings": [{"name": "bld.hut-door.{roof}", "x": 19, "y": -18, "main": true, "door": {"side": "front", "x": 19}}],
+      "paths": [{"x": 11, "y": -18, "w": 16, "h": 18, "end": {"kind": "door", "ref": 0}}],
+      "spots": [{"x": 12, "y": 40, "side": "right", "kind": "yard"}, {"x": 30, "y": 72, "side": "left", "kind": "yard"}],
+      "sleep": [{"x": 35, "y": -14, "facing": "left", "on": 0}]
+    },
+    {
+      "id": "correo.casita", "type": "correo", "w": 44, "back": 76, "front": 82,
+      "buildings": [{"name": "bld.hut-door.{roof}", "x": 25, "y": -18, "main": true, "door": {"side": "front", "x": 25}}],
+      "paths": [{"x": 17, "y": -18, "w": 16, "h": 18, "end": {"kind": "door", "ref": 0}}],
+      "spots": [{"x": 32, "y": 40, "side": "left", "kind": "yard"}, {"x": 14, "y": 72, "side": "right", "kind": "yard"}],
+      "sleep": [{"x": 8, "y": -14, "facing": "right", "on": 0}]
+    },
+    {
+      "id": "molino.casita", "type": "molino", "w": 44, "back": 76, "front": 82,
+      "buildings": [{"name": "bld.hut-door.{roof}", "x": 19, "y": -18, "main": true, "door": {"side": "front", "x": 19}}],
+      "paths": [{"x": 11, "y": -18, "w": 16, "h": 18, "end": {"kind": "door", "ref": 0}}],
+      "spots": [{"x": 12, "y": 40, "side": "right", "kind": "yard"}, {"x": 30, "y": 72, "side": "left", "kind": "yard"}],
+      "sleep": [{"x": 35, "y": -14, "facing": "left", "on": 0}]
+    },
+    {
+      "id": "taller.casita", "type": "taller", "w": 44, "back": 76, "front": 82,
+      "buildings": [{"name": "bld.hut-door.{roof}", "x": 25, "y": -18, "main": true, "door": {"side": "front", "x": 25}}],
+      "paths": [{"x": 17, "y": -18, "w": 16, "h": 18, "end": {"kind": "door", "ref": 0}}],
+      "spots": [{"x": 32, "y": 40, "side": "left", "kind": "yard"}, {"x": 14, "y": 72, "side": "right", "kind": "yard"}],
+      "sleep": [{"x": 8, "y": -14, "facing": "right", "on": 0}]
+    },
+    {
+      "id": "posada.casita", "type": "posada", "w": 44, "back": 76, "front": 82,
+      "buildings": [{"name": "bld.hut-door.{roof}", "x": 19, "y": -18, "main": true, "door": {"side": "front", "x": 19}}],
+      "paths": [{"x": 11, "y": -18, "w": 16, "h": 18, "end": {"kind": "door", "ref": 0}}],
+      "spots": [{"x": 12, "y": 40, "side": "right", "kind": "yard"}, {"x": 30, "y": 72, "side": "left", "kind": "yard"}],
+      "sleep": [{"x": 35, "y": -14, "facing": "left", "on": 0}]
+    },
+    {
+      "id": "torre.casita", "type": "torre", "w": 44, "back": 76, "front": 82,
+      "buildings": [{"name": "bld.hut-door.{roof}", "x": 25, "y": -18, "main": true, "door": {"side": "front", "x": 25}}],
+      "paths": [{"x": 17, "y": -18, "w": 16, "h": 18, "end": {"kind": "door", "ref": 0}}],
+      "spots": [{"x": 32, "y": 40, "side": "left", "kind": "yard"}, {"x": 14, "y": 72, "side": "right", "kind": "yard"}],
+      "sleep": [{"x": 8, "y": -14, "facing": "right", "on": 0}]
     }
   ]
 }
