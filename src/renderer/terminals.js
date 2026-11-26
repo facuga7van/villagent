@@ -134,10 +134,17 @@ function load(v) {
 }
 function unload(v) { v?.webgl?.dispose(); if (v) v.webgl = null; }
 // the panel opened (or came back from hidden): the context on `id` (the active view). show() on an already-active id
-// never recreates it, so open/close call these directly
-export function attachGL(id = activeId) { gl = true; load(views.get(id)); }
+// never recreates it, so open/close call these directly. Then a fit: a view first fitted with the DOM renderer (panel
+// closed at boot) has cell metrics WebGL rounds differently; fitVisible() is idempotent and sends resizeAll only when
+// cols x rows really change, so this corrects that once and every later open sends nothing
+export function attachGL(id = activeId) { gl = true; load(views.get(id)); fitVisible(); }
 export function detachGL() { gl = false; unload(views.get(activeId)); }
 export const glCount = () => [...views.values()].filter((v) => v.webgl).length;
+// the driver: the active view's size and what a fit would make it now (equal = no stale measurement)
+export function fitState() {
+  const v = views.get(activeId), d = v?.fit.proposeDimensions();
+  return v ? { cols: v.term.cols, rows: v.term.rows, fit: d ? { cols: d.cols, rows: d.rows } : null, gl: !!v.webgl } : null;
+}
 
 // switch = hide + show + move the WebGL context, all in one frame. Never scrolls, never resizes (spec §4.1)
 export function show(id) {
@@ -151,9 +158,7 @@ export function show(id) {
     if (gl) load(v);
     api.send('focus', id);
   }
-  // the first size was measured with the DOM renderer; WebGL rounds cells differently: fit once for real.
-  // ponytail: a view first fitted with the panel closed (DOM renderer) keeps that size when WebGL attaches on open
-  // (opening never resizes, spec §7); the next real resize refits it
+  // the first size was measured with a throwaway xterm; fit once for real (attachGL fits again with WebGL metrics)
   if (!fitted) fitVisible();
   v.term.focus();
 }

@@ -29,7 +29,8 @@
 //
 // Phase 2 (ALDEA_AUTO_PHASE=2, SAME ALDEA_LOGDIR as phase 1; main copies the seed in as aldea.json before boot):
 //   bounds-primary, restore (only the active one spawns, the others dormido with z marks, its conversation is back, the
-//   panel closed at boot: Task 26a; the driver opens it to type),
+//   panel closed at boot: Task 26a; the driver opens it to type), panel-fit-webgl (that first open refits the view the
+//   boot fitted with the DOM renderer),
 //   resume-session-id (the resume's SessionStart id is stored), clear-session-id (/clear's new id is stored),
 //   resume-failed (error sprite + "Ctrl+3 empieza de cero" line + tooltip), resume-failed-restart (a 2nd Ctrl+3 restarts fresh:
 //   sessionId null until SessionStart, notice in the title bar, no error), notice-fades, dormido-active (/exit:
@@ -48,7 +49,9 @@
 //   (villager / island / house open their own menu). Task 26a (the panel, closed at boot: panel-boot-closed):
 //   panel-close-rules (unfocused, a click on the active villager focuses and keeps it open; Esc never closes; focused,
 //   the active villager or its mark closes it), panel-open-no-resize (0 resizeAll over 4 close/open), panel-open-under-50ms,
-//   panel-gl (one WebGL context on the active view while open, none closed or hidden), panel-focus (xterm's textarea
+//   panel-gl (one WebGL context on the active view while open, none closed or hidden, none when opened while hidden
+//   until shown), panel-fit-webgl (after a closed-panel refit with the DOM renderer, an open leaves the view at WebGL's
+//   fit: run the phase with ALDEA_DSF=1.25 too, where the metrics differ), panel-focus (xterm's textarea
 //   after a villager click, a mark click and a menu cancel), panel-closed-keeps-reading (a shell's output lands while
 //   closed), panel-state-cached (main's cache and the clip follow open/close/switch), panel-closed-click-through (the
 //   title bar's spot passes through once closed); scene-panel-open / -closed shots. scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
@@ -560,7 +563,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(back && (await active()) === t1 && st(t1).alive && q(spawns) === q([t1]) && [t2, tf].every((id) => !st(id).alive && st(id).state === 'dormido') && zs.every(Boolean)
       && !bootPanel.open && bootPanel.gl === 0,
       'restore', { resumed: back, active: await active(), spawns, states: snap.states.map((x) => `${x.id}:${x.state}${x.alive ? '+' : ''}`), zMarks: zs, panel: bootPanel });
-    await js('__t.panel(true)'); await sleep(200); // the keyboard reaches xterm only with the panel open
+    await js('__t.panel(true)'); await sleep(300); // the keyboard reaches xterm only with the panel open
+    // the boot view was fitted with the panel closed (the DOM renderer): the first open refits once with WebGL's metrics
+    const fit2 = await js('__t.fit()');
+    check(!!fit2?.gl && fit2.cols === fit2.fit?.cols && fit2.rows === fit2.fit?.rows, 'panel-fit-webgl', { ...fit2, dpr: await js('devicePixelRatio') });
 
     // the resume's SessionStart id is what's stored (same or new: --resume decides)
     const rsId = await sessionStart(t1, 'resume', T0);
@@ -657,13 +663,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const setGeo = async (g) => { await js(`__t.setGeometry(${q(g)})`); await sleep(500); };
     const lines = (from) => since(from).map((l) => l.split(' ').slice(1).join(' '));
     const bootPanel = await js('__t.panel()'); // checked with the panel block below
+    // the renderer's need now: the last one main logged (it logs only a change from its starting 360x176)
+    const needNow = () => { const l = since(T0).filter((x) => / need \d+x\d+$/.test(x)).at(-1); const [w, h] = (l?.split(' ').pop() ?? '360x176').split('x'); return { minW: +w, minH: +h }; };
+    const need0 = needNow();
 
     // ---- Task 24: the scene is an island ----
     // its box is geometry.island, its scale pickScale's (overlay spec §5)
     const box = await js(`(() => { const f = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
       return { scene: f(document.getElementById('scene')), canvas: f(document.querySelector('#scene canvas')) }; })()`);
     const i0 = await js('__t.scene()');
-    const p0 = pickScale({ boxW: geo0.island.width, boxH: geo0.island.height, scaleFactor: i0.dpr, figureH, size: vsize, need: { minW: 360, minH: i0.minH } });
+    const p0 = pickScale({ boxW: geo0.island.width, boxH: geo0.island.height, scaleFactor: i0.dpr, figureH, size: vsize, need: need0 });
     const near = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
     check(near(box.scene, geo0.island) && i0.S === p0.S && i0.W === p0.w && i0.H === p0.h && Math.abs(box.canvas.x - box.scene.x) < 1 && Math.abs(box.canvas.y - box.scene.y) < 1
       && box.canvas.width <= box.scene.width + 0.5 && box.canvas.height <= box.scene.height + 0.5,
@@ -728,11 +737,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     } else check(false, 'drag-threshold', 'no island or clear point');
 
     // the tooltip goes on the panel's side: above the head with the island docked at the bottom, under the feet at the top
+    // villager 5 wanders: move onto it, then read in ONE call that the pointer still hits it, where it is and the tip;
+    // retried until it holds still long enough
     const tipVs = async () => {
-      await move(await js('__t.villager(5)'));
-      return js(`(() => { const t = document.getElementById('scene-tip'), p = __t.villager(5);
-        if (t.hidden || !p) return { hidden: t.hidden, at: p && __t.decideAt(p.x, p.y), p, scene: document.getElementById('scene').getBoundingClientRect().y };
-        const r = t.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, villager: p }; })()`);
+      let last = null;
+      for (let k = 0; k < 20; k++) {
+        const p = await js('__t.villager(5)');
+        if (!p) { await sleep(100); continue; }
+        await move(p);
+        last = await js(`(() => { const t = document.getElementById('scene-tip'), p = __t.villager(5), h = __t.hitAt(${p.x}, ${p.y});
+          if (t.hidden || !p || h?.id !== ${q(ids[5])}) return { hidden: t.hidden, hit: h, p };
+          const r = t.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, villager: p }; })()`);
+        if (last.top !== undefined) return last;
+      }
+      return last;
     };
     const above = await tipVs();
     const ti = geo0.island, tp = geo0.panel; // the island on top: the panel goes under it
@@ -842,9 +860,26 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await click(await activeVillager()); // close
       ov.hideOverlay('tray'); await sleep(200); ov.showOverlay('tray'); await sleep(300);
       const shownClosed = await P();
+      // closed, hidden, then opened while hidden: no context until shown
+      ov.hideOverlay('tray'); await sleep(200);
+      await js('__t.panel(true)');
+      const openedHidden = await P();
+      ov.showOverlay('tray'); await sleep(300);
+      const openedShown = await P();
+      await js('__t.panel(false)'); await sleep(100);
       const glOk = (x) => (x.open ? x.gl === 1 && x.activeGl : x.gl === 0);
-      check(seq.every(glOk) && hiddenOpen.open && hiddenOpen.gl === 0 && glOk(shownOpen) && shownOpen.open && !shownClosed.open && shownClosed.gl === 0,
-        'panel-gl', { seq: seq.map((x) => `${x.open ? 'open' : 'closed'}:${x.gl}`), hiddenOpen, shownOpen, shownClosed });
+      check(seq.every(glOk) && hiddenOpen.open && hiddenOpen.gl === 0 && glOk(shownOpen) && shownOpen.open && !shownClosed.open && shownClosed.gl === 0
+        && openedHidden.open && openedHidden.gl === 0 && openedShown.open && glOk(openedShown),
+        'panel-gl', { seq: seq.map((x) => `${x.open ? 'open' : 'closed'}:${x.gl}`), hiddenOpen, shownOpen, shownClosed, openedHidden, openedShown });
+
+      // a refit while closed measures with the DOM renderer (a panel size change); the next open refits with WebGL's
+      // metrics, so the view is never left at a stale size (meaningful at 125 %: run this phase with ALDEA_DSF=1.25)
+      const gp = await js('__t.geometry()');
+      await setGeo({ ...gp, panel: { ...gp.panel, height: gp.panel.height - 37 } }); await setGeo(gp);
+      await click(await activeVillager()); // open
+      const fitOpen = await js('__t.fit()');
+      check(!!fitOpen?.gl && fitOpen.cols === fitOpen.fit?.cols && fitOpen.rows === fitOpen.fit?.rows, 'panel-fit-webgl', { ...fitOpen, dpr: await js('devicePixelRatio') });
+      await click(await activeVillager()); // closed again, as the next step expects
 
       // the title bar's spot passes the click through once closed (visibility: hidden is never under the pointer)
       const barAt = await rect('#titlebar');
@@ -967,8 +1002,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       // a window can't be taller than the screen: the 1440x2560 shots are the scene canvas drawn at the island that
       // display's default place gets (placement), same states, same renderer
       const [d1440] = fakeDisplays('1440x2560@1,bottom');
-      const g1440 = geometry({ places: {} }, [d1440], d1440.id, { minW: 360, minH: i0.minH }, { figureH, size: vsize });
-      const ib = g1440.island, p1440 = pickScale({ boxW: ib.width, boxH: ib.height, scaleFactor: 1, figureH, size: vsize, need: { minW: 360, minH: i0.minH } });
+      const g1440 = geometry({ places: {} }, [d1440], d1440.id, needNow(), { figureH, size: vsize });
+      const ib = g1440.island, p1440 = pickScale({ boxW: ib.width, boxH: ib.height, scaleFactor: 1, figureH, size: vsize, need: needNow() });
       const atShot = async (name) => {
         const url = await js(`__t.sceneAt(${ib.width}, ${ib.height}, 1)`);
         if (url) fs.writeFileSync(path.join(SCREENS ?? logDir, `scene-${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
@@ -989,7 +1024,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const shots = [];
     for (const [w, h] of [[360, 176], [360, 251], [640, 326]]) shots.push(await villageShot(`${w}x${h}`, 3 * w, 3 * h, 1));
     for (const [name, spec] of [['landscape-normal', '1920x1080@1,bottom'], ['vertical-1080', '1080x1920@1.25,bottom']]) {
-      const [d] = fakeDisplays(spec), g = geometry({ places: {} }, [d], d.id, { minW: 360, minH: i0.minH }, { figureH, size: vsize });
+      const [d] = fakeDisplays(spec), g = geometry({ places: {} }, [d], d.id, needNow(), { figureH, size: vsize });
       shots.push(await villageShot(name, g.island.width, g.island.height, d.scaleFactor));
     }
     check(shots.every(Boolean), 'village-shots', shots);

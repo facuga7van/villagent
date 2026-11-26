@@ -65,17 +65,19 @@ function renderMsg() {
 // gives it back on close). Not saved: closed at boot, except with no terminal at all (the first run: its hint is in the
 // panel, and there is no villager to click). Opening or closing never resizes a PTY ----
 let panelOpen = false, fakeFocus = null; // fakeFocus: the driver's stand-in for document.hasFocus() (AUTO never has focus)
+let hiddenNow = false; // main hid the island (tray, a fullscreen app): no WebGL context until 'shown' (spec §12)
 const hasFocus = () => fakeFocus ?? document.hasFocus();
-function openPanel() {
+// focus: false = shown without taking the window's focus (the first run's panel at boot: launching never steals it)
+function openPanel({ focus = true } = {}) {
   if (!panelOpen) {
     const t0 = performance.now();
     panelOpen = true;
     document.body.classList.add('open');
-    T.attachGL();
+    if (!hiddenNow) T.attachGL();
     requestAnimationFrame(() => { if (openMs.push(performance.now() - t0) > 50) openMs.shift(); });
     changed(); // hit.js re-decides under a still pointer; main hears panelState (the clip follows)
   }
-  api.send('panelFocus', true); // open on an unfocused panel = focus it (spec §7)
+  if (focus) api.send('panelFocus', true); // open on an unfocused panel = focus it (spec §7)
   T.focusActive();
 }
 function closePanel() {
@@ -86,16 +88,17 @@ function closePanel() {
   api.send('panelFocus', false); // main hands the foreground back to the app that had it
   changed();
 }
-// main caches { open, active, focused } (it can't ask the renderer): pushed on every change, deduped
+// main caches { open, active, focused } (it can't ask the renderer): pushed on every change, deduped. focused = the
+// panel has the keyboard: a closed panel never does (main is still handing the focus back when close pushes this)
 let panelSent = '';
 function pushPanel() {
-  const s = { open: panelOpen, active: T.active(), focused: document.hasFocus() };
+  const s = { open: panelOpen, active: T.active(), focused: panelOpen && document.hasFocus() };
   const k = JSON.stringify(s);
   if (k !== panelSent) { panelSent = k; api.send('panelState', s); }
 }
 
 // switch to `id` and wake it; open = the panel opens on it too (every action that ends in a terminal, spec §7)
-async function goId(id, open = true) {
+async function goId(id, { open = true } = {}) {
   if (!snap.terminals.some((t) => t.id === id)) return;
   const fresh = !T.view(id); // a new view on a live PTY (after a renderer crash) needs the program to repaint
   T.ensureView(id, snap.terminals.find((t) => t.id === id).kind);
@@ -193,7 +196,7 @@ const choose = {
 const raw = {
   go: (n) => list[n - 1] && goId(list[n - 1].id),
   goId: (id) => goId(id),
-  wake: (id) => goId(id, false), // switch and wake, the panel stays as it is (boot)
+  wake: (id) => goId(id, { open: false }), // switch and wake, the panel stays as it is (boot)
   // a click on a villager or its strip mark: open / switch / close / focus (the rule: shared/panel-rule.js). focused =
   // at the press, before the press itself asked main for the focus
   pick: (id) => {
@@ -245,6 +248,7 @@ window.__t = {
   openMs: () => openMs.splice(0),
   // the panel: open / close it (true / false), and how it is: open, WebGL contexts, the active view's one
   panel: (o) => { if (o === true) openPanel(); else if (o === false) closePanel(); return { open: panelOpen, gl: T.glCount(), activeGl: !!T.view(T.active())?.webgl }; },
+  fit: () => T.fitState(),
   fakeFocus: (v) => { fakeFocus = v; }, // true / false stands in for document.hasFocus() in the close rule; null = real
   villager: (i) => scene.point(i), // the i-th villager (0-based, Aldea order) as a client point, or null
   island: () => scene.islandPoint(), // a client point on bare island ground
@@ -298,8 +302,8 @@ api.on('state', (r) => { signal(r); changed(r.id); });
 // the island and the panel inside the window (Task 23a); layout.js places the chrome and the scene from it (Task 24)
 const vis = { hidden: 0, shown: 0 };
 // hidden (tray, a fullscreen app): no WebGL context (spec §12); back with the panel open: the context again
-api.on('hidden', () => { vis.hidden++; T.detachGL(); });
-api.on('shown', () => { vis.shown++; if (panelOpen) T.attachGL(); });
+api.on('hidden', () => { vis.hidden++; hiddenNow = true; T.detachGL(); });
+api.on('shown', () => { vis.shown++; hiddenNow = false; if (panelOpen) T.attachGL(); });
 function onGeometry(g) { lastGeo = g; if (snap) { snap.geometry = g; changed(); } }
 api.on('geometry', onGeometry);
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
@@ -352,7 +356,7 @@ try {
   layout.init({ model, onChange, actions, T });
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer
   menu.init({ model, actions });
-  if (!snap.terminals.length) openPanel(); // the first run: the hint lives in the panel
+  if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the hint lives in the panel
   if (boot.ui.active) await actions.wake(boot.ui.active); else changed();
 } catch (e) {
   console.error(e);
