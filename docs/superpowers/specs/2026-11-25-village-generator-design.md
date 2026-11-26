@@ -391,3 +391,18 @@ Límites que no se tocaron: solo assets gratis, los 8 invariantes, legibilidad d
 1. **Casa a dos aguas**: ¿alguien la arma en Aseprite, o se saca del catálogo?
 2. **Reloj y mes del sistema** para hora y estación: ¿está bien leerlos, o va con un ajuste manual?
 3. Cerrada: el tamaño del primer arranque es el preset `normal` del overlay.
+
+## 15. Comparación con las maquetas (Task 47b, 2026-11-26)
+
+Los goldens `test/village/golden/facu-360x251.json` y `facu-360x176.json` contra `scene4.py` y `scene5.py`, en coordenadas relativas a la calle:
+
+| Barrio | Igual | Distinto, y por qué |
+|---|---|---|
+| Westock | galpón adelante (pie +76), corral de ovejas (-50), camino del norte, bajada y L a la puerta | nada |
+| dardo | taller (pie -14), casita de espaldas (+92), sus dos caminos | nada |
+| Personal | casita, casona, corral 3x3 (+50), huerta | todo 2 px a la izquierda (los lotes cubren la isla, la casona pasó a 128 px); la casita a -14 y no a -18 (las profundidades alternan con el vecino, §5.2); el camino del corral alineado con el de la puerta de la casona (x 76 y no 72: el cruce de §5.4) |
+| whatsnap | casita, huerta, aljibe, corral de patos (+52), cartel | todo 4 px a la izquierda (su lote empieza en 284) |
+| Perfil bajo | profundidades 14/18, corrales de 2 filas al frente, caminos | la casita de whatsnap conserva la x del perfil hondo (324; la maqueta baja la movía a 312): el barrio no cambia de forma entre perfiles (§5.9) |
+
+La isla: 360x251 se genera a 360x240 (escalones de 16 px, §5.9), la calle queda 12 px más arriba en absoluto; todo lo demás, relativo a la calle, coincide.
+

@@ -1,0 +1,269 @@
+{
+ "profile": "deep",
+ "size": {
+  "w": 360,
+  "h": 240
+ },
+ "ys": 102,
+ "island": {
+  "x0": 4,
+  "yb": 206,
+  "cols": 22,
+  "rows": 12,
+  "top": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "bottom": [
+   1,
+   1,
+   1,
+   1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   0,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ],
+  "cliffRows": 2
+ },
+ "lots": [
+  {
+   "group": "n0",
+   "x": 4,
+   "w": 44,
+   "tier": "compact",
+   "stamp": "granja.casita",
+   "buildings": [
+    "n0.b0 bld.hut-door.orange 23,88 front"
+   ],
+   "pens": []
+  },
+  {
+   "group": "n1",
+   "x": 48,
+   "w": 44,
+   "tier": "compact",
+   "stamp": "deposito.casita",
+   "buildings": [
+    "n1.b0 bld.hut-door.blue 73,84 front"
+   ],
+   "pens": []
+  },
+  {
+   "group": "n2",
+   "x": 92,
+   "w": 44,
+   "tier": "compact",
+   "stamp": "forja.casita",
+   "buildings": [
+    "n2.b0 bld.hut-door.green 111,88 front"
+   ],
+   "pens": []
+  },
+  {
+   "group": "n3",
+   "x": 136,
+   "w": 44,
+   "tier": "compact",
+   "stamp": "correo.casita",
+   "buildings": [
+    "n3.b0 bld.hut-door.orange 161,84 front"
+   ],
+   "pens": []
+  },
+  {
+   "group": "n4",
+   "x": 180,
+   "w": 44,
+   "tier": "compact",
+   "stamp": "molino.casita",
+   "buildings": [
+    "n4.b0 bld.hut-door.blue 199,88 front"
+   ],
+   "pens": []
+  },
+  {
+   "group": "n5",
+   "x": 224,
+   "w": 44,
+   "tier": "compact",
+   "stamp": "taller.casita",
+   "buildings": [
+    "n5.b0 bld.hut-door.red 249,84 front"
+   ],
+   "pens": []
+  },
+  {
+   "group": "n6",
+   "x": 268,
+   "w": 44,
+   "tier": "compact",
+   "stamp": "posada.casita",
+   "buildings": [
+    "n6.b0 bld.hut-door.purple 287,88 front"
+   ],
+   "pens": []
+  },
+  {
+   "group": "n7",
+   "x": 312,
+   "w": 44,
+   "tier": "compact",
+   "stamp": "torre.casita",
+   "buildings": [
+    "n7.b0 bld.hut-door.blue 337,84 front"
+   ],
+   "pens": []
+  }
+ ],
+ "paths": [
+  "street 4,102 352x16  ",
+  "n0.p0 15,88 16x14 door n0.b0",
+  "n1.p0 65,84 16x18 door n1.b0",
+  "n2.p0 103,88 16x14 door n2.b0",
+  "n3.p0 153,84 16x18 door n3.b0",
+  "n4.p0 191,88 16x14 door n4.b0",
+  "n5.p0 241,84 16x18 door n5.b0",
+  "n6.p0 279,88 16x14 door n6.b0",
+  "n7.p0 329,84 16x18 door n7.b0"
+ ],
+ "labels": [
+  {
+   "group": "n0",
+   "x": 4,
+   "y": 29,
+   "w": 44,
+   "h": 13
+  },
+  {
+   "group": "n1",
+   "x": 48,
+   "y": 21,
+   "w": 44,
+   "h": 13
+  },
+  {
+   "group": "n2",
+   "x": 92,
+   "y": 25,
+   "w": 44,
+   "h": 13
+  },
+  {
+   "group": "n3",
+   "x": 136,
+   "y": 21,
+   "w": 44,
+   "h": 13
+  },
+  {
+   "group": "n4",
+   "x": 180,
+   "y": 25,
+   "w": 44,
+   "h": 13
+  },
+  {
+   "group": "n5",
+   "x": 224,
+   "y": 21,
+   "w": 44,
+   "h": 13
+  },
+  {
+   "group": "n6",
+   "x": 268,
+   "y": 25,
+   "w": 44,
+   "h": 13
+  },
+  {
+   "group": "n7",
+   "x": 312,
+   "y": 29,
+   "w": 44,
+   "h": 13
+  }
+ ],
+ "spots": {
+  "n0": [
+   "16,142 right",
+   "34,174 left"
+  ],
+  "n1": [
+   "80,142 left",
+   "62,174 right"
+  ],
+  "n2": [
+   "104,142 right",
+   "122,174 left"
+  ],
+  "n3": [
+   "168,142 left",
+   "150,174 right"
+  ],
+  "n4": [
+   "192,142 right",
+   "210,174 left"
+  ],
+  "n5": [
+   "256,142 left",
+   "238,174 right"
+  ],
+  "n6": [
+   "280,142 right",
+   "298,174 left"
+  ],
+  "n7": [
+   "344,142 left",
+   "326,174 right"
+  ]
+ },
+ "objects": [
+  "bld.hut-door.orange 23,88 n0",
+  "bld.hut-door.blue 73,84 n1",
+  "bld.hut-door.green 111,88 n2",
+  "bld.hut-door.orange 161,84 n3",
+  "bld.hut-door.blue 199,88 n4",
+  "bld.hut-door.red 249,84 n5",
+  "bld.hut-door.purple 287,88 n6",
+  "bld.hut-door.blue 337,84 n7",
+  "flat.white2 64,125 n1",
+  "flat.red2 146,193 n3",
+  "flat.clover2 223,155 n4"
+ ]
+}
