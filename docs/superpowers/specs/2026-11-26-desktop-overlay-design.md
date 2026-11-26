@@ -139,12 +139,12 @@ El usuario elige el tamaño; la aldea se genera para llenarlo.
 
 | | Vertical (ancho × alto) | Apaisado (ancho × alto) |
 |---|---|---|
-| Chica | 100 % × 30 % | 40 % × 34 % |
-| **Normal** (defecto) | 100 % × 40 % | 56 % × 48 % |
-| Grande | 100 % × 55 % | 80 % × 62 % |
+| Chica | 100 % × 30 % | 40 % × 28 % |
+| **Normal** (defecto) | 100 % × 40 % | 56 % × 35 % |
+| Grande | 100 % × 55 % | 80 % × 50 % |
 | Pantalla completa | toda el área útil, modo ventana (§6) | ídem |
 
-Normal y Grande tienen que darle al generador su isla aprobada (alto lógico ≥ 240, la de los mockups de 360 x 251); con menos alto el generador cae a la versión "franja", que solo se acepta en Chica. Por eso Normal es más alta de lo que haría falta para una simple tira.
+El generador tiene dos perfiles: **bajo** desde 176 px lógicos de alto (su mínimo) y **profundo** desde 240 (el de los mockups de 360 x 251). Normal en vertical y Grande llegan al profundo; Normal en apaisado es el bajo a propósito (un tercio de la pantalla, no la mitad); Chica puede quedar en el bajo.
 
 Un preajuste nunca queda por debajo de lo que la aldea necesita a la escala mínima legible: en una notebook de 1366x768 la caja se agranda hasta ese mínimo. Ese mínimo lo calcula el generador en el renderer y se lo informa a main cada vez que cambian los grupos o las terminales: **agregar un grupo puede agrandar la ventana.**
 
@@ -160,9 +160,9 @@ En las dos se mueve solo una línea guía y el tamaño se aplica **al soltar** (
 - Rango objetivo del alto del aldeano en pantalla: **32-56 px lógicos** (× el factor DPI del monitor = px físicos). Opción "Tamaño de los aldeanos" lo corre: chico 24-40, normal 32-56, grande 48-80.
 - Entre los `S` del rango se toma el **mayor** con el que la aldea actual entra sin compactar (`minWidth` / `minHeight` del generador); si ninguno, el menor del rango; si ni ese entra, se baja hasta 1; si tampoco, queda solo la tira.
 - Área lógica = caja de la isla en px físicos ÷ `S`. El generador llena esa área (`layout(groups, counts, w, h, …)`).
-- El alto del aldeano sale del manifest (`human.figureH`, hoy 22 px de arte), nunca de una constante.
+- El alto del aldeano sale del manifest (`human.figureH`, 18 px de arte: el aldeano dibujado mide 16-19 según el pelo), nunca de una constante.
 
-Ejemplos (aldeano de 22 px de arte): vertical 1080 px al 125 %, Normal → candidatos 2 y 3; entra a 3 → 360 x 248 lógicos, casi los 360 x 251 de los mockups. Apaisado 1920x1080 al 100 % → único candidato 2: Normal da 537 x 247 y pantalla completa 960 x 516.
+Ejemplos (aldeano de 18 px de arte): vertical 1080 px al 125 %, Normal → único candidato 3 → 360 x 248 lógicos, casi los 360 x 251 de los mockups. Apaisado 1920x1080 al 100 % → candidatos 2 y 3: Normal entra a 2 (537 x 180, perfil bajo) y pantalla completa a 3 (640 x 344).
 
 La escena recibe su caja y se dibuja adentro; ya no depende de `villageHeight` ni del divisor. La lógica de "muy bajo" se conserva.
 
