@@ -15,13 +15,23 @@ function fake() {
     webContents: { send: rec('send') },
   };
 }
-// a fake win32: the foreground is another app's window 42 (or ours, pid = process.pid); setForeground lands in win.calls
-// timers are queued, never run by themselves: flush() runs them
+// a fake win32 with a real foreground: another app's window 42 at first (or ours, pid = process.pid); win.focus() makes
+// it ours, a granted setForeground hands it to that window, steal() gives it to a third app. setForeground lands in
+// win.calls. Timers are queued, never run by themselves: flush() runs them
+const OURS = { hwnd: 99, pid: process.pid };
+function fg32(win, start, ok = true) {
+  const w = { now: start };
+  const focus = win.focus;
+  win.focus = (...a) => { focus(...a); w.now = OURS; };
+  w.w32 = { foreground: () => w.now, setForeground: (h) => { win.calls.push(['setForeground', h]); if (ok) w.now = { hwnd: h, pid: 1 }; return ok; } };
+  w.steal = () => { w.now = { hwnd: 77, pid: 5 }; };
+  return w;
+}
 const make = (auto, pid = 1, ok = true) => {
   const win = fake(), lines = [], timers = [];
-  const w32 = { foreground: () => ({ hwnd: 42, pid }), setForeground: (h) => { win.calls.push(['setForeground', h]); return ok; } };
-  const ov = control(win, { auto, log: (s) => lines.push(s), w32, later: (fn) => timers.push(fn) });
-  return { win, lines, ov, flush: () => timers.splice(0).forEach((fn) => fn()) };
+  const f = fg32(win, { hwnd: 42, pid }, ok);
+  const ov = control(win, { auto, log: (s) => lines.push(s), w32: f.w32, later: (fn) => timers.push(fn) });
+  return { win, lines, ov, steal: f.steal, flush: () => timers.splice(0).forEach((fn) => fn()) };
 };
 const DANGER = (c) => (c[0] === 'setIgnoreMouseEvents' && c[1] === false) || (c[0] === 'setFocusable' && c[1] === true)
   || (c[0] === 'setSkipTaskbar' && c[1] === false) || c[0] === 'setAlwaysOnTop' || c[0] === 'focus';
@@ -86,6 +96,7 @@ test('restore: if unfocusing handed the foreground to another window, the saved 
   let fg = { hwnd: 42, pid: 1 };
   const w32 = { foreground: () => fg, setForeground: (h) => { win.calls.push(['setForeground', h]); fg = { hwnd: h, pid: 1 }; return true; } };
   const ov = control(win, { auto: false, log: (s) => lines.push(s), w32, later: (fn) => timers.push(fn) });
+  win.focus = () => { win.calls.push(['focus']); fg = OURS; };
   ov.takeFocus(); ov.releaseFocus({ restore: true }); ov.releaseFocus({ restore: false }); // F9, then the blur it causes
   win.setFocusable = (on) => { win.calls.push(['setFocusable', on]); if (!on) fg = { hwnd: 7, pid: 9 }; }; // Electron activates the taskbar
   timers.splice(0).forEach((fn) => fn());
@@ -247,10 +258,10 @@ function fakeVis(auto) {
   const win = fake(), lines = [], timers = [];
   Object.assign(win, { focused: false, hide: () => win.calls.push(['hide']), showInactive: () => win.calls.push(['showInactive']),
     minimize: () => win.calls.push(['minimize']), setOpacity: (o) => win.calls.push(['setOpacity', o]), isFocused: () => win.focused });
-  const w32 = { foreground: () => ({ hwnd: 42, pid: 1 }), setForeground: (h) => { win.calls.push(['setForeground', h]); return true; } };
-  const ov = control(win, { auto, log: (s) => lines.push(s), w32, later: (fn) => timers.push(fn) });
+  const f = fg32(win, { hwnd: 42, pid: 1 });
+  const ov = control(win, { auto, log: (s) => lines.push(s), w32: f.w32, later: (fn) => timers.push(fn) });
   win.calls.length = 0; lines.length = 0;
-  return { win, lines, ov, flush: () => timers.splice(0).forEach((fn) => fn()) };
+  return { win, lines, ov, steal: f.steal, flush: () => timers.splice(0).forEach((fn) => fn()) };
 }
 const sent = (win) => win.calls.filter((c) => c[0] === 'send').map((c) => c[1]);
 const named = (win) => win.calls.map((c) => c[0] + (['setFocusable', 'setOpacity', 'setIgnoreMouseEvents'].includes(c[0]) ? `:${c[1]}` : ''));
@@ -275,13 +286,13 @@ test('hide while interactive: the mouse goes back to the desktop first, and stay
   assert.deepEqual(named(win).filter((n) => n !== 'send'), ['setIgnoreMouseEvents:true', 'setOpacity:0']);
 });
 
-test('hide while focused: focusability goes before the island disappears, the saved window gets the foreground', () => {
+test('hide while focused: the saved window gets the foreground first, then focusability goes on the release timer', () => {
   const { win, ov, flush } = fakeVis(false);
   ov.takeFocus(); win.calls.length = 0;
   ov.hideOverlay('tray');
-  assert.deepEqual(named(win).filter((n) => n !== 'send'), ['setForeground', 'setFocusable:false', 'setOpacity:0']);
-  flush(); // a release timer from before must not run after the hide
-  assert.equal(win.calls.filter((c) => c[0] === 'setFocusable').length, 1);
+  assert.deepEqual(named(win).filter((n) => n !== 'send'), ['setForeground', 'setOpacity:0']);
+  flush();
+  assert.deepEqual(named(win).filter((n) => n !== 'send'), ['setForeground', 'setOpacity:0', 'setFocusable:false']);
 });
 
 test('hide in window mode: a normal window minimizes (its own minimize/restore events carry hidden/shown)', () => {
@@ -332,8 +343,63 @@ test('a mode change while hidden converts the hidden form: never an invisible wi
   ov.hideOverlay('tray'); win.calls.length = 0;
   ov.setMode('window'); // a display change onto a full place
   const w = named(win);
-  assert.ok(w.indexOf('minimize') > w.indexOf('setOpacity:1') && w.includes('minimize'), w.join(','));
+  assert.ok(w.includes('minimize') && w.indexOf('minimize') < w.indexOf('setOpacity:1'), w.join(',')); // minimized before it becomes opaque
   ov.setMode('overlay'); win.calls.length = 0;
   ov.showOverlay('tray');
   assert.ok(named(win).includes('setOpacity:1') && !named(win).includes('showInactive'), named(win).join(','));
+});
+
+// ---- Task 23b review: focus timers, restore only when ours ----
+test('#1 a pending release timer never makes window mode unfocusable', () => {
+  const { win, ov, flush } = make(false);
+  ov.takeFocus(); ov.releaseFocus({ restore: false }); // the blur's timer is pending
+  ov.setMode('window'); win.calls.length = 0;
+  flush();
+  assert.ok(!win.calls.some((c) => c[0] === 'setFocusable' && c[1] === false), JSON.stringify(win.calls));
+});
+
+test('#2 restore only while the foreground is still ours: never steal it from a third app or a game', () => {
+  const a = make(false);
+  a.ov.takeFocus(); a.steal(); a.ov.releaseFocus({ restore: true }); a.flush();
+  assert.ok(!a.win.calls.some((c) => c[0] === 'setForeground'), JSON.stringify(a.win.calls));
+  assert.ok(a.win.calls.some((c) => c[0] === 'setFocusable' && c[1] === false)); // focusability still goes
+  const b = fakeVis(false); // the same through a hide (the fullscreen app took the foreground)
+  b.ov.takeFocus(); b.steal(); b.ov.hideOverlay('fullscreen'); b.flush();
+  assert.ok(!b.win.calls.some((c) => c[0] === 'setForeground'), JSON.stringify(b.win.calls));
+});
+
+test('#3 a blur swallowed during withFocus is replayed: another app took the foreground -> let go, no restore', async () => {
+  const { win, ov, steal, flush } = fakeVis(false);
+  await ov.withFocus(async () => { steal(); ov.releaseFocus({ restore: false }); });
+  flush();
+  assert.ok(!win.calls.some((c) => c[0] === 'setForeground'), JSON.stringify(win.calls));
+  assert.ok(win.calls.some((c) => c[0] === 'setFocusable' && c[1] === false));
+  // even when the panel had the focus before: someone else has it now
+  const k = fakeVis(false); k.ov.takeFocus(); k.win.focused = true; k.win.calls.length = 0;
+  await k.ov.withFocus(async () => { k.steal(); }); k.flush();
+  assert.ok(k.win.calls.some((c) => c[0] === 'setFocusable' && c[1] === false), JSON.stringify(k.win.calls));
+});
+
+test('#3 overlapping withFocus calls: only the last one out releases', async () => {
+  const { win, ov, flush } = fakeVis(false);
+  let end1; const p1 = ov.withFocus(() => new Promise((r) => { end1 = r; }));
+  await ov.withFocus(async () => {});
+  flush();
+  assert.ok(!win.calls.some((c) => c[0] === 'setFocusable' && c[1] === false), 'released while the first still runs');
+  end1(); await p1; flush();
+  assert.equal(win.calls.filter((c) => c[0] === 'setForeground').length, 1);
+  assert.ok(win.calls.some((c) => c[0] === 'setFocusable' && c[1] === false));
+});
+
+test('window mode drops the fullscreen hide reason; tray stays and becomes a minimize', () => {
+  const a = fakeVis(false);
+  a.ov.hideOverlay('fullscreen'); a.win.calls.length = 0;
+  a.ov.setMode('window');
+  assert.equal(a.ov.isHidden(), false);
+  assert.ok(named(a.win).includes('setOpacity:1') && sent(a.win).includes('shown'), named(a.win).join(','));
+  const b = fakeVis(false);
+  b.ov.hideOverlay('tray'); b.ov.hideOverlay('fullscreen'); b.win.calls.length = 0;
+  b.ov.setMode('window');
+  const n = named(b.win);
+  assert.ok(b.ov.isHidden() && n.indexOf('minimize') >= 0 && n.indexOf('minimize') < n.indexOf('setOpacity:1'), n.join(','));
 });

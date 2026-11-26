@@ -72,13 +72,14 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   // what the window is (or, in AUTO, would be): the constructor's options. alwaysOnTop is the overlay's wish even in
   // AUTO (built with false there), so the log tells the modes apart
   const state = { focusable: false, skipTaskbar: true, alwaysOnTop: true, minimizable: false };
-  function apply(name, on) {
+  // force: made again even when the state says it is already so (always-on-top after a show or a resume)
+  function apply(name, on, force = false) {
     on = !!on;
-    if (state[name] === on) return;
+    if (state[name] === on && !force) return;
     state[name] = on;
     if (name === 'focusable') state.skipTaskbar = !on; // Electron's SetFocusable calls SetSkipTaskbar(!focusable)
     const skip = auto && unsafe(name, on);
-    log(`${name} ${on ? 1 : 0}${skip ? ' auto-skip' : ''}`);
+    log(`${name} ${on ? 1 : 0}${force ? ' again' : ''}${skip ? ' auto-skip' : ''}`);
     if (!skip) set[name](on);
   }
 
@@ -104,6 +105,8 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   const hit = (on) => { if (mode === 'overlay' && !hidden.size) apply('ignore', !on); };
 
   function focus() { if (auto) log('focus auto-skip'); else win.focus(); }
+  // the foreground is still one of our windows: only then may we hand it back (never steal it from a third app or a game)
+  const ours = () => w32.foreground()?.pid === process.pid;
 
   function takeFocus() {
     gen++; again = 0;
@@ -117,7 +120,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
 
   function releaseFocus({ restore }) {
     if (mode !== 'overlay' || (busy && !restore)) return; // busy: a dialog's own blur, withFocus releases at its end
-    const back = restore && !auto ? saved : 0;
+    const back = restore && !auto && ours() ? saved : 0;
     saved = 0;
     // before giving up focusability: only the foreground process may hand the foreground over
     if (back) { log(`restore ${w32.setForeground(back) ? 'ok' : 'refused'}`); again = back; }
@@ -134,27 +137,13 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     }, back ? 100 : 0);
   }
 
-
-
   // ---- visibility (overlay spec §10, §11) ----
   // G12 (gate doc, re-test of Task 23b): after ANY hide() + showInactive() Windows sends WM_MOUSEACTIVATE on every click,
   // and Chromium answers MA_NOACTIVATEANDEAT for a window that can't activate: the left button-down is eaten. So overlay
   // mode never hides the window: it goes invisible (opacity 0) and click-through. Window mode is a normal, activatable
   // window: it minimizes (its own minimize/restore events send hidden/shown).
   let hiddenAs = null;
-  function dropFocus() {
-    if (!state.focusable || mode !== 'overlay') return;
-    gen++; // a pending release timer would run after the hide
-    const back = auto ? 0 : saved; saved = 0; again = 0;
-    if (back) log(`restore ${w32.setForeground(back) ? 'ok' : 'refused'}`); // only the foreground process may hand it over
-    apply('focusable', false);
-    if (back && w32.foreground()?.hwnd !== back) log(`restore again ${w32.setForeground(back) ? 'ok' : 'refused'}`);
-  }
-
-  function onTop() {
-    if (mode !== 'overlay') return;
-    if (auto) log('alwaysOnTop 1 again auto-skip'); else { log('alwaysOnTop 1 again'); win.setAlwaysOnTop(true); }
-  }
+  const onTop = () => { if (mode === 'overlay') apply('alwaysOnTop', true, true); };
 
   function hideOverlay(reason) {
     if (hidden.has(reason)) return;
@@ -163,7 +152,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     if (hidden.size > 1) return;
     hiddenAs = mode;
     if (mode === 'window') return win.minimize();
-    dropFocus(); // the keyboard never stays in an invisible window
+    if (state.focusable) releaseFocus({ restore: true }); // the keyboard never stays in an invisible window
     apply('ignore', true);
     win.setOpacity(0);
     win.webContents?.send('hidden');
@@ -190,7 +179,12 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     try { return await fn(); } finally {
       busy--;
       rearm('withFocus');
-      if (!had) { saved = back; releaseFocus({ restore: true }); }
+      // the last one out decides: someone else took the foreground meanwhile (the blur we swallowed) -> just let go;
+      // still ours and we took it -> hand it back
+      if (busy === 0) {
+        if (!ours()) releaseFocus({ restore: false });
+        else if (!had) { saved = back; releaseFocus({ restore: true }); }
+      }
     }
   }
 
@@ -198,20 +192,28 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   function setMode(m) {
     if (m === mode) return;
     mode = m;
+    gen++; again = 0; // a pending release timer must not make window mode unfocusable
     log(`mode ${m}`);
-    // hidden: the hidden form follows the mode (an invisible window mode would take every click; a minimized overlay
-    // can't be shown by opacity). ponytail: unproven on the real desktop whether a restore from minimized taints clicks
-    // like hide() does (G12); only a display change onto a full place gets here
-    if (hidden.size && hiddenAs !== m) {
-      hiddenAs = m;
-      if (m === 'window') { win.setOpacity(1); win.minimize(); } else { win.setOpacity(0); win.showInactive(); }
-    }
     if (m === 'window') {
       apply('alwaysOnTop', false); apply('ignore', false); apply('focusable', true); apply('skipTaskbar', false); apply('minimizable', true);
     } else {
       saved = 0;
       apply('minimizable', false); apply('focusable', false); apply('skipTaskbar', true); apply('ignore', true); apply('alwaysOnTop', true);
       resync();
+    }
+    // window mode is never hidden for a fullscreen app (spec §10): that reason goes
+    if (m === 'window' && hidden.delete('fullscreen') && !hidden.size) {
+      log('show fullscreen');
+      if (hiddenAs === 'overlay') win.setOpacity(1);
+      win.webContents?.send('shown');
+      return;
+    }
+    // still hidden: the hidden form follows the mode (an invisible window mode would take every click; a minimized
+    // overlay can't be shown by opacity). ponytail: unproven on the real desktop whether a restore from minimized taints
+    // clicks like hide() does (G12); only a display change onto a full place gets here
+    if (hidden.size && hiddenAs !== m) {
+      hiddenAs = m;
+      if (m === 'window') { win.minimize(); win.setOpacity(1); } else { win.setOpacity(0); win.showInactive(); }
     }
   }
 

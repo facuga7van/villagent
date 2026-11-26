@@ -60,6 +60,7 @@ function renderMsg() {
 
 async function goId(id) {
   if (!snap.terminals.some((t) => t.id === id)) return;
+  const fresh = !T.view(id); // a new view on a live PTY (after a renderer crash) needs the program to repaint
   T.ensureView(id, snap.terminals.find((t) => t.id === id).kind);
   const t0 = performance.now();
   T.show(id);
@@ -68,7 +69,7 @@ async function goId(id) {
   changed();
   const s = states[id];
   // alive = just show it (an 'error' from StopFailure is a live claude)
-  if (s?.alive || waking.has(id)) return;
+  if (s?.alive || waking.has(id)) { if (fresh && s?.alive) api.send('nudge', id); return; }
   waking.add(id);
   try {
     const { cols, rows } = T.size();

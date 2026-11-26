@@ -93,9 +93,9 @@ function saveNow(retry = true) {
 }
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
 
-function updatePending() {
+function updatePending(force = false) {
   const n = pendingCount([...live.values()]);
-  if (n === pending) return;
+  if (n === pending && !force) return;
   const grew = n > pending;
   pending = n;
   // overlay mode has no taskbar button: the island and the tray (Task 28b) carry the count
@@ -115,7 +115,9 @@ const target = (g) => (fake ? clampInto(g.want, screen.getPrimaryDisplay().workA
 function applyGeometry() {
   const g = computeGeometry();
   const got = win && !win.isDestroyed() ? setRect(win, target(g)) : null;
+  const was = ov?.mode();
   ov?.setMode(g.full ? 'window' : 'overlay'); // spec §2, §6: a full-screen island is a normal window
+  if (was !== 'window' && ov?.mode() === 'window') updatePending(true); // the title carries the count again
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   const { island, panel, side, over, dock, full, scaleFactor } = g;
   geo = { island, panel, side, over, dock, full, scaleFactor };
@@ -313,6 +315,8 @@ for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, (_e, ...a) =
 ipcMain.on('write', (_e, id, d) => ptys.write(id, d));
 ipcMain.on('resizeAll', (_e, cols, rows) => ptys.resizeAll(cols, rows));
 ipcMain.on('ack', (_e, id, n) => ptys.ack(id, n));
+// the renderer just made a fresh view for a live PTY (after a crash): repaint it (Task 23b)
+ipcMain.on('nudge', (_e, id) => ptys.nudge(id));
 ipcMain.on('clipWrite', (_e, s) => { if (typeof s === 'string') clip.writeText(s); });
 // click-through: the renderer says when the pointer is over something of ours (overlay spec §3)
 ipcMain.on('hit', (_e, on) => ov?.hit(!!on));
@@ -356,10 +360,20 @@ async function createWindow() {
   // hideOverlay (it sends the same two); window mode can be minimized
   win.on('minimize', () => send('hidden'));
   win.on('restore', () => send('shown'));
-  // a crashed renderer: reload it, then nudge every live PTY so Claude repaints into the fresh xterms
-  let crashed = false;
-  win.webContents.on('render-process-gone', (_e, d) => { logErr(`renderer-gone ${d?.reason}`); crashed = true; if (!AUTO) win.webContents.reload(); });
-  win.webContents.on('did-finish-load', () => { if (crashed) { crashed = false; ptys.nudgeAll(); } });
+  // a crashed renderer: its unacked data is gone (flow control starts over), then a reload, at most 3 a minute (a
+  // renderer that dies on boot must not loop). The fresh views ask for a repaint ('nudge') as they are shown
+  const crashes = [];
+  win.webContents.on('render-process-gone', (_e, d) => {
+    logErr(`renderer-gone ${d?.reason}`);
+    ptys.resetFlow();
+    const now = Date.now();
+    while (crashes.length && now - crashes[0] > 60000) crashes.shift();
+    if (AUTO || closing || crashes.length >= 3) return;
+    crashes.push(now);
+    win.webContents.reload();
+  });
+  // Windows logging off or shutting down: no confirm, everything saved and killed now
+  win.on('session-end', () => { closing = true; ptys.killAll(); saveNow(); });
   win.on('focus', () => {
     win.flashFrame(false);
     if (data.ui.active) apply(data.ui.active, { type: 'focus' });

@@ -119,13 +119,22 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     }
   }
 
-  // after a renderer crash: a size change and back makes every program (Claude's TUI) repaint into the fresh xterm
-  function nudgeAll() {
-    log('nudgeAll');
+  // a fresh xterm on a live PTY (after a renderer crash): a size change and back makes the program (Claude's TUI)
+  // repaint into it. The size main keeps (t.cols) never changes
+  function nudge(id) {
+    const t = terms.get(id);
+    if (!t || t.cols < 2) return;
+    log(`nudge ${id}`);
+    try { t.proc.resize(t.cols - 1, t.rows); } catch {}
+    setTimeout(() => { if (terms.get(id) === t) try { t.proc.resize(t.cols, t.rows); } catch {} }, 100);
+  }
+
+  // the renderer died with data in flight: it will never ack it, so every PTY starts over (or a paused one stays paused)
+  function resetFlow() {
+    log('resetFlow');
     for (const t of terms.values()) {
-      if (t.cols < 2) continue;
-      try { t.proc.resize(t.cols - 1, t.rows); } catch {}
-      setTimeout(() => { if ([...terms.values()].includes(t)) try { t.proc.resize(t.cols, t.rows); } catch {} }, 100);
+      t.unacked = 0;
+      if (t.paused) { t.paused = false; t.proc.resume(); }
     }
   }
 
@@ -153,5 +162,5 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     return Promise.race([Promise.all(done), new Promise((r) => { timer = setTimeout(r, ms); })]).finally(() => clearTimeout(timer));
   }
 
-  return { spawn, write, resizeAll, nudgeAll, ack, kill, killAll, has: (id) => terms.has(id) };
+  return { spawn, write, resizeAll, nudge, resetFlow, ack, kill, killAll, has: (id) => terms.has(id) };
 }
