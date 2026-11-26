@@ -70,11 +70,12 @@ test('growing the island only adds pieces: the 360 trees and flats are a subset 
   for (const h of [251, 326]) {
     const A = village(groups, counts, 360, h), B = village(groups, counts, 640, h);
     const exits = B.paths.filter((p) => p.id.startsWith('exit'));
-    const big = new Set(filled(B).map((o) => local(B, o)));
+    const mine = (L) => filled(L).filter((o) => /^(forest|grove|flat)/.test(o.slot));   // the 46a fillers: lanes follow the roads of each width
+    const big = new Set(mine(B).map((o) => local(B, o)));
     const edge = (L, x) => { const s = L.ground.island, c = Math.floor((x - s.x0) / 16); return [c - 1, c, c + 1].map((k) => (k < 0 || k >= s.cols ? 'end' : s.yb - 16 * (s.rows - s.top[k]) - L.ys)).join(); };   // a cell's tile depends on its neighbors
     const shift = (o) => B.placed.find((p) => p.group === o.group).x - A.placed.find((p) => p.group === o.group).x;
     let compared = 0;
-    for (const o of filled(A)) {
+    for (const o of mine(A)) {
       if (exits.some((p) => hit(sprite(o), p))) continue;   // a way out only exists at 640: it keeps the road open
       // the ragged edge is drawn per width, on a 16 px grid whose phase against the core changes too: a forest tree
       // follows the edge, so it only compares where the edge is the same and its roots are on the grass at both widths
@@ -89,7 +90,7 @@ test('growing the island only adds pieces: the 360 trees and flats are a subset 
 
 // ---- Task 46b: neighbors, fields, extra pens, extra props, density
 
-import { neighborCount, density } from '../../src/shared/village/fill.js';
+import { neighborCount, coverage } from '../../src/shared/village/fill.js';
 import { network, doors } from '../../src/shared/village/invariants.js';
 
 const NB = (L, g) => L.objects.filter((o) => o.kind === 'building' && o.neighbor && o.group === g);
@@ -117,22 +118,65 @@ test('the neighbors of a group are the same houses at 640 and 1024', () => {
   assert.deepEqual(houses(village(groups, counts, 1024, 326)), houses(village(groups, counts, 640, 326)));
 });
 
-test('density: never over 18 %; under 12 % only after the second pass of groves and props', () => {
-  const sets = [[groups, counts], ...[1, 2, 6, 8].map((n) => { const gs = Array.from({ length: n }, (_, i) => ({ id: `n${i}`, name: `g${i}`, building: ['granja', 'deposito', 'forja', 'correo', 'molino', 'taller', 'posada', 'torre'][i], color: '#E69F00' })); return [gs, Object.fromEntries(gs.map((g, i) => [g.id, (i * 3) % 7]))]; })];
-  for (const [gs, cs] of sets) for (const [w, h] of [[360, 176], [360, 251], [360, 326], [640, 326], [1024, 640]]) {
-    const L = village(gs, cs, w, h), d = density(L, measure);
-    assert.ok(d <= 0.18, `${gs.length} groups ${w}x${h}: ${(100 * d).toFixed(1)} %`);
-    if (d < 0.12) assert.ok(L.passes === 2, `${gs.length} groups ${w}x${h}: ${(100 * d).toFixed(1)} % after ${L.passes} pass`);
-    assert.deepEqual(checkAll(L).map((v) => v.msg), [], `${gs.length} groups ${w}x${h}`);
+const SETS = [['Facu', groups, counts], ...[1, 8].map((n) => {
+  const gs = Array.from({ length: n }, (_, i) => ({ id: `n${i}`, name: `g${i}`, building: ['granja', 'deposito', 'forja', 'correo', 'molino', 'taller', 'posada', 'torre'][i], color: '#E69F00' }));
+  return [`${n} groups`, gs, Object.fromEntries(gs.map((g, i) => [g.id, (i * 3) % 7]))];
+})];
+
+// density = visible coverage of the walkable grass (grass minus paths, sprite area): at least 12 % at every size; the fill
+// never takes it past 60 %, the approved 360 mockup's own coverage (its stamps alone cover 53 %)
+test('density: visible coverage at least 12 % at every size, with 1, 4 and 8 groups; the fill never past 60 %', () => {
+  for (const [name, gs, cs] of SETS) for (const [w, h] of [[360, 176], [360, 251], [360, 326], [640, 326], [640, 360], [1024, 640]]) {
+    const L = village(gs, cs, w, h), d = coverage(L, measure), bare = coverage({ ...L, objects: L.objects.filter((o) => !o.slot) }, measure);
+    assert.ok(d >= 0.12, `${name} ${w}x${h}: ${(100 * d).toFixed(1)} %`);
+    assert.ok(d <= Math.max(0.6, bare), `${name} ${w}x${h}: ${(100 * d).toFixed(1)} %`);
+    assert.deepEqual(checkAll(L).map((v) => v.msg), [], `${name} ${w}x${h}`);
   }
 });
 
-test('the margins are claimed in order: neighbors, field columns, extra pens, extra props, then groves', () => {
-  for (const [w, h] of [[640, 326], [1024, 640]]) {
-    const L = village(groups, counts, w, h), order = ['neighbor', 'field', 'pen', 'prop', 'grove'];
-    const rank = (o) => order.indexOf(o.slot?.split(':')[0] === 'xpen' ? 'pen' : o.neighbor ? 'neighbor' : o.slot?.split(':')[0]);
-    const seq = L.objects.filter((o) => rank(o) >= 0).map(rank);
-    assert.deepEqual(seq, [...seq].sort((a, b) => a - b), `${w}x${h}: pieces placed out of order`);
-    assert.ok(L.objects.some((o) => o.slot?.startsWith('field')) || L.objects.some((o) => o.slot?.startsWith('prop')), `${w}x${h}: no field or prop in the margins`);
+test('extra pens: each lot\'s at its own depth, sizes vary, each with a crop plot beside or below it', () => {
+  const L = village(groups, counts, 1024, 640), pens = L.pens.filter((p) => p.id.includes('.xp'));
+  assert.ok(pens.length >= 3, `${pens.length} extra pens`);
+  assert.ok(new Set(pens.map((p) => p.rect.y)).size >= 2, 'every extra pen at the same depth');
+  assert.ok(new Set(pens.map((p) => `${p.rect.w}x${p.rect.h}`)).size >= 2, 'every extra pen the same size');
+  for (const p of pens) {
+    const k = p.id.split('.xp')[1], plot = L.objects.filter((o) => o.slot === `xpen:1:${k}` && o.group === p.id.split('.')[0]);
+    assert.ok(plot.length >= 4, `${p.id}: no plot beside it`);
+    assert.ok(plot.every((o) => o.y > p.rect.y && o.y < p.rect.y + p.rect.h + 40 && Math.abs(o.x - (p.rect.x + p.rect.w / 2)) < p.rect.w + 40), `${p.id}: its plot is not beside or below it`);
+  }
+});
+
+test('groves are clusters: 3-7 trees each, their middles 64 px apart, meadows between', () => {
+  for (const [w, h] of [[640, 360], [1024, 640]]) {
+    const L = village(groups, counts, w, h), by = new Map();
+    for (const o of L.objects.filter((q) => q.slot?.startsWith('grove') && q.name.startsWith('tree.'))) {
+      const key = `${o.group}:${o.slot.split(':')[2]}`;
+      by.set(key, [...(by.get(key) ?? []), o]);
+    }
+    assert.ok(by.size >= 1, `${w}x${h}: no grove`);
+    const mids = [...by.values()].map((T) => { assert.ok(T.length >= 3 && T.length <= 7, `${w}x${h}: a grove of ${T.length}`); return { x: T[0].x, y: T[0].y }; });
+    mids.forEach((a, i) => mids.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 64 - 2, `${w}x${h}: two groves ${Math.round(Math.hypot(a.x - b.x, a.y - b.y))} px apart`)));
+  }
+});
+
+test('no second landmark: extra props are common kinds only, within 48 px of their core', () => {
+  for (const [w, h] of [[640, 360], [1024, 640]]) {
+    const L = village(groups, counts, w, h);
+    for (const o of L.objects.filter((q) => q.slot?.startsWith('prop'))) {
+      assert.match(o.name, /^prop\.(barrel|crates|rock|stump|log|bush|haybale|pot|ore|bucket|ladder|pallet)/, `${w}x${h}`);
+      const p = L.placed.find((q) => q.group === o.group), d = Math.max(p.x - o.x, o.x - (p.x + p.e.w));
+      assert.ok(d <= 48 + 24 * 2, `${w}x${h}: ${o.name} ${d} px from its core`);
+    }
+    const unique = (n) => L.objects.filter((o) => o.name === n).length;
+    for (const n of ['prop.wellRoof', 'prop.well', 'prop.statue1', 'prop.statue2', 'prop.stall', 'prop.forge']) assert.ok(unique(n) <= 1, `${w}x${h}: two ${n}`);
+  }
+});
+
+test('the front half has fields along roads that lead somewhere', () => {
+  for (const [w, h] of [[640, 360], [1024, 640]]) {
+    const L = village(groups, counts, w, h), lanes = L.objects.filter((o) => o.slot?.startsWith('lane'));
+    assert.ok(lanes.length >= 8, `${w}x${h}: ${lanes.length} lane crops`);
+    for (const o of lanes) assert.ok(o.y > L.ys + 16 || o.y < L.ys, `${w}x${h}: a lane crop on the street`);
+    assert.ok(L.objects.some((o) => o.slot?.startsWith('field')), `${w}x${h}: the stamp's field didn't grow into its margin`);
   }
 });

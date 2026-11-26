@@ -22,20 +22,24 @@ export function street(sil, ys) {
 
 // ways out of the village: one per ~250 px of width (the stamps' own count), each on a whole column in a margin between
 // two stamps, to the back edge or the bottom one (drawn per exit). -> [{ x, far }]
-export function exits(placed, sil, seed) {
-  const own = placed.reduce((n, p) => n + p.e.paths.filter((q) => q.end.kind === 'edge').length, 0);
-  const n = Math.floor((CELL * sil.cols) / 250) - own, P = [...placed].sort((a, b) => a.x - b.x), free = [];
-  for (let i = 1; i < P.length; i++) {
-    const l = P[i - 1].x + P[i - 1].e.w + 2, r = P[i].x - 2;
-    for (let c = Math.ceil((l - sil.x0) / CELL); sil.x0 + CELL * (c + 1) <= r; c++) free.push(c);
+// avoid: rects no way out may cross (the villagers' spots, chosen before)
+export function exits(placed, sil, seed, avoid = []) {
+  const roads = placed.flatMap((p) => p.e.paths.filter((q) => q.end.kind === 'edge').map((q) => p.x + q.x));
+  const n = Math.floor((CELL * sil.cols) / 250) - roads.length, P = [...placed].sort((a, b) => a.x - b.x), colX = (c) => sil.x0 + CELL * c;
+  // the columns in the gaps between stamps (a running right edge: boxes can nest), 48 px clear of the stamps' own ways out
+  let free = [], right = -Infinity;
+  for (const [i, p] of P.entries()) {
+    if (i) for (let c = Math.ceil((right + 2 - sil.x0) / CELL); colX(c + 1) <= p.x - 2; c++) if (c >= 0 && c < sil.cols) free.push(c);
+    right = Math.max(right, p.x + p.e.w);
   }
+  free = free.filter((c) => !roads.some((x) => Math.abs(colX(c) - x) < 48) && !avoid.some((r) => r.x < colX(c) + CELL && colX(c) < r.x + r.w));
   const out = [];
   for (let k = 0; k < n && free.length; k++) {
-    const mid = (c) => Math.abs(sil.x0 + CELL * c + 8 - (sil.x0 + (CELL * sil.cols * (k + 0.5)) / n));
+    const mid = (c) => Math.abs(colX(c) + 8 - (sil.x0 + (CELL * sil.cols * (k + 0.5)) / n));
     const c = free.reduce((a, b) => (mid(b) < mid(a) ? b : a));
-    free.splice(0, free.length, ...free.filter((f) => Math.abs(f - c) > 1));   // never two side by side
+    free = free.filter((f) => Math.abs(f - c) > 3);   // two ways out stay 48 px apart
     // ponytail: a bottom exit leaves where it stands, not at a notch; Task 47a can pass its column as a notch
-    out.push({ x: sil.x0 + CELL * c, far: rngFor(seed, 'exit', k)() < 0.5 ? 'top' : 'bottom' });
+    out.push({ x: colX(c), far: rngFor(seed, 'exit', k)() < 0.5 ? 'top' : 'bottom' });
   }
   return out;
 }
@@ -50,7 +54,8 @@ function toEdge(p, sil, ys) {
 
 // the network -> { paths: [street, …branches], dropped: [ref] }. A branch off the island or on a footprint is dropped with
 // what it serves (its door's building, its gate's pen), and so is every branch that no longer reaches the street or ends nowhere
-export function branches(placed, sil, seed) {
+// ways: the ways out, when the caller fixed them before placing more (default: from these placed pieces)
+export function branches(placed, sil, seed, ways = exits(placed, sil, seed)) {
   const ys = placed[0]?.y, st = ys === undefined ? null : street(sil, ys);
   if (!st) return { paths: [], dropped: placed.flatMap((p) => p.e.objects.filter((o) => o.kind === 'building').map((o) => `${p.group}.${o.id}`)) };
   const A = placed.map((p) => at(p.e, p.x, p.y, p.group));
@@ -64,7 +69,7 @@ export function branches(placed, sil, seed) {
     const pen = pens.find((e) => e.id === p.end.ref), q = { ...p, x: d.x };
     return pen && touch(q, pen.gate) && hit(q, pen.front) && !F.some((o) => hit(o.footprint, q)) ? q : p;
   });
-  exits(placed, sil, seed).forEach((x, k) => paths.push(toEdge({ id: `exit${k}`, x: x.x, y: ys, w: 16, h: 16, far: x.far, end: { kind: 'edge' } }, sil, ys)));
+  ways.forEach((x, k) => paths.push(toEdge({ id: `exit${k}`, x: x.x, y: ys, w: 16, h: 16, far: x.far, end: { kind: 'edge' } }, sil, ys)));
 
   const beyond = (p) => (p.far === 'top' ? onGrass(sil, p.x + (p.w >> 1), p.y - 3) : onGrass(sil, p.x + (p.w >> 1), p.y + p.h + 2));
   const bad = (p) => p.h <= 0 || !inside(sil, p, 1) || F.some((o) => hit(o.footprint, p)) || (p.end.kind === 'edge' && beyond(p));

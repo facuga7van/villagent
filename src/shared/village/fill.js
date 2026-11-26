@@ -65,30 +65,40 @@ export function forest(world, seed, measure) {
   return out;
 }
 
-// the lot's margins: what is left of it on each side of its stamp
-const margins = (lot, p) => [{ x: lot.x, w: p.x - lot.x, side: -1 }, { x: p.x + p.e.w, w: lot.x + lot.w - p.x - p.e.w, side: 1 }].filter((m) => m.w > 0);
-
-// groves: one tree per ~1500 px² of margin, the k-th within 32 + 16k px of the core (a narrow margin just has fewer
-// that fit, a wider one reaches the later indexes); some with a mushroom at the foot. The crown keeps off labels, doors, aprons, pens, villagers and props
-export function groves(world, seed, measure, pass = 1) {
+// groves: clusters of 3-7 trees of mixed kinds with bushes, stumps and a mushroom at their edge, one per ~9000 px² of the
+// lot outside its stamp's box (the side margins and the strips behind and in front of it), the k-th centered within
+// 96 + 40k px of the core's middle, never in the stamp's box; centers keep 64 px apart, so open meadows stay between them.
+// A cluster that can't plant 3 trees is left out whole. The crowns keep off labels, doors, aprons, pens, villagers, props
+// and the forest. `centers` carries the clusters already planted (a second pass adds more, never on top of them)
+const TREES = ['tree.oak', 'tree.oak', 'tree.fir', 'tree.pine', 'tree.pineL'], EDGE = ['prop.bush', 'prop.bushS', 'prop.stump', 'prop.log', 'prop.bushS', 'prop.rockA'];
+export function groves(world, seed, measure, pass = 1, centers = []) {
   const { sil, ys } = world, g = guard(world, measure), out = [], top = sil.yb - CELL * sil.rows;
-  g.crowns.push(...world.objects.filter((o) => o.kind === 'forest').map((o) => sprite(o, measure)));   // nor under the forest
+  g.crowns.push(...world.objects.filter((o) => o.kind === 'forest').map((o) => sprite(o, measure)));
   for (const lot of world.lots) {
     const p = world.placed.find((q) => q.group === lot.group);
     if (!p) continue;
-    const n = Math.floor(margins(lot, p).reduce((a, m) => a + m.w, 0) * (sil.yb - top) / 1500);
+    const [c0, c1] = spotSpan(p, world.counts?.[lot.group] ?? 0), stampBox = grow({ x: c0, y: p.y - p.e.back, w: c1 - c0, h: p.e.back + 16 + p.e.front }, 8);
+    const n = Math.floor((lot.w * (sil.yb - top) - stampBox.w * stampBox.h) / 9000), mid = (c0 + c1) >> 1;
     for (let k = (pass - 1) * n; k < pass * n; k++) {
-      const rng = rngFor(seed, lot.group, 'grove', k), side = rng() < 0.5 ? -1 : 1, d = 8 + Math.floor(rng() * (24 + 16 * k));
-      const x = side < 0 ? p.x - d : p.x + p.e.w + d, y = top + 40 + Math.floor(rng() * (sil.yb - top - 52));
-      const name = ['tree.oak', 'tree.oak', 'tree.fir', 'tree.pine', 'tree.pineL'][Math.floor(rng() * 5)], mush = rng() < 0.3 ? MUSH[Math.floor(rng() * MUSH.length)] : null;
-      if (x < lot.x || x >= lot.x + lot.w) continue;
-      const o = place(name, x, y, measure, { group: lot.group, slot: `${pass === 1 ? 'grove' : 'grove2'}:0:${k}` }), s = sprite(o, measure);
-      if (!inside(sil, s) || Math.abs(y - ys - 8) < 30 || !g.ok(o, s)) continue;   // not on the street's row: it would hide it
-      g.add(o); out.push(o);
-      if (mush) {
-        const m = place(mush, x + 9, y + 3, measure, { group: lot.group, slot: `${pass === 1 ? 'grove' : 'grove2'}:1:${k}`, z: 0 }), ms = sprite(m, measure);
-        if (inside(sil, ms) && !world.paths.some((q) => hit(q, ms)) && !g.F.some((f) => hit(f, ms))) out.push(m);
+      const rng = rngFor(seed, lot.group, 'grove', k), cx = mid + Math.round((rng() * 2 - 1) * (96 + 40 * k)), cy = top + 44 + Math.floor(rng() * (sil.yb - top - 60));
+      if (cx < lot.x + 8 || cx >= lot.x + lot.w - 8 || Math.abs(cy - ys - 8) < 40 || hit(stampBox, { x: cx, y: cy, w: 1, h: 1 }) || centers.some((c) => Math.hypot(c.x - cx, c.y - cy) < 64)) continue;
+      const save = g.F.length, mine = [], m = 3 + Math.floor(rng() * 5);
+      let reach = 0;
+      for (let i = 0; i < m; i++) {
+        const ang = i * 2.4 + rng() * 0.6, rad = i ? 8 + 7 * Math.sqrt(i) + rng() * 3 : 0, name = TREES[Math.floor(rng() * TREES.length)];
+        const o = place(name, Math.round(cx + Math.cos(ang) * rad * 1.4), Math.round(cy + Math.sin(ang) * rad * 0.7), measure, { group: lot.group, slot: `grove:${i}:${k}` }), s = sprite(o, measure);
+        if (!inside(sil, s) || !g.ok(o, s)) continue;
+        g.add(o); mine.push(o); reach = Math.max(reach, rad);
       }
+      if (mine.length < 3) { g.F.length = save; continue; }
+      for (let i = 0, e = 1 + Math.floor(rng() * 3); i < e; i++) {   // the edge: bushes, a stump, a log
+        const ang = rng() * 2 * Math.PI, o = place(EDGE[Math.floor(rng() * EDGE.length)], Math.round(cx + Math.cos(ang) * (reach + 14) * 1.4), Math.round(cy + 6 + Math.sin(ang) * (reach + 10) * 0.7), measure, { group: lot.group, slot: `grove:${m + i}:${k}` }), s = sprite(o, measure);
+        if (inside(sil, s) && g.ok(o, s)) { g.add(o); mine.push(o); }
+      }
+      const t = mine[Math.floor(rng() * mine.length)], mu = place(MUSH[Math.floor(rng() * MUSH.length)], t.x + 9, t.y + 3, measure, { group: lot.group, slot: `grove:9:${k}`, z: 0 }), ms = sprite(mu, measure);
+      if (inside(sil, ms) && !world.paths.some((q) => hit(q, ms)) && !g.F.some((f) => hit(f, ms))) mine.push(mu);
+      centers.push({ x: cx, y: cy });
+      out.push(...mine);
     }
   }
   return out;
@@ -121,14 +131,38 @@ export function flats(world, seed, measure) {
 // houses by terminal count (spec §4), minus the buildings the stamp already has besides its main one
 export const neighborCount = (count, stamp) => Math.max(0, (count <= 1 ? 0 : count <= 3 ? 1 : count <= 6 ? 2 : 3) - stamp.buildings.filter((b) => !b.main).length);
 
-// footprint area over walkable grass (the island minus its paths)
-export function density(L) {
-  const s = L.ground.island;
-  let grass = 0;
-  for (let c = 0; c < s.cols; c++) grass += CELL * CELL * (s.rows - s.top[c] - s.bottom[c]);
-  const fp = L.objects.reduce((a, o) => a + (o.footprint ? o.footprint.w * o.footprint.h : 0), 0);
-  return fp / (grass - L.paths.reduce((a, p) => a + p.w * p.h, 0));
+// density = visible coverage: the share of walkable grass (the island minus its paths) under some sprite, on a 4 px grid
+export function coverage(L, measure) {
+  const s = L.ground.island, C = 4, cols = Math.ceil((s.x0 + CELL * s.cols + 64) / C), rows = Math.ceil((s.yb + 8) / C), on = new Uint8Array(cols * rows);
+  for (const o of L.objects) {
+    const r = sprite(o, measure);
+    for (let cy = Math.max(0, Math.floor(r.y / C)); cy < Math.min(rows, Math.ceil((r.y + r.h) / C)); cy++)
+      for (let cx = Math.max(0, Math.floor(r.x / C)); cx < Math.min(cols, Math.ceil((r.x + r.w) / C)); cx++) on[cy * cols + cx] = 1;
+  }
+  let grass = 0, covered = 0;
+  for (let c = 0; c < s.cols; c++) {
+    const y0 = s.yb - CELL * (s.rows - s.top[c]), y1 = s.yb - CELL * s.bottom[c];
+    for (let y = y0 + 2; y < y1; y += C) for (let x = s.x0 + CELL * c + 2; x < s.x0 + CELL * (c + 1); x += C) {
+      if (L.paths.some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h)) continue;
+      grass++;
+      if (on[Math.floor(y / C) * cols + Math.floor(x / C)]) covered++;
+    }
+  }
+  return covered / grass;
 }
+
+// a crop plot: cols x rows crops (11 px apart, odd rows 3 px over, rows 12 px apart) with their soil, at its top-left crop
+function plot(x, y, cols, rows, kinds, measure, extra) {
+  const objects = [], decals = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const cx = x + 11 * c + (r % 2) * 3, cy = y + 12 * r;
+    objects.push(place(`crop.${kinds[r % kinds.length]}.5`, cx, cy, measure, extra));
+    decals.push({ name: 'decal.soil1', x: cx - 8, y: cy - 9 });
+  }
+  return { objects, decals };
+}
+const CROPS = ['wheat', 'cabbage', 'carrot', 'pumpkin', 'kale', 'potato', 'beetroot', 'parsnip', 'radish', 'cauliflower'];
+const kindsOf = (stamp, rng) => { const own = [...new Set(stamp.crops.flatMap((c) => c.kinds))]; return Array.from({ length: 4 }, () => (own.length ? own : CROPS)[Math.floor(rng() * (own.length || CROPS.length))]); };
 
 // x positions for a box w wide in a lot's margins, nearest the core first (left, right, left ...), 4 px apart
 function slots(lot, [c0, c1], w, taken) {
@@ -136,10 +170,10 @@ function slots(lot, [c0, c1], w, taken) {
   for (let d = 2; d < lot.w; d += 4) for (const x of [c0 - d - w, c1 + d]) if (free(x)) out.push(x);
   return out;
 }
-// a lot's core for the margins: its stamp, or the wider span its workspots are looked for in
+// a lot's core for the margins: the span its workspots live in (spots keep body, bubble and bench inside it)
 const coreOf = (ctx, p) => spotSpan(p, ctx.counts[p.group] ?? 0);
 
-// ctx: { profile, ys, box (the island's whole rows, end corners kept), lots, placed (the stamps, with .stamp), labels,
+// ctx: { profile, ys, box (the island's whole rows, end corners kept), lots, placed (the stamps, with .stamp), labels, avoid (spots' boxes),
 //        measure, seed, catalog, counts, expand(stamp, group) -> lot-local pieces, at (stamps.js), pen and stock (pens.js) }
 // what a new piece must leave alone before the paths exist: footprints, building sprites, paths and pens, doors and aprons
 function preGuard(ctx, extra) {
@@ -148,7 +182,7 @@ function preGuard(ctx, extra) {
     F: all.flatMap((a) => a.objects.filter((o) => o.footprint).map((o) => o.footprint)),
     S: all.flatMap((a) => a.objects.filter((o) => o.kind === 'building').map((o) => sprite(o, measure))),
     P: all.flatMap((a) => [...a.paths, ...a.pens.map((q) => q.rect)]),
-    A: all.flatMap((a) => a.objects.filter((o) => o.door).flatMap((o) => [o.door.rect, o.door.apron])),
+    A: [...all.flatMap((a) => a.objects.filter((o) => o.door).flatMap((o) => [o.door.rect, o.door.apron])), ...(ctx.avoid ?? [])],   // + the villagers' spots
     street: { x: -1e4, y: ctx.ys, w: 2e4, h: 16 },
   };
 }
@@ -171,7 +205,7 @@ export function neighbors(ctx) {
           const cand = { group: `${lot.group}.n${i}`, owner: lot.group, x, y: ctx.ys, e, stamp: s }, g = preGuard(ctx, out), a = ctx.at(e, x, ctx.ys, cand.group);
           const mine = [...a.objects.filter((o) => o.footprint).map((o) => o.footprint), ...a.paths, ...a.objects.filter((o) => o.door).map((o) => o.door.apron)];
           if (mine.some((r) => [...g.F, ...g.P, ...g.A].some((f) => hit(f, r)))) return false;
-          if (a.objects.map((o) => sprite(o, ctx.measure)).some((r) => g.S.some((t) => hit(t, r)) || ctx.labels.some((l) => hit(l, r)) || !inside(ctx.box, r))) return false;
+          if (a.objects.map((o) => sprite(o, ctx.measure)).some((r) => [...g.S, ...ctx.labels, ...(ctx.avoid ?? [])].some((t) => hit(t, r)) || !inside(ctx.box, r))) return false;
           out.push(cand);
           return true;
         });
@@ -182,26 +216,40 @@ export function neighbors(ctx) {
   return out;
 }
 
-// extra pens: one per 110 px of margin (cap 2), 3 columns, in front of the street with their branch from it; stocked
-export function extraPens(ctx, taken) {
-  const out = [], rows = ctx.profile === 'deep' ? 3 : 2, y = ctx.profile === 'deep' ? 40 : 24;
+// extra pens: one per 64 px of margin (cap 2), 3-4 columns, 2-3 rows (deep), at a drawn depth (a second one 40 px deeper), in front of
+// the street with their branch from it, stocked, and a crop plot beside them on the side away from the core
+export function extraPens(ctx, taken, exitsAt = []) {
+  const out = [], { measure } = ctx;
   for (const lot of ctx.lots) {
     const p = ctx.placed.find((q) => q.group === lot.group);
     if (!p) continue;
     const core = coreOf(ctx, p), margin = lot.w - (core[1] - core[0]) - taken.filter((q) => q.owner === lot.group).reduce((a, q) => a + q.e.w, 0);
-    for (let k = 0; k < Math.min(2, Math.floor(margin / 110)); k++) {
-      const pn = ctx.pen({ id: `xp${k}`, x: 0, y, cols: 3, rows, gate: { side: 'top', col: 1 } }), animals = ctx.stock(pn, undefined, ctx.seed, lot.group);
-      const e = { w: 48, back: 0, front: y + 16 * rows, objects: [...pn.objects, ...animals].map((o) => ({ ...o, slot: `xpen:0:${k}` })),
-        pens: [{ id: pn.id, rect: pn.rect, inner: pn.inner, gate: pn.gate, front: pn.front }],
-        paths: [{ id: `to.xp${k}`, x: 16, y: 16, w: 16, h: y - 16 + 8, far: 'bottom', end: { kind: 'gate', ref: pn.id } }], spots: [], sleep: [], decals: [] };
+    for (let k = 0; k < Math.min(2, Math.floor(margin / 64)); k++) {
+      const rng = rngFor(ctx.seed, lot.group, 'xpen', k), deep = ctx.profile === 'deep';
+      const cols = 3 + (rng() < 0.4 ? 1 : 0), rows = deep ? 2 + Math.floor(rng() * 2) : 2, y = deep ? 40 + 16 * Math.floor(rng() * 4) + 40 * k : 24, W = 16 * cols, gc = cols >> 1;
+      const pc = 2 + Math.floor(rng() * 2), pr = Math.max(2, Math.floor((16 * rows - 4) / 12)), pw = 11 * (pc - 1) + 19, kinds = kindsOf(p.stamp, rng);
+      // the plot beside the pen on the side away from the core, or below it (in front, away from the street)
+      const shape = (where) => {
+        const pn = ctx.pen({ id: `xp${k}`, x: where === 'left' ? pw + 6 : 0, y, cols, rows, gate: { side: 'top', col: gc } }), animals = ctx.stock(pn, undefined, ctx.seed, lot.group);
+        const pl = where === 'below' ? plot(10, y + 16 * rows + 12, Math.floor((W - 8) / 11), 2, kinds, measure, { slot: `xpen:1:${k}` })
+          : plot(where === 'right' ? W + 14 : 8, y + 14, pc, pr, kinds, measure, { slot: `xpen:1:${k}` });
+        return { w: W + (where === 'below' ? 0 : pw + 6), back: 0, front: y + 16 * rows + (where === 'below' ? 36 : 0), below: where === 'below', decals: pl.decals,
+          objects: [...pn.objects, ...animals].map((o) => ({ ...o, slot: `xpen:0:${k}` })).concat(pl.objects),
+          pens: [{ id: pn.id, rect: pn.rect, inner: pn.inner, gate: pn.gate, front: pn.front }],
+          paths: [{ id: `to.xp${k}`, x: pn.gate.x, y: 16, w: 16, h: y - 16 + 8, far: 'bottom', end: { kind: 'gate', ref: pn.id } }], spots: [], sleep: [] };
+      };
       const marks = [core, ...[...taken, ...out].filter((q) => q.owner === lot.group).map((q) => [q.x, q.x + q.e.w])];
-      slots(lot, core, 48, marks).some((x) => {
-        const cand = { group: lot.group, owner: lot.group, x, y: ctx.ys, e }, g = preGuard(ctx, [...taken, ...out]), a = ctx.at(e, x, ctx.ys, cand.group);
-        const r = a.pens[0].rect, path = a.paths[0];
-        if ([...g.F, ...g.S, ...g.P, ...g.A].some((t) => hit(t, r) || hit(t, path)) || !inside(ctx.box, r)) return false;
-        out.push(cand);
-        return true;
-      });
+      for (const e of [shape('right'), shape('left'), shape('below')]) {   // a pen always comes with its plot
+        const ok = slots(lot, core, e.w, marks).some((x) => {
+          if (!e.below && (x < core[0]) === (e.objects.at(-1).x > e.pens[0].rect.x)) return false;   // a plot beside goes on the far side
+          const cand = { group: lot.group, owner: lot.group, x, y: ctx.ys, e }, g = preGuard(ctx, [...taken, ...out]), a = ctx.at(e, x, ctx.ys, cand.group);
+          const keep = [a.pens[0].rect, a.paths[0], ...a.decals.map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 }))];
+          if (keep.some((r) => [...g.F, ...g.S, ...g.P, ...g.A, ...exitsAt].some((t) => hit(t, r)) || !inside(ctx.box, r))) return false;
+          out.push(cand);
+          return true;
+        });
+        if (ok) break;
+      }
     }
   }
   return out;
@@ -214,9 +262,13 @@ function looseGuard(ctx, extra, exitsAt) {
   return { block: [...g.F.map((f) => grow(f, 1)), ...g.S, ...g.P, ...g.A, g.street, ...ctx.labels, ...exitsAt], inCore: (x0, x1) => cores.some(([a, b]) => x0 < b && a < x1) };
 }
 
-// field columns: a stamp's crop field grows into the margin on its side, a whole column every 11 px (its rows), cap 8
+// field columns: a stamp's crop field grows into the margin on its side, a whole column every 11 px (its rows), cap 8.
+// They are the stamp's own field: they may enter its spot strip (the spots are chosen later and keep off them)
 export function fields(ctx, extra, exitsAt) {
-  const objects = [], decals = [], { measure } = ctx, gd = looseGuard(ctx, extra, exitsAt);
+  const objects = [], decals = [], { measure } = ctx, g = preGuard(ctx, extra);
+  // soil may lie on soil: it keeps off buildings, paths, pens, doors, the street, labels and the ways out; the crop itself
+  // keeps its footprint off every other footprint
+  const hard = [...g.S, ...g.P, ...g.A, g.street, ...ctx.labels, ...exitsAt], feet = g.F.map((f) => grow(f, 1));
   for (const lot of ctx.lots) {
     const p = ctx.placed.find((q) => q.group === lot.group), crops = p ? p.e.objects.filter((o) => o.kind === 'crop') : [];
     if (!crops.length) continue;
@@ -229,17 +281,19 @@ export function fields(ctx, extra, exitsAt) {
       });
       const ok = col.every(({ o, d }) => {
         const s = sprite(o, measure), dr = { x: d.x, y: d.y, w: 16, h: 12 };
-        return dr.x >= lot.x && dr.x + 16 <= lot.x + lot.w && !gd.inCore(dr.x, dr.x + 16) && inside(ctx.box, s) && inside(ctx.box, dr) && !gd.block.some((b) => hit(b, dr));
+        return dr.x >= lot.x && dr.x + 16 <= lot.x + lot.w && inside(ctx.box, s) && inside(ctx.box, dr) && !hard.some((b) => hit(b, dr)) && !feet.some((f) => hit(f, o.footprint));
       });
       if (!ok) break;
-      for (const { o, d } of col) { objects.push(o); decals.push(d); gd.block.push({ x: d.x, y: d.y, w: 16, h: 12 }); }
+      for (const { o } of col) feet.push(grow(o.footprint, 1));
+      for (const { o, d } of col) { objects.push(o); decals.push(d); }
     }
   }
   return { objects, decals };
 }
 
-// extra props: one of the stamp's own prop kinds per 60 px of margin, the k-th within 32 + 12k px of the core. A second
-// pass (world given: after the paths and spots) continues the indexes
+// extra props: one of the stamp's own common prop kinds per 60 px of margin (a well, a statue, a forge or a stall stays
+// the stamp's own landmark: never a second one), within 48 px of the core. A second pass (world given) continues the indexes
+const COMMON = /^prop\.(barrel|crates|rock|stump|log|bush|haybale|pot|ore|bucket|ladder|pallet)/;
 export function extraProps(ctx, extra, exitsAt, world, pass = 1) {
   const out = [], { measure } = ctx, gd = looseGuard(ctx, extra, exitsAt), top = ctx.box.yb - CELL * ctx.box.rows;
   if (world) gd.block.push(...world.paths, ...world.labels, ...[...world.spots, ...world.sleep].flatMap((s) => [boxAt(BODY, s.x, s.y), boxAt(BUBBLE, s.x, s.y)]),
@@ -247,11 +301,11 @@ export function extraProps(ctx, extra, exitsAt, world, pass = 1) {
   for (const lot of ctx.lots) {
     const p = ctx.placed.find((q) => q.group === lot.group);
     if (!p) continue;
-    const kinds = [...new Set(p.stamp.parts.map((q) => q.name).filter((n) => n.startsWith('prop.') && !n.startsWith('prop.sign')))];
+    const kinds = [...new Set(p.stamp.parts.map((q) => q.name).filter((n) => COMMON.test(n)))];
     const core = coreOf(ctx, p), n = Math.floor((lot.w - (core[1] - core[0]) - extra.filter((q) => q.owner === lot.group).reduce((a, q) => a + q.e.w, 0)) / 60);
     if (!kinds.length) continue;
     for (let k = (pass - 1) * n; k < pass * n; k++) {
-      const rng = rngFor(ctx.seed, lot.group, 'prop', k), side = rng() < 0.5 ? -1 : 1, d = 8 + Math.floor(rng() * (24 + 12 * k));
+      const rng = rngFor(ctx.seed, lot.group, 'prop', k), side = rng() < 0.5 ? -1 : 1, d = 8 + Math.floor(rng() * Math.min(40, 16 + 8 * k));
       const x = side < 0 ? core[0] - d : core[1] + d, y = top + 30 + Math.floor(rng() * (ctx.box.yb - top - 40)), name = kinds[Math.floor(rng() * kinds.length)];
       if (x < lot.x || x >= lot.x + lot.w) continue;
       const o = place(name, x, y, measure, { group: lot.group, slot: `${pass === 1 ? 'prop' : 'prop2'}:0:${k}` }), s = sprite(o, measure);
@@ -261,4 +315,34 @@ export function extraProps(ctx, extra, exitsAt, world, pass = 1) {
     }
   }
   return out;
+}
+
+// lanes: fields line the roads. Along every branch that runs straight away from the street outside the stamps (a pen's
+// branch, a front house's path, a way out, front or back), crop plots on both sides, one after another down its length:
+// 2-4 columns, 2-4 rows each, shrinking to 2x2 before giving up on that spot. -> { objects, decals }
+export function lanes(world, seed, measure) {
+  const { sil, ys } = world, g = guard(world, measure), objects = [], decals = [];
+  const boxes = world.placed.map((p) => ({ x: p.x, y: p.y - p.e.back, w: p.e.w, h: p.e.back + 16 + p.e.front }));
+  const block = [...(world.decals ?? []).map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 })), ...world.objects.filter((o) => o.door).map((o) => grow(o.door.apron, 4)),
+    ...world.paths, ...world.pens.map((q) => grow(q.rect, 2)), ...boxes, ...world.labels];
+  world.paths.filter((q) => q.id !== 'street' && q.w === 16 && q.h >= 28 && (q.y >= ys + 16 || q.y + q.h <= ys)).forEach((q, i) => {
+    for (const side of [-1, 1]) for (let y = q.y + 20, n = 0; y + 12 <= q.y + q.h - 4; n++) {
+      const rng = rngFor(seed, q.id, 'lane', side, n), kinds = Array.from({ length: 4 }, () => CROPS[Math.floor(rng() * CROPS.length)]);
+      let placed = 0;
+      for (let cols = 2 + Math.floor(rng() * 3), rows = 2 + Math.floor(rng() * 3); cols >= 2 && rows >= 2; cols > rows ? cols-- : rows--) {
+        if (y + 12 * (rows - 1) > q.y + q.h - 4) continue;
+        const pw = 11 * (cols - 1) + 3, x = side < 0 ? q.x - 12 - pw : q.x + q.w + 12, pl = plot(x, y, cols, rows, kinds, measure, { slot: `lane:${side < 0 ? 0 : 1}:${i * 32 + n}`, group: q.group?.split('.')[0] });
+        const ok = pl.decals.every((d) => { const r = { x: d.x, y: d.y, w: 16, h: 12 }; return inside(sil, r) && !block.some((b) => hit(b, r)) && !g.F.some((f) => hit(grow(f, 1), r)); })
+          && pl.objects.every((o) => { const r = sprite(o, measure); return inside(sil, r) && g.ok(o, r); });
+        if (!ok) continue;
+        objects.push(...pl.objects); decals.push(...pl.decals);
+        block.push(...pl.decals.map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 })));
+        for (const o of pl.objects) g.add(o);
+        placed = rows;
+        break;
+      }
+      y += placed ? 12 * placed + 16 : 12;   // the next plot after a strip of grass, or a step down to look again
+    }
+  });
+  return { objects, decals };
 }

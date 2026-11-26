@@ -226,7 +226,7 @@ La regla es **una densidad objetivo**, no una cantidad fija: una isla grande no 
 | Qué | Regla | 360x251 | 360x326 | 640x326 |
 |---|---|---|---|---|
 | Vecinos | Por terminales (§4), menos los edificios que ya trae la estampa; al margen, con su camino | 0 | 0 | los que entran |
-| Huellas / pasto caminable | Entre 12 % y 18 %. Por debajo se agrega relleno; por encima se saca, del margen hacia el núcleo | 79 objetos | 104 | 163 |
+| Cobertura visible / pasto caminable (área de sprites, decidido 2026-11-26) | **Al menos 12 %**: por debajo se agregan arboledas hasta llegar. El relleno nunca la lleva por encima de **60 %**, la cobertura de la maqueta aprobada de 360 (sus estampas solas cubren 53 %); por encima se saca, del margen hacia el núcleo. Medido: 25-60 % en todos los tamaños y de 1 a 8 grupos | 59 % | 53 % | 44 % |
 | Bosque | 1-3 filas según el fondo | 1 fila | 2 | 3 |
 | Arboledas en márgenes | Una cada ~1500 px² de margen libre | 0 | 0 | las que entran |
 | Huerta | Columnas hasta llenar su margen (paso 11 px), filas hasta el corral (paso 12 px). Tope 8x6 | 3x3 | 3x4 | 4x4 |
@@ -235,6 +235,8 @@ La regla es **una densidad objetivo**, no una cantidad fija: una isla grande no 
 | Ramales | Los de la estampa + 1 salida cada ~250 px de ancho | 10 | 10 | 12 |
 | Props del patio | La estampa trae los suyos; cada 60 px de margen suma uno de su tipo (cajones, mineral, fogata) | 0 extra | 0 | 4 |
 | Aire libre | Cada puesto conserva su radio (24 px a los lados, 44 arriba) | | | |
+
+Isla grande (lo que la hace verse diseñada y no sembrada al azar, 2026-11-26): los caminos que salen de la calle hacia el frente o el fondo llevan **huertas a los dos lados**, una tras otra; los corrales extra van a **profundidades distintas**, de 3-4 columnas y 2-3 filas, cada uno **con su huerta** al lado o adelante; las arboledas son **bosquecitos** de 3-7 árboles mezclados con matas, un tocón o un leño en el borde y **praderas abiertas** entre ellos (centros a 64 px o más); los props extra son comunes (cajones, barriles, piedras, tocones) y quedan a 48 px de su núcleo: **un aljibe, una estatua, una fragua o un puesto nunca se repiten** lejos de su barrio. Las salidas del pueblo se eligen antes que los corrales extra (estructura primero) y a 48 px de cualquier otro camino que sale de la isla.
 
 Isla chica: se saca en este orden: arboledas, props extra, corrales extra, columnas de huerta, vecinos. Lo propio de la estampa no se saca nunca: si no entra, cambia el perfil (bajo) o la estampa (`compact`).
 
