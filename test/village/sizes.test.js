@@ -30,3 +30,66 @@ test('an unknown name: undefined (the caller decides the fallback)', () => {
   assert.equal(size('nope'), undefined);
   assert.equal(size('bld.flat-9x2.blue'), undefined);
 });
+
+// ---- Task 49: what sprites.js draws for a recipe (the tiles of the kit, where they go, which rects are doors)
+import { blueprint, paints } from '../../src/shared/village/sizes.js';
+
+const covers = (bp) => { // every pixel of the w x h box painted by exactly one tile, nothing outside it
+  const n = new Uint8Array(bp.w * bp.h);
+  for (const t of bp.tiles) for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) {
+    const X = t.dx + x, Y = t.dy + y;
+    assert.ok(X >= 0 && Y >= 0 && X < bp.w && Y < bp.h, `tile off the box at ${X},${Y}`);
+    n[Y * bp.w + X]++;
+  }
+  return n;
+};
+
+test('blueprint: a hut is its one rect, a hut-door adds the kit door over the window', () => {
+  const y0 = M.buildings.y0.blue;
+  assert.deepEqual(blueprint(M, 'bld.hut.blue'), { w: 32, h: 56, tiles: [{ sx: 520, sy: y0 + 24, w: 32, h: 56, dx: 0, dy: 0 }], doors: [] });
+  const d = blueprint(M, 'bld.hut-door.green'), g = M.buildings.y0.green;
+  assert.deepEqual(d.tiles[1], { sx: 256, sy: g + 101, w: 16, h: 11, dx: 8, dy: 45 });
+  assert.deepEqual(d.doors, [{ x: 8, y: 45, w: 16, h: 11 }]);
+  assert.deepEqual(blueprint(M, 'bld.mill.green'), d);
+});
+
+test('blueprint: flat-NxR = ridge, a flat row, tiles rows, the wall; every pixel painted once', () => {
+  const y0 = M.buildings.y0.orange, bp = blueprint(M, 'bld.flat-3x2.orange', { wall: 'dww', cross: [2] });
+  assert.deepEqual([bp.w, bp.h], [64, 56]);
+  assert.ok(covers(bp).every((c) => c === 1));
+  const at = (dx, dy) => bp.tiles.find((t) => t.dx === dx && t.dy === dy);
+  assert.deepEqual(at(0, 0), { sx: 248, sy: y0 + 8, w: 8, h: 8, dx: 0, dy: 0 });            // ridge, left beam
+  assert.deepEqual(at(8, 8), { sx: 420, sy: y0 + 64, w: 16, h: 16, dx: 8, dy: 8 });         // the flat row: plain
+  assert.deepEqual(at(40, 8), { sx: 288, sy: y0 + 16, w: 16, h: 16, dx: 40, dy: 8 });       // ... with a cross in column 2
+  assert.deepEqual(at(8, 24), { sx: 256, sy: y0 + 48, w: 16, h: 16, dx: 8, dy: 24 });       // tiles
+  assert.deepEqual(at(8, 40), { sx: 256, sy: y0 + 96, w: 16, h: 16, dx: 8, dy: 40 });       // wall: the door
+  assert.deepEqual(at(24, 40).sy, y0 + 80);                                                 // a window
+  assert.deepEqual(at(56, 40), { sx: 272, sy: y0 + 64, w: 8, h: 16, dx: 56, dy: 40 });      // right beam of the wall row
+  assert.deepEqual(bp.doors, [{ x: 8, y: 45, w: 16, h: 11 }]);
+  assert.ok(covers(blueprint(M, 'bld.flat-1x3.red', { wall: 'd' })).every((c) => c === 1));
+});
+
+test('blueprint: no wall given = windows, with the door in the column of door.x', () => {
+  const bp = blueprint(M, 'bld.flat-2x2.blue', { doorX: 4 });   // door.x relative to the building center: column 1
+  assert.deepEqual(bp.doors, [{ x: 24, y: 45, w: 16, h: 11 }]);
+});
+
+test('blueprint: anything that is not a recipe is null', () => {
+  assert.equal(blueprint(M, 'bld.gable.red'), null);
+  assert.equal(blueprint(M, 'prop.barrel'), null);
+});
+
+test('paints: the roof swap of the group color, the door ramp of the door color (kit = none)', () => {
+  const p = paints(M, '#56B4E9', '#56B4E9');
+  assert.equal(p.roof['#32dce8'], '#12a2d5');   // the blue roof's flat plane one step down (spec §3)
+  assert.deepEqual(p.door, { '#f6757a': '#2ce8f5', '#e43b44': '#0099db', '#a22633': '#124e89' });
+  assert.deepEqual(paints(M, '#56B4E9', 'kit').door, {});
+  assert.deepEqual(paints(M, '#E69F00', '#E69F00').roof, {});
+});
+
+test('paints: the swapped blue roofs (#0072B2, #BBBBBB) remap every color of the blue kit, hut AND flat roof', () => {
+  // the blue kit's own colors (measured from the tileset, Task 49): the hut's and the flat roof's (ridge, beams, plane, cross, tiles, eaves)
+  const KIT = ['#a6f9ff', '#8bcbd3', '#21d4ee', '#2cb8c6', '#008bc7', '#1e68cc', '#125b95',
+    '#a0ebf1', '#96dfe6', '#6de0e9', '#32dce8', '#2ad0dd', '#1bb8d6', '#26a5d3', '#209ab8', '#12a2d5', '#0099db', '#028ac6', '#1e63c1', '#125d98', '#12578e'];
+  for (const c of ['#0072B2', '#BBBBBB']) for (const k of KIT) assert.ok(paints(M, c, c).roof[k], `${c} keeps ${k}`);
+});

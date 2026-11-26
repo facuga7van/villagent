@@ -5,7 +5,7 @@
 // A key whose art is missing (a clone without the pack) gets a procedural stand-in and ONE console warning.
 import M from '../../../assets/manifest.json' with { type: 'json' };
 import { SPRITES as GLYPHS } from '../glyphs.js';
-import { sizer } from '../../shared/village/sizes.js';
+import { sizer, blueprint, paints } from '../../shared/village/sizes.js';
 
 const ASSETS = new URL('../../../assets/', import.meta.url);
 const INK = '#181425'; // the pack's outline color
@@ -24,14 +24,15 @@ export function sizeOf(name) {
 }
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const img = (rel) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = new URL(rel, ASSETS).href; });
+const pngOf = (rel) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = new URL(rel, ASSETS).href; });
 const hex = (s) => parseInt(s.slice(1), 16);
 
-// palette swap: every pixel within 3 per channel of a key takes its value (the pack has off-by-one twins: #e8ad7d/#e8ac7d)
-function swap(c, map) {
+// palette swap: every pixel within 3 per channel of a key takes its value (the pack has off-by-one twins: #e8ad7d/#e8ac7d);
+// r = only that rect of the canvas
+function swap(c, map, r = { x: 0, y: 0, w: c.width, h: c.height }) {
   const keys = Object.entries(map).map(([a, b]) => [hex(a), hex(b)]);
   if (!keys.length) return c;
-  const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+  const x = c.getContext('2d'), d = x.getImageData(r.x, r.y, r.w, r.h), p = d.data;
   for (let i = 0; i < p.length; i += 4) {
     if (!p[i + 3]) continue;
     for (const [a, b] of keys) {
@@ -40,7 +41,7 @@ function swap(c, map) {
       }
     }
   }
-  x.putImageData(d, 0, 0);
+  x.putImageData(d, r.x, r.y);
   return c;
 }
 
@@ -115,7 +116,9 @@ function figureStrip(frames, f, a) { // a 10x18 villager per frame, at the manif
 let fontReady = false;
 const texts = new Map();
 
-export async function load() {
+// missing = draw as if the pack weren't there (ALDEA_ART=missing): the procedural stand-ins everywhere
+export async function load({ missing = false } = {}) {
+  const img = missing ? async () => null : pngOf;
   const font = new FontFace('m5x7', `url(${new URL('fonts/m5x7.ttf', ASSETS).href})`);
   const [sheets] = await Promise.all([
     Promise.all(Object.entries(M.sheets).map(async ([k, p]) => [k, await img(M.root + p)])).then(Object.fromEntries),
@@ -130,10 +133,10 @@ export async function load() {
   await Promise.all(wanted);
   const layers = new Map();
   for (const [k, v] of layerFiles) layers.set(k, await v);
-  return art(sheets, layers);
+  return art(sheets, layers, missing);
 }
 
-function art(sheets, layers) {
+function art(sheets, layers, missing) {
   const cache = new Map();
   const memo = (k, make) => { if (!cache.has(k)) cache.set(k, make()); return cache.get(k); };
 
@@ -277,17 +280,33 @@ function art(sheets, layers) {
     },
     // ground tiles and decorations, top-left; w/h/sx/sy = only that part of the tile (a path's grass fringe strip)
     tile(ctx, name, x, y, w, h, sx = 0, sy = 0) {
+      if (!sheets[M.sprites[name]?.sheet]) { // no pack: the ground still reads as grass, dirt and cliff
+        warn(name);
+        const s = M.sprites[name] ?? { w: 16, h: 16 };
+        ctx.fillStyle = /cliff/.test(name) ? '#733e39' : /^island/.test(name) ? '#63c74d' : /^path\.(top|bottom|left|right)/.test(name) ? '#3e8948' : /^(path|decal)/.test(name) ? '#c28569' : '#8b9bb4';
+        return ctx.fillRect(x, y, w ?? s.w, h ?? s.h);
+      }
       const c = sprite(name);
       if (w === undefined) return ctx.drawImage(c, x, y);
       ctx.drawImage(c, sx, sy, Math.min(w, c.width - sx), Math.min(h, c.height - sy), x, y, Math.min(w, c.width - sx), Math.min(h, c.height - sy));
     },
     // a group color's roof kit (what a stamp's {roof} resolves to)
     roof: (color) => roof(color).roof,
-    // a generated building (bld.<recipe>.<roof>) until Task 49 draws the recipes: the Task 15 placeholder block at its
-    // real size, in its group's color, its foot at y, centered on x
-    building(ctx, name, color, x, y) {
-      const z = sizeOf(name), c = memo(`b:${name}:${color}`, () => block(z.w, z.h, color ?? '#8b9bb4'));
-      ctx.drawImage(c, x - (z.w >> 1), y - z.foot);
+    // a generated building o ({ name: bld.<recipe>.<roof>, wall, cross, door }) of a group `color`, its foot at y,
+    // centered on x: the recipe's tiles drawn once into its own canvas, then the roof swap of the group color and the
+    // door ramp of door.color (inside the door rects only; 'kit' keeps the red). No pack: the Task 15 block in its color
+    building(ctx, o, color, x, y) {
+      const c = memo(`b:${o.name}:${o.wall ?? ''}:${o.cross ?? ''}:${color}:${o.door?.color}`, () => {
+        const bp = blueprint(M, o.name, { wall: o.wall, cross: o.cross, doorX: o.door ? o.door.x - o.x : 0 });
+        if (!bp || !sheets.tiles) { const z = sizeOf(o.name); if (bp) warn('tiles'); return block(z.w, z.h, color ?? '#8b9bb4'); }
+        const b = canvas(bp.w, bp.h), g = b.getContext('2d');
+        for (const t of bp.tiles) g.drawImage(sheets.tiles, t.sx, t.sy, t.w, t.h, t.dx, t.dy, t.w, t.h);
+        const p = paints(M, color, o.door?.color);
+        swap(b, p.roof);
+        for (const r of bp.doors) swap(b, p.door, r);
+        return b;
+      });
+      ctx.drawImage(c, x - (c.width >> 1), y - c.height);
     },
     house(ctx, color, x, y) { ctx.drawImage(house(color), x, y); },
     // the pack's wooden label, w wide (left + middle tiled + right), 13 px tall

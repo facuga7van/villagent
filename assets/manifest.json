@@ -249,10 +249,10 @@
     "#56B4E9": { "roof": "blue", "swap": { "#32dce8": "#12a2d5", "#6de0e9": "#2ad0dd", "#12a2d5": "#028ac6", "#21d4ee": "#12a2d5" } },
     "#009E73": { "roof": "green" },
     "#F0E442": { "roof": "orange", "swap": { "#e5a74c": "#ffffff", "#ef9734": "#fee761", "#df6a28": "#feae34", "#be4a2f": "#f77622", "#97432a": "#be4a2f" } },
-    "#0072B2": { "roof": "blue", "swap": { "#a6f9ff": "#2ce8f5", "#21d4ee": "#0099db", "#2cb8c6": "#0099db", "#8bcbd3": "#2ce8f5", "#008bc7": "#124e89", "#1e68cc": "#124e89", "#125b95": "#262b44" } },
+    "#0072B2": {"roof": "blue", "swap": {"#a6f9ff": "#2ce8f5", "#21d4ee": "#0099db", "#2cb8c6": "#0099db", "#8bcbd3": "#2ce8f5", "#008bc7": "#124e89", "#1e68cc": "#124e89", "#125b95": "#262b44", "#a0ebf1": "#2ce8f5", "#96dfe6": "#2ce8f5", "#6de0e9": "#0099db", "#32dce8": "#124e89", "#2ad0dd": "#0099db", "#1bb8d6": "#0099db", "#26a5d3": "#0099db", "#209ab8": "#124e89", "#12a2d5": "#262b44", "#0099db": "#124e89", "#028ac6": "#124e89", "#1e63c1": "#262b44", "#125d98": "#262b44", "#12578e": "#262b44"}},
     "#D55E00": { "roof": "red" },
     "#CC79A7": { "roof": "purple" },
-    "#BBBBBB": { "roof": "blue", "swap": { "#a6f9ff": "#ffffff", "#21d4ee": "#c0cbdc", "#2cb8c6": "#c0cbdc", "#8bcbd3": "#c0cbdc", "#008bc7": "#8b9bb4", "#1e68cc": "#8b9bb4", "#125b95": "#5a6988" } }
+    "#BBBBBB": {"roof": "blue", "swap": {"#a6f9ff": "#ffffff", "#21d4ee": "#c0cbdc", "#2cb8c6": "#c0cbdc", "#8bcbd3": "#c0cbdc", "#008bc7": "#8b9bb4", "#1e68cc": "#8b9bb4", "#125b95": "#5a6988", "#a0ebf1": "#ffffff", "#96dfe6": "#ffffff", "#6de0e9": "#c0cbdc", "#32dce8": "#8b9bb4", "#2ad0dd": "#c0cbdc", "#1bb8d6": "#c0cbdc", "#26a5d3": "#c0cbdc", "#209ab8": "#8b9bb4", "#12a2d5": "#5a6988", "#0099db": "#8b9bb4", "#028ac6": "#8b9bb4", "#1e63c1": "#5a6988", "#125d98": "#5a6988", "#12578e": "#5a6988"}}
   },
   "tools": {
     "Bash": { "anim": "strike", "prop": "prop.anvil", "dx": 9 },

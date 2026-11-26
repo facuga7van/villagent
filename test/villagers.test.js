@@ -102,6 +102,16 @@ test('exit: walks to the door, stays inside 1.2 s, then sleeps on its lot spot',
   assert.deepEqual({ x: v.sx, y: v.sy }, { x: lot.sleep[0].x, y: lot.sleep[0].y });
 });
 
+test("homeDoor: where /exit walks to is the villager's own group's MAIN door (front: 2 px under the foot; back: behind the roof)", () => {
+  const { L } = setup();
+  for (const l of L.lots) {
+    const b = l.buildings.find((x) => x.main);
+    assert.deepEqual(B.homeDoor(l), { x: b.door.x, y: b.door.side === 'front' ? b.y + 2 : b.door.apron.y + 8 }, l.group);
+  }
+  const back = { buildings: [{ main: true, x: 50, y: 100, door: { side: 'back', x: 50, apron: { x: 42, y: 28, w: 16, h: 16 } } }] };
+  assert.deepEqual(B.homeDoor(back), { x: 50, y: 36 });
+});
+
 test('after a quiet spell nobody teleports: movement integrates at most 100 ms', () => {
   const { W } = setup();
   B.sync(W, list, st({}), 0, env);

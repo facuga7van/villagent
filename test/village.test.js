@@ -35,12 +35,11 @@ test("a name that fits is never cut (Facu's 4 groups at 360), and every label is
   for (const l of L.labels) assert.ok(measure.text(l.name) <= l.w && (l.name.endsWith('…') || measure.text(l.name) <= l.w), l.name);
 });
 
-test("lot.house and lot.door are the main building's (kept until Task 49), with buildings, pens, sleep and core", () => {
+test('every lot building has its clickable rect (the sprite), one is main; with pens, sleep and core (no house/door since Task 49)', () => {
   for (const l of L360.lots) {
-    const b = l.buildings.find((x) => x.main), s = measure.size(b.name);
-    assert.deepEqual(l.house, { x: b.x - (s.w >> 1), y: b.y - s.foot, w: s.w, h: s.h });
-    assert.equal(l.door.x, b.door.x);
-    assert.ok(l.door.y >= b.y && l.door.y <= b.y + 16);
+    assert.equal(l.buildings.filter((x) => x.main).length, 1, l.group);
+    for (const b of l.buildings) { const s = measure.size(b.name); assert.deepEqual(b.rect, { x: b.x - (s.w >> 1), y: b.y - s.foot, w: s.w, h: s.h }); }
+    assert.ok(!('house' in l) && !('door' in l), l.group);
     assert.ok(Array.isArray(l.pens) && l.sleep.length >= 1 && Number.isFinite(l.core.x) && Number.isFinite(l.core.y), l.group);
   }
 });

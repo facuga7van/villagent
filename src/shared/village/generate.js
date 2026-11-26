@@ -71,9 +71,29 @@ function build(groups, counts, W, H, seed, measure, catalog, profile, full) {
   for (const p of picked) if (p.stamp.needs?.clear && p.stamp.back > ys - top - 4) { if (!plain.has(p.stamp)) plain.set(p.stamp, fallback(p.stamp)); p.stamp = plain.get(p.stamp); }
   const D = depths(picked, seed, profile, measure, { back: g0.ys - g0.top - 12, front: g0.yb - 16 - g0.ys });
   const E = picked.map((p, i) => expand(deep ? restamp(p.stamp, D[i]) : p.stamp, measure, p.color, profile));
+  const lotOf = (i) => picked[i].lot;
   const placed = picked.map((p, i) => ({ group: p.group, x: core(p.lot, p.stamp, seed), y: ys, e: E[i], stamp: p.stamp }));
+  const realBox = { ...silhouette(cols, rows, seed, { full: true, x0, yb }), cliffRows: deep ? 2 : 1 };   // the margins use the whole island
+  // the top row is as high as the island goes, and at its two ends its cell is a diagonal corner that no flattening
+  // removes. A core with a sprite cut there (by a corner, or poking above the top: a 3-row roof at 240 px) slides (up to
+  // 15 px) until it clears, past its lot's edge if it must (a full lot has no room: 80 px of forja in an 80 px lot) but
+  // never onto what the neighbor's core draws or walks
+  const rectsOf = (p, x) => { const a = at(p.e, x, ys, p.group); return [...a.objects.flatMap(keepOf), ...a.paths]; };
+  const reach = (p, x) => { const R = rectsOf(p, x); return { l: Math.min(...R.map((r) => r.x)), r: Math.max(...R.map((r) => r.x + r.w)) }; };
+  for (const [i, p] of placed.entries()) {
+    const clear = (x) => rectsOf(p, x).every((r) => r.y >= top + 16 || inside(realBox, r));
+    if (clear(p.x)) continue;
+    const left = i ? reach(placed[i - 1], placed[i - 1].x).r : x0, right = placed[i + 1] ? reach(placed[i + 1], placed[i + 1].x).l : x0 + 16 * cols;
+    const fits = (x) => { const s = reach(p, x); return s.l >= left && s.r <= right; };
+    const k = Array.from({ length: 15 }, (_, j) => j + 1).flatMap((d) => [p.x + d, p.x - d]).find((x) => fits(x) && clear(x));
+    if (k !== undefined) { p.x = k; continue; }
+    // no room to slide: a side building still cut is dropped, never forced (with what hangs on it and its path)
+    const objs = at(p.e, p.x, ys, p.group).objects, cut = new Set(p.e.objects.filter((o, j) => o.kind === 'building' && !o.main
+      && keepOf(objs[j]).some((r) => r.y < top + 16 && !inside(realBox, r))).map((o) => o.id));
+    if (cut.size) p.e = { ...p.e, objects: p.e.objects.filter((o) => !cut.has(o.id) && !cut.has(o.grp)), paths: p.e.paths.filter((q) => !cut.has(q.end.ref)) };
+  }
   const box = { ...silhouette(cols, g0.rows, seed, { full: true, x0, yb: cYb }), cliffRows: deep ? 2 : 1 };   // the canonical island's rows, end corners kept
-  const M = placed.map((p) => at(p.e, p.x, p.y, p.group)), lotOf = (i) => picked[i].lot;
+  const M = placed.map((p) => at(p.e, p.x, p.y, p.group));
   // provisional labels (Task 47a makes the real ones): on the main roof, 6 px into it, cut to the lot
   const labels = placed.map((p, i) => {
     const b = M[i].objects.find((o) => o.main) ?? M[i].objects.find((o) => o.kind === 'building'), s = sprite(b), lot = lotOf(i), name = groups.find((g) => g.id === p.group).name ?? p.group;
@@ -110,7 +130,6 @@ function build(groups, counts, W, H, seed, measure, catalog, profile, full) {
 
   // 2. the margins (46b) around them, in their order of claim: neighbors, the ways out, extra pens, field columns, props
   const lots = picked.map((p, i) => ({ group: p.group, x: p.lot.x, w: p.lot.w, tier: p.lot.tier, level: 1, stamp: p.stamp.id, sleep: M[i].sleep }));
-  const realBox = { ...silhouette(cols, rows, seed, { full: true, x0, yb }), cliffRows: deep ? 2 : 1 };   // the margins use the whole island
   const ctx = { profile, ys, box: realBox, lots, placed, labels, avoid, measure, seed, catalog, counts, at, pen: (q) => pen(q, measure),
     stock: (q, animals, sd, g) => stock(q, animals, (sd ^ hash(g)) >>> 0, measure), expand: (s, g) => expand(s, measure, colorOf(g), profile) };
   // opts.full (window mode): the mainland, grass over the whole W x H, no cliff and no transparent pixel; the village is the same

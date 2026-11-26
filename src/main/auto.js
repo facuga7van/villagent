@@ -861,6 +861,21 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       check(probe.width === p1440.w * p1440.S && probe.height === p1440.h * p1440.S, 'scene-1440x2560', { island: ib, canvas: `${probe.width}x${probe.height}`, pickScale: p1440 });
       await series('1440', js, atShot);
     }
+    // Task 49: the generated island drawn (scene canvas with alpha, same renderer, last states = every state): the three
+    // reference sizes at 3x like the mockups (360x176 shallow, 360x251 and 640x326 deep), then the default island of a
+    // landscape 1080p (Normal) and of Facu's vertical 1080x1920 @125 %
+    const villageShot = async (name, w, h, d) => {
+      const url = await js(`__t.sceneAt(${w}, ${h}, ${d})`);
+      if (url) fs.writeFileSync(path.join(SCREENS ?? logDir, `village-${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
+      return !!url;
+    };
+    const shots = [];
+    for (const [w, h] of [[360, 176], [360, 251], [640, 326]]) shots.push(await villageShot(`${w}x${h}`, 3 * w, 3 * h, 1));
+    for (const [name, spec] of [['landscape-normal', '1920x1080@1,bottom'], ['vertical-1080', '1080x1920@1.25,bottom']]) {
+      const [d] = fakeDisplays(spec), g = geometry({ places: {} }, [d], d.id, { minW: 360, minH: i0.minH }, { figureH, size: vsize });
+      shots.push(await villageShot(name, g.island.width, g.island.height, d.scaleFactor));
+    }
+    check(shots.every(Boolean), 'village-shots', shots);
     completed = true;
   }
 

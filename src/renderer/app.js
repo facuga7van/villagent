@@ -284,7 +284,7 @@ try {
   setLang(boot.lang); // before anything renders a word
   T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run });
   for (const r of boot.states) states[r.id] = r;
-  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry };
+  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art };
   relist();
   layout.init({ model, onChange, actions, T });
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer

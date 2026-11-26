@@ -22,9 +22,15 @@ export const zonesFrom = (L) => new Map(L.lots.map((l) => {
   return [l.group, { id: l.group, x: l.x, w: l.w, rects, spots: a.spots ?? [] }];
 }));
 // a layout's zones, lots and labels into the world
+// where a villager of this lot goes home (/exit) and comes out: its group's main door. A front door's point is 2 px under
+// the foot (on the apron); a back door's, the middle of its apron behind the roof
+export function homeDoor(lot) {
+  const b = lot.buildings.find((x) => x.main) ?? lot.buildings[0];
+  return { x: b.door.x, y: b.door.side === 'front' ? b.y + 2 : b.door.apron.y + 8 };
+}
 export function useLayout(w, L) {
   w.zones = zonesFrom(L);
-  w.lots = new Map(L.lots.map((l) => [l.group, l]));
+  w.lots = new Map(L.lots.map((l) => [l.group, l.buildings?.length ? { ...l, door: homeDoor(l) } : l]));
   w.labels = L.labels;
   w.island = L.island;
 }

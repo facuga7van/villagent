@@ -30,7 +30,9 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
 let M, A, art = null, measure = null, MIN_H = 118;
 let W = 0, H = 0, S = 2, dpr = 1, cssW = 0, cssH = 0, watchedDpr = 0, scrollX = 0, scrollW = 0, tiny = false;
-let L = null, ground = null, solidMask = null, statics = [], colorOf = new Map(), layoutSig = '';
+// three layers (generator spec §10): back = the ground and the objects whose foot is above every walk region, baked;
+// middle = villagers and every other object (animated ones included), y-sorted per frame; front = the labels, baked
+let L = null, back = null, front = null, solidMask = null, statics = [], colorOf = new Map(), layoutSig = '';
 const world = B.world(), warmed = new Set();
 let raf = 0, timer = 0, last = 0, lastWait = 0, minimized = false, frames = 0, hoverId = null, pressId = null;
 let nextAt = Infinity; // filled while drawing: the soonest frame change of anything animated
@@ -39,11 +41,12 @@ let moved = null; // hit.js: decide again under a still pointer when something m
 const now = () => performance.now() / 1000;
 const frozenMotion = () => reduce.matches || M().ui.motion === false;
 const collapsed = () => !!M().layout.collapsed;
-const env = () => ({ frozen: frozenMotion(), hairs: art.hairs, skins: art.skins, tool: (n) => art.tool(n) });
+let snapping = false; // sceneAt: villagers land on their new places at once (a shot never catches them walking over)
+const env = () => ({ frozen: snapping || frozenMotion(), hairs: art.hairs, skins: art.skins, tool: (n) => art.tool(n) });
 
 export async function init({ model, onChange, actions }) {
   M = model; A = actions;
-  art = await sprites.load();
+  art = await sprites.load({ missing: M().art === 'missing' });
   // text = a label plate's width (the name + its color chip and ends, plate() below); catalog = the generator's stamps
   measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) + 16, roof: (c) => art.roof(c), catalog: STAMPS };
   MIN_H = minHeight(measure);
@@ -123,27 +126,26 @@ function layout() {
   colorOf = new Map(gs.map((g) => [g.id, g.color]));
   // villagers don't jump on a re-layout (generator spec §5.9): each walks to the same point of its new lot
   if (prev?.lots.length && L.lots.length) B.relocate(world, prev, L, env()); else B.useLayout(world, L);
-  // things that stand, sorted once by their draw order (z, else the foot); each frame merges the villagers in
-  statics = [...L.objects.map((o) => ({ y: o.z ?? o.y, o })), ...L.labels.map((l) => ({ y: l.foot, l }))].sort((a, b) => a.y - b.y);
-  ground = paintGround();
-  solidMask = bakeMask();
+  // the layers: an object goes to the back when its foot is above the top of every walk region (no villager can stand
+  // behind it) and nothing animates it; the rest is sorted once by draw order (z, else the foot), merged per frame
+  const top = Math.min(...Object.values(L.walkAreas).flatMap((a) => a.rects.map((r) => r.y)));
+  const behind = (o) => !animated(o) && o.y < top, byZ = (a, b) => (a.z ?? a.y) - (b.z ?? b.y);
+  statics = L.objects.filter((o) => !behind(o)).sort(byZ).map((o) => ({ y: o.z ?? o.y, o }));
+  back = bake((g) => {
+    for (const t of L.ground) art.tile(g, t.name, t.x, t.y, t.w, t.h, t.sx, t.sy);
+    for (const o of L.objects.filter(behind).sort(byZ)) drawObject(g, o, 0, 0);
+  });
+  front = bake((g) => { for (const l of L.labels) plate(g, l, 0); });
+  // click-through's silhouette: the back layer (the island, and the forest that reaches past it); buildings, villagers
+  // and signs are hit by their rects and boxes
+  solidMask = mask.build(back.getContext('2d').getImageData(0, 0, scrollW, H).data, scrollW, H);
 }
-
-// click-through's silhouette: the ground and everything that stands on it (trees and bushes reach past the tiles; a
-// house is also hit by its rect), never the villagers (they're hit by their boxes) nor the signs (by theirs)
-function bakeMask() {
+// a strip in objects[].anim (Task 51 sets them) or the mill's blades: never baked
+const animated = (o) => !!o.anim || o.kind === 'blades';
+// a layer the size of the scene, painted once per layout (outside what it paints stays transparent)
+function bake(paint) {
   const c = document.createElement('canvas'); c.width = scrollW; c.height = H;
-  const g = c.getContext('2d');
-  g.drawImage(ground, 0, 0);
-  for (const o of L.objects) drawObject(g, o, 0);
-  return mask.build(g.getImageData(0, 0, scrollW, H).data, scrollW, H);
-}
-
-// the flat tiles, drawn once per layout: they ARE the island (nothing under them, the rest stays transparent)
-function paintGround() {
-  const c = document.createElement('canvas'); c.width = scrollW; c.height = H;
-  const g = c.getContext('2d');
-  for (const t of L.ground) art.tile(g, t.name, t.x, t.y, t.w, t.h, t.sx, t.sy);
+  paint(c.getContext('2d'));
   return c;
 }
 
@@ -214,7 +216,7 @@ function draw(t) {
   const { list, active } = M();
   const sx = Math.round(scrollX), still = frozenMotion();
   bx.clearRect(0, 0, W, H); // the ground may go transparent (the desktop overlay): never leave last frame's pixels
-  bx.drawImage(ground, sx, 0, W, H, 0, 0, W, H);
+  bx.drawImage(back, sx, 0, W, H, 0, 0, W, H);
   const items = [], overlays = [];
   for (const x of list) {
     const v = world.V.get(x.id);
@@ -239,9 +241,10 @@ function draw(t) {
   // merge the villagers into the statics (both sorted by foot): ties go to the static (a villager on a house's line
   // stands in front of it)
   for (let i = 0, j = 0; i < statics.length || j < items.length;) {
-    if (j >= items.length || (i < statics.length && statics[i].y <= items[j].y)) drawStatic(statics[i++], sx);
+    if (j >= items.length || (i < statics.length && statics[i].y <= items[j].y)) drawObject(bx, statics[i++].o, sx, t);
     else items[j++].draw();
   }
+  bx.drawImage(front, sx, 0, W, H, 0, 0, W, H);
   // overlays ALWAYS last (spec §4): numbers, the pointer, the z's, smoke, then the bubbles ("!" on top of everything)
   for (const o of overlays) number(o, numberOf(list, o.x.id), o.x.id === active);
   for (const o of overlays) if (o.x.id === active) art.pointer(bx, o.X, o.Y - 21);
@@ -262,21 +265,22 @@ function clearOfNames(x, y, w, h) {
   return !world.labels.some((p) => x + sx < p.x + p.w && x + w + sx > p.x && y < p.y + p.h && y + h > p.y);
 }
 
-function drawStatic(s, sx) { if (s.l) plate(s.l, sx); else drawObject(bx, s.o, sx); }
-function drawObject(g, o, sx) {
-  if (o.kind === 'building') art.building(g, o.name, colorOf.get(o.group), o.x - sx, o.y);   // Task 49 draws the recipes
-  else art.prop(g, o.name, o.x - sx, o.y - (o.lift ?? 0), o.flip);
+// lift draws it higher than its foot, never changes its sort key; a strip in anim plays at its fps (the blades: frame 0
+// until Task 51 turns them)
+function drawObject(g, o, sx, t) {
+  if (o.kind === 'building') return art.building(g, o, colorOf.get(o.group), o.x - sx, o.y);
+  art.prop(g, o.name, o.x - sx, o.y - (o.lift ?? 0), o.flip, o.anim ? fr(t, 0, o.anim.fps) : 0);
 }
 // no groups yet: nothing to draw
 const EMPTY = (w) => ({ width: w, ground: [], objects: [], walkAreas: {}, lots: [], labels: [], paths: [], pens: [], island: null });
 
-function plate(l, sx) {
+function plate(g, l, sx) {
   const x = l.x - sx;
-  art.plate(bx, x, l.y, l.w);
+  art.plate(g, x, l.y, l.w);
   // the group color chip (Okabe-Ito, data): 5x5 with the pack's 1 px outline, then the name in the pack's ink
-  bx.fillStyle = INK; bx.fillRect(x + 4, l.y + 3, 7, 7);
-  bx.fillStyle = colorOf.get(l.group) ?? '#BBBBBB'; bx.fillRect(x + 5, l.y + 4, 5, 5);
-  art.text(bx, l.name, x + 13, l.y + 10, INK);
+  g.fillStyle = INK; g.fillRect(x + 4, l.y + 3, 7, 7);
+  g.fillStyle = colorOf.get(l.group) ?? '#BBBBBB'; g.fillRect(x + 5, l.y + 4, 5, 5);
+  art.text(g, l.name, x + 13, l.y + 10, INK);
 }
 
 // the prop "pulls out" of the ground: 2 px showing, then 2 px sunk, then in place (3 frames at 8 fps)
@@ -354,10 +358,11 @@ export function hit(cx, cy) {
   const box = (v, grow) => { const cxl = v.sx + hb.x + hb.w / 2 - a.x, cyl = v.sy + hb.y + hb.h / 2 - a.y; return { x: cxl - hb.w * grow, y: cyl - hb.h * grow, w: hb.w * 2 * grow, h: hb.h * 2 * grow }; };
   const inside = (b) => lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h;
   const vs = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sx !== undefined);
-  // draw order: statics before villagers on the same foot line, so on a tie the villager is in front
+  // draw order: statics before villagers on the same foot line, so on a tie the villager is in front; every building
+  // of a lot is its group's; the labels are the front layer, over everything
   const order = [
-    ...(L?.lots ?? []).map((l) => ({ y: l.door.y - 2, k: 0, rect: l.house, out: { kind: 'group', id: l.group } })),
-    ...(L?.labels ?? []).map((l) => ({ y: l.foot, k: 0, rect: l, out: { kind: 'group', id: l.group } })),
+    ...(L?.lots ?? []).flatMap((l) => l.buildings.map((b) => ({ y: b.y, k: 0, rect: b.rect, out: { kind: 'group', id: l.group } }))),
+    ...(L?.labels ?? []).map((l) => ({ y: Infinity, k: 0, rect: l, out: { kind: 'group', id: l.group } })),
     ...vs.map((v) => ({ y: Math.round(v.sy), k: 1, rect: box(v, 0.5), out: { kind: 'terminal', id: v.id } })),
   ].sort((p, q) => q.y - p.y || q.k - p.k);
   for (const o of order) if (inside(o.rect)) return o.out;
@@ -428,26 +433,30 @@ export function clientOf(lx, ly) {
   return { x: Math.round(r.left + ((lx - scrollX + 0.5) * S) / dpr), y: Math.round(r.top + ((ly + 0.5) * S) / dpr) };
 }
 export function housePoint(gid) {
-  const l = L?.lots.find((x) => x.group === gid), r = cv.getBoundingClientRect();
-  return l && { x: Math.round(r.left + ((l.house.x + l.house.w / 2 - scrollX) * S) / dpr), y: Math.round(r.top + ((Math.max(0, l.house.y) + l.house.h / 2) * S) / dpr) };
+  const l = L?.lots.find((x) => x.group === gid), h = l && (l.buildings.find((b) => b.main) ?? l.buildings[0])?.rect, r = cv.getBoundingClientRect();
+  return h && { x: Math.round(r.left + ((h.x + h.w / 2 - scrollX) * S) / dpr), y: Math.round(r.top + ((Math.max(0, h.y) + h.h / 2) * S) / dpr) };
 }
-// a logical scene point: the canvas's pixel there, the baked ground's pixel, and whether a static sprite or a sign
-// covers it (the no-trails proof on island ground: once a villager left, the canvas shows the ground again)
+// a logical scene point: the canvas's pixel there, the baked back layer's pixel, and whether a middle-layer sprite or a
+// sign covers it (the no-trails proof on island ground: once a villager left, the canvas shows the back layer again)
 export function groundAt(lx, ly) {
   const p = clientOf(lx, ly), r = cv.getBoundingClientRect(), x = Math.floor((p.x - r.left) * dpr), y = Math.floor((p.y - r.top) * dpr);
   const rectOf = (o) => { const z = art.size(o.name); return { x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h }; };
-  const covered = statics.some((s) => { const q = s.l ?? rectOf(s.o); return lx >= q.x && lx < q.x + q.w && ly >= q.y && ly < q.y + q.h; });
-  return { canvas: [...ctx.getImageData(x, y, 1, 1).data], ground: ground ? [...ground.getContext('2d').getImageData(Math.floor(lx), Math.floor(ly), 1, 1).data] : null, covered };
+  const on = (q) => lx >= q.x && lx < q.x + q.w && ly >= q.y && ly < q.y + q.h;
+  const covered = statics.some((s) => on(rectOf(s.o))) || (L?.labels ?? []).some(on);
+  return { canvas: [...ctx.getImageData(x, y, 1, 1).data], ground: back ? [...back.getContext('2d').getImageData(Math.floor(lx), Math.floor(ly), 1, 1).data] : null, covered };
 }
 export const frameCount = () => frames;
 // the review gate: the scene as a scene of cssW x cssH at dpr would draw it (a PNG data URL), then back to the real
 // size. A window can't be taller than the screen; this canvas can
 export function sceneAt(cw, ch, d) {
-  if (!art || !fit(cw, ch, d)) { resize(); return null; }
-  B.place(world, env()); draw(now());
-  const url = cv.toDataURL('image/png');
-  resize();
-  return url;
+  snapping = true;
+  try {
+    if (!art || !fit(cw, ch, d)) { resize(); return null; }
+    B.place(world, env()); draw(now());
+    const url = cv.toDataURL('image/png');
+    resize();
+    return url;
+  } finally { snapping = false; }
 }
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking }));
 export const info = () => ({ W, H, S, dpr, tiny, minH: MIN_H, scrollW, villagers: world.V.size, running: !!(raf || timer) });

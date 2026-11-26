@@ -28,3 +28,46 @@ export function sizer(M) {
     return { ...base, footprint: footprint(name, base) };
   };
 }
+
+// What sprites.js draws for a recipe (Task 49): blueprint(M, name, { wall, cross, doorX }) -> { w, h, tiles: [{ sx, sy,
+// w, h, dx, dy }] (tileset rect -> place in the building), doors: [rect] (where the kit's red door is) } | null.
+// flat-NxR (houses.py in the mockups): the ridge (8 px), one flat row (plain, or the cross in the `cross` columns), R-1
+// rows of tiles, the wall (one char per column: p plain, w window, d door). A door rect is the wall tile's bottom 11 rows: the red kit's eaves above it are reds too. With no `wall`: windows, and the door in the
+// column of doorX (door.x relative to the building's center).
+export function blueprint(M, name, { wall, cross = [], doorX = 0 } = {}) {
+  const B = M.buildings, [, id, roof, extra] = name.split('.'), y0 = B.y0[roof];
+  if (extra !== undefined || y0 === undefined) return null;
+  if (id === 'hut' || id === 'hut-door' || id === 'mill') {
+    const tiles = [{ sx: B.hut.x, sy: y0 + B.hut.dy, w: B.hut.w, h: B.hut.h, dx: 0, dy: 0 }], doors = [];
+    if (id !== 'hut') {
+      const p = B['hut-door'].paste;
+      tiles.push({ sx: p.x, sy: y0 + p.dy, w: p.w, h: p.h, dx: p.at[0], dy: p.at[1] });
+      doors.push({ x: p.at[0], y: p.at[1], w: p.w, h: p.h });
+    }
+    return { w: B.hut.w, h: B.hut.h, tiles, doors };
+  }
+  const m = /^flat-([1-4])x([23])$/.exec(id ?? '');
+  if (!m) return null;
+  const f = B.flat, n = +m[1], R = +m[2], [lx, lw] = f.cols.left, [mx, mw] = f.cols.mid, [rx, rw] = f.cols.right;
+  const w = lw + n * mw + rw, h = f.ridge.h + 16 * R + 16, tiles = [], doors = [];
+  if (!wall) { const k = Math.max(0, Math.min(n - 1, Math.floor((doorX + (w >> 1) - lw) / mw))); wall = Array.from({ length: n }, (_, i) => (i === k ? 'd' : 'w')).join(''); }
+  // one row: its two beams from row `dy` of the kit, its middles from mid(i) -> [sx, sy]
+  const row = (y, dy, rh, mid) => {
+    tiles.push({ sx: lx, sy: y0 + dy, w: lw, h: rh, dx: 0, dy: y });
+    for (let i = 0; i < n; i++) { const [sx, sy] = mid(i); tiles.push({ sx, sy, w: mw, h: rh, dx: lw + mw * i, dy: y }); }
+    tiles.push({ sx: rx, sy: y0 + dy, w: rw, h: rh, dx: lw + mw * n, dy: y });
+  };
+  row(0, f.ridge.dy, f.ridge.h, () => [mx, y0 + f.ridge.dy]);
+  row(f.ridge.h, f.roof.flat, 16, (i) => (cross.includes(i) ? [f.cross[0], y0 + f.cross[1]] : [f.plain[0], y0 + f.plain[1]]));
+  for (let r = 1; r < R; r++) row(f.ridge.h + 16 * r, f.roof.tiles, 16, () => [mx, y0 + f.roof.tiles]);
+  row(h - 16, f.wall.p, 16, (i) => [mx, y0 + (f.wall[wall[i]] ?? f.wall.p)]);
+  [...wall].forEach((c, i) => { if (c === 'd') doors.push({ x: lw + mw * i, y: h - 11, w: mw, h: 11 }); });
+  return { w, h, tiles, doors };
+}
+
+// the palette swaps of a building: its group color's roof swap (manifest roofs) and its door color's ramp over the kit's
+// red door ('kit' or an unknown color: none). The door map applies only inside blueprint().doors
+export function paints(M, color, doorColor) {
+  const ramp = M.doors.ramps[doorColor];
+  return { roof: M.roofs[color]?.swap ?? {}, door: ramp ? Object.fromEntries(M.doors.kit.map((k, i) => [k, ramp[i]])) : {} };
+}

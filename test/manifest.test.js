@@ -93,6 +93,14 @@ test('door ramps: the kit has its 3 reds, and every group color a ramp of 3 EDG3
   assert.equal(M.roofs['#56B4E9'].swap['#32dce8'], '#12a2d5');
 });
 
+test('the recolored blue roofs (#0072B2, #BBBBBB) land on EDG32 only, and keep 4 tones like the hut (Task 49)', () => {
+  for (const c of ['#0072B2', '#BBBBBB']) {
+    const out = Object.values(M.roofs[c].swap);
+    assert.ok(out.every((x) => EDG32.includes(x)), c);
+    assert.equal(new Set(out).size, 4, c);
+  }
+});
+
 test('footprints: buildings their width x 12, props their base, flats and blades none', () => {
   assert.deepEqual(measure.size('bld.hut.orange').footprint, { dx: -15, dy: -12, w: 30, h: 12 });
   assert.deepEqual(measure.size('prop.crates3').footprint, { dx: -15, dy: -7, w: 30, h: 7 });

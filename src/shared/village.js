@@ -14,8 +14,7 @@
 //   walkAreas  { [groupId]: { rects: [rect], spots: [{ x, y, side, kind }] } }: where a villager may walk (a union of
 //              rects) and its group's workspots (villager k of the group owns spot k)
 //   lots       [{ group, x, w, tier, level, stamp, core: { x, y }, buildings: [{ id, name, x, y, door, apron, main,
-//              rect }], pens: [rect], sleep: [{ x, y, facing }], house: rect, door: { x, y } }]: one per group;
-//              house / door = the main building's clickable rect and where /exit walks to (until Task 49)
+//              rect }], pens: [rect], sleep: [{ x, y, facing }] }]: one per group; rect = a building's clickable rect
 //   labels     [{ group, x, y, w, h, name, foot }]: on the main roof; name cut with … to its plate; foot = its sort y
 //   offset     where the island sits in the w x h window (the generator caps at 1024x640 and centers); every coordinate
 //              above is already in window space
@@ -59,13 +58,12 @@ export function layout(groups, counts, w, h, seed, measure, opts = {}) {
   const L = shift(G, G.offset.x, G.offset.y);
   const rect = (b) => { const s = measure.size(b.name); return { x: b.x - (s.w >> 1), y: b.y - s.foot, w: s.w, h: s.h }; };
   const lots = L.lots.map((l) => {
-    const p = L.placed.find((q) => q.group === l.group), main = l.buildings.find((b) => b.main) ?? l.buildings[0];
+    const p = L.placed.find((q) => q.group === l.group);
     const region = L.walkAreas[l.group]?.rects ?? [], inRegion = (s) => region.some((q) => s.x >= q.x && s.x < q.x + q.w && s.y >= q.y && s.y < q.y + q.h);
     // the stamp's own sleep spots first, then beside each building's door (on its region, 16 px from the others)
     const sleep = [...l.sleep];
     for (const s of l.buildings.flatMap((b) => sleepSpots(b, measure))) if (inRegion(s) && sleep.every((q) => Math.hypot(q.x - s.x, q.y - s.y) >= 16)) sleep.push(s);
-    return { ...l, core: { x: p.x, y: p.y }, buildings: l.buildings.map((b) => ({ ...b, rect: rect(b) })), sleep,
-      house: rect(main), door: { x: main.door.x, y: main.door.side === 'front' ? main.y + 2 : main.door.apron.y + 8 } };
+    return { ...l, core: { x: p.x, y: p.y }, buildings: l.buildings.map((b) => ({ ...b, rect: rect(b) })), sleep };
   });
   const labels = L.labels.map((l) => {
     const main = lots.find((x) => x.group === l.group)?.buildings.find((b) => b.main);

@@ -261,6 +261,7 @@ const snapshot = () => ({
   build: Number(os.release().split('.')[2]) || 0, // the sandboxed preload can't require('os')
   auto: AUTO, // the renderer never plays a sound in AUTO
   lang, // resolved at boot: ui.language over the system locale
+  art: process.env.ALDEA_ART || null, // 'missing': the scene draws its procedural stand-ins, as without the pack (Task 49)
   geometry: geo, // the island, the panel and the rest, relative to the window (Task 23a)
 });
 

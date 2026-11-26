@@ -40,3 +40,18 @@ test(`sweep: check() is clean ${FULL ? `at every size, seeds 1-${SEEDS}` : 'on a
   assert.deepEqual(bad, []);
   assert.ok(done > (FULL ? 1000 : 30), `${done} villages checked`);
 });
+
+// The island's end corners (Task 49): at 176 high the top row is the whole back of the island, and its end cells are
+// diagonal corners no flattening removes; the first and last lots' cores slide off them. `npm test`: seeds 1-20 x 1-8
+// groups at the narrowest legal width (the tightest lots); `npm run test:village`: every width.
+test(`end corners: 176 high, seeds 1-20, ${FULL ? 'every width' : 'the narrowest width'}: nothing cut by an end diagonal`, () => {
+  const bad = [];
+  for (let seed = 1; seed <= 20; seed++) for (let n = 1; n <= 8; n++) {
+    const gs = groupsOf(n, seed), cs = countsOf(gs, seed), w0 = Math.max(360, minWidth(gs, cs));
+    for (let w = w0; w <= (FULL ? 1024 : w0); w += 16) {
+      const L = village(gs, cs, w, 176, seed), v = checkAll(L).filter((x) => x.rule === 'edges');
+      if (v.length) bad.push(`village(groupsOf(${n}, ${seed}), countsOf(.., ${seed}), ${w}, 176, ${seed}): ${v.map((x) => x.msg).join(' | ')}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
