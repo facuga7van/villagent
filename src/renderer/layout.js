@@ -37,7 +37,8 @@ function applyLayout() {
   body.classList.toggle('top', layout.village === 'top');
   body.classList.toggle('collapsed', !!layout.collapsed);
   body.classList.toggle('still', ui.motion === false);
-  body.style.setProperty('--village', layout.villageHeight);
+  // ponytail: the store dropped villageHeight (Task 22): the divider's height lives for the session until Task 24 sizes the scene
+  if (layout.villageHeight != null) body.style.setProperty('--village', layout.villageHeight);
   scene.reflow(); // a top/bottom flip moves the canvas without resizing it: realign it on the device pixels
 }
 
