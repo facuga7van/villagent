@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session } from 'electron';
+import { app, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +7,8 @@ import { load, save, pushRecent, newId } from './store.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
-import { windowBounds } from './bounds.js';
+import { createOverlay, gateKeys } from './overlay.js';
+import * as win32 from './win32.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
@@ -17,7 +18,11 @@ import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
-const DEBUG = process.env.ALDEA_DEBUG === '1';
+// ALDEA_LOG=1: the event log outside AUTO (the notebook gate). ALDEA_DEVTOOLS=1: detached DevTools (it takes focus).
+// ALDEA_GATE=1: Task 20b's F6-F9 triggers (overlay.js gateKeys)
+const LOG_ON = process.env.ALDEA_LOG === '1';
+const DEVTOOLS = process.env.ALDEA_DEVTOOLS === '1';
+const GATE = process.env.ALDEA_GATE === '1';
 // AUTO phase 2 boots on the aldea.json phase 1 left in the log dir (restore across boots, auto.js)
 const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
 // AUTO scene phase (the visual review gate): boots on a fixed village of 4 groups and 9 shells
@@ -51,8 +56,8 @@ const HOOKS_DIR = path.join(USER, 'hooks');
 const LOGDIR = process.env.ALDEA_LOGDIR || USER;
 fs.mkdirSync(LOGDIR, { recursive: true });
 const LOG = path.join(LOGDIR, 'events.log');
-// ponytail: the event log (keystrokes included) is written only in AUTO/DEBUG; add rotation if it ever runs always
-const log = AUTO || DEBUG ? (s) => fs.appendFileSync(LOG, `${Date.now()} ${s}\n`) : () => {};
+// ponytail: the event log (keystrokes included) is written only in AUTO or with ALDEA_LOG; add rotation if it ever runs always
+const log = AUTO || LOG_ON ? (s) => fs.appendFileSync(LOG, `${Date.now()} ${s}\n`) : () => {};
 const logErr = (s) => { log(s); console.error(s); };
 
 // AUTO never touches Facu's clipboard (the spike overwrote it 3 times)
@@ -64,7 +69,7 @@ const clip = AUTO
 let data;              // aldea.json contents
 const live = new Map(); // id -> reducer record, one per terminal (dormido until woken)
 const spawned = new Map(); // id -> { nonce, resumed, started }: the live spawn of each PTY
-let win = null, hook = null, pending = 0, saveTimer = null, closing = false, lang = 'es';
+let win = null, ov = null, hook = null, pending = 0, saveTimer = null, closing = false, lang = 'es';
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
@@ -242,6 +247,10 @@ ipcMain.on('write', (_e, id, d) => ptys.write(id, d));
 ipcMain.on('resizeAll', (_e, cols, rows) => ptys.resizeAll(cols, rows));
 ipcMain.on('ack', (_e, id, n) => ptys.ack(id, n));
 ipcMain.on('clipWrite', (_e, s) => { if (typeof s === 'string') clip.writeText(s); });
+// click-through: the renderer says when the pointer is over something of ours (overlay spec §3)
+ipcMain.on('hit', (_e, on) => ov?.hit(!!on));
+// a mousedown on the terminal block takes the keyboard; false hands it back to the app that had it (spec §8)
+ipcMain.on('panelFocus', (_e, on) => { if (on) ov?.takeFocus(); else ov?.releaseFocus({ restore: true }); });
 ipcMain.on('focus', (_e, id) => {
   if (!live.has(id)) return;
   if (data.ui.active !== id) { data.ui.active = id; scheduleSave(); }
@@ -259,25 +268,16 @@ ipcMain.on('badge', (_e, dataUrl, dataUrl2x) => {
 });
 
 // ---- window ----
-function createWindow() {
-  const b = data.layout.window;
-  win = new BrowserWindow({
-    ...windowBounds(b, screen.getAllDisplays().map((d) => d.workArea), screen.getPrimaryDisplay().workArea),
-    show: false, title: 'Aldea', backgroundColor: '#181425', // = --bg (theme.css): no flash before the first paint
-    // backgroundThrottling off is mandatory: hidden xterms must keep parsing and acking, or flow control stalls claude
-    webPreferences: { preload: path.join(here, '..', 'preload.cjs'), sandbox: true, backgroundThrottling: false },
-  });
+async function createWindow() {
+  // ponytail: the bottom 60% of the primary work area until Task 21's placement.js picks the monitor and the size
+  const wa = screen.getPrimaryDisplay().workArea, h = Math.round(wa.height * 0.6);
+  ov = await createOverlay({ preload: path.join(here, '..', 'preload.cjs'), bounds: { x: wa.x, y: wa.y + wa.height - h, width: wa.width, height: h }, auto: AUTO, log });
+  win = ov.win;
+  if (GATE) gateKeys(ov, log);
   win.on('page-title-updated', (e) => e.preventDefault()); // the title carries the pending count
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('console-message', (e) => { if (e.level === 'error') logErr(`renderer: ${e.message}`); });
-  let maximized = false; // by events: isMaximized() is false while minimized from maximized
-  win.on('maximize', () => { maximized = true; });
-  win.on('unmaximize', () => { maximized = false; });
-  win.once('ready-to-show', () => {
-    if (b?.maximized && !AUTO) { win.maximize(); maximized = true; } // on the display of its normal bounds
-    if (AUTO) win.showInactive(); else win.show();
-  });
   // Page Visibility is useless with throttling off: tell the renderer to pause the scene
   win.on('minimize', () => send('minimize'));
   win.on('restore', () => send('restore'));
@@ -291,12 +291,10 @@ function createWindow() {
       if (r === 1) { e.preventDefault(); return; }
     }
     closing = true;
-    const n = win.getNormalBounds();
-    data.layout.window = { x: n.x, y: n.y, w: n.width, h: n.height, maximized };
     ptys.killAll();
     saveNow();
   });
-  if (DEBUG) win.webContents.openDevTools({ mode: 'detach' });
+  if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
@@ -316,7 +314,7 @@ async function shutdown(code) {
 app.on('second-instance', () => {
   if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
-  win.show(); win.focus();
+  win.show(); ov.takeFocus();
 });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { ptys.killAll(); if (data) saveNow(); });
@@ -340,7 +338,8 @@ app.whenReady().then(async () => {
   for (const t of data.terminals) live.set(t.id, record(t));
   hook = await startHookServer(onEvent);
   log(`boot pid=${process.pid} hookport=${hook.port} userData=${USER}`);
-  createWindow();
+  log(`win32 ${(await win32.load()) ? 'ok' : `unavailable ${win32.loadError}`}`);
+  await createWindow();
 }).catch((e) => {
   // a failed boot must not leave an invisible process holding the single-instance lock
   logErr(`boot-error ${e.stack}`);

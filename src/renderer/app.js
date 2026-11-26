@@ -253,6 +253,16 @@ document.addEventListener('keydown', (ev) => {
 // clicks on gaps, the title bar or the strip never take the keyboard away from the terminal (spec §4.1)
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, input, button, textarea')) e.preventDefault(); });
 window.addEventListener('focus', () => { if (!menu.renaming()) T.focusActive(); }); // back from another window: an open rename keeps the keyboard
+// click-through (overlay spec §3): main ignores the mouse until the pointer is over something of ours, then takes it.
+// ponytail: the gate's rule (Task 20a): anything but the bare page is ours. Task 24's hit.js asks the scene per pixel
+let hitOn = false;
+document.addEventListener('mousemove', (e) => {
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const on = !!el && el !== document.body && el !== document.documentElement;
+  if (on !== hitOn) { hitOn = on; api.send('hit', on); }
+});
+// the overlay never takes the keyboard by itself (spec §8): a press on the terminal block asks for it
+for (const id of ['titlebar', 'terms']) document.getElementById(id).addEventListener('mousedown', () => api.send('panelFocus', true));
 
 // boot: only ui.active wakes (open question 2)
 try {

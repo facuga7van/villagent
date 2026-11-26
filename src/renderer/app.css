@@ -1,11 +1,16 @@
 /* Layout and chrome. Colors only through theme.css variables; group colors come inline from the data.
    Pixel-art HUD: square corners, flat fills, lines of one sprite pixel (--px), no transitions. */
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 12px/1 var(--chrome-font); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--text); font: 12px/1 var(--chrome-font); }
 body { display: flex; flex-direction: column; user-select: none; cursor: default; }
 
 /* order: title bar sits on the terminal; the village goes below (default) or above (body.top) */
 #titlebar { order: 0; }
 #terms { order: 1; flex: 1; min-height: 0; position: relative; }
+/* the page is transparent (the desktop shows through, overlay spec §2); the terminal block stays opaque */
+#titlebar, #terms { background: var(--bg); }
+/* ponytail: the gate's layout (Task 20a): a band of nothing between the terminal block and the village, so the
+   window below shows through. Tasks 22/24 lay out the island and the panel */
+#divider { margin-bottom: 15vh; }
 #divider { order: 2; }
 #village { order: 3; }
 body.top #divider { order: -1; }

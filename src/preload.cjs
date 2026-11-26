@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const INVOKE = new Set(['snapshot', 'wake', 'restart', 'create', 'close', 'patch', 'clipRead', 'pickFolder', 'menu', 'createGroup', 'deleteGroup']);
-const SEND = new Set(['write', 'resizeAll', 'ack', 'focus', 'clipWrite', 'badge']);
+const SEND = new Set(['write', 'resizeAll', 'ack', 'focus', 'clipWrite', 'badge', 'hit', 'panelFocus']);
 const ON = new Set(['data', 'state', 'exit', 'removed', 'menu', 'minimize', 'restore']);
 
 contextBridge.exposeInMainWorld('api', {

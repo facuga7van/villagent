@@ -21,6 +21,8 @@
 //   + real-clipboard untouched (read-only proof); changed by someone else = KNOWN
 //   + sound-synth (both voices rendered offline, silent), no-sound-in-auto (decided > 0, played 0)
 //   + badge-2 (the overlay sent during check 8 is the badge for 2: 16x16, not empty, plus 32x32; badge-2/10[@2x].png in the log dir)
+//   + auto-setters-logged (Task 20a: pointer and press on the title bar log `ignore 0` / `focusable 1` with auto-skip,
+//     no dangerous setter was really called, the window is still not focusable, not on top, click-through: ex-style)
 //   + first-run (no aldea.json: one empty "Personal" group and the hint), first-run-hint-gone (after __t.create)
 //   Phase 1 ends writing <logDir>/seed-phase2.json: its t1 (answered "say hi") active, t2, a claude with a fake
 //   sessionId, and window bounds far off-screen.
@@ -46,6 +48,8 @@
 //   en-chrome (snapshot lang, first-run hint, empty title bar, strip count word), en-menus (grass and group labels
 //   through main's menus.build), en-state-word (a shell's title bar word).
 //
+// Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
+//
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
 //
 // Manual checks for Facu (they need the real window focus, which AUTO never takes):
@@ -54,9 +58,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { clipboard, nativeImage, screen } from 'electron';
+import { app, clipboard, nativeImage, screen } from 'electron';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import * as menus from './menus.js';
+import * as win32 from './win32.js';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
 // screenshots go to the log dir; docs/screens/ only when asked (ALDEA_SCREENS=1), so a plain run leaves git clean
@@ -83,6 +88,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     fs.appendFileSync(AUTO_LOG, line + '\n');
     log(`auto ${line}`);
   };
+
+  // never-foreground (Task 20a, stays for good): once a second and at the end, the foreground window is never one of ours
+  const fg = { samples: 0, ours: [] };
+  const sampleFg = () => {
+    const f = win32.foreground();
+    if (!f) return;
+    fg.samples++;
+    if (f.pid === process.pid || app.getAppMetrics().some((m) => m.pid === f.pid)) fg.ours.push({ at: Date.now() - T0, pid: f.pid });
+  };
+  const fgTimer = setInterval(sampleFg, 1000);
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const js = (s) => wc.executeJavaScript(s);
@@ -225,6 +240,29 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     ev({ type: 'mouseUp', x: m2.x, y: m2.y, button: 'left', clickCount: 1 });
     await sleep(500);
     check((await active()) === t2 && (await focusOk()), 'focus-strip-click', { active: await active(), focus: await focusOk() });
+
+    // ---- AUTO safety (Task 20a): over the terminal block and a press on it, the setters are logged, never made ----
+    t0 = Date.now();
+    const tbar = await rect('#titlebar .tb-fill');
+    // the title bar (-> ignore 0, skipped), a press on it (-> focusable 1, skipped), then out to the transparent band
+    // under the divider (-> ignore 1, really made: it's the safe direction)
+    const gapY = await js(`Math.round(document.getElementById('divider').getBoundingClientRect().bottom + innerHeight * 0.075)`);
+    ev({ type: 'mouseMove', x: tbar.x, y: tbar.y });
+    ev({ type: 'mouseDown', x: tbar.x, y: tbar.y, button: 'left', clickCount: 1 });
+    ev({ type: 'mouseUp', x: tbar.x, y: tbar.y, button: 'left', clickCount: 1 });
+    await sleep(100);
+    ev({ type: 'mouseMove', x: tbar.x, y: gapY });
+    await sleep(500);
+    const set = since(t0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(ignore|focusable|skipTaskbar|alwaysOnTop|focus) /.test(l));
+    // a dangerous setter logged WITHOUT auto-skip, anywhere in this boot, means it was really called
+    const made = since(T0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(ignore 0|focusable 1|skipTaskbar 0|alwaysOnTop [01])/.test(l) && !/auto-skip$/.test(l));
+    const ex = win32.exStyle(win32.handle(win)) ?? 0;
+    const real = { focusable: win.isFocusable(), onTop: win.isAlwaysOnTop(), focused: win.isFocused(),
+      clickThrough: !!(ex & 0x20), noActivate: !!(ex & 0x08000000), topmost: !!(ex & 0x8) }; // WS_EX_TRANSPARENT, NOACTIVATE, TOPMOST
+    check(set.includes('ignore 1') && set.includes('ignore 0 auto-skip') && set.includes('focusable 1 auto-skip') && !made.length && win32.available
+      && !real.focusable && !real.onTop && !real.focused && real.clickThrough && real.noActivate && !real.topmost,
+      'auto-setters-logged', { logged: set, made, real, ex: `0x${(ex >>> 0).toString(16)}` });
+    await sleep(300);
 
     // ---- 3c: a divider drag, released (pointer events through the real input path) ----
     const d = await rect('#divider');
@@ -701,6 +739,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
       else if (/paste line|say hi|aldea-auto/.test(nowClip)) check(false, 'real-clipboard', `the run wrote ${q(nowClip.slice(0, 40))}`);
       else check('KNOWN', 'real-clipboard', `changed (${was.length} -> ${nowClip.length} chars), not driver text: someone else copied`);
     } catch (e) { check(false, 'real-clipboard', `read failed: ${e?.message ?? e}`); }
+    clearInterval(fgTimer);
+    sampleFg(); // a phase shorter than a second still gets one
+    check(win32.available && fg.samples > 0 && !fg.ours.length, 'never-foreground',
+      win32.available ? { samples: fg.samples, ours: fg.ours.slice(0, 5) } : `win32 unavailable: ${win32.loadError}`);
     if (!completed) check(false, 'incomplete', 'run() did not reach its last line');
     const code = completed && !fails ? 0 : 1;
     fs.appendFileSync(AUTO_LOG, `DONE fails=${fails} completed=${completed} exit=${code}\n`);
