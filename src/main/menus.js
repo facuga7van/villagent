@@ -5,17 +5,28 @@ import { ordered } from '../shared/order.js';
 import { deleteGroupError } from '../shared/groups.js';
 import { t as tr } from '../shared/i18n.js';
 
-// a table item: `key` is the i18n key, `label` its text in the current language (data items carry no key)
-const item = (key, o = {}) => ({ key, label: tr(key), ...o });
+// a table item: `key` is the i18n key, `label` its text in the current language (data items carry no key); `args` fill
+// its placeholders
+const item = (key, o = {}) => ({ key, label: tr(key, ...(o.args ?? [])), ...o });
 const amp = (s) => s.replaceAll('&', '&&'); // Windows menus read a single & as a mnemonic
 const sep = { type: 'separator' };
 const sub = (key, items) => item(key, items.length ? { submenu: items } : { enabled: false });
 
-export function build(target, id, data, home) {
+// "Mover a" (Task 25): one entry per display, "n · physical size", the primary marked, the island's one checked
+const screen = (d, i, { primary, current }) => item(d.id === primary ? 'menu.displayPrimary' : 'menu.display', {
+  args: [i + 1, `${Math.round(d.bounds.width * d.scaleFactor)}x${Math.round(d.bounds.height * d.scaleFactor)}`],
+  type: 'radio', checked: String(d.id) === current, action: 'moveTo', value: d.id,
+});
+
+// screens (island only) = { list: the displays, primary: its id, current: the island's display key }
+export function build(target, id, data, home, screens) {
   if (target === 'island') return [
     item('menu.newGroup', { action: 'newGroup' }),
     data.layout.village === 'top' ? item('menu.villageBottom', { action: 'village', value: 'bottom' }) : item('menu.villageTop', { action: 'village', value: 'top' }),
     item(data.ui.muted ? 'menu.unmute' : 'menu.mute', { action: 'mute' }),
+    sep,
+    sub('menu.moveTo', (screens?.list ?? []).map((d, i) => screen(d, i, screens))),
+    item('menu.resetPlace', { action: 'resetPlace' }),
   ];
   if (target === 'group') {
     const g = data.groups.find((x) => x.id === id);
@@ -62,7 +73,7 @@ export function pick(items, want) {
 export async function popup(win, items, x, y) {
   const { Menu } = await import('electron'); // lazy: build() and pick() stay importable from node:test
   return new Promise((resolve) => {
-    const tpl = (list) => list.map(({ action, value, submenu, key, ...it }) => ({
+    const tpl = (list) => list.map(({ action, value, submenu, key, args, ...it }) => ({
       ...it, ...(submenu && { submenu: tpl(submenu) }), ...(action && { click: () => resolve({ action, value }) }),
     }));
     const at = Number.isInteger(x) && Number.isInteger(y) ? { x, y } : {};

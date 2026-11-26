@@ -2,7 +2,7 @@
 // setIgnoreMouseEvents, setFocusable, setSkipTaskbar, setAlwaysOnTop and setMinimizable are called here and nowhere else.
 // control() is pure over the window object and the win32 module (unit-tested with fakes); createOverlay() builds the real one.
 import * as win32 from './win32.js';
-import { reconcile, islandBox, panelRect, windowRect, dock } from './placement.js';
+import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop } from './placement.js';
 
 // ---- geometry (overlay spec §2, §4; Task 23a): pure, main only applies the rect ----
 // everything for now: `want` = the window (absolute DIP: the island + the BIGGEST panel, spec §2), island and the
@@ -20,6 +20,27 @@ export function geometry(layout, displays, primaryId, need, scale) {
 export const placeFor = (r, partial) => ({
   ...r.place, ...partial, panel: { ...r.place.panel, ...partial.panel }, bounds: { ...r.display.bounds },
 });
+
+// a drag of the island (Task 25), at an absolute island rect: the display under it, THAT display's own place (or the
+// default: each monitor keeps its own size) moved there, docked inside the magnet. edge = the dock edge it snaps to, or
+// null. Used per tick for the guide line and once on drop for setPlace(key, place)
+export function dropPlace(layout, displays, primaryId, island) {
+  const p = placeOnDrop(island, displays);
+  const r = reconcile({ ...layout, display: p.key }, displays, primaryId);
+  return { key: p.key, edge: p.docked ? dock(r.display) : null, place: placeFor(r, { docked: p.docked, x: p.x, y: p.y }) };
+}
+
+// the clip (gate G13), relative to the window: the island and the open panel (until Task 26a the panel is always open).
+// Beside: the island grows across the gap to the panel, where the hover tooltip and the dock settle draw. Full: the
+// whole window. ponytail: Task 26a's closed panel must keep a tooltip margin on that side, or the tooltip gets cut
+export function shapeOf(g) {
+  const { island: i, panel: p } = g;
+  if (g.full) return [{ x: 0, y: 0, width: g.want.width, height: g.want.height }];
+  if (g.over) return [i, p];
+  const top = g.side === 'up' ? Math.min(i.y, p.y + p.height) : i.y;
+  const end = g.side === 'down' ? Math.max(i.y + i.height, p.y) : i.y + i.height;
+  return [{ x: i.x, y: top, width: i.width, height: end - top }, p];
+}
 
 // 1 px apart is the same: at 125 % a DIP rect comes back rounded through physical px
 const sameRect = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) <= 1);
@@ -217,7 +238,28 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     }
   }
 
-  return { hit, rearm, takeFocus, releaseFocus, setMode, mode: () => mode, hideOverlay, showOverlay, isHidden: () => hidden.size > 0, withFocus, onTop };
+  // the island drag (Task 25): the position only, never the size. A setBounds per tick fights Windows' own resize when
+  // the window crosses to a monitor with another DPI (plan review 20): the full rect goes once, on drop. AUTO only logs it
+  function move(x, y) {
+    x = Math.round(x); y = Math.round(y);
+    log(`move ${x},${y}${auto ? ' auto-skip' : ''}`);
+    if (!auto) win.setPosition(x, y);
+  }
+
+  // the window clipped to its rects (gate G13: input and drawing outside them reach the desktop). Made only when they
+  // change: SetWindowRgn flickers when changed often (Forgeline). Whole DIP: Electron's Rectangle rejects fractions
+  // scale: the display's scale factor (Windows keeps the region in physical px: a scale change must make it again)
+  let shaped = '';
+  function shape(rects, scale = 1) {
+    const rs = rects.map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }));
+    const s = rs.map((r) => `${r.x},${r.y},${r.width}x${r.height}`).join(' ');
+    if (`${s}@${scale}` === shaped) return;
+    shaped = `${s}@${scale}`;
+    log(`shape ${s}`);
+    win.setShape(rs);
+  }
+
+  return { hit, rearm, takeFocus, move, shape, releaseFocus, setMode, mode: () => mode, hideOverlay, showOverlay, isHidden: () => hidden.size > 0, withFocus, onTop };
 }
 
 export async function createOverlay({ preload, bounds, auto, log }) {

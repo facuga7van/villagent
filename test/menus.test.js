@@ -37,8 +37,22 @@ test('terminal menu: Mover a lists the other groups only', () => {
 });
 
 test('island menu shows the other village side and the other sound state', () => {
-  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Aldea arriba', 'Silenciar']);
-  assert.deepEqual(labels(build('island', null, D({ layout: { village: 'top' }, ui: { muted: true } }), '')), ['Nuevo grupo', 'Aldea abajo', 'Activar sonido']);
+  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Aldea arriba', 'Silenciar', '-', 'Mover a', 'Volver al lugar por defecto']);
+  assert.deepEqual(labels(build('island', null, D({ layout: { village: 'top' }, ui: { muted: true } }), '')).slice(0, 3), ['Nuevo grupo', 'Aldea abajo', 'Activar sonido']);
+});
+
+test('island menu: Mover a lists every display (n · physical size · principal), the current one checked', () => {
+  const d = (id, width, height, scaleFactor) => ({ id, scaleFactor, bounds: { x: 0, y: 0, width, height }, workArea: { x: 0, y: 0, width, height } });
+  const screens = { list: [d(5, 1536, 864, 1.25), d(9, 864, 1536, 1.25), d(2, 1920, 1080, 1)], primary: 9, current: '2' };
+  const m = build('island', null, D(), '', screens);
+  const to = m.find((x) => x.key === 'menu.moveTo');
+  assert.deepEqual(to.submenu.map((x) => [x.label, x.value, x.checked, x.type]), [
+    ['1 · 1920x1080', 5, false, 'radio'], ['2 · 1080x1920 · principal', 9, false, 'radio'], ['3 · 1920x1080', 2, true, 'radio'],
+  ]);
+  assert.deepEqual(pick(m, { action: 'moveTo', value: 9 }), { action: 'moveTo', value: 9 });
+  assert.deepEqual(pick(m, { action: 'resetPlace' }), { action: 'resetPlace', value: undefined });
+  // no display list (never in main): the submenu is disabled, never empty
+  assert.equal(build('island', null, D(), '').find((x) => x.key === 'menu.moveTo').enabled, false);
 });
 
 test('pick: enabled items only, into submenus, value optional, null = cancel', () => {

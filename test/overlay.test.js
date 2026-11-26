@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, fakeDisplays, geometry, placeFor, setRect, clampInto } from '../src/main/overlay.js';
+import { control, fakeDisplays, geometry, placeFor, dropPlace, shapeOf, setRect, clampInto } from '../src/main/overlay.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace } from '../src/main/placement.js';
 import { toolStyle } from '../src/main/win32.js';
 
@@ -12,6 +12,7 @@ function fake() {
     calls,
     setIgnoreMouseEvents: rec('setIgnoreMouseEvents'), setFocusable: rec('setFocusable'), setSkipTaskbar: rec('setSkipTaskbar'),
     setAlwaysOnTop: rec('setAlwaysOnTop'), setMinimizable: rec('setMinimizable'), focus: rec('focus'),
+    setPosition: rec('setPosition'), setShape: rec('setShape'),
     webContents: { send: rec('send') },
   };
 }
@@ -149,6 +150,27 @@ test('rearm re-installs the mouse hook: ignore without, then with forward', () =
   assert.equal(win.calls.length, 4);
 });
 
+test('move (the island drag): setPosition only, whole DIP; AUTO only logs it', () => {
+  const real = make(false);
+  real.ov.move(10.4, 20.6);
+  assert.deepEqual(real.win.calls.slice(1), [['setPosition', 10, 21]]);
+  assert.deepEqual(real.lines.slice(1), ['move 10,21']);
+  const auto = make(true);
+  auto.ov.move(10, 20);
+  assert.equal(auto.win.calls.length, 1);
+  assert.deepEqual(auto.lines.slice(1), ['move 10,20 auto-skip']);
+});
+
+test('shape: the window clipped to its rects, only when they change', () => {
+  const { win, ov, lines } = make(true); // safe in AUTO: it only shrinks what the window covers
+  const r = [{ x: 0, y: 0, width: 10, height: 10 }, { x: 0, y: 20, width: 5.5, height: 4 }], all = [{ x: 0, y: 0, width: 10, height: 30 }];
+  ov.shape(r); ov.shape(r.map((x) => ({ ...x }))); ov.shape(all); ov.shape(all);
+  ov.shape(all, 1.25); // the same DIP rects on another scale: Windows keeps the region in physical px
+  // whole DIP: Electron's Rectangle conversion rejects fractions
+  assert.deepEqual(win.calls.slice(1), [['setShape', [r[0], { x: 0, y: 20, width: 6, height: 4 }]], ['setShape', all], ['setShape', all]]);
+  assert.deepEqual(lines.slice(1), ['shape 0,0,10x10 0,20,6x4', 'shape 0,0,10x30', 'shape 0,0,10x30']);
+});
+
 test('toolStyle: TOOLWINDOW on drops APPWINDOW, off restores it', () => {
   assert.equal(toolStyle(0x08000020, true), 0x080000a0);
   assert.equal(toolStyle(0x080000a0, false), 0x08040020);
@@ -214,6 +236,44 @@ test('geometry: a bigger need grows the island and changes the window', () => {
   assert.ok(b.over && !a.over);
   const wide = geometry(lay(), ds, 1, { minW: 700, minH: 176 }, SC23);
   assert.equal(wide.want.width, 1400);
+});
+
+test('dropPlace: the display under the island, that display\'s own place moved there, docked inside the magnet', () => {
+  const ds = fakeDisplays(V2); // 1: vertical, work area 0,0 864x1488, dock bottom. 2: x 864, work area y 48 1920x1032, dock top
+  const isl = (x, y, width = 600, height = 300) => ({ x, y, width, height });
+  const layout = lay({ display: '1', places: { 1: { docked: true, x: null, y: null, preset: 'grande', panel: { w: 1, h: 0.5 } } } });
+  // past the bottom edge of 1: docked, its preset and panel kept, x where it was dropped
+  assert.deepEqual(dropPlace(layout, ds, 1, isl(100, 1488 - 290)), {
+    key: '1', edge: 'bottom', place: { docked: true, x: 100, y: 1188, preset: 'grande', panel: { w: 1, h: 0.5 }, bounds: ds[0].bounds },
+  });
+  // the middle of 2 (nothing saved there): the default place, loose, relative to 2's work area
+  assert.deepEqual(dropPlace(layout, ds, 1, isl(864 + 500, 400)), {
+    key: '2', edge: null, place: { ...defaultPlace(), docked: false, x: 500, y: 352, bounds: ds[1].bounds },
+  });
+  // 24 from 2's top edge: docked on top
+  const top = dropPlace(layout, ds, 1, isl(864 + 500, 48 + 24));
+  assert.equal(top.edge, 'top'); assert.equal(top.place.docked, true); assert.equal(top.place.y, 0);
+  // 2's own saved place comes along (each monitor keeps its own size)
+  const both = lay({ display: '1', places: { ...layout.places, 2: { preset: 'chica', panel: { w: 0.4, h: 1 } } } });
+  assert.deepEqual(dropPlace(both, ds, 1, isl(864 + 10, 500)).place, { docked: false, x: 10, y: 452, preset: 'chica', panel: { w: 0.4, h: 1 }, bounds: ds[1].bounds });
+  // a drop on no display: the nearest, clamped
+  assert.deepEqual(dropPlace(layout, ds, 1, isl(-900, -900)).place, { docked: false, x: 0, y: 0, preset: 'grande', panel: { w: 1, h: 0.5 }, bounds: ds[0].bounds });
+});
+
+test('shapeOf: the island grown across the gap to the panel (the tooltip sits there), and the panel; full = the window', () => {
+  const ds = fakeDisplays(V2);
+  const up = geometry(lay(), ds, 1, NEED23, SC23); // vertical Normal: the panel above the island
+  assert.equal(up.side, 'up');
+  const pb = up.panel.y + up.panel.height;
+  assert.deepEqual(shapeOf(up), [{ x: up.island.x, y: pb, width: up.island.width, height: up.island.y + up.island.height - pb }, up.panel]);
+  const down = geometry(lay({ display: '2', places: { 2: { preset: 'chica' } } }), ds, 1, NEED23, SC23); // top dock: the panel below
+  assert.equal(down.side, 'down');
+  assert.deepEqual(shapeOf(down), [{ ...down.island, height: down.panel.y - down.island.y }, down.panel]);
+  const over = geometry(lay(), ds, 1, { minW: 360, minH: 800 }, SC23);
+  assert.ok(over.over);
+  assert.deepEqual(shapeOf(over), [over.island, over.panel]);
+  const full = geometry(lay({ display: '2', places: { 2: { preset: 'full' } } }), ds, 1, NEED23, SC23);
+  assert.deepEqual(shapeOf(full), [{ x: 0, y: 0, width: full.want.width, height: full.want.height }]);
 });
 
 test('placeFor: setPlace writes the whole place, never the bare partial, with the display\'s bounds', () => {

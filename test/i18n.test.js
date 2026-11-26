@@ -54,19 +54,20 @@ test('every menus.build label is a table key in both languages (data labels asid
     layout: { village: 'bottom' }, ui: { muted: false, recentCwds: ['D:/r&d'] }, ...o,
   });
   const DATA = new Set(['A&&B', 'Personal', 'D:/r&&d']); // group names and cwds: data, never translated
-  const cases = [['island', null, data()], ['island', null, data({ layout: { village: 'top' }, ui: { muted: true, recentCwds: [] } })],
+  const screens = { list: [{ id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }, { id: 2, scaleFactor: 1.25, bounds: { x: 1920, y: 0, width: 864, height: 1536 } }], primary: 1, current: '2' };
+  const cases = [['island', null, data(), screens], ['island', null, data({ layout: { village: 'top' }, ui: { muted: true, recentCwds: [] } })],
     ['group', 'g1', data()], ['group', 'g2', data()], ['terminal', 't1', data()]];
   for (const lang of ['es', 'en']) {
     setLang(lang);
     const walk = (items) => {
       for (const it of items) {
         if (it.type === 'separator') continue;
-        if (it.key) { assert.ok(has(it.key, 'es') && has(it.key, 'en'), it.key); assert.equal(it.label, t(it.key)); }
+        if (it.key) { assert.ok(has(it.key, 'es') && has(it.key, 'en'), it.key); assert.equal(it.label, t(it.key, ...(it.args ?? []))); }
         else assert.ok(DATA.has(it.label), `hardcoded label: ${it.label}`);
         if (it.submenu) walk(it.submenu);
       }
     };
-    for (const [target, id, d] of cases) walk(build(target, id, d, 'C:/Users/me'));
+    for (const [target, id, d, sc] of cases) walk(build(target, id, d, 'C:/Users/me', sc));
   }
   setLang('en');
   assert.equal(build('island', null, data(), '')[0].label, 'New group');

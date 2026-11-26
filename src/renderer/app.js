@@ -19,6 +19,7 @@ import * as sound from './sound.js';
 import * as badge from './badge.js';
 import * as menu from './menu.js';
 import * as scene from './scene/scene.js';
+import * as hit from './hit.js';
 import { setLang, t as tr } from '../shared/i18n.js';
 
 const api = window.api;
@@ -198,6 +199,8 @@ window.__t = {
   clear: () => scene.clearPoint(), // a client point where the scene draws nothing (click-through)
   alphaAt: (x, y) => scene.alphaAt(x, y), // the scene canvas's own alpha there (0..255, null off it)
   hitAt: (x, y) => scene.hit(x, y),
+  decideAt: (x, y) => hit.at(x, y), // click-through's answer there: { zone, sceneHit, on } (Task 25)
+  dragging: () => hit.dragging(),
   at: (x, y) => scene.clientOf(x, y), // a logical scene point (as villagers() reports it) as a client point
   house: (gid) => scene.housePoint(gid),
   frames: () => scene.frameCount(),
@@ -268,26 +271,8 @@ document.addEventListener('keydown', (ev) => {
 // clicks on gaps, the title bar or the strip never take the keyboard away from the terminal (spec §4.1)
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, input, button, textarea')) e.preventDefault(); });
 window.addEventListener('focus', () => { if (!menu.renaming()) T.focusActive(); }); // back from another window: an open rename keeps the keyboard
-// click-through (overlay spec §3): main ignores the mouse until the pointer is over something of ours, then takes it.
-// ponytail: anything but the bare page is ours, and over the scene only what it draws (its hit: villager, building,
-// sign or island ground; null passes through). Task 25's hit.js (zones, per-frame re-decide) replaces this.
-// ours = a press that began in this document (it only gets one while interactive), never another app's drag passing over
-let hitOn = false, last = null, pressed = false;
-function decideHit() {
-  if (!last) return;
-  // a drag of ours in progress keeps the mouse even off our pixels (spec §3 rule 1)
-  const el = document.elementFromPoint(last.x, last.y);
-  const on = pressed || (!!el && el !== document.body && el !== document.documentElement
-    && (!el.closest('#scene') || !!scene.hit(last.x, last.y)));
-  if (on !== hitOn) { hitOn = on; api.send('hit', on); }
-}
-document.addEventListener('mousemove', (e) => { last = { x: e.clientX, y: e.clientY }; decideHit(); });
-document.addEventListener('mousedown', () => { pressed = true; }, true);
-addEventListener('mouseup', () => { pressed = false; decideHit(); }, true);
-addEventListener('blur', () => { pressed = false; });
-// main went back to ignoring (a rearm, back to overlay mode): forget the cached hit and re-decide where the pointer is,
-// or the first click after a dialog lands in the app underneath
-api.on('rearm', () => { hitOn = false; decideHit(); });
+// click-through and the island drag (overlay spec §3, §4): hit.js. Window mode (a full-screen island) is a normal window
+hit.init({ api, isWindow: () => !!snap?.geometry?.full });
 // the overlay never takes the keyboard by itself (spec §8): a press on the terminal block asks for it
 for (const id of ['titlebar', 'terms']) document.getElementById(id).addEventListener('mousedown', () => api.send('panelFocus', true));
 
@@ -301,6 +286,7 @@ try {
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry };
   relist();
   layout.init({ model, onChange, actions, T });
+  onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer
   menu.init({ model, actions });
   if (boot.ui.active) await actions.goId(boot.ui.active); else changed();
 } catch (e) {

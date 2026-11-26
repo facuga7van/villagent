@@ -40,6 +40,9 @@
 //   --bg with a full geometry), scene-hit-mask (null where nothing is drawn, island on the ground, terminal on a villager;
 //   main's ignore 0|1 follows the pointer), scene-no-trails (a villager's old spot is alpha 0 once it walked away),
 //   scene-tip-side (the tooltip above the head with the dock at the bottom, under the feet at the top).
+//   Task 25: hit-map (click-through's answer: a clear point false, island ground, a villager and the title bar true),
+//   drag-threshold (a 2 px press stays a click; 12 px starts main's drag, the mouse stays ours off our pixels, the drop
+//   over a villager doesn't switch to it, and with no fake cursor fed main stores nothing).
 //   Then scene-click-switches (a click on each villager wakes and switches, focus stays), scene-right-click
 //   (villager / island / house open their own menu), scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
 //   scene-cpu (10 shells idle-wandering: renderer < 5% of one core over 30 s, GPU process reported, app.getAppMetrics),
@@ -61,7 +64,11 @@
 // `mode window` and its four setter lines, skipped in AUTO; back to Normal logs `mode overlay`; the real window never
 // became focusable or topmost), hidden-shown (tray + fullscreen reasons: hidden while any, one hidden and one shown
 // event in the renderer, on top again and rearmed; G12: never hide(), opacity 0 while hidden), confirm-async (closing a "working" terminal asks main: a canned
-// no keeps it, a canned yes closes it).
+// no keeps it, a canned yes closes it). Task 25: drag-moves-place (three title-bar drags with the driver's fake cursor:
+// docked on 2's top edge, loose in 2's middle, docked on 1's bottom with 1's own size; the window never moved for real,
+// the magnet guide showed the right edge, the clip is the whole window while moving and island + panel after, the
+// docked drops settled unless reduced motion), move-to-menu ("Mover a" 2 brings back 2's place; "Volver al lugar por
+// defecto" = the default on the primary).
 //
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
@@ -69,6 +76,9 @@
 //
 // Manual checks for Facu (they need the real window focus, which AUTO never takes):
 //   - spec §5 flow 3: a terminal in `listo` turns `idle` when it is active AND the window gets focus.
+//   - Task 25, on the main PC (three monitors, mixed DPI): drag the island by its ground and by the title bar, fast and
+//     slow, across monitors; the guide line shows within 24 px of a dock edge; a drop there docks and settles, elsewhere
+//     it stays loose; the size and scale follow the new monitor on drop; clicks around the island reach the desktop.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -78,9 +88,9 @@ import { app, clipboard, nativeImage, screen } from 'electron';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import * as menus from './menus.js';
 import * as win32 from './win32.js';
-import { fakeDisplays, geometry } from './overlay.js';
+import { fakeDisplays, geometry, shapeOf } from './overlay.js';
 import { pickScale } from '../shared/scale.js';
-import { reconcile, islandBox, panelRect, windowRect } from './placement.js';
+import { reconcile, islandBox, panelRect, windowRect, defaultPlace } from './placement.js';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
 // screenshots go to the log dir; docs/screens/ only when asked (ALDEA_SCREENS=1), so a plain run leaves git clean
@@ -96,7 +106,7 @@ export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag }) {
   const wc = win.webContents;
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
@@ -607,7 +617,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'en-chrome', { lang: s.lang, setting: s.ui.language, hint, none, pend });
     const labels = (target, id) => menus.build(target, id, s, os.homedir()).map((i) => i.label ?? '-');
     const island = labels('island', null), group = labels('group', s.groups[0].id);
-    check(q(island) === q(['New group', 'Village on top', 'Mute']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
+    check(q(island) === q(['New group', 'Village on top', 'Mute', '-', 'Move to', 'Back to the default place']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
     const r = await js(`__t.create({ group: ${q(s.groups[0].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
       ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
@@ -668,6 +678,36 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const [hc, hi, hv] = [await hitOf(clear), await hitOf(isl), await hitOf(vp)];
     check(!!clear && !!isl && hc === null && hi?.kind === 'island' && hv?.kind === 'terminal' && q(ign) === q(['ignore 0 auto-skip', 'ignore 1', 'ignore 0 auto-skip', 'ignore 1']),
       'scene-hit-mask', { clear: [clear, hc], island: [isl, hi], villager: [vp, hv], ignore: ign });
+
+    // ---- Task 25: click-through's answer at a point (hit.js zones + hit-rule.js), and the island drag's threshold ----
+    const dAt = (p) => (p ? js(`__t.decideAt(${p.x}, ${p.y})`) : null);
+    const [dc, di, dv, dp] = [await dAt(clear), await dAt(isl), await dAt(await js('__t.villager(5)')), await dAt(await rect('#titlebar'))];
+    check(dc?.zone === 'canvas' && dc.on === false && di?.on === true && dv?.on === true && dv.sceneHit?.kind === 'terminal' && dp?.zone === 'panel' && dp.on === true,
+      'hit-map', { clear: dc, island: di, villager: dv, titlebar: dp });
+    // a press on island ground: under 4 px it stays a click; past it main hears dragStart (offset = the press), the mouse
+    // stays ours off our pixels (rule 1), and the drop over a villager is no click on it. AUTO main never reads the real
+    // cursor, so with no fake one fed the drop stores nothing ('still')
+    if (isl && clear) {
+      const a0 = await active(), dragLines = (from) => lines(from).filter((l) => /^drag /.test(l));
+      t0 = Date.now();
+      ev({ type: 'mouseDown', x: isl.x, y: isl.y, button: 'left', clickCount: 1 });
+      ev({ type: 'mouseMove', x: isl.x + 2, y: isl.y, button: 'left' }); await sleep(150);
+      const small = { dragging: await js('__t.dragging()'), drag: dragLines(t0) };
+      ev({ type: 'mouseUp', x: isl.x + 2, y: isl.y, button: 'left', clickCount: 1 }); await sleep(150);
+      t0 = Date.now();
+      ev({ type: 'mouseDown', x: isl.x, y: isl.y, button: 'left', clickCount: 1 });
+      ev({ type: 'mouseMove', x: isl.x + 12, y: isl.y, button: 'left' }); await sleep(150);
+      ev({ type: 'mouseMove', x: clear.x, y: clear.y, button: 'left' }); await sleep(150);
+      const during = { dragging: await js('__t.dragging()'), atClear: await dAt(clear), main: drag.active() };
+      const v5 = await js('__t.villager(5)');
+      ev({ type: 'mouseMove', x: v5.x, y: v5.y, button: 'left' }); await sleep(100);
+      ev({ type: 'mouseUp', x: v5.x, y: v5.y, button: 'left', clickCount: 1 }); await sleep(400);
+      const dl = dragLines(t0), a1 = await active();
+      check(!small.dragging && !small.drag.length && during.dragging && during.main && during.atClear?.on === true
+        && q(dl) === q([`drag start ${isl.x},${isl.y}`, 'drag end still']) && a1 === a0 && !(await js('__t.dragging()')) && !drag.active(),
+        'drag-threshold', { small, during, drag: dl, active: [a0, a1] });
+      if (clear) await move(clear);
+    } else check(false, 'drag-threshold', 'no island or clear point');
 
     // the tooltip goes on the panel's side: above the head with the island docked at the bottom, under the feet at the top
     const tipVs = async () => {
@@ -895,6 +935,63 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(hid.opacity === 0 && hid.visible && hid.vis.hidden === v0.hidden + 1 && half === 0 && back.opacity === 1 && back.vis.shown === v0.shown + 1 && back.vis.hidden === v0.hidden + 1
       && hl.includes('rearm shown') && hl.includes('alwaysOnTop 1 again auto-skip') && !win.isAlwaysOnTop(),
       'hidden-shown', { hidden: hid, afterOneReason: half, shown: back, log: hl.filter((l) => /^(hide|show|rearm|alwaysOnTop)/.test(l)) });
+
+    // ---- Task 25: the island drag. The press and the moves are real (sendInputEvent on the title bar); main's cursor is
+    // the driver's (AUTO: no timer, setPosition only logged). Each drop stores the place on the display under the island
+    // (that display's own size), docked inside the magnet, then the full geometry with its clip ----
+    await js(`(() => { window.__settles = []; new MutationObserver(() => { const m = /settle-(top|bottom)/.exec(document.body.className); if (m && __settles.at(-1) !== m[1]) __settles.push(m[1]); })
+      .observe(document.body, { attributes: true, attributeFilter: ['class'] }); })()`);
+    const still = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('still')`);
+    const fmtR = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
+    const dragOnce = async (islandAt) => {
+      const g = await js('__t.geometry()'), bar = await rect('#titlebar'), w0 = wants(T0).at(-1), s1 = Date.now();
+      ev({ type: 'mouseDown', x: bar.x, y: bar.y, button: 'left', clickCount: 1 });
+      ev({ type: 'mouseMove', x: bar.x + 10, y: bar.y, button: 'left' });
+      await waitLog(/ drag start /, s1, 3000);
+      const b0 = win.getBounds();
+      drag.to({ x: islandAt.x - g.island.x + bar.x, y: islandAt.y - g.island.y + bar.y }); // the island's top-left at islandAt
+      await sleep(250);
+      const mid = { magnet: await js('document.body.dataset.magnet ?? null'), windowStill: q(win.getBounds()) === q(b0), main: drag.active() };
+      ev({ type: 'mouseUp', x: bar.x + 10, y: bar.y, button: 'left', clickCount: 1 });
+      await waitLog(/ drag end /, s1, 3000); await sleep(400);
+      const sn = await fromMain(), gx = geometry(sn.layout, ds, ds[0].id, need0, { figureH, size: sn.ui.villagerSize });
+      const ls = lines(s1).filter((l) => /^(drag|move|shape) /.test(l)), moves = ls.filter((l) => l.startsWith('move '));
+      return {
+        mid, display: sn.layout.display, place: sn.layout.places[sn.layout.display], want: wants(s1).at(-1), expected: gx.want,
+        // the whole window while it moves (the clip is in physical px), the island + panel again after the drop
+        shapes: [ls.includes(`shape 0,0,${w0.width}x${w0.height}`), ls.at(-1) === `shape ${shapeOf(gx).map(fmtR).join(' ')}`],
+        moves: moves.length > 0 && moves.every((l) => l.endsWith(' auto-skip')), end: ls.find((l) => l.startsWith('drag end')),
+        magnetAfter: await js('document.body.dataset.magnet ?? null'),
+      };
+    };
+    const D1 = ds[0].workArea, D2 = ds[1].workArea;
+    const up = await dragOnce({ x: D2.x + 300, y: D2.y + 10 }); // 10 under 2's top edge: inside the magnet
+    const loose = await dragOnce({ x: D2.x + 400, y: 300 }); // the middle of 2
+    const isl1 = (await js('__t.geometry()')).island;
+    const down = await dragOnce({ x: 0, y: D1.y + D1.height - isl1.height + 5 }); // 5 past 1's bottom edge
+    const settles = await js('window.__settles');
+    const ok = (r) => r.mid.windowStill && r.mid.main && r.moves && r.shapes.every(Boolean) && q(r.want) === q(r.expected) && r.magnetAfter === null;
+    check(ok(up) && ok(loose) && ok(down)
+      && up.mid.magnet === 'top' && up.display === '2' && up.place.docked === true && up.place.x === 300 && q(up.place.bounds) === q(ds[1].bounds) && up.end === 'drag end 2 docked top'
+      && loose.mid.magnet === null && loose.display === '2' && loose.place.docked === false && loose.place.x === 400 && loose.place.y === 300 - D2.y
+      && down.mid.magnet === 'bottom' && down.display === '1' && down.place.docked === true && down.place.x === 0 && down.place.preset === 'normal' && down.place.panel.h === 0.5
+      && q(settles) === q(still ? [] : ['top', 'bottom']),
+      'drag-moves-place', { up, loose, down, settles, reducedMotion: still });
+
+    // "Mover a" and "Volver al lugar por defecto" (the island menu; main does them): 2 with what it saved, then the default
+    const viaMenu = async (choice) => {
+      const s1 = Date.now();
+      menuQueue.push(choice);
+      const c = await js(`window.api.invoke('menu', { target: 'island', id: null })`);
+      await sleep(300);
+      const sn = await fromMain();
+      return { c, display: sn.layout.display, place: sn.layout.places[sn.layout.display], want: wants(s1).at(-1), expected: (await expected(need0)) };
+    };
+    const to2 = await viaMenu({ action: 'moveTo', value: ds[1].id });
+    const reset = await viaMenu({ action: 'resetPlace' });
+    check(to2.c?.action === 'moveTo' && to2.display === '2' && to2.place.docked === false && to2.place.x === 400 && q(to2.want) === q(to2.expected)
+      && reset.c?.action === 'resetPlace' && reset.display === '1' && isDeepStrictEqual(reset.place, { ...defaultPlace(), bounds: ds[0].bounds }) && q(reset.want) === q(reset.expected),
+      'move-to-menu', { to2, reset });
 
     // ---- Task 23b: confirm is async in main; the driver's canned answers ----
     const g1 = (await fromMain()).groups[0].id;

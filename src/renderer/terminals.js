@@ -26,7 +26,8 @@ export function init(o) {
 
 export const active = () => activeId;
 export const view = (id) => views.get(id);
-export const setDragging = (b) => { dragging = !!b; if (!dragging) fitVisible(); }; // the size applies on release
+// ponytail: nothing calls it since the divider went inert (Task 24); kept for Task 26b's panel grip (the size applies on release)
+export const setDragging = (b) => { dragging = !!b; if (!dragging) fitVisible(); };
 export const focusActive = () => views.get(activeId)?.term.focus();
 
 // the shared PTY size; before any view exists, measured with a throwaway xterm

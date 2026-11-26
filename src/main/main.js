@@ -7,7 +7,8 @@ import { load, save, pushRecent, newId, setPlace } from './store.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
-import { createOverlay, geometry, placeFor, setRect, clampInto, fakeDisplays } from './overlay.js';
+import { createOverlay, geometry, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays } from './overlay.js';
+import { reconcile, defaultPlace, key as keyOf } from './placement.js';
 import * as win32 from './win32.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
@@ -111,14 +112,17 @@ const fmt = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
 // fake displays: the log keeps the fake rect, the real window stays on the real screen
 const target = (g) => (fake ? clampInto(g.want, screen.getPrimaryDisplay().workArea) : g.want);
 
-// the window around the island and the biggest panel, verified, logged and sent. Never saves (screen events call it)
+// the window around the island and the biggest panel, verified, logged and sent. Never saves (screen events call it).
+// Not during an island drag (it would put the window back where the drag started): the drop applies it
 function applyGeometry() {
+  if (drag) return null;
   const g = computeGeometry();
   const got = win && !win.isDestroyed() ? setRect(win, target(g)) : null;
   const was = ov?.mode();
   ov?.setMode(g.full ? 'window' : 'overlay'); // spec §2, §6: a full-screen island is a normal window
   if (was !== 'window' && ov?.mode() === 'window') updatePending(true); // the title carries the count again
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
+  ov?.shape(shapeOf(g), g.scaleFactor); // after the bounds: the clip is relative to the window
   const { island, panel, side, over, dock, full, scaleFactor } = g;
   geo = { island, panel, side, over, dock, full, scaleFactor };
   send('geometry', geo);
@@ -135,6 +139,60 @@ function placeIpc(partial) {
   saveNow();
   applyGeometry();
   return geo;
+}
+
+// ---- the island drag (overlay spec §4, Task 25) ----
+// The renderer says when it starts (4 px past a press on island ground or the title bar; offset = that press, relative
+// to the window) and when it ends. Meanwhile the window follows the cursor every 16 ms with setPosition only (plan
+// review 20: a setBounds per tick fights Windows' DPI resize across monitors), and the renderer hears which dock edge
+// it would snap to. The drop stores the place on the display under the island, then the full applyGeometry (size and
+// scale for that display, verified). AUTO: no timer, the driver feeds the cursor (dragTo) and move() only logs
+let drag = null;
+function dragStart(offset) {
+  const ok = (v) => Number.isFinite(v) && Math.abs(v) <= 100000;
+  if (drag || !win || win.isDestroyed() || ov.mode() !== 'overlay' || !ok(offset?.x) || !ok(offset?.y)) return;
+  const g = computeGeometry();
+  drag = { offset: { x: offset.x, y: offset.y }, island: g.island, at: null, edge: null, timer: 0 };
+  // the clip is made in physical px: crossing to another DPI would cut the island, so the whole window until the drop
+  ov.shape([{ x: 0, y: 0, width: g.want.width, height: g.want.height }], g.scaleFactor);
+  log(`drag start ${offset.x},${offset.y}`);
+  if (!AUTO) drag.timer = setInterval(() => dragTo(screen.getCursorScreenPoint()), 16);
+}
+// the island's rect if the window's top-left were at `at`, and where a drop there would put it
+const dropAt = (d) => {
+  const { list, primary } = displays(), i = d.island;
+  return dropPlace(data.layout, list, primary, { x: d.at.x + i.x, y: d.at.y + i.y, width: i.width, height: i.height });
+};
+function dragTo(pt) {
+  if (!drag || !Number.isFinite(pt?.x) || !Number.isFinite(pt?.y)) return;
+  const x = Math.round(pt.x - drag.offset.x), y = Math.round(pt.y - drag.offset.y);
+  if (drag.at?.x === x && drag.at?.y === y) return;
+  drag.at = { x, y };
+  ov.move(x, y);
+  const { edge } = dropAt(drag);
+  if (edge !== drag.edge) { drag.edge = edge; send('magnet', { edge, drop: false }); }
+}
+function dragEnd() {
+  if (!drag) return;
+  const d = drag;
+  clearInterval(d.timer);
+  drag = null;
+  const p = d.at && dropAt(d); // never moved: nothing to store
+  if (p) { setPlace(data, p.key, p.place); saveNow(); }
+  log(`drag end ${p ? `${p.key} ${p.place.docked ? `docked ${p.edge}` : `${p.place.x},${p.place.y}`}` : 'still'}`);
+  applyGeometry(); // the clip comes back too
+  send('magnet', { edge: p?.edge ?? null, drop: true });
+}
+
+// "Mover a" and "Volver al lugar por defecto" (island menu): that display's own place (or the default), then the full
+// geometry. Saved: a user action
+function placeOn(id, reset) {
+  const { list, primary } = displays(), d = list.find((x) => x.id === id);
+  if (!d) return;
+  const r = reconcile({ ...data.layout, display: keyOf(d) }, list, primary);
+  setPlace(data, r.key, placeFor(r, reset ? defaultPlace() : {}));
+  saveNow();
+  applyGeometry();
 }
 
 function apply(id, ev) {
@@ -252,10 +310,15 @@ function patch(p) {
 
 // the user's choice from the native menu; AUTO answers from the driver's queue and never pops a real one (it takes focus)
 async function menu({ target, id, x, y } = {}) {
-  const items = data && menus.build(target, id, data, os.homedir());
+  if (!data) return null;
+  const { list, primary } = displays();
+  const items = menus.build(target, id, data, os.homedir(), { list, primary, current: computeGeometry().r.key });
   if (!items) return null;
   const c = AUTO ? menus.pick(items, menuQueue.shift()) : await ov.withFocus(() => menus.popup(win, items, x, y));
   log(`menu ${target} ${id} ${c?.action ?? 'null'}`);
+  // the place actions are main's (it holds the displays); the renderer has nothing to do for them
+  if (c?.action === 'moveTo') placeOn(c.value, false);
+  if (c?.action === 'resetPlace') placeOn(primary, true);
   return c && { ...c, id };
 }
 
@@ -320,6 +383,8 @@ ipcMain.on('nudge', (_e, id) => ptys.nudge(id));
 ipcMain.on('clipWrite', (_e, s) => { if (typeof s === 'string') clip.writeText(s); });
 // click-through: the renderer says when the pointer is over something of ours (overlay spec §3)
 ipcMain.on('hit', (_e, on) => ov?.hit(!!on));
+ipcMain.on('dragStart', (_e, offset) => dragStart(offset));
+ipcMain.on('dragEnd', () => dragEnd());
 // the layout's minimum (logical px) whenever groups or counts change: adding a group can grow the window
 ipcMain.on('need', (_e, n) => {
   const ok = (v) => Number.isFinite(v) && v >= 0 && v <= 10000;
@@ -363,7 +428,10 @@ async function createWindow() {
   // a crashed renderer: its unacked data is gone (flow control starts over), then a reload, at most 3 a minute (a
   // renderer that dies on boot must not loop). The fresh views ask for a repaint ('nudge') as they are shown
   const crashes = [];
+  // a renderer that can't say "drop" anymore never leaves the window glued to the cursor
+  win.on('unresponsive', dragEnd);
   win.webContents.on('render-process-gone', (_e, d) => {
+    dragEnd();
     logErr(`renderer-gone ${d?.reason}`);
     ptys.resetFlow();
     const now = Date.now();
@@ -381,7 +449,7 @@ async function createWindow() {
   // nothing closes the window but quit(): Alt+F4 on the focused panel or in window mode asks it, never closes on its own
   win.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } });
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov });
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag } });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 

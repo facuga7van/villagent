@@ -1,0 +1,103 @@
+// Click-through and the island drag, the DOM side (overlay spec §3, §4; Task 25). The rule itself is pure
+// (src/shared/hit-rule.js); this file finds the zone under the pointer, asks the scene once per move, and tells main
+// only when the answer changes. Main moves the window during a drag; this file only says when it starts and ends.
+import { decide } from '../shared/hit-rule.js';
+import * as scene from './scene/scene.js';
+
+const body = document.body;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+let api, isWindow = () => false;
+let hitOn = false; // what main was last told (false = it ignores the mouse)
+let last = null; // the last pointer position: re-decided when the scene moves under a still pointer, or after a rearm
+let pressed = false; // a press that began in THIS document (another app's drag passing over never counts)
+let pending = null, moving = false, swallow = false; // the island drag: pressed, past 4 px, its closing click
+
+// the zone under a client point. A closed panel is visibility: hidden, so elementFromPoint never returns it
+function zoneOf(el) {
+  if (!el || el === body || el === document.documentElement) return 'none';
+  if (el.closest('.rename')) return 'rename';
+  if (el.closest('#strip')) return 'strip';
+  if (el.closest('#scene')) return 'canvas';
+  if (el.closest('#titlebar, #terms, #divider')) return 'panel';
+  return 'none';
+}
+
+// what a point is (the driver reads it too): its zone, the scene's hit there (asked once), and the rule's answer
+export function at(x, y) {
+  const zone = zoneOf(document.elementFromPoint(x, y)), sceneHit = zone === 'canvas' ? scene.hit(x, y) : null;
+  return { zone, sceneHit, on: decide({ dragging: pressed || moving, zone, sceneHit }) };
+}
+
+// decide the last pointer position again: on every move, every scene frame where something moved, a change of the
+// model (geometry, collapse; Task 26a adds the panel's open/close), after a rearm and when a drag ends
+export function redecide() {
+  if (!last) return;
+  const r = at(last.x, last.y);
+  scene.hover(r.sceneHit); // the hover outline follows the same answer: one scene hit per move
+  if (isWindow()) return; // window mode: always interactive, main isn't ignoring (a rearm on the way back resets hitOn)
+  if (r.on !== hitOn) { hitOn = r.on; api.send('hit', r.on); }
+}
+
+// ---- the island drag: a press on island ground or the title bar, then 4 px of movement; below that it's a click ----
+function grab(e) {
+  swallow = false; // a stale one (a drag whose up landed nowhere) must never eat this click
+  pending = null;
+  if (e.button !== 0 || moving || isWindow()) return;
+  const t = e.target, bar = t.closest('#titlebar');
+  if (bar ? t.closest('input, button') : !(t.closest('#scene') && scene.solidAt(e.clientX, e.clientY))) return;
+  pending = { x: e.clientX, y: e.clientY, el: bar ?? t.closest('#scene'), id: e.pointerId };
+}
+function follow(e) {
+  if (!pending || moving || Math.hypot(e.clientX - pending.x, e.clientY - pending.y) < 4) return;
+  moving = true;
+  try { pending.el.setPointerCapture(pending.id); } catch {} // a fast drag out of the window keeps its pointer
+  api.send('dragStart', { x: pending.x, y: pending.y }); // the press point: main keeps it under the cursor
+  redecide(); // rule 1: ours until the drop
+}
+function drop() {
+  pending = null;
+  if (!moving) return;
+  moving = false; swallow = true;
+  api.send('dragEnd');
+  redecide();
+}
+
+// main's magnet: a guide line on the dock edge the island would snap to; a docked drop settles in 2 frames
+function magnet({ edge, drop: dropped } = {}) {
+  if (edge && !dropped) body.dataset.magnet = edge; else delete body.dataset.magnet;
+  if (!dropped || !edge || reduce.matches || body.classList.contains('still')) return;
+  body.classList.remove('settle-top', 'settle-bottom');
+  void body.offsetWidth; // restart the animation on a second drop in a row
+  body.classList.add(`settle-${edge}`);
+}
+
+export function init(o) {
+  api = o.api; isWindow = o.isWindow;
+  addEventListener('mousemove', (e) => { last = { x: e.clientX, y: e.clientY }; redecide(); });
+  // the pointer left the window: nothing of ours under it (a drag of ours keeps the mouse, rule 1)
+  document.addEventListener('mouseleave', () => {
+    last = null;
+    scene.hover(null);
+    if (!isWindow() && hitOn && !pressed && !moving) { hitOn = false; api.send('hit', false); }
+  });
+  document.addEventListener('mousedown', () => { pressed = true; }, true);
+  addEventListener('mouseup', () => { pressed = false; redecide(); }, true);
+  document.addEventListener('pointerdown', grab, true);
+  addEventListener('pointermove', follow);
+  addEventListener('pointerup', drop);
+  addEventListener('pointercancel', drop);
+  document.addEventListener('lostpointercapture', drop);
+  addEventListener('blur', () => { pressed = false; drop(); });
+  // Esc ends a drag, and never reaches xterm (it would interrupt claude)
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && moving) { e.preventDefault(); e.stopPropagation(); drop(); } }, true);
+  // the click that ends a drag is no click: a drop over a villager must not switch to it
+  addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); } }, true);
+  body.addEventListener('animationend', () => body.classList.remove('settle-top', 'settle-bottom'));
+  // main went back to ignoring (a rearm, back to overlay mode): forget the cached answer and decide again where the
+  // pointer is, or the first click after a dialog lands in the app underneath. A drag claims the mouse back (rule 1)
+  api.on('rearm', () => { hitOn = false; redecide(); });
+  api.on('magnet', magnet);
+  scene.onMoved(redecide);
+}
+
+export const dragging = () => moving;

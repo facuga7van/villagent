@@ -16,6 +16,7 @@ import { label, numberOf } from '../../shared/order.js';
 import * as menu from '../menu.js';
 import * as sprites from './sprites.js';
 
+// both from ENDESGA 32, the pack's palette (visual-direction §4.1): the outline ink and its lightest grey (--text-strong)
 const INK = '#181425', HOVER = '#ffffff';
 
 const wrap = document.getElementById('scene');
@@ -32,6 +33,7 @@ let L = null, ground = null, solidMask = null, statics = [], colorOf = new Map()
 const world = B.world(), warmed = new Set();
 let raf = 0, timer = 0, last = 0, lastWait = 0, minimized = false, frames = 0, hoverId = null, pressId = null;
 let nextAt = Infinity; // filled while drawing: the soonest frame change of anything animated
+let moved = null; // hit.js: decide again under a still pointer when something moved (overlay spec §3)
 
 const now = () => performance.now() / 1000;
 const frozenMotion = () => reduce.matches || M().ui.motion === false;
@@ -52,8 +54,8 @@ export async function init({ model, onChange, actions }) {
   menu.setSceneTarget(hitMenu);
   // the scene never takes focus itself (spec §8): a villager click is an action (Task 26a opens the panel from it)
   wrap.addEventListener('click', (e) => { const v = hit(e.clientX, e.clientY); if (v?.kind === 'terminal') A.goId(v.id); });
-  wrap.addEventListener('mousemove', (e) => hover(e));
-  wrap.addEventListener('mouseleave', () => { hover(null); press(null); });
+  // hover comes from hit.js (one scene hit per mouse move, shared with click-through)
+  wrap.addEventListener('mouseleave', () => press(null));
   wrap.addEventListener('pointerdown', (e) => { const v = e.button === 0 && hit(e.clientX, e.clientY); press(v?.kind === 'terminal' ? v.id : null); });
   addEventListener('pointerup', () => press(null));
   addEventListener('blur', () => press(null));
@@ -77,6 +79,7 @@ function resize() {
   align();
   if (!minimized && !collapsed()) { B.place(world, env()); draw(now()); }
   wake();
+  moved?.(); // a new size, scale or mask under a still pointer
 }
 // the scale, the canvas and the layout for a scene of cssW x cssH at dpr. false = too short: strip only
 function fit(cw, ch, d) {
@@ -122,7 +125,17 @@ function layout() {
   // things that stand, sorted once by their foot; each frame merges the villagers in (they walk behind a house)
   statics = [...L.objects.map((o) => ({ y: o.y, o })), ...L.labels.map((l) => ({ y: l.foot, l }))].sort((a, b) => a.y - b.y);
   ground = paintGround();
-  solidMask = mask.build(ground.getContext('2d').getImageData(0, 0, scrollW, H).data, scrollW, H);
+  solidMask = bakeMask();
+}
+
+// click-through's silhouette: the ground and everything that stands on it (trees and bushes reach past the tiles; a
+// house is also hit by its rect), never the villagers (they're hit by their boxes) nor the signs (by theirs)
+function bakeMask() {
+  const c = document.createElement('canvas'); c.width = scrollW; c.height = H;
+  const g = c.getContext('2d');
+  g.drawImage(ground, 0, 0);
+  for (const o of L.objects) drawObject(g, o, 0);
+  return mask.build(g.getImageData(0, 0, scrollW, H).data, scrollW, H);
 }
 
 // the flat tiles, drawn once per layout: they ARE the island (nothing under them, the rest stays transparent)
@@ -176,7 +189,7 @@ function tick(ms) {
   last = lastWait = t;
   const walking = B.update(world, dtMove, dtWait, t, env());
   draw(t);
-  if (walking) { raf = requestAnimationFrame(tick); return; }
+  if (walking) { raf = requestAnimationFrame(tick); moved?.(); return; } // a villager may walk under a still pointer
   // asleep until the next thing that changes on screen
   const at = Math.min(nextAt, B.nextWake(world, t, frozenMotion()));
   if (at === Infinity) return;
@@ -245,11 +258,10 @@ function clearOfNames(x, y, w, h) {
   return !world.labels.some((p) => x + sx < p.x + p.w && x + w + sx > p.x && y < p.y + p.h && y + h > p.y);
 }
 
-function drawStatic(s, sx) {
-  if (s.l) return plate(s.l, sx);
-  const o = s.o;
-  if (o.name === 'house') { const z = art.size('house'); art.house(bx, o.color, o.x - (z.w >> 1) - sx, o.y - z.h); }
-  else art.prop(bx, o.name, o.x - sx, o.y, o.flip);
+function drawStatic(s, sx) { if (s.l) plate(s.l, sx); else drawObject(bx, s.o, sx); }
+function drawObject(g, o, sx) {
+  if (o.name === 'house') { const z = art.size('house'); art.house(g, o.color, o.x - (z.w >> 1) - sx, o.y - z.h); }
+  else art.prop(g, o.name, o.x - sx, o.y, o.flip);
 }
 
 function plate(l, sx) {
@@ -350,15 +362,18 @@ export function hit(cx, cy) {
 export function solidAt(cx, cy) { return hit(cx, cy)?.kind === 'island'; }
 function hitMenu(cx, cy) { const h = hit(cx, cy); return h && { target: h.kind, id: h.id }; }
 
-function hover(e) {
-  const h = e && hit(e.clientX, e.clientY), id = h?.kind === 'terminal' ? h.id : null;
+// hit.js's answer for the pointer (a hit() result, or null off the scene)
+export function hover(h) {
+  if (!M) return;
+  const id = h?.kind === 'terminal' ? h.id : null;
   if (id !== hoverId) { hoverId = id; redraw(); }
   wrap.style.cursor = hoverId ? 'pointer' : '';
   refreshTip();
 }
+export const onMoved = (fn) => { moved = fn; };
 function press(id) { if (id !== pressId) { pressId = id; redraw(); } }
-// one frame now (the loop may be asleep until its next change)
-function redraw() { if (!paused()) draw(now()); }
+// one frame now when the loop is asleep (a running loop draws it on its next frame anyway)
+function redraw() { if (!raf && !paused()) draw(now()); }
 // the tooltip follows its villager and its state, every frame while it's shown. It goes on the panel's side (above the
 // head when the island docks at the bottom, under the feet when at the top), where the window has room, clamped to it
 function refreshTip() {

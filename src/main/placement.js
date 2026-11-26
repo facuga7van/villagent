@@ -73,7 +73,8 @@ export function reconcile(layout, displays, primaryId) {
   const places = layout.places ?? {}, saved = places[layout.display];
   const d = displays.find((x) => key(x) === layout.display) ?? displays.find((x) => same(x.bounds, saved?.bounds));
   const display = d ?? displays.find((x) => x.id === primaryId) ?? displays[0];
-  const from = d ? layout.display : Object.hasOwn(places, key(display)) ? key(display) : null;
+  // found by id with no place of its own yet (a drop or "Mover a" onto it): the default
+  const from = d && Object.hasOwn(places, layout.display) ? layout.display : Object.hasOwn(places, key(display)) ? key(display) : null;
   const def = defaultPlace(), got = from === null ? {} : places[from];
   return { display, key: key(display), from, place: { ...def, ...got, panel: { ...def.panel, ...got.panel } } };
 }

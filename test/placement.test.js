@@ -148,6 +148,9 @@ test('reconcile: saved display by id, by bounds, else the primary; never mutates
   assert.equal(islandBox(docked.display, docked.place, NEED, SC).y, 48);
   // no saved display at all: the primary
   assert.equal(reconcile({ display: null, places: {} }, [R, L], 2).display, L);
+  // a display named that has no place of its own yet (a drop or "Mover a" onto it): the default, from null
+  r = reconcile({ display: '7', places: { 2: { preset: 'grande' } } }, [L, R], 2);
+  assert.equal(r.display, R); assert.equal(r.from, null); assert.deepEqual(r.place, defaultPlace(R));
   assert.equal(JSON.stringify(layout), frozen);
 });
 
