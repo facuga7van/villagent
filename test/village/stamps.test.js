@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { load, expand, validate } from '../../src/shared/village/stamps.js';
+import { load, expand, validate, fallback } from '../../src/shared/village/stamps.js';
 import { boxAt, hit, BODY, BUBBLE } from '../../src/shared/village/geom.js';
 import { BUILDINGS, PALETTE } from '../../src/shared/palette.js';
 import { measure } from './measure.js';
@@ -17,13 +17,13 @@ test('the catalog has the four mockup neighborhoods, frozen', () => {
 });
 
 // spec §13: 3-4 per type, with variety; one of them compact (Task 41b: one small building, one yard piece, w <= 71)
-const DONE = ['granja', 'deposito', 'forja'];
+const DONE = ['granja', 'deposito', 'forja', 'correo', 'molino', 'taller'];
 test('every finished type has 3-4 stamps, one of them compact, no two alike', () => {
   for (const type of DONE) {
     const S = catalog.filter((s) => s.type === type);
     assert.ok(S.length >= 3 && S.length <= 4, `${type}: ${S.length} stamps`);
     assert.ok(S.some((s) => s.w <= 71 && s.buildings.length === 1), `${type}: no compact stamp`);
-    const look = (s) => s.buildings.map((b) => `${b.name}@${b.y > 0 ? 'front' : 'back'}`).sort().join() + '|' + s.pens.length + '|' + s.crops.length;
+    const look = (s) => s.buildings.map((b) => `${b.name}@${b.y > 0 ? 'front' : 'back'}`).sort().join() + '|' + s.pens.length + '|' + s.crops.length + '|' + [...new Set(s.parts.map((q) => q.name))].sort().join();
     assert.equal(new Set(S.map(look)).size, S.length, `${type}: two stamps with the same buildings and yard`);
   }
 });
@@ -65,7 +65,8 @@ test('w, back and front contain all its parts (deep)', () => {
     const within = (r, what) => assert.ok(r.x >= box.x && r.y >= box.y && r.x + r.w <= box.x + box.w && r.y + r.h <= box.y + box.h, `${s.id}: ${what} ${JSON.stringify(r)} outside ${JSON.stringify(box)}`);
     for (const o of e.objects) {
       const z = measure.size(o.name);
-      within({ x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h }, o.name);
+      const r = { x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h };
+      within(o.kind === 'blades' ? { x: o.x - 48, y: r.y + (r.h >> 1) - 48, w: 96, h: 96 } : r, o.name);   // the blades' 96 px disc, not the 112 strip cell
       if (o.footprint) within(o.footprint, `footprint of ${o.name}`);
     }
     for (const p of e.paths) within(p, `path ${p.id}`);
@@ -113,7 +114,7 @@ test('shallow: the same neighborhood, every building in the back row at 14 (main
     const d = expand(s, measure, PALETTE[0], 'deep'), h = expand(s, measure, PALETTE[0], 'shallow');
     const B = (e) => e.objects.filter((o) => o.kind === 'building');
     assert.deepEqual(B(h).map((b) => b.id).sort(), B(d).map((b) => b.id).sort(), `${s.id}: same buildings`);
-    assert.equal(B(h).find((b) => b.main).name, B(d).find((b) => b.main).name, `${s.id}: same main building`);
+    assert.equal(B(h).find((b) => b.main).name, B(d).find((b) => b.main).name.replace(/x3\./, 'x2.'), `${s.id}: same main building (a roof row lower)`);
     for (const b of B(h)) {
       assert.equal(b.y, b.main ? -14 : -18, `${s.id} ${b.id}`);
       assert.equal(b.door.side, 'front', `${s.id} ${b.id}: a back-row house faces the street`);
@@ -157,4 +158,32 @@ test('validate: a sleeper lies beside its door, never on a path (it would read a
   const s = catalog.find((x) => x.id === 'forja.taller-y-casita'), p = s.paths[0];
   const bad = { ...s, sleep: [{ x: p.x + 8, y: p.y + 6, facing: 'right' }] };
   assert.ok(validate(bad, measure).some((x) => x.rule === 'spots' && /on a path/.test(x.msg)));
+});
+
+test('molino: a mill declares needs.clear 96 and carries its blades; fallback() is the same stamp with a hut-door and no blades', () => {
+  const mills = catalog.filter((s) => s.buildings.some((b) => b.name.startsWith('bld.mill.')));
+  assert.ok(mills.filter((s) => s.type === 'molino').length >= 2, 'two molino stamps with a mill');
+  for (const s of mills) {
+    assert.equal(s.needs?.clear, 96, s.id);
+    const i = s.buildings.findIndex((b) => b.name.startsWith('bld.mill.'));
+    assert.ok(s.parts.some((q) => q.name === 'mill.blades' && q.on === i), `${s.id}: blades on the mill`);
+    const f = fallback(s);
+    assert.equal(f.needs, undefined, s.id);
+    assert.equal(f.buildings[i].name, 'bld.hut-door.{roof}', s.id);
+    assert.ok(!f.parts.some((q) => q.name === 'mill.blades'), s.id);
+    assert.deepEqual(validate(f, measure), [], `${s.id} fallback`);
+    // the shallow profile has no room for blades: it is the fallback
+    assert.ok(!expand(s, measure, PALETTE[0], 'shallow').objects.some((o) => o.kind === 'blades'), `${s.id} shallow`);
+  }
+  const plain = catalog.find((s) => !s.needs);
+  assert.equal(fallback(plain), plain);
+});
+
+test('shallow: a 3-row flat house loses a roof row in the back row; deep keeps it', () => {
+  const s = catalog.find((x) => x.buildings.some((b) => /x3\./.test(b.name)));
+  assert.ok(s, 'a stamp with a 3-row house');
+  const i = s.buildings.findIndex((b) => /x3\./.test(b.name));
+  const at = (p) => expand(s, measure, PALETTE[0], p).objects.find((o) => o.id === `b${i}`);
+  assert.match(at('deep').name, /^bld\.flat-\dx3\./);
+  assert.match(at('shallow').name, /^bld\.flat-\dx2\./);
 });

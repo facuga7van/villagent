@@ -10,6 +10,8 @@
 //   crops:  [{ x, y, w, kinds: [one per row], stage?, soil?, only? }],     columns every 11 px (odd rows +3), rows every 12
 //   spots:  [{ x, y, side, kind, only? }], sleep: [{ x, y, facing, on?, only? }] }
 // `on` = moves with that building; `only: 'deep' | 'shallow'` = that profile alone (the shallow mockup's own spots).
+// A mill is `bld.mill.{roof}` + a `mill.blades` part on it at the foot + 3 (hub 10 px under the roof top), and the stamp
+// declares `needs: { clear: 96 }`; without that room it is fallback(stamp): a hut-door, no blades.
 import { hit, grow, boxAt, FEET } from './geom.js';
 import { silhouette } from './island.js';
 import { check } from './invariants.js';
@@ -108,6 +110,14 @@ function violations(e, sil, measure) {
   return out;
 }
 
+// the stamp without what it needs: the mill turns into a hut-door, its blades go
+export function fallback(stamp) {
+  if (!stamp.needs) return stamp;
+  const { needs, ...rest } = stamp;
+  return { ...rest, buildings: stamp.buildings.map((b) => ({ ...b, name: b.name.replace(/^bld\.mill\./, 'bld.hut-door.') })),
+    parts: stamp.parts.filter((q) => q.name !== 'mill.blades') };
+}
+
 // expand(stamp, measure, color, profile) -> { profile, w, back, front, island, objects, paths, pens, spots, sleep, decals }
 export function expand(stamp, measure, color, profile = 'deep') {
   const deep = profile === 'deep', back = deep ? stamp.back : SHALLOW.back, front = deep ? stamp.front : SHALLOW.front;
@@ -124,15 +134,17 @@ export function expand(stamp, measure, color, profile = 'deep') {
       spots: stamp.spots.filter(has).map(bare), sleep: stamp.sleep.filter(has).map(bare), decals: C.flatMap((c) => c.decals) };
   }
 
-  // shallow: every building to the back row, pens to the front at 2 rows, then each piece only if it keeps the stamp legal
+  // shallow: every building to the back row, pens to the front at 2 rows, then each piece only if it keeps the stamp legal.
+  // 82 px behind the street hold neither mill blades (the fallback) nor a 3-row roof (72 px tall: it loses a roof row)
+  stamp = fallback(stamp);
   let e = EMPTY();
   const take = (unit) => { const t = merge(e, unit); if (violations(t, sil, measure).length) return false; e = t; return true; };
   const mainB = stamp.buildings.find((b) => b.main), sprites = [];
   const order = stamp.buildings.map((b, i) => i).sort((a, b) => !!stamp.buildings[b].main - !!stamp.buildings[a].main);
   for (const i of order) {
-    const b = stamp.buildings[i], y = b.main ? SHALLOW.main : SHALLOW.other, dir = b.x < mainB.x ? -1 : 1;
+    const b = stamp.buildings[i], y = b.main ? SHALLOW.main : SHALLOW.other, dir = mainB && b.x < mainB.x ? -1 : 1;
     // a house seen from behind turns around: in the back row its door faces the street
-    const turned = { ...b, y, name: b.name.replace(/^bld\.hut\./, 'bld.hut-door.'), door: { ...b.door, side: 'front' } };
+    const turned = { ...b, y, name: b.name.replace(/^bld\.hut\./, 'bld.hut-door.').replace(/^(bld\.flat-\d)x3\./, '$1x2.'), door: { ...b.door, side: 'front' } };
     for (let k = 0; k <= 8; k++) {   // up to 8 slides of 4 px away from the main building, then it is dropped
       const x = b.x + 4 * k * dir, o = building({ ...turned, x, door: { ...turned.door, x: b.door.x + x - b.x } }, i, measure, color);
       const r = spriteOf(o, measure);
