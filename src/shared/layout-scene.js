@@ -1,10 +1,10 @@
 // Scene geometry in logical px (spec §4.5). Pure.
 
-// counts: { [groupId]: n }. Widths ~ max(2, count), floor minZone; the leftover goes to the last flexible zone.
+// counts: { [groupId]: n }. Widths ~ weight(count) (default max(2, count)), floor minZone; the leftover goes to the last flexible zone.
 export function zones(groups, counts = {}, widthLogical, heightLogical, opts = {}) {
   widthLogical = Math.floor(widthLogical);
-  const { minZone = 64, street = 0, building = { w: 48, h: 40 } } = opts;
-  const weights = groups.map((g) => Math.max(2, counts[g.id] ?? 0));
+  const { minZone = 64, street = 0, building = { w: 48, h: 40 }, weight = (c) => Math.max(2, c) } = opts;
+  const weights = groups.map((g) => weight(counts[g.id] ?? 0));
   const widths = new Array(groups.length).fill(minZone);
   const fixed = new Set();
   for (;;) { // water-filling: pin zones whose share falls under the minimum

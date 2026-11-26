@@ -24,6 +24,12 @@ test('zones cover the width in order, respect minimum, integers, building on top
   assert.ok(zs[2].w > zs[1].w && zs[1].w >= zs[0].w);
 });
 
+test('zones: opts.weight replaces max(2, count); without it nothing changes', () => {
+  const w = (opts) => zones(G(2), { g0: 1, g1: 5 }, 300, 100, opts).zones.map((z) => z.w);
+  assert.deepEqual(w({ minZone: 10 }), [85, 215]);                                  // 2 : 5
+  assert.deepEqual(w({ minZone: 10, weight: (c) => 3 + c }), [100, 200]);           // 4 : 8
+});
+
 test('scrollWidth grows when minimums overflow', () => {
   const r = zones(G(6), {}, 360, 186);
   assert.ok(r.zones.every((z) => z.w === 64));
