@@ -178,3 +178,20 @@ export const validate = (stamp, measure) => ['deep', 'shallow'].flatMap((profile
   const e = expand(stamp, measure, PALETTE[0], profile);
   return violations(e, e.island, measure).map((v) => ({ profile, ...v }));
 });
+
+// an expanded stamp moved to its place in the village (origin dx, street top dy), every id and ref prefixed with the group
+export function at(e, dx, dy, g) {
+  const mv = (r) => r && { ...r, x: r.x + dx, y: r.y + dy }, id = (s) => `${g}.${s}`;
+  const obj = (o) => {
+    const r = { ...o, x: o.x + dx, y: o.y + dy, group: g, footprint: mv(o.footprint) };
+    for (const k of ['id', 'grp', 'pen']) if (o[k] !== undefined) r[k] = id(o[k]);
+    if (o.z !== undefined) r.z = o.z + dy;
+    if (o.door) r.door = { ...o.door, x: o.door.x + dx, y: o.door.y + dy, rect: mv(o.door.rect), apron: mv(o.door.apron) };
+    return r;
+  };
+  return {
+    objects: e.objects.map(obj), decals: e.decals.map(mv), spots: e.spots.map(mv), sleep: e.sleep.map(mv),
+    pens: e.pens.map((p) => ({ id: id(p.id), group: g, rect: mv(p.rect), inner: mv(p.inner), gate: mv(p.gate), front: mv(p.front) })),
+    paths: e.paths.map((p) => ({ ...mv(p), id: id(p.id), group: g, end: p.end.ref === undefined ? p.end : { ...p.end, ref: id(p.end.ref) } })),
+  };
+}
