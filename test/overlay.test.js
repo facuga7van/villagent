@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, fakeDisplays, geometry, placeFor, dropPlace, shapeOf, setRect, clampInto } from '../src/main/overlay.js';
+import { control, fakeDisplays, geometry, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto } from '../src/main/overlay.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace } from '../src/main/placement.js';
-import { toolStyle } from '../src/main/win32.js';
+import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
 // a fake BrowserWindow that records every real call
 function fake() {
@@ -169,6 +169,23 @@ test('shape: the window clipped to its rects, only when they change', () => {
   // whole DIP: Electron's Rectangle conversion rejects fractions
   assert.deepEqual(win.calls.slice(1), [['setShape', [r[0], { x: 0, y: 20, width: 6, height: 4 }]], ['setShape', all], ['setShape', all]]);
   assert.deepEqual(lines.slice(1), ['shape 0,0,10x10 0,20,6x4', 'shape 0,0,10x30', 'shape 0,0,10x30']);
+  // [] = no clip (the drag: a region set at one DPI cuts the island on another), deduped like the rest
+  ov.shape([], 1.25); ov.shape([], 1.25);
+  assert.deepEqual(win.calls.at(-1), ['setShape', []]);
+  assert.equal(win.calls.length, 5);
+  assert.equal(lines.at(-1), 'shape none');
+});
+
+test('dragTick: follows the cursor while the button is held; a release the renderer never sent ends the drag', () => {
+  const calls = [], w32 = (down) => ({ leftButtonDown: () => down });
+  const to = (p) => calls.push(['to', p]), end = () => calls.push(['end']);
+  dragTick(w32(true), () => ({ x: 1, y: 2 }), to, end);
+  dragTick(w32(false), () => { throw new Error('the cursor is not read once the button is up'); }, to, end);
+  assert.deepEqual(calls, [['to', { x: 1, y: 2 }], ['end']]);
+});
+
+test('leftButtonDown without koffi: true, so the failsafe never ends a drag by itself', () => {
+  assert.equal(leftButtonDown(), true); // node --test never loads koffi
 });
 
 test('toolStyle: TOOLWINDOW on drops APPWINDOW, off restores it', () => {

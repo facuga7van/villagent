@@ -7,7 +7,7 @@ import { load, save, pushRecent, newId, setPlace } from './store.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
-import { createOverlay, geometry, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays } from './overlay.js';
+import { createOverlay, geometry, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays } from './overlay.js';
 import { reconcile, defaultPlace, key as keyOf } from './placement.js';
 import * as win32 from './win32.js';
 import * as menus from './menus.js';
@@ -153,10 +153,13 @@ function dragStart(offset) {
   if (drag || !win || win.isDestroyed() || ov.mode() !== 'overlay' || !ok(offset?.x) || !ok(offset?.y)) return;
   const g = computeGeometry();
   drag = { offset: { x: offset.x, y: offset.y }, island: g.island, at: null, edge: null, timer: 0 };
-  // the clip is made in physical px: crossing to another DPI would cut the island, so the whole window until the drop
-  ov.shape([{ x: 0, y: 0, width: g.want.width, height: g.want.height }], g.scaleFactor);
+  // the clip is in the old display's physical px (Chromium scales it once, when set): crossing to another DPI would cut
+  // the island, so no clip at all until the drop
+  ov.shape([], g.scaleFactor);
   log(`drag start ${offset.x},${offset.y}`);
-  if (!AUTO) drag.timer = setInterval(() => dragTo(screen.getCursorScreenPoint()), 16);
+  // the button check is the failsafe for a release the renderer never sent (pointer lost; blur never fires for a
+  // non-focusable window)
+  if (!AUTO) drag.timer = setInterval(() => dragTick(win32, () => screen.getCursorScreenPoint(), dragTo, dragEnd), 16);
 }
 // the island's rect if the window's top-left were at `at`, and where a drop there would put it
 const dropAt = (d) => {
@@ -164,7 +167,9 @@ const dropAt = (d) => {
   return dropPlace(data.layout, list, primary, { x: d.at.x + i.x, y: d.at.y + i.y, width: i.width, height: i.height });
 };
 function dragTo(pt) {
-  if (!drag || !Number.isFinite(pt?.x) || !Number.isFinite(pt?.y)) return;
+  if (!drag) return;
+  if (!win || win.isDestroyed()) return dragEnd();
+  if (!Number.isFinite(pt?.x) || !Number.isFinite(pt?.y)) return;
   const x = Math.round(pt.x - drag.offset.x), y = Math.round(pt.y - drag.offset.y);
   if (drag.at?.x === x && drag.at?.y === y) return;
   drag.at = { x, y };
@@ -177,6 +182,7 @@ function dragEnd() {
   const d = drag;
   clearInterval(d.timer);
   drag = null;
+  if (!win || win.isDestroyed()) return; // closing: nothing to place or tell
   const p = d.at && dropAt(d); // never moved: nothing to store
   if (p) { setPlace(data, p.key, p.place); saveNow(); }
   log(`drag end ${p ? `${p.key} ${p.place.docked ? `docked ${p.edge}` : `${p.place.x},${p.place.y}`}` : 'still'}`);
@@ -430,6 +436,7 @@ async function createWindow() {
   const crashes = [];
   // a renderer that can't say "drop" anymore never leaves the window glued to the cursor
   win.on('unresponsive', dragEnd);
+  win.on('closed', dragEnd);
   win.webContents.on('render-process-gone', (_e, d) => {
     dragEnd();
     logErr(`renderer-gone ${d?.reason}`);
@@ -441,7 +448,7 @@ async function createWindow() {
     win.webContents.reload();
   });
   // Windows logging off or shutting down: no confirm, everything saved and killed now
-  win.on('session-end', () => { closing = true; ptys.killAll(); saveNow(); });
+  win.on('session-end', () => { dragEnd(); closing = true; ptys.killAll(); saveNow(); });
   win.on('focus', () => {
     win.flashFrame(false);
     if (data.ui.active) apply(data.ui.active, { type: 'focus' });

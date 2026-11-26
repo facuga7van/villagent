@@ -42,6 +42,13 @@ export function shapeOf(g) {
   return [{ x: i.x, y: top, width: i.width, height: end - top }, p];
 }
 
+// one 16 ms tick of the island drag: follow the cursor while the button is held; a release the renderer never reported
+// (it lost the pointer, a non-focusable window gets no blur) ends it
+export function dragTick(w32, cursor, to, end) {
+  if (!w32.leftButtonDown()) return end();
+  to(cursor());
+}
+
 // 1 px apart is the same: at 125 % a DIP rect comes back rounded through physical px
 const sameRect = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) <= 1);
 
@@ -248,14 +255,15 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
 
   // the window clipped to its rects (gate G13: input and drawing outside them reach the desktop). Made only when they
   // change: SetWindowRgn flickers when changed often (Forgeline). Whole DIP: Electron's Rectangle rejects fractions
-  // scale: the display's scale factor (Windows keeps the region in physical px: a scale change must make it again)
+  // scale: the display's scale factor (Windows keeps the region in physical px: a scale change must make it again).
+  // [] = no clip at all (Chromium's SetShape: an empty list is SetRegion(nullptr), the plain rectangle)
   let shaped = '';
   function shape(rects, scale = 1) {
     const rs = rects.map((r) => ({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }));
     const s = rs.map((r) => `${r.x},${r.y},${r.width}x${r.height}`).join(' ');
     if (`${s}@${scale}` === shaped) return;
     shaped = `${s}@${scale}`;
-    log(`shape ${s}`);
+    log(`shape ${s || 'none'}`);
     win.setShape(rs);
   }
 

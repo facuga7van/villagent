@@ -3,6 +3,7 @@
 // `available` false and every call a harmless no-op. A HWND is a Number (handles fit in 32 bits).
 const GWL_EXSTYLE = -20, WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000;
 const SWP = 0x0020 | 0x0002 | 0x0001 | 0x0004 | 0x0010; // FRAMECHANGED | NOMOVE | NOSIZE | NOZORDER | NOACTIVATE
+const VK_LBUTTON = 0x01, VK_RBUTTON = 0x02, SM_SWAPBUTTON = 23;
 
 let u = null;
 export let available = false;
@@ -20,6 +21,8 @@ export async function load() {
       GetWindowLongPtrW: lib.func('intptr __stdcall GetWindowLongPtrW(intptr hwnd, int index)'),
       SetWindowLongPtrW: lib.func('intptr __stdcall SetWindowLongPtrW(intptr hwnd, int index, intptr value)'),
       SetWindowPos: lib.func('int __stdcall SetWindowPos(intptr hwnd, intptr after, int x, int y, int cx, int cy, uint32 flags)'),
+      GetAsyncKeyState: lib.func('int16 __stdcall GetAsyncKeyState(int key)'),
+      GetSystemMetrics: lib.func('int __stdcall GetSystemMetrics(int index)'),
     };
     available = true;
   } catch (e) { u = {}; loadError = e.message; }
@@ -36,6 +39,11 @@ export function foreground() {
   if (hwnd) u.GetWindowThreadProcessId(hwnd, pid);
   return { hwnd, pid: pid[0] };
 }
+
+// the island drag's failsafe (Task 25): is the primary button still held, wherever the pointer is? GetAsyncKeyState reads
+// the PHYSICAL buttons, so with swapped buttons (left-handed) the primary is the right one. Without koffi: true (a no-op,
+// the renderer's pointerup still ends the drag)
+export const leftButtonDown = () => !available || (u.GetAsyncKeyState(u.GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) !== 0;
 
 export const setForeground = (hwnd) => available && !!hwnd && !!u.SetForegroundWindow(hwnd);
 export const exStyle = (hwnd) => (available ? u.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) : null);

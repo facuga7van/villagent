@@ -66,7 +66,7 @@
 // event in the renderer, on top again and rearmed; G12: never hide(), opacity 0 while hidden), confirm-async (closing a "working" terminal asks main: a canned
 // no keeps it, a canned yes closes it). Task 25: drag-moves-place (three title-bar drags with the driver's fake cursor:
 // docked on 2's top edge, loose in 2's middle, docked on 1's bottom with 1's own size; the window never moved for real,
-// the magnet guide showed the right edge, the clip is the whole window while moving and island + panel after, the
+// the magnet guide showed the right edge, no clip while moving and island + panel after, the
 // docked drops settled unless reduced motion), move-to-menu ("Mover a" 2 brings back 2's place; "Volver al lugar por
 // defecto" = the default on the primary).
 //
@@ -79,6 +79,9 @@
 //   - Task 25, on the main PC (three monitors, mixed DPI): drag the island by its ground and by the title bar, fast and
 //     slow, across monitors; the guide line shows within 24 px of a dock edge; a drop there docks and settles, elsewhere
 //     it stays loose; the size and scale follow the new monitor on drop; clicks around the island reach the desktop.
+//   - Task 25: drag from the 100 % monitor to a 125 % one: the island is never cut mid-drag (no clip while moving).
+//   - Task 25 failsafe: start a drag, then release the button with the pointer outside the island (fast flick): the
+//     drag ends there, the window doesn't stay glued to the cursor. Also with another app in the foreground.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -944,7 +947,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const still = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('still')`);
     const fmtR = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
     const dragOnce = async (islandAt) => {
-      const g = await js('__t.geometry()'), bar = await rect('#titlebar'), w0 = wants(T0).at(-1), s1 = Date.now();
+      const g = await js('__t.geometry()'), bar = await rect('#titlebar'), s1 = Date.now();
       ev({ type: 'mouseDown', x: bar.x, y: bar.y, button: 'left', clickCount: 1 });
       ev({ type: 'mouseMove', x: bar.x + 10, y: bar.y, button: 'left' });
       await waitLog(/ drag start /, s1, 3000);
@@ -958,8 +961,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const ls = lines(s1).filter((l) => /^(drag|move|shape) /.test(l)), moves = ls.filter((l) => l.startsWith('move '));
       return {
         mid, display: sn.layout.display, place: sn.layout.places[sn.layout.display], want: wants(s1).at(-1), expected: gx.want,
-        // the whole window while it moves (the clip is in physical px), the island + panel again after the drop
-        shapes: [ls.includes(`shape 0,0,${w0.width}x${w0.height}`), ls.at(-1) === `shape ${shapeOf(gx).map(fmtR).join(' ')}`],
+        // no clip while it moves (the clip is in physical px), the island + panel again after the drop
+        shapes: [ls.includes('shape none'), ls.at(-1) === `shape ${shapeOf(gx).map(fmtR).join(' ')}`],
         moves: moves.length > 0 && moves.every((l) => l.endsWith(' auto-skip')), end: ls.find((l) => l.startsWith('drag end')),
         magnetAfter: await js('document.body.dataset.magnet ?? null'),
       };

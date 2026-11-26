@@ -87,6 +87,7 @@ export function init(o) {
   addEventListener('pointerup', drop);
   addEventListener('pointercancel', drop);
   document.addEventListener('lostpointercapture', drop);
+  // only while the panel has focus: a non-focusable window never blurs (main's button check is the failsafe)
   addEventListener('blur', () => { pressed = false; drop(); });
   // Esc ends a drag, and never reaches xterm (it would interrupt claude)
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && moving) { e.preventDefault(); e.stopPropagation(); drop(); } }, true);
