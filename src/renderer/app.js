@@ -196,6 +196,7 @@ window.__t = {
   grass: () => scene.grassPoint(),
   house: (gid) => scene.housePoint(gid),
   frames: () => scene.frameCount(),
+  geometry: () => snap?.geometry ?? null, // main's last geometry (Task 23a)
   scene: () => scene.info(),
   villagers: () => scene.villagers(),
   sceneAt: (w, h, d) => scene.sceneAt(w, h, d),
@@ -230,6 +231,8 @@ function signal(r) {
   try { sound.play(s); } catch (e) { console.error(e); } // a broken audio device must not stop the repaint
 }
 api.on('state', (r) => { signal(r); changed(r.id); });
+// the island and the panel inside the window (Task 23a: kept; Task 24 lays the scene out in it)
+api.on('geometry', (g) => { if (snap) snap.geometry = g; });
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
 api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; changed(id); });
 api.on('removed', ({ id }) => {
@@ -281,7 +284,7 @@ try {
   setLang(boot.lang); // before anything renders a word
   T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run });
   for (const r of boot.states) states[r.id] = r;
-  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui };
+  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: boot.geometry };
   relist();
   layout.init({ model, onChange, actions, T });
   menu.init({ model, actions });

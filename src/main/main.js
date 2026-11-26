@@ -3,17 +3,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { load, save, pushRecent, newId } from './store.js';
+import { load, save, pushRecent, newId, setPlace } from './store.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
-import { createOverlay, gateKeys } from './overlay.js';
+import { createOverlay, gateKeys, geometry, placeFor, setRect, clampInto, fakeDisplays } from './overlay.js';
 import * as win32 from './win32.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
 import { pendingCount } from '../shared/signals.js';
-import { runAuto, sceneSeed } from './auto.js';
+import { runAuto, sceneSeed, GEO_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -31,6 +31,10 @@ const SCENE = AUTO && process.env.ALDEA_AUTO_PHASE === 'scene';
 const EN = AUTO && process.env.ALDEA_AUTO_PHASE === 'en';
 // AUTO pins the language (the driver's text asserts are Spanish): ALDEA_LANG, else es; the English phase never pins
 const LANG_PIN = AUTO && !EN ? process.env.ALDEA_LANG || 'es' : null;
+// AUTO geometry phase: fixed fake displays unless ALDEA_FAKE_DISPLAY says otherwise (auto.js)
+const GEO = AUTO && process.env.ALDEA_AUTO_PHASE === 'geo';
+// the villager's height in art px (overlay spec §5): the preset floor is computed with it
+const FIGURE_H = JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'assets', 'manifest.json'), 'utf8')).human.figureH;
 
 // ---- synchronous top-level setup (before any await) ----
 // AUTO: temp userData so the real aldea.json is untouched. Before the lock: the lock is per userData.
@@ -70,6 +74,9 @@ let data;              // aldea.json contents
 const live = new Map(); // id -> reducer record, one per terminal (dormido until woken)
 const spawned = new Map(); // id -> { nonce, resumed, started }: the live spawn of each PTY
 let win = null, ov = null, hook = null, pending = 0, saveTimer = null, closing = false, lang = 'es';
+// the overlay's geometry (Task 23a): the renderer's need (its layout's minWidth/minHeight, logical px; a constant until
+// the first report), the fake displays (AUTO only), the last geometry sent
+let need = { minW: 360, minH: 176 }, fake = null, geo = null, screenTimer = null;
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
@@ -95,6 +102,36 @@ function updatePending() {
   if (AUTO || !win || win.isDestroyed()) return;
   win.setTitle(n ? `Aldea (${n})` : 'Aldea');
   if (grew && !win.isFocused()) win.flashFrame(true);
+}
+
+// ---- geometry (overlay spec §2, §4) ----
+const displays = () => (fake ? { list: fake, primary: fake[0].id } : { list: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
+const computeGeometry = () => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize }); };
+const fmt = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
+// fake displays: the log keeps the fake rect, the real window stays on the real screen
+const target = (g) => (fake ? clampInto(g.want, screen.getPrimaryDisplay().workArea) : g.want);
+
+// the window around the island and the biggest panel, verified, logged and sent. Never saves (screen events call it)
+function applyGeometry() {
+  const g = computeGeometry();
+  const got = win && !win.isDestroyed() ? setRect(win, target(g)) : null;
+  log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
+  const { island, panel, side, over, dock, full, scaleFactor } = g;
+  geo = { island, panel, side, over, dock, full, scaleFactor };
+  send('geometry', geo);
+  return g;
+}
+// display-added / -removed / -metrics-changed come in bursts (a dock, a scale change)
+function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) applyGeometry(); }, 200); }
+
+// the renderer's only way to change a place (presets, custom size, panel size): the whole place goes to r.key
+function placeIpc(partial) {
+  if (!partial || typeof partial !== 'object' || Array.isArray(partial)) return { error: 'bad place' };
+  const { r } = computeGeometry();
+  setPlace(data, r.key, placeFor(r, partial));
+  saveNow();
+  applyGeometry();
+  return geo;
 }
 
 function apply(id, ev) {
@@ -157,6 +194,7 @@ const snapshot = () => ({
   build: Number(os.release().split('.')[2]) || 0, // the sandboxed preload can't require('os')
   auto: AUTO, // the renderer never plays a sound in AUTO
   lang, // resolved at boot: ui.language over the system locale
+  geometry: geo, // the island, the panel and the rest, relative to the window (Task 23a)
 });
 
 function wake(id, cols, rows) {
@@ -202,8 +240,10 @@ function close(id) {
 }
 
 function patch(p) {
+  const size = data.ui.villagerSize;
   applyPatch(data, p);
   scheduleSave();
+  if (data.ui.villagerSize !== size) applyGeometry(); // the preset floor scale follows the villager size
   return { ok: true };
 }
 
@@ -240,6 +280,7 @@ const handlers = {
     return r.canceled ? null : r.filePaths[0];
   },
   menu, createGroup, deleteGroup,
+  setPlace: placeIpc,
 };
 for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, (_e, ...a) => fn(...a));
 
@@ -249,6 +290,14 @@ ipcMain.on('ack', (_e, id, n) => ptys.ack(id, n));
 ipcMain.on('clipWrite', (_e, s) => { if (typeof s === 'string') clip.writeText(s); });
 // click-through: the renderer says when the pointer is over something of ours (overlay spec §3)
 ipcMain.on('hit', (_e, on) => ov?.hit(!!on));
+// the layout's minimum (logical px) whenever groups or counts change: adding a group can grow the window
+ipcMain.on('need', (_e, n) => {
+  const ok = (v) => Number.isFinite(v) && v >= 0 && v <= 10000;
+  if (!n || !ok(n.minW) || !ok(n.minH) || (n.minW === need.minW && n.minH === need.minH)) return;
+  need = { minW: n.minW, minH: n.minH };
+  log(`need ${need.minW}x${need.minH}`);
+  if (win && !win.isDestroyed()) applyGeometry();
+});
 // a mousedown on the terminal block takes the keyboard; false hands it back to the app that had it (spec §8)
 ipcMain.on('panelFocus', (_e, on) => { if (on) ov?.takeFocus(); else ov?.releaseFocus({ restore: true }); });
 ipcMain.on('focus', (_e, id) => {
@@ -269,10 +318,10 @@ ipcMain.on('badge', (_e, dataUrl, dataUrl2x) => {
 
 // ---- window ----
 async function createWindow() {
-  // ponytail: the bottom 60% of the primary work area until Task 21's placement.js picks the monitor and the size
-  const wa = screen.getPrimaryDisplay().workArea, h = Math.round(wa.height * 0.6);
-  ov = await createOverlay({ preload: path.join(here, '..', 'preload.cjs'), bounds: { x: wa.x, y: wa.y + wa.height - h, width: wa.width, height: h }, auto: AUTO, log });
+  ov = await createOverlay({ preload: path.join(here, '..', 'preload.cjs'), bounds: target(computeGeometry()), auto: AUTO, log });
   win = ov.win;
+  applyGeometry(); // read back: a window born on a monitor with another DPI may not get the rect it asked for
+  for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, onScreen);
   if (GATE) gateKeys(ov, log);
   win.on('page-title-updated', (e) => e.preventDefault()); // the title carries the pending count
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -328,6 +377,8 @@ app.whenReady().then(async () => {
   if (PHASE2) fs.copyFileSync(path.join(LOGDIR, 'seed-phase2.json'), FILE); // missing = phase 1 didn't run with this ALDEA_LOGDIR
   if (SCENE) save(FILE, sceneSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
+  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (GEO ? GEO_DISPLAYS : ''));
+  if (fake) log(`fake-displays ${JSON.stringify(fake)}`);
   // the first run's group is named in the system language ('auto' = the default); then the saved setting wins
   // an invalid pin falls back like 'auto'
   const pickLang = (setting) => { lang = resolveLang(LANG_PIN || setting, app.getLocale()); setLang(lang); };

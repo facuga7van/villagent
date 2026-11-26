@@ -2,6 +2,59 @@
 // setIgnoreMouseEvents, setFocusable, setSkipTaskbar, setAlwaysOnTop and setMinimizable are called here and nowhere else.
 // control() is pure over the window object and the win32 module (unit-tested with fakes); createOverlay() builds the real one.
 import * as win32 from './win32.js';
+import { reconcile, islandBox, panelRect, windowRect, dock } from './placement.js';
+
+// ---- geometry (overlay spec §2, §4; Task 23a): pure, main only applies the rect ----
+// everything for now: `want` = the window (absolute DIP: the island + the BIGGEST panel, spec §2), island and the
+// CHOSEN panel relative to it, `r` = reconcile's answer (setPlace writes to r.key). need = the renderer's minW/minH
+export function geometry(layout, displays, primaryId, need, scale) {
+  const r = reconcile(layout, displays, primaryId), d = r.display;
+  const island = islandBox(d, r.place, need, scale);
+  const p = panelRect(d, island, r.place.panel), w = windowRect(d, island, panelRect(d, island, { w: 1, h: 1 }).rect);
+  const rel = (q) => ({ x: q.x - w.rect.x, y: q.y - w.rect.y, width: q.width, height: q.height });
+  return { r, want: w.rect, island: w.island, panel: rel(p.rect), side: p.side, over: p.over, dock: dock(d), full: island.full, scaleFactor: d.scaleFactor };
+}
+
+// what setPlace stores: the whole place it was reconciled from, the change over it, and the display's bounds (so the
+// by-bounds fallback works). Never the bare partial: found by bounds, r.key has no place of its own yet
+export const placeFor = (r, partial) => ({
+  ...r.place, ...partial, panel: { ...r.place.panel, ...partial.panel }, bounds: { ...r.display.bounds },
+});
+
+const sameRect = (a, b) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+// setBounds, read back: across monitors with different DPI Windows may resize it (spec §4). At most two re-applies
+export function setRect(win, rect) {
+  let got;
+  for (let i = 0; i < 3; i++) { win.setBounds(rect); got = win.getBounds(); if (sameRect(got, rect)) break; }
+  return got;
+}
+
+// a rect moved and cut to fit inside a (the fake displays' window, kept on the real screen)
+export function clampInto(r, a) {
+  const width = Math.min(r.width, a.width), height = Math.min(r.height, a.height);
+  const at = (v, lo, len, n) => Math.max(lo, Math.min(lo + len - n, v));
+  return { x: at(r.x, a.x, a.width, width), y: at(r.y, a.y, a.height, height), width, height };
+}
+
+// ALDEA_FAKE_DISPLAY (AUTO): "1080x1920@1.25,bottom;1920x1080@1,top" = physical px @ scale factor, taskbar side
+// (top, bottom, left, right, none; 48 DIP). Side by side from x 0, in DIP, ids 1..n, the first is the primary.
+// Unset -> null; malformed -> throws (a typo must not silently run on the real screen)
+export function fakeDisplays(s) {
+  if (!s) return null;
+  let x = 0;
+  return s.split(';').map((part, i) => {
+    const m = /^(\d+)x(\d+)@(\d+(?:\.\d+)?),(top|bottom|left|right|none)$/.exec(part.trim());
+    if (!m || !(+m[3] > 0)) throw new Error(`ALDEA_FAKE_DISPLAY: bad display "${part}"`);
+    const sf = +m[3], width = Math.round(m[1] / sf), height = Math.round(m[2] / sf), bar = m[4], t = bar === 'none' ? 0 : 48;
+    const side = bar === 'left' || bar === 'right', d = {
+      id: i + 1, scaleFactor: sf, bounds: { x, y: 0, width, height },
+      workArea: { x: x + (bar === 'left' ? t : 0), y: bar === 'top' ? t : 0, width: width - (side ? t : 0), height: height - (side ? 0 : t) },
+    };
+    x += width;
+    return d;
+  });
+}
 
 // AUTO never makes a call that could cover Facu's screen, eat his mouse or take his focus: it logs it and skips it
 const unsafe = (name, on) => name === 'alwaysOnTop' || (name === 'ignore' && !on) || (name === 'focusable' && on) || (name === 'skipTaskbar' && !on);

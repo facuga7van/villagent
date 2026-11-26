@@ -48,6 +48,12 @@
 //   en-chrome (snapshot lang, first-run hint, empty title bar, strip count word), en-menus (grass and group labels
 //   through main's menus.build), en-state-word (a shell's title bar word).
 //
+// Geometry phase (ALDEA_AUTO_PHASE=geo, Task 23a; fresh first run, main replaces the screen with GEO_DISPLAYS, or with
+// ALDEA_FAKE_DISPLAY when set): geometry-want (the logged want = placement's windowRect on the fake primary, the
+// renderer got the same geometry), geometry-need (a need with a bigger minH changes want; the old need puts it back),
+// set-place (invoke('setPlace') stores the whole place with the display's bounds, re-applies and returns the geometry).
+// Never asserts on `got`: the real screen may be smaller than the fake one.
+//
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
@@ -57,11 +63,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { app, clipboard, nativeImage, screen } from 'electron';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import * as menus from './menus.js';
 import * as win32 from './win32.js';
+import { fakeDisplays, geometry } from './overlay.js';
+import { reconcile, islandBox, panelRect, windowRect } from './placement.js';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
 // screenshots go to the log dir; docs/screens/ only when asked (ALDEA_SCREENS=1), so a plain run leaves git clean
@@ -71,6 +80,9 @@ const TRUST = /trust (the files in )?this folder|Do you trust|Yes, proceed|Yes, 
 const PHASE2 = process.env.ALDEA_AUTO_PHASE === '2';
 const SCENE = process.env.ALDEA_AUTO_PHASE === 'scene';
 const EN = process.env.ALDEA_AUTO_PHASE === 'en';
+const GEO = process.env.ALDEA_AUTO_PHASE === 'geo';
+// the geometry phase's displays: Facu's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
+export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
@@ -728,6 +740,55 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     completed = true;
   }
 
+  // ---- geometry phase (ALDEA_AUTO_PHASE=geo): the window rect comes from placement, on fake displays ----
+  async function phaseGeo() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    const ds = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || GEO_DISPLAYS);
+    const figureH = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8')).human.figureH;
+    const wants = (t0) => since(t0).map((l) => / geometry want=(-?\d+),(-?\d+),(\d+)x(\d+) /.exec(l)).filter(Boolean)
+      .map((m) => ({ x: +m[1], y: +m[2], width: +m[3], height: +m[4] }));
+    const lastWant = async (t0) => (await waitLog(/ geometry want=/, t0, 5000)) ? wants(t0).at(-1) : null;
+    // placement's own chain on what main holds now: the island, the biggest panel, the window around them
+    const expected = async (n) => {
+      const s = await fromMain(), r = reconcile(s.layout, ds, ds[0].id);
+      const island = islandBox(r.display, r.place, n, { figureH, size: s.ui.villagerSize });
+      return windowRect(r.display, island, panelRect(r.display, island, { w: 1, h: 1 }).rect).rect;
+    };
+    // the renderer's need: once its art is in (no line = it equals main's starting constant)
+    const nl = await waitLog(/ need \d+x\d+$/, T0, 15000);
+    const need0 = nl ? (([w, h]) => ({ minW: +w, minH: +h }))(since(T0).filter((l) => / need \d+x\d+$/.test(l)).at(-1).split(' ').pop().split('x')) : { minW: 360, minH: 176 };
+    await sleep(300);
+    const w0 = wants(T0).at(-1), e0 = await expected(need0);
+    const s0 = await fromMain();
+    const { island, panel, side, over, dock, full, scaleFactor } = geometry(s0.layout, ds, ds[0].id, need0, { figureH, size: s0.ui.villagerSize });
+    const rend = await js('__t.geometry()');
+    check(ds.length >= 2 && !!w0 && q(w0) === q(e0) && q(rend) === q({ island, panel, side, over, dock, full, scaleFactor }) && q(s0.geometry) === q(rend),
+      'geometry-want', { displays: ds.length, need: need0, want: w0, expected: e0, renderer: rend });
+
+    // a bigger minH: on the vertical the island eats the panel's room, then the panel goes over it (window = island)
+    let t0 = Date.now();
+    await js(`window.api.send('need', { minW: ${need0.minW}, minH: 800 })`);
+    const w1 = await lastWant(t0), e1 = await expected({ minW: need0.minW, minH: 800 });
+    t0 = Date.now();
+    await js(`window.api.send('need', ${q(need0)})`);
+    const w2 = await lastWant(t0);
+    check(!!w1 && q(w1) === q(e1) && q(w1) !== q(w0) && q(w2) === q(w0), 'geometry-need', { before: w0, bigger: w1, expected: e1, back: w2 });
+
+    // setPlace: the whole place (default + the change) under the display's key, with its bounds; applied and returned
+    t0 = Date.now();
+    const r = await js(`window.api.invoke('setPlace', { preset: 'grande', panel: { h: 0.5 } })`);
+    const w3 = await lastWant(t0), e3 = await expected(need0), s3 = await fromMain();
+    await sleep(200); // the 'geometry' event reaches the renderer
+    const placed = s3.layout.places[String(ds[0].id)], rend3 = await js('__t.geometry()');
+    const want = { docked: true, x: null, y: null, preset: 'grande', panel: { w: 1, h: 0.5 }, bounds: ds[0].bounds };
+    // on the vertical the window already spans the work area: Grande changes the island and the panel, not the window
+    check(isDeepStrictEqual(placed, want) && s3.layout.display === String(ds[0].id) && !!w3 && q(w3) === q(e3) && r?.island.height > island.height
+      && q(r) === q(rend3) && q(r) === q(s3.geometry),
+      'set-place', { placed, want: w3, expected: e3, returned: r, renderer: rend3 });
+    completed = true;
+  }
+
   const watchdog = setTimeout(() => { check(false, 'watchdog', `still running after ${WATCHDOG_MS / 1000} s`); finish(); }, WATCHDOG_MS);
   let finished = false;
   async function finish() {
@@ -755,7 +816,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : PHASE2 ? phase2 : EN ? phaseEn : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

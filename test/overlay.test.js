@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control } from '../src/main/overlay.js';
+import { control, fakeDisplays, geometry, placeFor, setRect, clampInto } from '../src/main/overlay.js';
+import { reconcile, islandBox, panelRect, windowRect, defaultPlace } from '../src/main/placement.js';
 import { toolStyle } from '../src/main/win32.js';
 
 // a fake BrowserWindow that records every real call
@@ -140,4 +141,99 @@ test('rearm re-installs the mouse hook: ignore without, then with forward', () =
 test('toolStyle: TOOLWINDOW on drops APPWINDOW, off restores it', () => {
   assert.equal(toolStyle(0x08000020, true), 0x080000a0);
   assert.equal(toolStyle(0x080000a0, false), 0x08040020);
+});
+
+// ---- Task 23a: geometry from placement, the fake displays, setBounds verified ----
+const V2 = '1080x1920@1.25,bottom;1920x1080@1,top';
+
+test('fakeDisplays: physical px to DIP, side by side, a 48 DIP taskbar on its side; the first is the primary', () => {
+  assert.deepEqual(fakeDisplays(V2), [
+    { id: 1, scaleFactor: 1.25, bounds: { x: 0, y: 0, width: 864, height: 1536 }, workArea: { x: 0, y: 0, width: 864, height: 1488 } },
+    { id: 2, scaleFactor: 1, bounds: { x: 864, y: 0, width: 1920, height: 1080 }, workArea: { x: 864, y: 48, width: 1920, height: 1032 } },
+  ]);
+  assert.deepEqual(fakeDisplays('1366x768@1,left')[0].workArea, { x: 48, y: 0, width: 1318, height: 768 });
+  assert.deepEqual(fakeDisplays('1920x1080@1,none')[0].workArea, { x: 0, y: 0, width: 1920, height: 1080 });
+  assert.equal(fakeDisplays(''), null);
+  assert.equal(fakeDisplays(undefined), null);
+  for (const bad of ['1080x1920', '1080x1920@0,bottom', 'axb@1,top', '1920x1080@1,bottom;', '1920x1080@1,middle']) assert.throws(() => fakeDisplays(bad), /ALDEA_FAKE_DISPLAY/, bad);
+});
+
+const SC23 = { figureH: 18, size: 'normal' }, NEED23 = { minW: 360, minH: 176 };
+const lay = (o = {}) => ({ collapsed: false, display: null, places: {}, ...o });
+
+test('geometry: reconcile -> islandBox -> panelRect -> windowRect; rects relative to the window', () => {
+  const ds = fakeDisplays(V2), g = geometry(lay(), ds, 1, NEED23, SC23);
+  const r = reconcile(lay(), ds, 1), island = islandBox(r.display, r.place, NEED23, SC23);
+  const max = panelRect(r.display, island, { w: 1, h: 1 }), w = windowRect(r.display, island, max.rect);
+  assert.deepEqual(g.want, w.rect);
+  assert.deepEqual(g.want, { x: 0, y: 0, width: 864, height: 1488 }); // vertical Normal: the island + the panel above it
+  assert.deepEqual(g.island, w.island);
+  assert.deepEqual(g.panel, w.panel); // the default panel is the biggest one
+  assert.deepEqual({ side: g.side, over: g.over, dock: g.dock, full: g.full, scaleFactor: g.scaleFactor, key: g.r.key },
+    { side: 'up', over: false, dock: 'bottom', full: false, scaleFactor: 1.25, key: '1' });
+});
+
+test('geometry: the chosen panel (a fraction of the max) is sent, the window still holds the biggest one', () => {
+  const ds = fakeDisplays(V2), small = geometry(lay({ display: '1', places: { 1: { panel: { w: 0.5, h: 0.5 } } } }), ds, 1, NEED23, SC23);
+  const big = geometry(lay(), ds, 1, NEED23, SC23);
+  assert.deepEqual(small.want, big.want);
+  assert.ok(small.panel.height < big.panel.height && small.panel.y + small.panel.height === big.panel.y + big.panel.height, JSON.stringify(small.panel));
+  const inWin = (q, w) => q.x >= 0 && q.y >= 0 && q.x + q.width <= w.width && q.y + q.height <= w.height;
+  for (const d of [1, 2]) for (const preset of ['chica', 'normal', 'grande', 'full']) for (const p of [{ w: 1, h: 1 }, { w: 0.3, h: 0.2 }]) {
+    const g = geometry(lay({ display: String(d), places: { [d]: { preset, panel: p } } }), ds, 1, NEED23, SC23);
+    assert.ok(inWin(g.island, g.want) && inWin(g.panel, g.want), JSON.stringify({ d, preset, p, g }));
+  }
+});
+
+test('geometry: the saved display wins over the primary; full = the work area, panel over it', () => {
+  const ds = fakeDisplays(V2);
+  const g = geometry(lay({ display: '2', places: { 2: { preset: 'full' } } }), ds, 1, NEED23, SC23);
+  assert.deepEqual(g.want, ds[1].workArea);
+  assert.deepEqual(g.island, { x: 0, y: 0, width: 1920, height: 1032 });
+  assert.deepEqual({ full: g.full, over: g.over, side: g.side, dock: g.dock, scaleFactor: g.scaleFactor }, { full: true, over: true, side: 'right', dock: 'top', scaleFactor: 1 });
+});
+
+test('geometry: a bigger need grows the island and changes the window', () => {
+  const ds = fakeDisplays('1920x1080@1,bottom;1080x1920@1.25,bottom');
+  // the window already spans the work area's height (island + panel): a taller island first eats the panel's room,
+  // and once no side has 320 the panel goes over it and the window is the island alone
+  const a = geometry(lay(), ds, 1, NEED23, SC23), b = geometry(lay(), ds, 1, { minW: 360, minH: 400 }, SC23);
+  assert.deepEqual(a.want, { x: 423, y: 0, width: 1075, height: 1032 });
+  assert.deepEqual(b.want, { x: 423, y: 232, width: 1075, height: 800 }); // minH 400 at the floor scale S 2 = 800 DIP
+  assert.ok(b.over && !a.over);
+  const wide = geometry(lay(), ds, 1, { minW: 700, minH: 176 }, SC23);
+  assert.equal(wide.want.width, 1400);
+});
+
+test('placeFor: setPlace writes the whole place, never the bare partial, with the display\'s bounds', () => {
+  const ds = fakeDisplays(V2);
+  // saved under another key, found by bounds: r.key has no place yet, so the rest of r.place must come along
+  const saved = { docked: false, x: 10, y: 20, preset: 'grande', panel: { w: 0.5, h: 0.7 }, bounds: { ...ds[1].bounds } };
+  const r = reconcile(lay({ display: '99', places: { 99: saved } }), ds, 1);
+  assert.equal(r.key, '2');
+  assert.deepEqual(placeFor(r, { preset: 'chica', panel: { h: 0.4 }, bounds: { x: 1, y: 1, width: 1, height: 1 } }),
+    { docked: false, x: 10, y: 20, preset: 'chica', panel: { w: 0.5, h: 0.4 }, bounds: ds[1].bounds });
+  const fresh = reconcile(lay(), ds, 1);
+  assert.deepEqual(placeFor(fresh, {}), { ...defaultPlace(), bounds: ds[0].bounds });
+});
+
+test('setRect: setBounds read back, re-applied at most twice when Windows changes it', () => {
+  const want = { x: 0, y: 0, width: 800, height: 600 };
+  const win = (answers) => {
+    const calls = [];
+    return { calls, setBounds: (r) => calls.push(r), getBounds: () => answers[Math.min(calls.length, answers.length) - 1] };
+  };
+  const ok = win([want]);
+  assert.deepEqual(setRect(ok, want), want); assert.equal(ok.calls.length, 1);
+  const dpi = win([{ ...want, width: 1000, height: 750 }, want]); // the mixed-DPI resize, then it sticks
+  assert.deepEqual(setRect(dpi, want), want); assert.equal(dpi.calls.length, 2);
+  const stuck = win([{ ...want, width: 640 }]);
+  assert.deepEqual(setRect(stuck, want), { ...want, width: 640 }); assert.equal(stuck.calls.length, 3);
+});
+
+test('clampInto: the fake geometry\'s window kept on the real screen', () => {
+  const a = { x: 0, y: 0, width: 1920, height: 1032 };
+  assert.deepEqual(clampInto({ x: 0, y: 0, width: 864, height: 1488 }, a), { x: 0, y: 0, width: 864, height: 1032 });
+  assert.deepEqual(clampInto({ x: 2784, y: 48, width: 1920, height: 1032 }, a), { x: 0, y: 0, width: 1920, height: 1032 });
+  assert.deepEqual(clampInto({ x: 100, y: 100, width: 50, height: 50 }, a), { x: 100, y: 100, width: 50, height: 50 });
 });

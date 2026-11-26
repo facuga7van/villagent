@@ -39,6 +39,7 @@ export async function init({ model, onChange, actions }) {
   art = await sprites.load();
   measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) };
   MIN_H = minHeight(measure);
+  reportNeed();
   new ResizeObserver(resize).observe(wrap);
   window.api.on('minimize', () => { minimized = true; stop(); });
   window.api.on('restore', () => { minimized = false; resize(); });
@@ -126,6 +127,7 @@ function paintGround() {
 
 function sync() {
   if (!art || !M) return;
+  reportNeed(); // before the W check: a scene too short to draw must still ask for room
   const { list, states, groups } = M();
   const sig = JSON.stringify([groups.map((g) => [g.id, g.name, g.color, g.order]), list.map((x) => x.group)]);
   if (sig !== layoutSig && W) { layoutSig = sig; layout(); }
@@ -137,6 +139,14 @@ function sync() {
     // the palette swaps get built when the renderer is idle (boot never waits on them; a frame that needs one first builds it)
     requestIdleCallback(() => art.prewarm(fresh.map((v) => v.look)), { timeout: 2000 });
   }
+}
+
+// main sizes the window from this (Task 23a), deduped. ponytail: the band scrolls, so it has no minWidth and its
+// minHeight doesn't depend on the groups; Task 48's layout returns minWidth / minHeight per groups and counts
+let needSent = '';
+function reportNeed() {
+  const n = { minW: 360, minH: MIN_H }, s = `${n.minW}x${n.minH}`;
+  if (s !== needSent) { needSent = s; window.api.send('need', n); }
 }
 
 // ---- loop ----
