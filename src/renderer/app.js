@@ -110,8 +110,8 @@ async function setItems(kind, changes) {
   catch (e) { for (const [x, old] of undo) Object.assign(x, old); relist(); throw e; }
 }
 
-// killing a working terminal asks first (close, restart)
-const stopOk = (id, question) => states[id]?.state !== 'working' || window.confirm(question);
+// killing a working terminal asks first (close, restart): main's async dialog (a sync one stalls the mouse hook)
+const stopOk = async (id, key) => states[id]?.state !== 'working' || api.invoke('confirm', key);
 
 // a context-menu choice -> what it does. id = the group or terminal the menu was opened on
 const choose = {
@@ -136,7 +136,7 @@ const choose = {
   move: (id, g) => setItems('terminals', moveTo(snap.terminals, id, g)),
   restart: async (id) => {
     const t = snap.terminals.find((x) => x.id === id);
-    if (!t || !stopOk(id, tr('confirm.restart'))) return;
+    if (!t || !(await stopOk(id, 'confirm.restart'))) return;
     const v = T.ensureView(id, t.kind); // a view before the first byte: data without a view is dropped
     const { cols, rows } = T.size();
     const r = await api.invoke('restart', id, cols, rows);
@@ -161,7 +161,7 @@ const raw = {
   },
   create,
   close: async (id = T.active()) => {
-    if (!id || !stopOk(id, tr('confirm.close'))) return;
+    if (!id || !(await stopOk(id, 'confirm.close'))) return;
     await api.invoke('close', id); // the view goes away on 'removed'
   },
   toggleCollapse: () => set('layout', { collapsed: !snap.layout.collapsed }),
@@ -198,6 +198,8 @@ window.__t = {
   house: (gid) => scene.housePoint(gid),
   frames: () => scene.frameCount(),
   geometry: () => snap?.geometry ?? null, // main's last geometry (Task 23a)
+  vis: () => ({ ...vis }), // how many hidden / shown events arrived (Task 23b)
+  close: (id) => actions.close(id), // the real close action, its confirm included
   scene: () => scene.info(),
   villagers: () => scene.villagers(),
   sceneAt: (w, h, d) => scene.sceneAt(w, h, d),
@@ -233,6 +235,9 @@ function signal(r) {
 }
 api.on('state', (r) => { signal(r); changed(r.id); });
 // the island and the panel inside the window (Task 23a: kept; Task 24 lays the scene out in it)
+const vis = { hidden: 0, shown: 0 };
+api.on('hidden', () => { vis.hidden++; });
+api.on('shown', () => { vis.shown++; });
 api.on('geometry', (g) => { lastGeo = g; if (snap) snap.geometry = g; });
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
 api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; changed(id); });

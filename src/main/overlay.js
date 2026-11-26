@@ -83,6 +83,8 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   }
 
   let mode = 'overlay', saved = 0, gen = 0, again = 0; // gen: a takeFocus cancels a pending release; again: see releaseFocus
+  let busy = 0; // withFocus calls in progress
+  const hidden = new Set(); // the reasons the island is hidden now (tray, fullscreen): hidden while any is set. Never saved
   apply('ignore', true); // click-through from the first frame
 
   // re-installs the WH_MOUSE_LL hook `forward` needs: Windows drops it silently when the main thread stalls
@@ -98,8 +100,8 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   // main is ignoring again: the renderer drops its cached hit and re-decides at the last pointer position
   const resync = () => win.webContents?.send('rearm');
 
-  // the renderer says whether the pointer is over something of ours
-  const hit = (on) => { if (mode === 'overlay') apply('ignore', !on); };
+  // the renderer says whether the pointer is over something of ours (a hidden island never takes the mouse)
+  const hit = (on) => { if (mode === 'overlay' && !hidden.size) apply('ignore', !on); };
 
   function focus() { if (auto) log('focus auto-skip'); else win.focus(); }
 
@@ -114,7 +116,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   }
 
   function releaseFocus({ restore }) {
-    if (mode !== 'overlay') return;
+    if (mode !== 'overlay' || (busy && !restore)) return; // busy: a dialog's own blur, withFocus releases at its end
     const back = restore && !auto ? saved : 0;
     saved = 0;
     // before giving up focusability: only the foreground process may hand the foreground over
@@ -134,11 +136,76 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
 
 
 
+  // ---- visibility (overlay spec §10, §11) ----
+  // G12 (gate doc, re-test of Task 23b): after ANY hide() + showInactive() Windows sends WM_MOUSEACTIVATE on every click,
+  // and Chromium answers MA_NOACTIVATEANDEAT for a window that can't activate: the left button-down is eaten. So overlay
+  // mode never hides the window: it goes invisible (opacity 0) and click-through. Window mode is a normal, activatable
+  // window: it minimizes (its own minimize/restore events send hidden/shown).
+  let hiddenAs = null;
+  function dropFocus() {
+    if (!state.focusable || mode !== 'overlay') return;
+    gen++; // a pending release timer would run after the hide
+    const back = auto ? 0 : saved; saved = 0; again = 0;
+    if (back) log(`restore ${w32.setForeground(back) ? 'ok' : 'refused'}`); // only the foreground process may hand it over
+    apply('focusable', false);
+    if (back && w32.foreground()?.hwnd !== back) log(`restore again ${w32.setForeground(back) ? 'ok' : 'refused'}`);
+  }
+
+  function onTop() {
+    if (mode !== 'overlay') return;
+    if (auto) log('alwaysOnTop 1 again auto-skip'); else { log('alwaysOnTop 1 again'); win.setAlwaysOnTop(true); }
+  }
+
+  function hideOverlay(reason) {
+    if (hidden.has(reason)) return;
+    hidden.add(reason);
+    log(`hide ${reason}`);
+    if (hidden.size > 1) return;
+    hiddenAs = mode;
+    if (mode === 'window') return win.minimize();
+    dropFocus(); // the keyboard never stays in an invisible window
+    apply('ignore', true);
+    win.setOpacity(0);
+    win.webContents?.send('hidden');
+  }
+
+  function showOverlay(reason) {
+    if (!hidden.delete(reason)) return;
+    log(`show ${reason}`);
+    if (hidden.size) return;
+    if (hiddenAs === 'window') return win.showInactive(); // restores a minimized window without activating it
+    win.setOpacity(1);
+    onTop();
+    rearm('shown');
+    win.webContents?.send('shown');
+  }
+
+  // menus and dialogs (spec §8, gate G11): they need the focus first (or a click outside doesn't close a menu) and give
+  // it back after, unless the panel had it. rearm: a dialog's modal loop may have stalled the mouse hook
+  async function withFocus(fn) {
+    const had = !!win.isFocused?.();
+    takeFocus();
+    const back = saved;
+    busy++;
+    try { return await fn(); } finally {
+      busy--;
+      rearm('withFocus');
+      if (!had) { saved = back; releaseFocus({ restore: true }); }
+    }
+  }
+
   // window mode (full-screen island) is a normal app; overlay mode floats, passes clicks through and stays out of the taskbar
   function setMode(m) {
     if (m === mode) return;
     mode = m;
     log(`mode ${m}`);
+    // hidden: the hidden form follows the mode (an invisible window mode would take every click; a minimized overlay
+    // can't be shown by opacity). ponytail: unproven on the real desktop whether a restore from minimized taints clicks
+    // like hide() does (G12); only a display change onto a full place gets here
+    if (hidden.size && hiddenAs !== m) {
+      hiddenAs = m;
+      if (m === 'window') { win.setOpacity(1); win.minimize(); } else { win.setOpacity(0); win.showInactive(); }
+    }
     if (m === 'window') {
       apply('alwaysOnTop', false); apply('ignore', false); apply('focusable', true); apply('skipTaskbar', false); apply('minimizable', true);
     } else {
@@ -148,7 +215,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     }
   }
 
-  return { hit, rearm, takeFocus, releaseFocus, setMode, mode: () => mode };
+  return { hit, rearm, takeFocus, releaseFocus, setMode, mode: () => mode, hideOverlay, showOverlay, isHidden: () => hidden.size > 0, withFocus, onTop };
 }
 
 export async function createOverlay({ preload, bounds, auto, log }) {
@@ -169,32 +236,4 @@ export async function createOverlay({ preload, bounds, auto, log }) {
   win.webContents.on('render-process-gone', () => ov.rearm('render-process-gone'));
   win.webContents.on('did-start-loading', () => ov.rearm('did-start-loading'));
   return { win, ...ov };
-}
-
-// ALDEA_GATE=1 only: Task 20b's triggers (removed in Task 23b). They fire only while the window has the keyboard.
-// F6 mode overlay <-> window, F7 setShape to the two blocks / back to the full rect, F8 hide 2 s then showInactive,
-// F9 release the focus back to the app that had it (panelFocus(false)).
-export function gateKeys(ov, log) {
-  const { win } = ov;
-  let shaped = false;
-  const blocks = () => win.webContents.executeJavaScript(`(() => {
-    const r = (s) => document.querySelector(s).getBoundingClientRect(), a = r('#titlebar'), b = r('#terms'), v = r('#village');
-    return [{ x: 0, y: a.top, width: innerWidth, height: b.bottom - a.top }, { x: 0, y: v.top, width: innerWidth, height: v.height }]
-      .map((o) => Object.fromEntries(Object.entries(o).map(([k, n]) => [k, Math.round(n)])));
-  })()`);
-  win.webContents.on('before-input-event', async (e, i) => {
-    if (i.type !== 'keyDown' || !['F6', 'F7', 'F8', 'F9'].includes(i.key)) return;
-    e.preventDefault();
-    log(`gate ${i.key}`);
-    if (i.key === 'F6') ov.setMode(ov.mode() === 'overlay' ? 'window' : 'overlay');
-    if (i.key === 'F7') {
-      shaped = !shaped;
-      const [width, height] = win.getContentSize();
-      const rects = shaped ? await blocks() : [{ x: 0, y: 0, width, height }];
-      log(`gate shape ${JSON.stringify(rects)}`);
-      win.setShape(rects);
-    }
-    if (i.key === 'F8') { win.hide(); setTimeout(() => { if (!win.isDestroyed()) win.showInactive(); }, 2000); }
-    if (i.key === 'F9') ov.releaseFocus({ restore: true });
-  });
 }

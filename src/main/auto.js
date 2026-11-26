@@ -52,7 +52,11 @@
 // ALDEA_FAKE_DISPLAY when set): geometry-want (the logged want = placement's windowRect on the fake primary, the
 // renderer got the same geometry), geometry-need (a need with a bigger minH changes want; the old need puts it back),
 // set-place (invoke('setPlace') stores the whole place with the display's bounds, re-applies and returns the geometry).
-// Never asserts on `got`: the real screen may be smaller than the fake one.
+// Never asserts on `got`: the real screen may be smaller than the fake one. Task 23b: mode-log (a full place logs
+// `mode window` and its four setter lines, skipped in AUTO; back to Normal logs `mode overlay`; the real window never
+// became focusable or topmost), hidden-shown (tray + fullscreen reasons: hidden while any, one hidden and one shown
+// event in the renderer, on top again and rearmed; G12: never hide(), opacity 0 while hidden), confirm-async (closing a "working" terminal asks main: a canned
+// no keeps it, a canned yes closes it).
 //
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
@@ -86,7 +90,7 @@ export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov }) {
   const wc = win.webContents;
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
@@ -786,6 +790,51 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     check(isDeepStrictEqual(placed, want) && s3.layout.display === String(ds[0].id) && !!w3 && q(w3) === q(e3) && r?.island.height > island.height
       && q(r) === q(rend3) && q(r) === q(s3.geometry),
       'set-place', { placed, want: w3, expected: e3, returned: r, renderer: rend3 });
+
+    // ---- Task 23b: modes ----
+    t0 = Date.now();
+    const fullG = await js(`window.api.invoke('setPlace', { preset: 'full' })`);
+    await sleep(200);
+    const lines = (from) => since(from).map((l) => l.split(' ').slice(1).join(' '));
+    const toWindow = lines(t0);
+    const t1 = Date.now();
+    await js(`window.api.invoke('setPlace', { preset: 'normal' })`);
+    await sleep(200);
+    const toOverlay = lines(t1);
+    const four = ['alwaysOnTop 0 auto-skip', 'ignore 0 auto-skip', 'focusable 1 auto-skip', 'minimizable 1'];
+    const safe = { focusable: win.isFocusable(), onTop: win.isAlwaysOnTop() };
+    check(fullG?.full === true && toWindow.includes('mode window') && four.every((x) => toWindow.includes(x)) && toOverlay.includes('mode overlay')
+      && toOverlay.includes('minimizable 0') && !safe.focusable && !safe.onTop,
+      'mode-log', { full: fullG?.full, toWindow: toWindow.filter((l) => /^(mode|alwaysOnTop|ignore|focusable|skipTaskbar|minimizable) /.test(l)), toOverlay: toOverlay.filter((l) => /^(mode|alwaysOnTop|ignore|focusable|skipTaskbar|minimizable) /.test(l)), real: safe });
+
+    // ---- Task 23b: hidden while any reason is set; the renderer hears it once each way ----
+    t0 = Date.now();
+    const v0 = await js('__t.vis()');
+    ov.hideOverlay('tray'); ov.hideOverlay('fullscreen'); await sleep(300);
+    const hid = { opacity: win.getOpacity(), visible: win.isVisible(), vis: await js('__t.vis()') };
+    ov.showOverlay('tray'); await sleep(300);
+    const half = win.getOpacity();
+    ov.showOverlay('fullscreen'); await sleep(500);
+    const back = { opacity: win.getOpacity(), vis: await js('__t.vis()') };
+    const hl = lines(t0);
+    check(hid.opacity === 0 && hid.visible && hid.vis.hidden === v0.hidden + 1 && half === 0 && back.opacity === 1 && back.vis.shown === v0.shown + 1 && back.vis.hidden === v0.hidden + 1
+      && hl.includes('rearm shown') && hl.includes('alwaysOnTop 1 again auto-skip') && !win.isAlwaysOnTop(),
+      'hidden-shown', { hidden: hid, afterOneReason: half, shown: back, log: hl.filter((l) => /^(hide|show|rearm|alwaysOnTop)/.test(l)) });
+
+    // ---- Task 23b: confirm is async in main; the driver's canned answers ----
+    const g1 = (await fromMain()).groups[0].id;
+    const made = await js(`__t.create(${q({ group: g1, cwd: SANDBOX, kind: 'shell' })})`);
+    const id = made?.terminal?.id;
+    await js(`__t.fakeState(${q({ id, kind: 'shell', state: 'working', tool: 'Bash', error: null, since: Date.now(), alive: true })})`);
+    t0 = Date.now();
+    confirmQueue.push(false);
+    await js(`__t.close(${q(id)})`); await sleep(300);
+    const kept = (await fromMain()).terminals.some((x) => x.id === id);
+    confirmQueue.push(true);
+    await js(`__t.close(${q(id)})`); await sleep(500);
+    const gone = !(await fromMain()).terminals.some((x) => x.id === id);
+    const cl = lines(t0).filter((l) => l.startsWith('confirm '));
+    check(!!id && kept && gone && q(cl) === q(['confirm confirm.close false', 'confirm confirm.close true']), 'confirm-async', { id, kept, gone, log: cl });
     completed = true;
   }
 

@@ -1,0 +1,561 @@
+{
+ "hide-f8": {
+  "layout": {
+   "window": "1121,0 1440x1368",
+   "scale": 1.5,
+   "clusters": [
+    "18-27",
+    "51-84",
+    "107-139"
+   ],
+   "marksEstimated": false,
+   "points": {
+    "outside": {
+     "y": -180,
+     "x": 2359
+    },
+    "strip": {
+     "y": 979,
+     "x": 1913
+    },
+    "gname": {
+     "y": 979,
+     "x": 1144
+    },
+    "gap": {
+     "y": 855,
+     "x": 2359
+    },
+    "divider": {
+     "y": 748,
+     "x": 2359
+    },
+    "terms": {
+     "y": 390,
+     "x": 2359
+    },
+    "mark1": {
+     "y": 979,
+     "x": 1188
+    },
+    "mark2": {
+     "y": 979,
+     "x": 1244
+    }
+   },
+   "ex": "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE"
+  },
+  "gates": {
+   "G12": {
+    "result": "FAIL",
+    "evidence": {
+     "hideHow": "hide",
+     "key": "F8",
+     "fgBefore": "ours",
+     "visibleWhileHidden": false,
+     "fgWhileHidden": "ours",
+     "visibleAfter": true,
+     "fgAfterShow": "ours",
+     "ex": "0x8200008 TOPMOST|NOREDIRECTIONBITMAP|NOACTIVATE",
+     "clickThrough": {
+      "fgAfterGap": "below",
+      "fgAfterOpaque": "below",
+      "gapLanded": true,
+      "rowA": 31,
+      "rowB": 31,
+      "adjacent": true
+     },
+     "termsLeftClickTakesFocus": false,
+     "fgAfterRightClickThenLeft": "below",
+     "focusLines": [],
+     "log": [
+      "gate F8",
+      "hide tray",
+      "focusable 0",
+      "show tray",
+      "alwaysOnTop 1 again",
+      "rearm shown",
+      "ignore 0",
+      "ignore 1",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 0",
+      "wm ACTIVATEAPP 0",
+      "ignore 0",
+      "wm MOUSEACTIVATE 19727172",
+      "wm LBUTTONUP 0",
+      "wm MOUSEACTIVATE 19727172",
+      "wm LBUTTONUP 0",
+      "wm MOUSEACTIVATE 19727172",
+      "focusable 1",
+      "wm ACTIVATEAPP 1",
+      "wm NCACTIVATE 1",
+      "wm ACTIVATE 1",
+      "wm NCACTIVATE 1",
+      "rearm withFocus",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 0",
+      "wm ACTIVATEAPP 0",
+      "restore ok",
+      "ignore 0",
+      "focusable 0",
+      "wm MOUSEACTIVATE 19727172",
+      "wm LBUTTONUP 0"
+     ]
+    }
+   }
+  }
+ },
+ "release-f8": {
+  "layout": {
+   "window": "1121,0 1440x1368",
+   "scale": 1.5,
+   "clusters": [
+    "18-27",
+    "51-84",
+    "107-139"
+   ],
+   "marksEstimated": false,
+   "points": {
+    "outside": {
+     "y": -180,
+     "x": 2359
+    },
+    "strip": {
+     "y": 979,
+     "x": 1913
+    },
+    "gname": {
+     "y": 979,
+     "x": 1144
+    },
+    "gap": {
+     "y": 855,
+     "x": 2359
+    },
+    "divider": {
+     "y": 748,
+     "x": 2359
+    },
+    "terms": {
+     "y": 390,
+     "x": 2359
+    },
+    "mark1": {
+     "y": 979,
+     "x": 1188
+    },
+    "mark2": {
+     "y": 979,
+     "x": 1244
+    }
+   },
+   "ex": "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE"
+  },
+  "gates": {
+   "G15": {
+    "result": "PASS",
+    "evidence": {
+     "menu": "1107,960-1442,1371",
+     "dialogOpened": 1,
+     "fgWhileDialog": "#32770",
+     "dialogLeft": 0,
+     "clickThrough": {
+      "fgAfterGap": "below",
+      "fgAfterOpaque": "below",
+      "gapLanded": true,
+      "rowA": 31,
+      "rowB": 31,
+      "adjacent": true
+     },
+     "log": [
+      "rearm withFocus",
+      "menu group g1 newClaude",
+      "ignore 0",
+      "rearm withFocus",
+      "ignore 0",
+      "ignore 1",
+      "focusable 0",
+      "ignore 0"
+     ]
+    }
+   },
+   "G12": {
+    "result": "FAIL",
+    "evidence": {
+     "hideHow": "release",
+     "key": "F8",
+     "fgBefore": "ours",
+     "visibleWhileHidden": false,
+     "fgWhileHidden": "below",
+     "visibleAfter": true,
+     "fgAfterShow": "below",
+     "ex": "0x8200008 TOPMOST|NOREDIRECTIONBITMAP|NOACTIVATE",
+     "clickThrough": {
+      "fgAfterGap": "below",
+      "fgAfterOpaque": "below",
+      "gapLanded": true,
+      "rowA": 31,
+      "rowB": 31,
+      "adjacent": true
+     },
+     "termsLeftClickTakesFocus": false,
+     "fgAfterRightClickThenLeft": "below",
+     "focusLines": [],
+     "log": [
+      "gate F8",
+      "hide tray",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 0",
+      "wm ACTIVATEAPP 0",
+      "restore ok",
+      "focusable 0",
+      "restore again ok",
+      "show tray",
+      "alwaysOnTop 1 again",
+      "rearm shown",
+      "ignore 0",
+      "ignore 1",
+      "ignore 0",
+      "wm MOUSEACTIVATE 11405292",
+      "wm LBUTTONUP 0",
+      "wm MOUSEACTIVATE 11405292",
+      "wm LBUTTONUP 0",
+      "wm MOUSEACTIVATE 11405292",
+      "focusable 1",
+      "wm ACTIVATEAPP 1",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 1",
+      "wm NCACTIVATE 1",
+      "wm NCACTIVATE 1",
+      "rearm withFocus",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 0",
+      "wm ACTIVATEAPP 0",
+      "restore ok",
+      "ignore 0",
+      "focusable 0",
+      "restore again ok",
+      "wm MOUSEACTIVATE 11405292",
+      "wm LBUTTONUP 0"
+     ]
+    }
+   }
+  }
+ },
+ "hide-f10": {
+  "layout": {
+   "window": "1121,0 1440x1368",
+   "scale": 1.5,
+   "clusters": [
+    "18-27",
+    "51-84",
+    "107-139"
+   ],
+   "marksEstimated": false,
+   "points": {
+    "outside": {
+     "y": -180,
+     "x": 2359
+    },
+    "strip": {
+     "y": 979,
+     "x": 1913
+    },
+    "gname": {
+     "y": 979,
+     "x": 1144
+    },
+    "gap": {
+     "y": 855,
+     "x": 2359
+    },
+    "divider": {
+     "y": 748,
+     "x": 2359
+    },
+    "terms": {
+     "y": 390,
+     "x": 2359
+    },
+    "mark1": {
+     "y": 979,
+     "x": 1188
+    },
+    "mark2": {
+     "y": 979,
+     "x": 1244
+    }
+   },
+   "ex": "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE"
+  },
+  "gates": {
+   "G12": {
+    "result": "FAIL",
+    "evidence": {
+     "hideHow": "hide",
+     "key": "F10",
+     "fgBefore": "ours",
+     "visibleWhileHidden": false,
+     "fgWhileHidden": "below",
+     "visibleAfter": true,
+     "fgAfterShow": "below",
+     "ex": "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE",
+     "clickThrough": {
+      "fgAfterGap": "below",
+      "fgAfterOpaque": "below",
+      "gapLanded": true,
+      "rowA": 31,
+      "rowB": 31,
+      "adjacent": true
+     },
+     "termsLeftClickTakesFocus": false,
+     "fgAfterRightClickThenLeft": "below",
+     "focusLines": [],
+     "log": [
+      "gate F10",
+      "ignore 1",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 0",
+      "wm ACTIVATEAPP 0",
+      "focusable 0",
+      "hide tray",
+      "show tray",
+      "alwaysOnTop 1 again",
+      "rearm shown",
+      "ignore 0",
+      "wm MOUSEACTIVATE 2032344",
+      "wm LBUTTONUP 0",
+      "wm MOUSEACTIVATE 2032344",
+      "wm LBUTTONUP 0",
+      "wm MOUSEACTIVATE 2032344",
+      "focusable 1",
+      "wm ACTIVATEAPP 1",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 1",
+      "wm NCACTIVATE 1",
+      "wm NCACTIVATE 1",
+      "rearm withFocus",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 0",
+      "wm ACTIVATEAPP 0",
+      "restore ok",
+      "ignore 0",
+      "focusable 0",
+      "restore again ok",
+      "wm MOUSEACTIVATE 2032344",
+      "wm LBUTTONUP 0"
+     ]
+    }
+   }
+  }
+ },
+ "opacity-f8": {
+  "layout": {
+   "window": "1121,0 1440x1368",
+   "scale": 1.5,
+   "clusters": [
+    "18-27",
+    "51-84",
+    "107-139"
+   ],
+   "marksEstimated": false,
+   "points": {
+    "outside": {
+     "y": -180,
+     "x": 2359
+    },
+    "strip": {
+     "y": 979,
+     "x": 1913
+    },
+    "gname": {
+     "y": 979,
+     "x": 1144
+    },
+    "gap": {
+     "y": 855,
+     "x": 2359
+    },
+    "divider": {
+     "y": 748,
+     "x": 2359
+    },
+    "terms": {
+     "y": 390,
+     "x": 2359
+    },
+    "mark1": {
+     "y": 979,
+     "x": 1188
+    },
+    "mark2": {
+     "y": 979,
+     "x": 1244
+    }
+   },
+   "ex": "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE"
+  },
+  "gates": {
+   "G12": {
+    "result": "PASS",
+    "evidence": {
+     "hideHow": "opacity",
+     "key": "F8",
+     "fgBefore": "ours",
+     "visibleWhileHidden": false,
+     "fgWhileHidden": "below",
+     "visibleAfter": true,
+     "fgAfterShow": "below",
+     "ex": "0x8280008 TOPMOST|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE",
+     "clickThrough": {
+      "fgAfterGap": "below",
+      "fgAfterOpaque": "below",
+      "gapLanded": true,
+      "rowA": 31,
+      "rowB": 31,
+      "adjacent": true
+     },
+     "termsLeftClickTakesFocus": true,
+     "fgAfterRightClickThenLeft": null,
+     "focusLines": [
+      "focusable 1"
+     ],
+     "log": [
+      "gate F8",
+      "hide tray",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 0",
+      "wm ACTIVATEAPP 0",
+      "restore ok",
+      "focusable 0",
+      "restore again ok",
+      "ignore 1",
+      "show tray",
+      "alwaysOnTop 1 again",
+      "rearm shown",
+      "ignore 0",
+      "ignore 1",
+      "ignore 0",
+      "wm LBUTTONUP 0",
+      "wm CAPTURECHANGED 0",
+      "focusable 1",
+      "wm ACTIVATEAPP 1",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 1",
+      "wm NCACTIVATE 1",
+      "wm NCACTIVATE 1",
+      "wm LBUTTONUP 0",
+      "wm CAPTURECHANGED 0"
+     ]
+    }
+   }
+  }
+ },
+ "release-f10": {
+  "layout": {
+   "window": "1121,0 1440x1368",
+   "scale": 1.5,
+   "clusters": [
+    "18-27",
+    "51-84",
+    "107-139"
+   ],
+   "marksEstimated": false,
+   "points": {
+    "outside": {
+     "y": -180,
+     "x": 2359
+    },
+    "strip": {
+     "y": 979,
+     "x": 1913
+    },
+    "gname": {
+     "y": 979,
+     "x": 1144
+    },
+    "gap": {
+     "y": 855,
+     "x": 2359
+    },
+    "divider": {
+     "y": 748,
+     "x": 2359
+    },
+    "terms": {
+     "y": 390,
+     "x": 2359
+    },
+    "mark1": {
+     "y": 979,
+     "x": 1188
+    },
+    "mark2": {
+     "y": 979,
+     "x": 1244
+    }
+   },
+   "ex": "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE"
+  },
+  "gates": {
+   "G12": {
+    "result": "FAIL",
+    "evidence": {
+     "hideHow": "release",
+     "key": "F10",
+     "fgBefore": "ours",
+     "visibleWhileHidden": false,
+     "fgWhileHidden": "below",
+     "visibleAfter": true,
+     "fgAfterShow": "below",
+     "ex": "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE",
+     "clickThrough": {
+      "fgAfterGap": "below",
+      "fgAfterOpaque": "below",
+      "gapLanded": true,
+      "rowA": 31,
+      "rowB": 31,
+      "adjacent": true
+     },
+     "termsLeftClickTakesFocus": false,
+     "fgAfterRightClickThenLeft": "below",
+     "focusLines": [],
+     "log": [
+      "gate F10",
+      "ignore 1",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 0",
+      "wm ACTIVATEAPP 0",
+      "focusable 0",
+      "hide tray",
+      "show tray",
+      "alwaysOnTop 1 again",
+      "rearm shown",
+      "ignore 0",
+      "wm MOUSEACTIVATE 2295854",
+      "wm LBUTTONUP 0",
+      "wm MOUSEACTIVATE 2295854",
+      "wm LBUTTONUP 0",
+      "wm MOUSEACTIVATE 2295854",
+      "focusable 1",
+      "wm ACTIVATEAPP 1",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 1",
+      "wm NCACTIVATE 1",
+      "wm NCACTIVATE 1",
+      "rearm withFocus",
+      "wm NCACTIVATE 0",
+      "wm ACTIVATE 0",
+      "wm ACTIVATEAPP 0",
+      "restore ok",
+      "ignore 0",
+      "focusable 0",
+      "restore again ok",
+      "wm MOUSEACTIVATE 2295854",
+      "wm LBUTTONUP 0"
+     ]
+    }
+   }
+  }
+ }
+}

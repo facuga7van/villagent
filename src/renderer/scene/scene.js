@@ -41,8 +41,8 @@ export async function init({ model, onChange, actions }) {
   MIN_H = minHeight(measure);
   reportNeed();
   new ResizeObserver(resize).observe(wrap);
-  window.api.on('minimize', () => { minimized = true; stop(); });
-  window.api.on('restore', () => { minimized = false; resize(); });
+  window.api.on('hidden', () => { minimized = true; stop(); });
+  window.api.on('shown', () => { minimized = false; resize(); });
   reduce.addEventListener('change', () => wake());
   onChange(() => { sync(); wake(); });
   menu.setSceneTarget(hitMenu);

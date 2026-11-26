@@ -266,7 +266,7 @@ Se porta el algoritmo de `forgeline_helper.cs` tal cual, como predicado puro + s
 
 - Hay pantalla completa si `SHQueryUserNotificationState` dice modo presentación, o si la ventana en primer plano (no la nuestra, ni del shell: `Progman`, `WorkerW`, `Shell_TrayWnd`…, ni oculta, minimizada o cloaked) está **en el monitor de la isla** y (estado BUSY/D3D, o su rect cubre todo el monitor y no es una ventana normal maximizada: con barra auto-ocultable esas también lo cubren).
 - En otro monitor: la isla sigue a la vista. Sin histéresis.
-- Ocultar = `win.hide()` (no minimizar, no transparencia: no deja una ventana siempre-arriba sobre el juego). Volver = `showInactive()` + reafirmar `setAlwaysOnTop`. El estado del panel no se toca y los PTY siguen.
+- Ocultar = soltar el foco si lo tenía + ignorar el mouse + `setOpacity(0)`; volver = `setOpacity(1)` + reafirmar `setAlwaysOnTop` + rearmar. **Nunca `win.hide()`** (cambio de la Tarea 23b, compuerta G12): después de un `hide()` + `showInactive()` Windows le manda `WM_MOUSEACTIVATE` en cada click y Chromium se come el botón izquierdo de una ventana no enfocable. El costo: queda una ventana siempre-arriba invisible y transparente al mouse sobre el juego; si eso le resta rendimiento, además se la saca del monitor mientras está oculta. En modo ventana: minimizar. El estado del panel no se toca y los PTY siguen.
 - Opción `hideFullscreen` (por defecto sí). Si `koffi` no carga: la opción queda en gris y la app anda igual.
 
 ## 11. Bandeja

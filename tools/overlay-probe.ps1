@@ -6,13 +6,21 @@
 # probe.log (timeline), results.json (one entry per gate item), PNG evidence, events.log (the app's own log).
 #   -Gates layout   only boots and saves layout.png with the click points (check them before a full run)
 #   -Gates all      every item, in an order that keeps the destructive ones last (G12 hides, G4 kills the renderer)
+# Since Task 23b the app has no ALDEA_GATE (F6-F10): G8's F9, G10, G12 and G13 need a build that still has it (the G12
+# re-test ran on a throwaway WIP build of 23b, see the gate doc), or a new trigger (Task 28b's tray for G12).
 # ponytail: the click points come from app.css's gate layout (title 24 px, gap 15vh, village 30vh); Task 31 replaces them
 param(
   [string]$Repo = 'C:\aldea-gate',
   [string]$Out = 'C:\aldea-gate\out',
   [string[]]$Gates = @('all'),
   # where on the window's width the gap / strip / outside clicks land (MORAPC has stuck Docker frames over the left 80%)
-  [double]$XFrac = 0.86
+  [double]$XFrac = 0.86,
+  # Task 23b's G12 re-test: the hide method (ALDEA_GATE_HIDE: hide | release | opacity) and the key: F8 hides while the
+  # window has the keyboard, F10 hides 1.5 s later, after the probe activated the window below
+  [string]$HideHow = '',
+  [string]$G12Key = 'F8',
+  # ALDEA_GATE_PLACE: a place change before boot (Task 23a's geometry centers the island; MORAPC's gap clicks need the right edge)
+  [string]$Place = '{"x":99999}'
 )
 $ErrorActionPreference = 'Stop'
 $Gates = $Gates -split ',' # powershell -File passes 'G1,G2' as one string
@@ -234,7 +242,7 @@ $f.Add_Shown({ $t.SelectionStart = 0; $t.SelectionLength = 0; $tm.Start() })
   [IO.File]::WriteAllText("$ud\aldea.json", ($seed | ConvertTo-Json -Depth 5))
 
   # ---- the app ----
-  $env:ALDEA_LOG = '1'; $env:ALDEA_GATE = '1'; $env:ALDEA_LOGDIR = $Out
+  $env:ALDEA_LOG = '1'; $env:ALDEA_GATE = '1'; $env:ALDEA_LOGDIR = $Out; $env:ALDEA_GATE_HIDE = $HideHow; $env:ALDEA_GATE_PLACE = $Place
   foreach ($v in 'ALDEA_AUTO', 'ALDEA_DEVTOOLS') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
   $t0 = Now
   $el = Start-Process "$Repo\node_modules\electron\dist\electron.exe" -ArgumentList '.' -WorkingDirectory $Repo -PassThru
@@ -439,7 +447,9 @@ $f.Add_Shown({ $t.SelectionStart = 0; $t.SelectionLength = 0; $tm.Start() })
   # last but one: hide/showInactive leaves left clicks dead (see G12's evidence), which would break the gates after it
   if (On 'G12') {
     Click $Pts.terms; Ms 700; $t = Now; $fg0 = (Fg).who
-    Keys '{F8}' 'ours'; Ms 700; $visHidden = [W]::IsWindowVisible($h); $fgHidden = Fg
+    if ($G12Key -eq 'F10') { Keys '{F10}' 'ours'; Click $Pts.gap 100; Ms 1700 } else { Keys '{F8}' 'ours'; Ms 700 }
+    $visHidden = [W]::IsWindowVisible($h) -and ($HideHow -ne 'opacity'); $fgHidden = Fg
+    if ($HideHow -eq 'opacity') { $visHidden = $false; Snap 'g12-hidden' $Full | Out-Null } # opacity: visible to Windows, see the shot
     Ms 2400; $vis = [W]::IsWindowVisible($h); $fgShown = Fg; $ex = Ex $h
     Snap 'g12-shown' $Full | Out-Null
     $c = ClickThrough 'zzC' 'zzD' $Pts.strip
@@ -447,7 +457,7 @@ $f.Add_Shown({ $t.SelectionStart = 0; $t.SelectionLength = 0; $tm.Start() })
     $tl = Now; Click $Pts.terms; Ms 900; $leftOk = (Fg).who -eq 'ours'; $leftLog = @(LogHas $tl '^focusable' | ForEach-Object s)
     if (!$leftOk) { RClick $Pts.strip; Ms 900; Vk 0x1B; Ms 600; $tr = Now; Click $Pts.terms; Ms 900; $afterMenu = (Fg).who; $leftLog += @(LogHas $tr '^focusable' | ForEach-Object s) } else { $afterMenu = $null }
     $ok = !$visHidden -and $vis -and $fgShown.pid -eq $fgHidden.pid -and $ex -match 'TOPMOST' -and $c.fgAfterGap -eq 'below' -and $c.gapLanded -and $c.adjacent -and $leftOk
-    Rec 'G12' $(if ($ok) { 'PASS' } else { 'FAIL' }) ([ordered]@{ fgBefore = $fg0; visibleWhileHidden = $visHidden; fgWhileHidden = $fgHidden.who; visibleAfter = $vis; fgAfterShow = $fgShown.who; ex = $ex; clickThrough = $c; termsLeftClickTakesFocus = $leftOk; fgAfterRightClickThenLeft = $afterMenu; focusLines = $leftLog; log = @(LogHas $t '^(gate|rearm|ignore)' | ForEach-Object s) })
+    Rec 'G12' $(if ($ok) { 'PASS' } else { 'FAIL' }) ([ordered]@{ hideHow = $HideHow; key = $G12Key; fgBefore = $fg0; visibleWhileHidden = $visHidden; fgWhileHidden = $fgHidden.who; visibleAfter = $vis; fgAfterShow = $fgShown.who; ex = $ex; clickThrough = $c; termsLeftClickTakesFocus = $leftOk; fgAfterRightClickThenLeft = $afterMenu; focusLines = $leftLog; log = @(LogHas $t '^(gate|rearm|ignore|hide|show|focusable|restore|alwaysOnTop|wm )' | ForEach-Object s) })
     Click $Pts.gap; Ms 500
   }
 

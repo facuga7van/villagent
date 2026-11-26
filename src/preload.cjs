@@ -1,9 +1,9 @@
 // CommonJS on purpose: a sandboxed preload can't be an ES module. The renderer only gets these channels.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const INVOKE = new Set(['snapshot', 'wake', 'restart', 'create', 'close', 'patch', 'clipRead', 'pickFolder', 'menu', 'createGroup', 'deleteGroup', 'setPlace']);
+const INVOKE = new Set(['snapshot', 'wake', 'restart', 'create', 'close', 'patch', 'clipRead', 'pickFolder', 'menu', 'createGroup', 'deleteGroup', 'setPlace', 'confirm']);
 const SEND = new Set(['write', 'resizeAll', 'ack', 'focus', 'clipWrite', 'badge', 'hit', 'panelFocus', 'need']);
-const ON = new Set(['data', 'state', 'exit', 'removed', 'menu', 'minimize', 'restore', 'rearm', 'geometry']);
+const ON = new Set(['data', 'state', 'exit', 'removed', 'menu', 'hidden', 'shown', 'rearm', 'geometry']);
 
 contextBridge.exposeInMainWorld('api', {
   invoke: (ch, ...a) => (INVOKE.has(ch) ? ipcRenderer.invoke(ch, ...a) : Promise.reject(new Error(`canal no permitido: ${ch}`))),

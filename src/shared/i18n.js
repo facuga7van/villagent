@@ -50,6 +50,7 @@ export const TABLE = {
     // the close dialog (main.js)
     'close.busy': 'Hay terminales trabajando. ¿Cerrar igual?',
     'close.ok': 'Cerrar',
+    'confirm.restartOk': 'Reiniciar',
     'close.cancel': 'Cancelar',
     // groups (store.js, groups.js)
     'group.first': 'Personal',
@@ -109,6 +110,7 @@ export const TABLE = {
     'color.4': 'Blue', 'color.5': 'Vermilion', 'color.6': 'Pink', 'color.7': 'Gray',
     'close.busy': 'Some terminals are still working. Close anyway?',
     'close.ok': 'Close',
+    'confirm.restartOk': 'Restart',
     'close.cancel': 'Cancel',
     'group.first': 'Personal',
     'group.n': 'Group {0}',

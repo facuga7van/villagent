@@ -119,6 +119,16 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     }
   }
 
+  // after a renderer crash: a size change and back makes every program (Claude's TUI) repaint into the fresh xterm
+  function nudgeAll() {
+    log('nudgeAll');
+    for (const t of terms.values()) {
+      if (t.cols < 2) continue;
+      try { t.proc.resize(t.cols - 1, t.rows); } catch {}
+      setTimeout(() => { if ([...terms.values()].includes(t)) try { t.proc.resize(t.cols, t.rows); } catch {} }, 100);
+    }
+  }
+
   function ack(id, n) {
     const t = terms.get(id);
     if (!t || !(n > 0)) return;
@@ -143,5 +153,5 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     return Promise.race([Promise.all(done), new Promise((r) => { timer = setTimeout(r, ms); })]).finally(() => clearTimeout(timer));
   }
 
-  return { spawn, write, resizeAll, ack, kill, killAll, has: (id) => terms.has(id) };
+  return { spawn, write, resizeAll, nudgeAll, ack, kill, killAll, has: (id) => terms.has(id) };
 }

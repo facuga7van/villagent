@@ -10,6 +10,7 @@ G1-G5, G7 y G8 PASAN y G6 es aceptable (mejor que aceptable: el texto sale idén
 - **Cambio de modo (G10):** PASA por setters, ida y vuelta, sin perder el buffer. El modo pantalla completa NO necesita recrear la ventana.
 - **`setShape` (G13):** PASA, sin parpadeo. La Tarea 25 también recorta con `setShape`.
 - **Menús (G11):** abren donde está el cursor desde la ventana no enfocable, pero sin foco previo un click afuera NO los cierra (hace falta Esc). Con `takeFocus()` antes cierran con el click afuera y la elección con el mouse funciona. **`withFocus` (Tarea 23b) toma el foco antes de cada menú.**
+- **Ocultar y mostrar (G12): resuelto en la Tarea 23b** (ver "Re-prueba de G12 y G15" al final): el modo overlay ya no llama a `hide()`, se vuelve invisible con `setOpacity(0)` y deja pasar el mouse. Lo que sigue es el hallazgo original.
 - **Ocultar y mostrar (G12): FALLA, y no está en la regla de decisión.** Después de `hide()` + `showInactive()` la isla se traga los clicks izquierdos: no pasan a la ventana de abajo ni llegan al renderer, cada vez que otra app tiene el foco. Lo detallo abajo. La Tarea 23b (ocultar por bandeja y por pantalla completa) y la 29 dependen de esto: **hay que resolverlo en la 23b y volver a probarlo en la notebook antes de darla por buena.**
 
 ## Tabla
@@ -57,3 +58,25 @@ Fix `e36dff9`: `releaseFocus` saca la enfocabilidad con un timer (100 ms despué
 - La tarea programada lanza `wscript run-gate.vbs`, que ejecuta `run-gate.cmd` oculto. Con el `.cmd` directo, la consola en Windows Terminal le robaba el foreground al probe.
 - Los clicks en el hueco y en la franja caen a la derecha (`-XFrac 0.86`, franja al 55 %): MORAPC tiene marcos de Docker Desktop trabados sobre el 80 % izquierdo del escritorio y un toast de Docker fijo abajo a la derecha.
 - Las capturas de la notebook muestran "superficies fantasma": esos marcos de Docker, que ya estaban antes, y desde esta prueba un marco con forma de Notepad maximizado, que quedó del Notepad que maté en la primera corrida. Por eso, en las capturas de pantalla completa, la ventana de abajo no se ve aunque reciba los clicks. G1 se apoya en la igualdad de píxeles y en la captura de la corrida con el Notepad real.
+
+## Re-prueba de G12 y G15 (Tarea 23b, 2026-11-26)
+
+Notebook `MORAPC`, mismo probe (`tools/overlay-probe.ps1 -Gates G12` y `-Gates G15,G12`), clon nuevo en `C:\aldea-gate` (el anterior ya no estaba). Se probó un build WIP de la 23b que todavía tenía `ALDEA_GATE` con dos teclas: F8 oculta enseguida (la ventana tiene el teclado) y F10 oculta 1,5 s después, cuando el probe ya activó la ventana de abajo. `ALDEA_GATE_HIDE` elegía la forma de ocultar y `ALDEA_GATE_PLACE={"x":99999}` llevaba la isla al borde derecho: con la geometría de la 23a la isla queda centrada y los clicks en el hueco caían sobre los marcos de Docker. Además se registraron los mensajes de ventana (`hookWindowMessage`). Resultados crudos: `2026-11-26-overlay-gate-results-g12-retest.json`.
+
+| Variante | Tecla | G12 | Clicks izquierdos en la terminal después de mostrar |
+|---|---|---|---|
+| `hide()` + `showInactive()` (lo de la 20b) | F8 | FALLA | muertos (se reproduce el hallazgo) |
+| primero se suelta el foco (sincrónico), después `hide()` | F8 | FALLA | muertos |
+| `hide()` con otra app ya en primer plano | F10 | FALLA | muertos |
+| se suelta el foco, después `hide()`, otra app en primer plano | F10 | FALLA | muertos |
+| **`setOpacity(0)` + ignorar el mouse, sin `hide()`** | F8 | **PASA** | el click toma el foco (`focusable 1`) |
+
+**Causa.** En las cuatro variantes con `hide()`, después de mostrar, cada click izquierdo llega como `WM_MOUSEACTIVATE` seguido solo de `WM_LBUTTONUP`: el `WM_LBUTTONDOWN` desaparece. Chromium (`HWNDMessageHandler::OnMouseActivate`) responde `MA_NOACTIVATEANDEAT` cuando la ventana no puede activarse (`focusable: false`), así que Windows descarta el botón apretado. Antes del primer `hide()` Windows no manda `WM_MOUSEACTIVATE` a esta ventana; después de `hide()` + `showInactive()` lo manda siempre, esté o no enfocada al ocultarla. El click derecho "revivía" la isla porque el menú toma el foco. Con `setOpacity(0)` no aparece ningún `WM_MOUSEACTIVATE`.
+
+**Decisión (Tarea 23b).** Modo overlay: ocultar = soltar el foco si lo tenía, ignorar el mouse y `setOpacity(0)`; mostrar = `setOpacity(1)`, siempre-arriba de nuevo y `rearm()`. Nunca `hide()`. Modo ventana (activable, no le pasa): `minimize()` y `showInactive()`. Esto se aparta del §10 del diseño ("ocultar = `win.hide()`, no transparencia"): queda una ventana siempre-arriba invisible y transparente al mouse sobre la app en pantalla completa. Si en la Tarea 29 eso le cuesta rendimiento a un juego (DWM la sigue componiendo), el paso siguiente es además sacar la ventana del monitor mientras está oculta, nunca volver a `hide()`.
+
+Capturas: `docs/screens/overlay-gate-g12-retest-opacity-hidden.png` (oculta: no se ve nada de la isla; los marcos son los fantasmas de Docker ya conocidos) y `-shown.png` (vuelve entera, arriba de la ventana de abajo).
+
+**G15: PASA** con el `withFocus` de la 23b (menú del grupo con foco tomado, "Nuevo claude", diálogo de carpeta 10 s, Esc): después el click en el hueco pasa y el de la franja no. Log: `rearm withFocus` después del menú y del diálogo. Captura: `docs/screens/overlay-gate-g15-retest-dialog.png`.
+
+Desde la Tarea 23b la app ya no tiene `ALDEA_GATE` ni sus teclas F6-F10: los ítems del probe que las usan (G8 F9, G10, G12, G13) necesitan un build que todavía las tenga, o un disparador nuevo (la bandeja de la Tarea 28b, para G12).

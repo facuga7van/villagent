@@ -1,4 +1,4 @@
-import { app, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session } from 'electron';
+import { app, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session, powerMonitor } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { load, save, pushRecent, newId, setPlace } from './store.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
-import { createOverlay, gateKeys, geometry, placeFor, setRect, clampInto, fakeDisplays } from './overlay.js';
+import { createOverlay, geometry, placeFor, setRect, clampInto, fakeDisplays } from './overlay.js';
 import * as win32 from './win32.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
@@ -19,10 +19,8 @@ import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
 // ALDEA_LOG=1: the event log outside AUTO (the notebook gate). ALDEA_DEVTOOLS=1: detached DevTools (it takes focus).
-// ALDEA_GATE=1: Task 20b's F6-F9 triggers (overlay.js gateKeys)
 const LOG_ON = process.env.ALDEA_LOG === '1';
 const DEVTOOLS = process.env.ALDEA_DEVTOOLS === '1';
-const GATE = process.env.ALDEA_GATE === '1';
 // AUTO phase 2 boots on the aldea.json phase 1 left in the log dir (restore across boots, auto.js)
 const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
 // AUTO scene phase (the visual review gate): boots on a fixed village of 4 groups and 9 shells
@@ -78,6 +76,7 @@ let win = null, ov = null, hook = null, pending = 0, saveTimer = null, closing =
 // the first report), the fake displays (AUTO only), the last geometry sent
 let need = { minW: 360, minH: 176 }, fake = null, geo = null, screenTimer = null;
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
+const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empty = yes: AUTO never asks)
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
 const term = (id) => data.terminals.find((t) => t.id === id);
@@ -99,7 +98,8 @@ function updatePending() {
   if (n === pending) return;
   const grew = n > pending;
   pending = n;
-  if (AUTO || !win || win.isDestroyed()) return;
+  // overlay mode has no taskbar button: the island and the tray (Task 28b) carry the count
+  if (AUTO || !win || win.isDestroyed() || ov?.mode() !== 'window') return;
   win.setTitle(n ? `Aldea (${n})` : 'Aldea');
   if (grew && !win.isFocused()) win.flashFrame(true);
 }
@@ -115,6 +115,7 @@ const target = (g) => (fake ? clampInto(g.want, screen.getPrimaryDisplay().workA
 function applyGeometry() {
   const g = computeGeometry();
   const got = win && !win.isDestroyed() ? setRect(win, target(g)) : null;
+  ov?.setMode(g.full ? 'window' : 'overlay'); // spec §2, §6: a full-screen island is a normal window
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   const { island, panel, side, over, dock, full, scaleFactor } = g;
   geo = { island, panel, side, over, dock, full, scaleFactor };
@@ -251,9 +252,34 @@ function patch(p) {
 async function menu({ target, id, x, y } = {}) {
   const items = data && menus.build(target, id, data, os.homedir());
   if (!items) return null;
-  const c = AUTO ? menus.pick(items, menuQueue.shift()) : await menus.popup(win, items, x, y);
+  const c = AUTO ? menus.pick(items, menuQueue.shift()) : await ov.withFocus(() => menus.popup(win, items, x, y));
   log(`menu ${target} ${id} ${c?.action ?? 'null'}`);
   return c && { ...c, id };
+}
+
+// every yes/no question (spec §2: never a sync dialog, it stalls the mouse hook): the key's question, its own yes button
+const CONFIRM = { 'confirm.close': 'close.ok', 'confirm.restart': 'confirm.restartOk', 'close.busy': 'close.ok' };
+async function confirm(key) {
+  if (!Object.hasOwn(CONFIRM, key)) return false;
+  const yes = AUTO ? confirmQueue.shift() ?? true : (await ov.withFocus(() => dialog.showMessageBox(win, {
+    type: 'question', buttons: [tr(CONFIRM[key]), tr('close.cancel')], defaultId: 1, cancelId: 1, message: tr(key),
+  }))).response === 0;
+  log(`confirm ${key} ${yes}`);
+  return !!yes;
+}
+
+// the only way out (tray and island menu, Tasks 28a/b; Alt+F4): one async confirm if something works, then everything goes
+let quitting = false;
+async function quit() {
+  if (quitting || closing) return;
+  quitting = true;
+  try {
+    if ([...live.values()].some((s) => s.state === 'working') && !(await confirm('close.busy'))) return;
+    closing = true;
+    await ptys.killAll();
+    saveNow();
+    app.quit();
+  } finally { quitting = false; }
 }
 
 function createGroup() {
@@ -276,10 +302,10 @@ const handlers = {
   wake, restart, create, close, patch,
   clipRead: () => clip.readText(),
   pickFolder: async () => {
-    const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+    const r = await ov.withFocus(() => dialog.showOpenDialog(win, { properties: ['openDirectory'] }));
     return r.canceled ? null : r.filePaths[0];
   },
-  menu, createGroup, deleteGroup,
+  menu, createGroup, deleteGroup, confirm,
   setPlace: placeIpc,
 };
 for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, (_e, ...a) => fn(...a));
@@ -309,7 +335,7 @@ ipcMain.on('focus', (_e, id) => {
 // send the one for the window's display, never a blurry upscale at 200%.
 // ponytail: picked when the count changes; dragging the window to another monitor keeps the old one until then
 ipcMain.on('badge', (_e, dataUrl, dataUrl2x) => {
-  if (!win || win.isDestroyed()) return;
+  if (!win || win.isDestroyed() || ov?.mode() !== 'window') return; // no taskbar button in overlay mode
   const isImg = (u) => typeof u === 'string' && u.startsWith('data:image/');
   if (!isImg(dataUrl)) { win.setOverlayIcon(null, ''); return; }
   const hi = isImg(dataUrl2x) && screen.getDisplayMatching(win.getBounds()).scaleFactor >= 2;
@@ -322,29 +348,26 @@ async function createWindow() {
   win = ov.win;
   applyGeometry(); // read back: a window born on a monitor with another DPI may not get the rect it asked for
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, onScreen);
-  if (GATE) gateKeys(ov, log);
   win.on('page-title-updated', (e) => e.preventDefault()); // the title carries the pending count
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('console-message', (e) => { if (e.level === 'error') logErr(`renderer: ${e.message}`); });
-  // Page Visibility is useless with throttling off: tell the renderer to pause the scene
-  win.on('minimize', () => send('minimize'));
-  win.on('restore', () => send('restore'));
+  // Page Visibility is useless with throttling off: tell the renderer to pause the scene. Overlay mode hides through
+  // hideOverlay (it sends the same two); window mode can be minimized
+  win.on('minimize', () => send('hidden'));
+  win.on('restore', () => send('shown'));
+  // a crashed renderer: reload it, then nudge every live PTY so Claude repaints into the fresh xterms
+  let crashed = false;
+  win.webContents.on('render-process-gone', (_e, d) => { logErr(`renderer-gone ${d?.reason}`); crashed = true; if (!AUTO) win.webContents.reload(); });
+  win.webContents.on('did-finish-load', () => { if (crashed) { crashed = false; ptys.nudgeAll(); } });
   win.on('focus', () => {
     win.flashFrame(false);
     if (data.ui.active) apply(data.ui.active, { type: 'focus' });
   });
-  win.on('close', (e) => {
-    if (!closing && !AUTO && [...live.values()].some((s) => s.state === 'working')) {
-      const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: [tr('close.ok'), tr('close.cancel')], defaultId: 1, cancelId: 1, message: tr('close.busy') });
-      if (r === 1) { e.preventDefault(); return; }
-    }
-    closing = true;
-    ptys.killAll();
-    saveNow();
-  });
+  // nothing closes the window but quit(): Alt+F4 on the focused panel or in window mode asks it, never closes on its own
+  win.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } });
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue });
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 
@@ -360,12 +383,15 @@ async function shutdown(code) {
   app.exit(code);
 }
 
+// ponytail: until Task 28a's summon, a second launch only brings the island back from the tray
 app.on('second-instance', () => {
   if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
-  win.showInactive(); ov.takeFocus();
+  ov.showOverlay('tray');
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => {}); // the window only goes through quit(): never quit by default
+// back from sleep: Windows may have dropped the topmost bit and the mouse hook
+powerMonitor.on('resume', () => { ov?.onTop(); ov?.rearm('resume'); });
 app.on('before-quit', () => { ptys.killAll(); if (data) saveNow(); });
 // ponytail: MVP logs and keeps running (one bad hook or PTY callback must not kill every terminal); a crash reporter if it hides real bugs
 process.on('uncaughtException', (e) => logErr(`uncaught ${e.stack}`));

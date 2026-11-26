@@ -240,3 +240,100 @@ test('clampInto: the fake geometry\'s window kept on the real screen', () => {
   assert.deepEqual(clampInto({ x: 2784, y: 48, width: 1920, height: 1032 }, a), { x: 0, y: 0, width: 1920, height: 1032 });
   assert.deepEqual(clampInto({ x: 100, y: 100, width: 50, height: 50 }, a), { x: 100, y: 100, width: 50, height: 50 });
 });
+
+// ---- Task 23b: visibility, the focus helper ----
+// a fake window with what visibility and the focus helper touch; `focused` is what isFocused() answers
+function fakeVis(auto) {
+  const win = fake(), lines = [], timers = [];
+  Object.assign(win, { focused: false, hide: () => win.calls.push(['hide']), showInactive: () => win.calls.push(['showInactive']),
+    minimize: () => win.calls.push(['minimize']), setOpacity: (o) => win.calls.push(['setOpacity', o]), isFocused: () => win.focused });
+  const w32 = { foreground: () => ({ hwnd: 42, pid: 1 }), setForeground: (h) => { win.calls.push(['setForeground', h]); return true; } };
+  const ov = control(win, { auto, log: (s) => lines.push(s), w32, later: (fn) => timers.push(fn) });
+  win.calls.length = 0; lines.length = 0;
+  return { win, lines, ov, flush: () => timers.splice(0).forEach((fn) => fn()) };
+}
+const sent = (win) => win.calls.filter((c) => c[0] === 'send').map((c) => c[1]);
+const named = (win) => win.calls.map((c) => c[0] + (['setFocusable', 'setOpacity', 'setIgnoreMouseEvents'].includes(c[0]) ? `:${c[1]}` : ''));
+
+test('hide/show (G12): overlay mode never calls hide(): invisible and click-through, then back, on top and rearmed', () => {
+  const { win, ov, lines } = fakeVis(false);
+  ov.hideOverlay('tray'); ov.hideOverlay('fullscreen'); ov.hideOverlay('tray');
+  ov.showOverlay('tray');
+  assert.equal(ov.isHidden(), true);
+  ov.showOverlay('fullscreen'); ov.showOverlay('fullscreen');
+  assert.equal(ov.isHidden(), false);
+  assert.deepEqual(named(win).filter((n) => n !== 'send'), ['setOpacity:0', 'setOpacity:1', 'setAlwaysOnTop', 'setIgnoreMouseEvents:true', 'setIgnoreMouseEvents:true']);
+  assert.ok(!win.calls.some((c) => c[0] === 'hide' || c[0] === 'showInactive'));
+  assert.deepEqual(sent(win), ['hidden', 'rearm', 'shown']);
+  assert.ok(lines.includes('hide tray') && lines.includes('show fullscreen') && lines.includes('rearm shown'), lines.join(' | '));
+});
+
+test('hide while interactive: the mouse goes back to the desktop first, and stays there while hidden', () => {
+  const { win, ov } = fakeVis(false);
+  ov.hit(true); win.calls.length = 0;
+  ov.hideOverlay('tray'); ov.hit(true);
+  assert.deepEqual(named(win).filter((n) => n !== 'send'), ['setIgnoreMouseEvents:true', 'setOpacity:0']);
+});
+
+test('hide while focused: focusability goes before the island disappears, the saved window gets the foreground', () => {
+  const { win, ov, flush } = fakeVis(false);
+  ov.takeFocus(); win.calls.length = 0;
+  ov.hideOverlay('tray');
+  assert.deepEqual(named(win).filter((n) => n !== 'send'), ['setForeground', 'setFocusable:false', 'setOpacity:0']);
+  flush(); // a release timer from before must not run after the hide
+  assert.equal(win.calls.filter((c) => c[0] === 'setFocusable').length, 1);
+});
+
+test('hide in window mode: a normal window minimizes (its own minimize/restore events carry hidden/shown)', () => {
+  const { win, ov } = fakeVis(false);
+  ov.setMode('window'); win.calls.length = 0;
+  ov.hideOverlay('tray'); ov.showOverlay('tray');
+  assert.deepEqual(named(win), ['minimize', 'showInactive']);
+});
+
+test('hide in AUTO: opacity is made (safe), the always-on-top again is only logged', () => {
+  const { win, ov, lines } = fakeVis(true);
+  ov.hideOverlay('tray'); ov.showOverlay('tray');
+  assert.ok(!win.calls.some((c) => c[0] === 'setAlwaysOnTop'));
+  assert.ok(lines.includes('alwaysOnTop 1 again auto-skip'), lines.join(' | '));
+  assert.deepEqual(win.calls.filter((c) => c[0] === 'setOpacity').map((c) => c[1]), [0, 1]);
+});
+
+test('withFocus: takes the focus, runs, rearms, hands the foreground back; keeps it when it already had it', async () => {
+  const { win, ov, lines, flush } = fakeVis(false);
+  const order = [];
+  const r = await ov.withFocus(async () => { order.push(win.calls.map((c) => c[0]).join(',')); return 7; });
+  flush();
+  assert.equal(r, 7);
+  assert.equal(order[0], 'setFocusable,setSkipTaskbar,focus'); // focus taken before fn
+  assert.deepEqual(named(win).slice(3), ['setIgnoreMouseEvents:true', 'setIgnoreMouseEvents:true', 'send', 'setForeground', 'setFocusable:false']);
+  assert.ok(lines.includes('rearm withFocus'));
+  const k = fakeVis(false); k.ov.takeFocus(); k.win.focused = true; k.win.calls.length = 0;
+  await k.ov.withFocus(async () => {}); k.flush();
+  assert.ok(!k.win.calls.some((c) => c[0] === 'setForeground' || (c[0] === 'setFocusable' && c[1] === false)), JSON.stringify(k.win.calls));
+});
+
+test('withFocus: a throwing fn still rearms and releases', async () => {
+  const { win, ov, flush } = fakeVis(false);
+  await assert.rejects(ov.withFocus(async () => { throw new Error('x'); }), /x/);
+  flush();
+  assert.ok(win.calls.some((c) => c[0] === 'setFocusable' && c[1] === false));
+});
+
+test('withFocus: the blur a modal dialog causes neither releases nor forgets the saved window; the end restores it', async () => {
+  const { win, ov, flush } = fakeVis(false);
+  await ov.withFocus(async () => { ov.releaseFocus({ restore: false }); flush(); assert.ok(!win.calls.some((c) => c[0] === 'setFocusable' && c[1] === false)); });
+  flush();
+  assert.deepEqual(named(win).slice(-2), ['setForeground', 'setFocusable:false']);
+});
+
+test('a mode change while hidden converts the hidden form: never an invisible window that takes clicks', () => {
+  const { win, ov } = fakeVis(false);
+  ov.hideOverlay('tray'); win.calls.length = 0;
+  ov.setMode('window'); // a display change onto a full place
+  const w = named(win);
+  assert.ok(w.indexOf('minimize') > w.indexOf('setOpacity:1') && w.includes('minimize'), w.join(','));
+  ov.setMode('overlay'); win.calls.length = 0;
+  ov.showOverlay('tray');
+  assert.ok(named(win).includes('setOpacity:1') && !named(win).includes('showInactive'), named(win).join(','));
+});
