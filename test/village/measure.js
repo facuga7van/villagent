@@ -1,5 +1,6 @@
 // The `measure` the village tests use, computed from assets/manifest.json at import: no generated table to drift.
-// size(name) -> { w, h, foot, footprint } (footprint relative to the foot, or null); text(s) -> px.
+// size(name) -> { w, h, foot, footprint } (footprint relative to the foot, or null); text(s) -> px;
+// roof(color) -> the roof kit of a group color (manifest roofs), what a stamp's `{roof}` resolves to.
 import fs from 'node:fs';
 
 const M = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8'));
@@ -34,4 +35,5 @@ export const measure = {
     return { ...base, footprint: footprint(name, base) };
   },
   text: (s) => 6 * s.length + 17,
+  roof: (color) => M.roofs[color]?.roof,
 };

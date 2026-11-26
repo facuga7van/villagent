@@ -1,0 +1,135 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { load, expand, validate } from '../../src/shared/village/stamps.js';
+import { boxAt, hit, BODY, BUBBLE } from '../../src/shared/village/geom.js';
+import { BUILDINGS, PALETTE } from '../../src/shared/palette.js';
+import { measure } from './measure.js';
+
+const catalog = load(JSON.parse(fs.readFileSync(new URL('../../assets/stamps.json', import.meta.url), 'utf8')));
+const each = (f) => { for (const s of catalog) f(s); };
+const PROFILES = ['deep', 'shallow'];
+
+test('the catalog has the four mockup neighborhoods, frozen', () => {
+  assert.deepEqual(catalog.map((s) => s.type).sort(), ['correo', 'deposito', 'forja', 'granja']);
+  assert.ok(Object.isFrozen(catalog) && Object.isFrozen(catalog[0]) && Object.isFrozen(catalog[0].buildings[0].door));
+  assert.equal(new Set(catalog.map((s) => s.id)).size, catalog.length);
+});
+
+test('every stamp validates with zero violations, in both profiles', () => {
+  each((s) => assert.deepEqual(validate(s, measure), [], s.id));
+});
+
+test('every stamp: a type of BUILDINGS, one main building, every building with a front or back door and its path to the street', () => {
+  each((s) => {
+    assert.ok(BUILDINGS.includes(s.type), s.id);
+    assert.equal(s.buildings.filter((b) => b.main).length, 1, s.id);
+    s.buildings.forEach((b, i) => {
+      assert.ok(!b.name.includes('gable'), `${s.id}: no gable house`);
+      assert.ok(['front', 'back'].includes(b.door?.side), `${s.id} building ${i}: door side`);
+      assert.ok(s.paths.some((p) => p.end.kind === 'door' && p.end.ref === i), `${s.id} building ${i}: no path to its door`);
+    });
+    // the door paths reach the street (y = 0 .. 16), through 'path' links if they are an L
+    const e = expand(s, measure, PALETTE[0], 'deep'), street = { x: 0, y: 0, w: s.w, h: 16 };
+    for (const p of e.paths.filter((q) => q.end.kind === 'door')) {
+      const seen = new Set([p]), todo = [p];
+      while (todo.length) { const a = todo.pop(); for (const q of e.paths) if (!seen.has(q) && hit(grow1(a), q)) { seen.add(q); todo.push(q); } }
+      assert.ok([...seen].some((q) => hit(grow1(q), street)), `${s.id}: ${p.id} does not reach the street`);
+    }
+  });
+});
+const grow1 = (r) => ({ x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 });
+
+test('every stamp has 2+ workspots and a sleep spot (deep)', () => {
+  each((s) => {
+    assert.ok(s.spots.filter((p) => p.only !== 'shallow').length >= 2, s.id);
+    assert.ok(s.sleep.length >= 1, s.id);
+  });
+});
+
+test('w, back and front contain all its parts (deep)', () => {
+  each((s) => {
+    const e = expand(s, measure, PALETTE[0], 'deep'), box = { x: 0, y: -s.back, w: s.w, h: s.back + 16 + s.front };
+    const within = (r, what) => assert.ok(r.x >= box.x && r.y >= box.y && r.x + r.w <= box.x + box.w && r.y + r.h <= box.y + box.h, `${s.id}: ${what} ${JSON.stringify(r)} outside ${JSON.stringify(box)}`);
+    for (const o of e.objects) {
+      const z = measure.size(o.name);
+      within({ x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h }, o.name);
+      if (o.footprint) within(o.footprint, `footprint of ${o.name}`);
+    }
+    for (const p of e.paths) within(p, `path ${p.id}`);
+    for (const p of e.pens) within(p.rect, `pen ${p.id}`);
+    for (const d of e.decals) within({ x: d.x, y: d.y, w: 16, h: 12 }, d.name);
+    for (const p of e.spots) { within(boxAt(BODY, p.x, p.y), 'spot'); within(boxAt(BUBBLE, p.x, p.y), 'bubble'); }
+    for (const p of e.sleep) within(boxAt(BODY, p.x, p.y), 'sleeper');
+  });
+});
+
+test('every name a stamp uses resolves in the manifest, for every group color and both profiles', () => {
+  each((s) => {
+    for (const color of PALETTE) for (const profile of PROFILES) {
+      const e = expand(s, measure, color, profile);
+      for (const o of e.objects) assert.ok(measure.size(o.name), `${s.id} ${profile} ${color}: ${o.name}`);
+      for (const d of e.decals) assert.ok(measure.size(d.name), `${s.id}: ${d.name}`);
+    }
+  });
+});
+
+test('a door sits on its wall: the hut-door in its middle, a flat house on a d column', () => {
+  each((s) => s.buildings.forEach((b, i) => {
+    const m = /^bld\.flat-(\d)x\d\./.exec(b.name);
+    if (!m) return assert.equal(b.door.x, b.x, `${s.id} building ${i}`);
+    const left = b.x - (8 + 8 * +m[1]), col = (b.door.x - left - 16) / 16;
+    assert.equal(b.wall.length, +m[1], `${s.id} building ${i}: wall`);
+    assert.equal(b.wall[col], 'd', `${s.id} building ${i}: door at column ${col} of '${b.wall}'`);
+  }));
+});
+
+test('spots and sleepers stand on free ground: not in a pen, not on a footprint', () => {
+  each((s) => {
+    for (const profile of PROFILES) {
+      const e = expand(s, measure, PALETTE[0], profile), pt = (p) => ({ x: p.x, y: p.y, w: 1, h: 1 });
+      for (const p of [...e.spots, ...e.sleep]) {
+        assert.ok(!e.pens.some((q) => hit(pt(p), q.rect)), `${s.id} ${profile}: (${p.x},${p.y}) in a pen`);
+        assert.ok(!e.objects.some((o) => o.footprint && hit(pt(p), o.footprint)), `${s.id} ${profile}: (${p.x},${p.y}) on a footprint`);
+      }
+    }
+  });
+});
+
+test('shallow: the same neighborhood, every building in the back row at 14 (main) or 18', () => {
+  each((s) => {
+    const d = expand(s, measure, PALETTE[0], 'deep'), h = expand(s, measure, PALETTE[0], 'shallow');
+    const B = (e) => e.objects.filter((o) => o.kind === 'building');
+    assert.deepEqual(B(h).map((b) => b.id).sort(), B(d).map((b) => b.id).sort(), `${s.id}: same buildings`);
+    assert.equal(B(h).find((b) => b.main).name, B(d).find((b) => b.main).name, `${s.id}: same main building`);
+    for (const b of B(h)) {
+      assert.equal(b.y, b.main ? -14 : -18, `${s.id} ${b.id}`);
+      assert.equal(b.door.side, 'front', `${s.id} ${b.id}: a back-row house faces the street`);
+    }
+    assert.equal(h.pens.length, s.pens.length, `${s.id}: same pens`);
+    for (const p of h.pens) assert.equal(p.rect.h, 32, `${s.id}: 2-row pens`);
+    assert.ok(h.spots.length >= 1, `${s.id}: a workspot left in shallow`);
+    assert.equal(h.back, 82); assert.equal(h.front, 46);
+  });
+});
+
+test('expand: lot-local, the door color and the roof', () => {
+  const s = catalog.find((x) => x.type === 'forja'), e = expand(s, measure, '#56B4E9', 'deep');
+  const [main, hut] = e.objects.filter((o) => o.kind === 'building');
+  assert.equal(main.name, 'bld.flat-2x2.blue');
+  assert.equal(main.door.color, '#56B4E9');
+  assert.deepEqual(main.door.apron, { x: main.door.x - 8, y: main.y, w: 16, h: 16 });
+  assert.equal(hut.door.side, 'back');
+  assert.deepEqual(hut.door.apron, { x: hut.x - 8, y: hut.y - 56 - 16, w: 16, h: 16 });
+  const chimney = e.objects.find((o) => o.name.startsWith('part.chimney'));
+  assert.equal(chimney.grp, main.id); assert.ok(chimney.z > main.y);
+  const kit = expand({ ...s, buildings: s.buildings.map((b) => ({ ...b, door: { ...b.door, color: 'kit' } })) }, measure, '#56B4E9', 'deep');
+  assert.equal(kit.objects.find((o) => o.kind === 'building').door.color, 'kit');
+});
+
+test('validate names the profile and the rule of a broken stamp', () => {
+  const s = catalog.find((x) => x.type === 'granja');
+  const bad = { ...s, parts: [...s.parts, { name: 'prop.barrel', x: s.buildings[1].door.x, y: s.buildings[1].y + 8 }] };   // a barrel in an apron
+  const v = validate(bad, measure);
+  assert.ok(v.some((x) => x.profile === 'deep' && x.rule === 'doors'), JSON.stringify(v));
+});

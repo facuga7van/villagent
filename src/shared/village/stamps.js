@@ -1,0 +1,165 @@
+// Stamps (spec §4): the hand-drawn neighborhoods. Lot-local coordinates: x from the lot's left edge, y from the street's
+// top edge (the street is y 0..16; negative = the back). A stamp is written for the deep profile; expand() derives the
+// shallow one. Pure: the catalog comes in as JSON, sizes and the roof kit through `measure`.
+//
+// stamp: { id, type, role?, level, needs?, w, back, front,      back / front: px behind y = 0 / in front of y = 16
+//   buildings: [{ name: 'bld.<recipe>.{roof}', x, y, main?, wall?, cross?, door: { side: 'front' | 'back', x, color?: 'kit' } }],
+//   paths:  [{ x, y, w, h, far?, end: { kind: 'door' | 'gate' | 'edge' | 'path', ref?: building / pen index } }],
+//   pens:   [{ x, y, cols, rows, gate: { side: 'top' | 'bottom', col }, animals: ['cow', …] }],
+//   parts:  [{ name, x, y, lift?, on?: building index, smoke?, only? }],     x = center, y = foot (like every sprite)
+//   crops:  [{ x, y, w, kinds: [one per row], stage?, soil?, only? }],     columns every 11 px (odd rows +3), rows every 12
+//   spots:  [{ x, y, side, kind, only? }], sleep: [{ x, y, facing, on?, only? }] }
+// `on` = moves with that building; `only: 'deep' | 'shallow'` = that profile alone (the shallow mockup's own spots).
+import { hit, grow, boxAt, FEET } from './geom.js';
+import { silhouette } from './island.js';
+import { check } from './invariants.js';
+import { PALETTE } from '../palette.js';
+
+const KIND = { bld: 'building', part: 'part', prop: 'prop', tree: 'tree', crop: 'crop', animal: 'animal', fence: 'fence', flat: 'flat', mill: 'blades' };
+const STREET = 16;
+// the shallow profile (spec §5.2): 144 px of grass = 82 behind the street + the street + a 46 px front
+export const SHALLOW = { back: 82, front: 46, main: -14, other: -18, pen: 24 };
+
+const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };
+export const load = (json) => freeze((json.stamps ?? []).map((s) => ({ level: 1, buildings: [], paths: [], pens: [], parts: [], crops: [], spots: [], sleep: [], ...s })));
+
+// the flat island a stamp is checked on: its own box, the top edge exactly at -back
+function box(w, back, front) {
+  const rows = Math.ceil((back + STREET + front) / 16);
+  return silhouette(Math.ceil(w / 16), rows, 0, { full: true, x0: 0, yb: 16 * rows - back });
+}
+
+function place(name, x, y, measure, extra) {
+  const s = measure.size(name);
+  if (!s) throw new Error(`unknown sprite ${name}`);
+  const f = s.footprint;
+  return { name, kind: KIND[name.split('.')[0]] ?? 'prop', x, y, footprint: f ? { x: x + f.dx, y: y + f.dy, w: f.w, h: f.h } : null, ...extra };
+}
+const spriteOf = (o, measure) => { const s = measure.size(o.name); return { x: o.x - (s.w >> 1), y: o.y - s.foot, w: s.w, h: s.h }; };
+
+function building(b, i, measure, color) {
+  const { name, x, y, door: d, ...rest } = b, full = name.replace('{roof}', measure.roof(color));
+  const top = y - measure.size(full).foot, dx = d.x - 8;
+  return place(full, x, y, measure, { id: `b${i}`, ...rest, door: {
+    side: d.side, x: d.x, y: d.side === 'front' ? y : top, color: d.color === 'kit' ? 'kit' : color,
+    rect: { x: dx, y: y - 11, w: 16, h: 11 },
+    apron: { x: dx, y: d.side === 'front' ? y : top - 16, w: 16, h: 16 },   // a back door's apron: behind the roof, where its path comes out
+  } });
+}
+
+// a pen (World.enclosure in scene3.py): closed, one gate; its animals along the inner diagonal, none on another
+function pen(p, i, measure) {
+  const id = `pen${i}`, { x, y, cols, rows, gate: g } = p, objects = [];
+  const cell = (name, cx, cy) => objects.push(place(name, x + 16 * cx + 8, y + 16 * cy + 14, measure, { grp: id }));
+  for (let cx = 0; cx < cols; cx++) for (const [cy, l, r] of [[0, 'tl', 'tr'], [rows - 1, 'bl', 'br']]) {
+    const gate = cx === g.col && (g.side === 'top') === (cy === 0);
+    cell(gate ? 'fence.gate' : cx === 0 ? `fence.${l}` : cx === cols - 1 ? `fence.${r}` : 'fence.run', cx, cy);
+  }
+  for (let cy = 1; cy < rows - 1; cy++) for (const cx of [0, cols - 1]) cell('fence.side', cx, cy);
+  const inner = { x: x + 18, y: y + 20, w: 16 * cols - 36, h: 16 * rows - 30 }, gy = g.side === 'top' ? y : y + 16 * (rows - 1);
+  const gate = { x: x + 16 * g.col, y: gy, w: 16, h: 16 }, n = p.animals.length;
+  p.animals.forEach((a, k) => {
+    const t = n === 1 ? 0.5 : 0.25 + (0.5 * k) / (n - 1);
+    const o = place(`animal.${a}`, inner.x + Math.round(inner.w * t), inner.y + Math.round(inner.h * (1 - t)), measure, { pen: id });
+    if (!objects.some((q) => q.kind === 'animal' && hit(q.footprint, o.footprint))) objects.push(o);
+  });
+  return { pen: { id, rect: { x, y, w: 16 * cols, h: 16 * rows }, inner, gate, front: { ...gate, y: gy + (g.side === 'top' ? -16 : 16) } }, objects };
+}
+
+const path = (p, id, sil) => {
+  const r = { id, x: p.x, y: p.y, w: p.w, h: p.h, far: p.far ?? (p.y < 0 ? 'top' : 'bottom'), end: { kind: p.end.kind } };
+  if (p.end.ref !== undefined) r.end.ref = `${p.end.kind === 'gate' ? 'pen' : 'b'}${p.end.ref}`;
+  if (p.end.kind === 'edge' && r.far === 'top') { r.h += r.y - (sil.yb - 16 * sil.rows); r.y = sil.yb - 16 * sil.rows; }   // a way out runs to the edge
+  if (p.end.kind === 'edge' && r.far === 'bottom') r.h = sil.yb - r.y;
+  return r;
+};
+
+function crops(c, measure, rows) {
+  const out = [];
+  for (let r = 0; r < rows; r++) for (let x = c.x + (r % 2) * 3; x < c.x + c.w; x += 11) {
+    const y = c.y + 12 * r;
+    out.push({ objects: [place(`crop.${c.kinds[r]}.${c.stage ?? 5}`, x, y, measure)], decals: [{ name: c.soil ?? 'decal.soil0', x: x - 8, y: y - 9 }] });
+  }
+  return out;
+}
+
+const EMPTY = () => ({ objects: [], paths: [], pens: [], spots: [], sleep: [], decals: [] });
+const merge = (a, b) => { const o = EMPTY(); for (const k in o) o[k] = [...a[k], ...(b[k] ?? [])]; return o; };
+
+// the stamp's pieces as the layout `check` reads, on its box island; feet must stand on free ground (Task 45's region rule)
+function layoutOf(e, sil) {
+  const W = 16 * sil.cols, top = sil.yb - 16 * sil.rows;
+  return {
+    ground: { island: sil }, objects: e.objects, pens: e.pens, labels: [],
+    paths: [{ id: 'street', x: 0, y: 0, w: W, h: STREET, end: null }, ...e.paths],
+    lots: [{ group: 'stamp', sleep: e.sleep }],
+    walkAreas: { stamp: { rects: [{ x: 0, y: top, w: W, h: sil.yb - top }], spots: e.spots } },
+  };
+}
+function violations(e, sil, measure) {
+  const out = check(layoutOf(e, sil), measure), F = e.objects.filter((o) => o.footprint);
+  for (const p of [...e.spots, ...e.sleep]) {
+    const at = { x: p.x, y: p.y, w: 1, h: 1 };
+    if (e.pens.some((q) => hit(at, q.rect)) || F.some((o) => hit(at, grow(o.footprint, 2)))) out.push({ rule: 'spots', msg: `(${p.x},${p.y}) stands in a pen or on a footprint` });
+  }
+  return out;
+}
+
+// expand(stamp, measure, color, profile) -> { profile, w, back, front, island, objects, paths, pens, spots, sleep, decals }
+export function expand(stamp, measure, color, profile = 'deep') {
+  const deep = profile === 'deep', back = deep ? stamp.back : SHALLOW.back, front = deep ? stamp.front : SHALLOW.front;
+  const sil = box(stamp.w, back, front), has = (o) => !o.only || o.only === profile;
+  const bare = (o) => { const { only, on, ...r } = o; return r; };
+  const head = { profile, w: stamp.w, back, front, island: sil };
+
+  if (deep) {   // as written: validate() says whether it is legal
+    const B = stamp.buildings.map((b, i) => building(b, i, measure, color)), P = stamp.pens.map((p, i) => pen(p, i, measure));
+    const C = stamp.crops.filter(has).flatMap((c) => crops(c, measure, c.kinds.length));
+    return { ...head,
+      objects: [...B, ...stamp.parts.filter(has).map((q) => part(q, B, 0, 0, measure)), ...P.flatMap((p) => p.objects), ...C.flatMap((c) => c.objects)],
+      paths: stamp.paths.map((p, i) => path(p, `p${i}`, sil)), pens: P.map((p) => p.pen),
+      spots: stamp.spots.filter(has).map(bare), sleep: stamp.sleep.filter(has).map(bare), decals: C.flatMap((c) => c.decals) };
+  }
+
+  // shallow: every building to the back row, pens to the front at 2 rows, then each piece only if it keeps the stamp legal
+  let e = EMPTY();
+  const take = (unit) => { const t = merge(e, unit); if (violations(t, sil, measure).length) return false; e = t; return true; };
+  const mainB = stamp.buildings.find((b) => b.main), sprites = [];
+  const order = stamp.buildings.map((b, i) => i).sort((a, b) => !!stamp.buildings[b].main - !!stamp.buildings[a].main);
+  for (const i of order) {
+    const b = stamp.buildings[i], y = b.main ? SHALLOW.main : SHALLOW.other, dir = b.x < mainB.x ? -1 : 1;
+    // a house seen from behind turns around: in the back row its door faces the street
+    const turned = { ...b, y, name: b.name.replace(/^bld\.hut\./, 'bld.hut-door.'), door: { ...b.door, side: 'front' } };
+    for (let k = 0; k <= 8; k++) {   // up to 8 slides of 4 px away from the main building, then it is dropped
+      const x = b.x + 4 * k * dir, o = building({ ...turned, x, door: { ...turned.door, x: b.door.x + x - b.x } }, i, measure, color);
+      const r = spriteOf(o, measure);
+      if (sprites.some((s) => hit(s, r))) continue;
+      const unit = { objects: [o, ...stamp.parts.filter((q) => q.on === i && has(q)).map((q) => part(q, [], x - b.x, y - b.y, measure, o))],
+        paths: [{ id: `p.b${i}`, x: o.door.x - 8, y, w: 16, h: -y, far: 'top', end: { kind: 'door', ref: o.id } }],
+        sleep: stamp.sleep.filter((s) => s.on === i && has(s)).map((s) => ({ ...bare(s), x: s.x + x - b.x, y: s.y + y - b.y })) };
+      if (take(unit)) { sprites.push(r); break; }
+    }
+  }
+  stamp.pens.forEach((p, i) => {
+    const q = pen({ ...p, y: SHALLOW.pen, rows: 2, gate: { side: 'top', col: p.gate.col } }, i, measure);
+    take({ objects: q.objects, pens: [q.pen], paths: [{ id: `p.pen${i}`, x: q.pen.gate.x, y: STREET, w: 16, h: SHALLOW.pen - STREET + 8, far: 'bottom', end: { kind: 'gate', ref: q.pen.id } }] });
+  });
+  stamp.paths.forEach((p, i) => { if (p.end.kind === 'edge') take({ paths: [path(p, `p${i}`, sil)] }); });   // door and link paths were remade above
+  for (const q of stamp.parts) if (q.on === undefined && has(q)) take({ objects: [part(q, [], 0, 0, measure)] });
+  for (const c of stamp.crops) if (has(c)) for (const u of crops(c, measure, Math.min(2, c.kinds.length))) take(u);
+  for (const s of stamp.spots) if (has(s)) take({ spots: [bare(s)] });
+  for (const s of stamp.sleep) if (s.on === undefined && has(s)) take({ sleep: [bare(s)] });
+  return { ...head, ...e };
+}
+
+// a part: on a building it is drawn just after it (and counts as the building for its door), moved with it
+function part(q, B, dx, dy, measure, owner = B[q.on]) {
+  const { name, x, y, on, only, ...rest } = q;
+  return place(name, x + dx, y + dy, measure, { ...rest, ...(owner && { grp: owner.id, z: owner.y + 0.5 }) });
+}
+
+// check() of the stamp alone on a flat island of its own box, in both profiles -> [{ profile, rule, msg, … }]
+export const validate = (stamp, measure) => ['deep', 'shallow'].flatMap((profile) => {
+  const e = expand(stamp, measure, PALETTE[0], profile);
+  return violations(e, e.island, measure).map((v) => ({ profile, ...v }));
+});
