@@ -3,7 +3,7 @@
 // in DIP. A place (saved per display, store.setPlace) = { docked, x, y, preset, w, h, panel: { w, h }, bounds }:
 // x, y = the island's top-left relative to the work area (null = centered / on the dock edge), w, h = fractions of the
 // work area for preset null, panel.w/h = fractions of the panel's maximum.
-import { candidates } from '../shared/scale.js';
+import { floorScale } from '../shared/scale.js';
 
 export const SIZES = ['chica', 'normal', 'grande', 'full'];
 const PRESET = { chica: { v: [1, 0.30], l: [0.40, 0.28] }, normal: { v: [1, 0.40], l: [0.56, 0.35] }, grande: { v: [1, 0.55], l: [0.80, 0.50] } };
@@ -15,8 +15,11 @@ const bottom = (r) => r.y + r.height, bottomX = (r) => r.x + r.width;
 
 export const key = (d) => String(d.id);
 
-// the taskbar side; left, right or hidden -> bottom
-export const dock = (d) => (d.workArea.y > d.bounds.y ? 'top' : 'bottom');
+// the taskbar side: top only when the top gap is the bigger one and more than 1 px; left, right or hidden -> bottom
+export function dock({ bounds: b, workArea: a }) {
+  const top = a.y - b.y, low = bottom(b) - bottom(a);
+  return top > 1 && top > low ? 'top' : 'bottom';
+}
 
 export const defaultPlace = () => ({ docked: true, x: null, y: null, preset: 'normal', panel: { w: 1, h: 1 } });
 
@@ -28,16 +31,24 @@ function position(d, place, width, height) {
   return { x: a.x + Math.round(clamp(x, 0, a.width - width)), y: a.y + Math.round(clamp(y, 0, a.height - height)), width, height };
 }
 
-// the island rect (absolute DIP) + full. Never below `need` (logical px) at the smallest candidate scale.
+// the preset's (or the place's own fractions') size, before the need: { width, height } in DIP
+export function presetSize(d, place) {
+  const a = d.workArea;
+  if (place.preset === 'full') return { width: a.width, height: a.height };
+  const p = PRESET[place.preset] ?? (place.w > 0 && place.h > 0 ? null : PRESET.normal); // bad fractions -> Normal
+  const [fw, fh] = p ? p[vertical(d) ? 'v' : 'l'] : [place.w, place.h];
+  return { width: Math.round(a.width * fw), height: Math.round(a.height * fh) };
+}
+
+// the island rect (absolute DIP) + full. Never below `need` (logical px) at the floor scale (scale.js floorScale:
+// villagers >= 24 DIP, never above the smallest candidate), never past the work area.
 export function islandBox(d, place, need, { figureH, size }) {
   const a = d.workArea;
   if (place.preset === 'full') return { ...a, full: true };
-  const p = PRESET[place.preset] ?? (place.w > 0 && place.h > 0 ? null : PRESET.normal); // bad fractions -> Normal
-  const [fw, fh] = p ? p[vertical(d) ? 'v' : 'l'] : [place.w, place.h];
-  const S = candidates(d.scaleFactor, figureH, size)[0] ?? 1;
-  const min = (n) => Math.ceil(n * S / d.scaleFactor);
-  const width = clamp(Math.max(Math.round(a.width * fw), min(need.minW)), 0, a.width);
-  const height = clamp(Math.max(Math.round(a.height * fh), min(need.minH)), 0, a.height);
+  const S = floorScale(d.scaleFactor, figureH, size), min = (n) => Math.ceil(n * S / d.scaleFactor);
+  const p = presetSize(d, place);
+  const width = clamp(Math.max(p.width, min(need.minW)), 0, a.width);
+  const height = clamp(Math.max(p.height, min(need.minH)), 0, a.height);
   return { ...position(d, place, width, height), full: false };
 }
 
@@ -49,21 +60,33 @@ export function placeOnDrop(r, displays) {
   const a = d.workArea;
   const docked = dock(d) === 'top' ? r.y <= a.y + MAGNET : bottom(r) >= bottom(a) - MAGNET; // past the edge counts
   const p = position(d, { docked, x: r.x - a.x, y: r.y - a.y }, Math.min(r.width, a.width), Math.min(r.height, a.height));
-  return { displayId: d.id, x: p.x - a.x, y: p.y - a.y, docked };
+  return { displayId: d.id, key: key(d), x: p.x - a.x, y: p.y - a.y, docked };
 }
 
 const same = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
 // the place to use now: the saved display by id, else by equal bounds, else the primary (its own place or the default).
+// `from` = the places key it came from (null = the default): found by bounds, it differs from `key`, so main writes
+// a change as setPlace(key, { ...place, ...partial, bounds: display.bounds }), never the bare partial.
 // Never mutates and never saves: if the display comes back, so does the island. islandBox does the clamping.
 export function reconcile(layout, displays, primaryId) {
-  const saved = layout.places?.[layout.display];
+  const places = layout.places ?? {}, saved = places[layout.display];
   const d = displays.find((x) => key(x) === layout.display) ?? displays.find((x) => same(x.bounds, saved?.bounds));
   const display = d ?? displays.find((x) => x.id === primaryId) ?? displays[0];
-  return { display, key: key(display), place: { ...defaultPlace(), ...(d ? saved : layout.places?.[key(display)]) } };
+  const from = d ? layout.display : Object.hasOwn(places, key(display)) ? key(display) : null;
+  const def = defaultPlace(), got = from === null ? {} : places[from];
+  return { display, key: key(display), from, place: { ...def, ...got, panel: { ...def.panel, ...got.panel } } };
 }
 
-// the panel: beside the island when a side has ROOM (the dock's opposite side first), else over it
+// the panel: { rect, side, over }.
+// - beside (over false): a side of the island with ROOM, the dock's opposite side first. side 'up' = above the island
+//   (grip on its top edge), 'down' = below it (grip on its bottom edge). Sizes of spec §7, centered on the island.
+// - over (over true, no side has ROOM: full or a huge island), anchored on the island:
+//   landscape -> a right column, side 'right' (grip on its left edge), width min(960, 50 %);
+//   vertical -> a block up to 70 % tall on the side away from the dock (spec §1: a top dock mirrors everything):
+//   bottom dock -> side 'up' at the island's top (grip on its bottom edge); top dock -> side 'down' at its bottom
+//   (grip on its top edge).
+// panel.w/h are fractions of the maximum; never under PANEL_MIN and never outside the work area.
 export function panelRect(d, island, panel) {
   const a = d.workArea;
   const up = island.y - a.y, down = bottom(a) - bottom(island);
@@ -79,17 +102,24 @@ export function panelRect(d, island, panel) {
     const y = side === 'up' ? island.y - GAP - height : bottom(island) + GAP;
     return { rect: { x, y, width, height }, side, over: false };
   }
-  if (vertical(d)) { // a top block, up to 70 %; its grip is the bottom edge
-    return { rect: { x: island.x, y: island.y, width: island.width, height: size(Math.round(island.height * 0.7), panel.h) }, side: 'up', over: true };
+  const inside = (x, y, width, height) => {
+    width = Math.min(width, a.width); height = Math.min(height, a.height);
+    return { x: clamp(x, a.x, bottomX(a) - width), y: clamp(y, a.y, bottom(a) - height), width, height };
+  };
+  if (vertical(d)) {
+    const width = size(island.width, panel.w), height = size(Math.round(island.height * 0.7), panel.h);
+    const s = dock(d) === 'top' ? 'down' : 'up';
+    const x = Math.round(island.x + (island.width - width) / 2), y = s === 'up' ? island.y : bottom(island) - height;
+    return { rect: inside(x, y, width, height), side: s, over: true };
   }
-  const width = size(Math.min(960, Math.round(island.width / 2)), panel.w); // a right column; its grip is the left edge
-  return { rect: { x: island.x + island.width - width, y: island.y, width, height: island.height }, side: 'right', over: true };
+  const width = size(Math.min(960, Math.round(island.width / 2)), panel.w), height = Math.max(PANEL_MIN, island.height);
+  return { rect: inside(bottomX(island) - width, island.y, width, height), side: 'right', over: true };
 }
 
 // the isla mini: the strip alone, the preset's width, at the island's edge
 export function stripBox(d, place) {
-  const { width } = islandBox(d, place, { minW: 0, minH: 0 }, { figureH: 1, size: 'normal' });
-  return position(d, place, width, STRIP);
+  const width = Math.min(presetSize(d, place).width, d.workArea.width);
+  return position(d, place, width, Math.min(STRIP, d.workArea.height));
 }
 
 // the window = island + the biggest panel, inside the work area; island and panel relative to it. Full = the work area.

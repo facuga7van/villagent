@@ -20,8 +20,12 @@ export function load(file) {
   try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return defaults(); throw e; } // only ENOENT = first run
   try {
     const p = JSON.parse(raw), d = defaults();
-    const { village, villageHeight, window, ...layout } = p.layout ?? {}; // v1 keys the overlay dropped
-    return { ...d, ...p, layout: { ...d.layout, ...layout }, ui: { ...d.ui, ...p.ui } };
+    const { village, villageHeight, window, places, display, ...layout } = p.layout ?? {}; // v1 keys the overlay dropped
+    const out = { ...d, ...p, layout: { ...d.layout, ...layout }, ui: { ...d.ui, ...p.ui } };
+    // places go through setPlace's validators: a hand-edited file never reaches setBounds as NaN
+    if (places && typeof places === 'object' && !Array.isArray(places)) for (const [k, v] of Object.entries(places)) setPlace(out, k, v);
+    out.layout.display = typeof display === 'string' && Object.hasOwn(out.layout.places, display) ? display : null;
+    return out;
   } catch {
     const bad = `${file}.bad-${Date.now()}`; // never lose user data silently
     try { fs.renameSync(file, bad); } catch { fs.copyFileSync(file, bad); } // copy if the rename is locked; throws if that fails too

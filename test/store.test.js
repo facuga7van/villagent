@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { load, save, pushRecent, newId, setPlace } from '../src/main/store.js';
+import { reconcile, islandBox, panelRect, windowRect } from '../src/main/placement.js';
 
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-')), 'aldea.json');
 
@@ -99,4 +100,31 @@ test('setPlace drops every invalid field, never stores it', () => {
   // a bad key or a non-object place stores nothing
   for (const [k, pl] of [['__proto__', { x: 1 }], ['', { x: 1 }], ['3', null], ['3', 'x']]) setPlace(d, k, pl);
   assert.deepEqual(Object.keys(d.layout.places), ['1']); assert.equal(d.layout.display, '1');
+});
+
+test('places are validated on load: a bad file never gives a NaN rect', () => {
+  const f = tmp();
+  fs.writeFileSync(f, JSON.stringify({
+    layout: {
+      display: '2',
+      places: {
+        2: { docked: 'yes', x: 'left', y: null, preset: 'huge', w: 7, h: -1, panel: { w: 'x', h: 0.5, q: 1 }, bounds: { x: 0 }, extra: 1 },
+        3: { preset: null, w: 0.5, h: 0.4, bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
+        'bad key!': { x: 1 }, 4: 'nope',
+      },
+    },
+  }).replace('"bad key!"', '"__proto__":{"x":1},"bad key!"')); // a real own __proto__ key, as JSON.parse makes it
+  const d = load(f);
+  assert.deepEqual(d.layout.places, { 2: { y: null, panel: { h: 0.5 } }, 3: { preset: null, w: 0.5, h: 0.4, bounds: { x: 0, y: 0, width: 1920, height: 1080 } } });
+  assert.equal(d.layout.display, '2');
+  const disp = { id: 2, scaleFactor: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 } };
+  const r = reconcile(d.layout, [disp], 2);
+  const island = islandBox(r.display, r.place, { minW: 360, minH: 176 }, { figureH: 18, size: 'normal' });
+  const w = windowRect(r.display, island, panelRect(r.display, island, r.place.panel).rect);
+  assert.ok([w.rect, w.island, w.panel].every((q) => Object.values(q).every(Number.isFinite)), JSON.stringify(w));
+  // places that aren't an object, and a display with no place, load as empty
+  for (const layout of [{ places: [1, 2], display: '0' }, { places: 'x', display: 5 }, { places: {}, display: '9' }]) {
+    fs.writeFileSync(f, JSON.stringify({ layout }));
+    assert.deepEqual(load(f).layout, { collapsed: false, display: null, places: {} });
+  }
 });

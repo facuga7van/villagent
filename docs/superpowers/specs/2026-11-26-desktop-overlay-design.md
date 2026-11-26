@@ -146,7 +146,7 @@ El usuario elige el tamaño; la aldea se genera para llenarlo.
 
 El generador tiene dos perfiles: **bajo** desde 176 px lógicos de alto (su mínimo) y **profundo** desde 240 (el de los mockups de 360 x 251). Normal en vertical y Grande llegan al profundo; Normal en apaisado es el bajo a propósito (un tercio de la pantalla, no la mitad); Chica puede quedar en el bajo.
 
-Un preajuste nunca queda por debajo de lo que la aldea necesita a la escala mínima legible: en una notebook de 1366x768 la caja se agranda hasta ese mínimo. Ese mínimo lo calcula el generador en el renderer y se lo informa a main cada vez que cambian los grupos o las terminales: **agregar un grupo puede agrandar la ventana.**
+Un preajuste nunca queda por debajo de lo que la aldea necesita a la escala mínima legible: en una notebook de 1366x768 la caja se agranda hasta ese mínimo. Esa escala mínima (`floorScale`) es el menor `S` con el que el aldeano mide **al menos 24 px lógicos**, aunque quede por debajo del rango de abajo (nunca por encima de su menor candidato). Así un 1920x1080 apaisado al 125 % o al 150 % deja Normal en un 35 % del alto a `S = 2` (aldeanos de 28,8 y 24 px lógicos), en vez de agrandar Chica y Normal hasta el 52 %: un tercio, no la mitad. Al 150 % Chica y Normal quedan iguales (las dos en el mínimo). Ese mínimo lo calcula el generador en el renderer y se lo informa a main cada vez que cambian los grupos o las terminales: **agregar un grupo puede agrandar la ventana.**
 
 **A medida**, de dos maneras que hacen lo mismo:
 
