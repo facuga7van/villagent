@@ -1,5 +1,6 @@
 // Groups and moves (spec §4.4). Pure: main validates with these, the renderer computes the same patch.
 import { PALETTE, BUILDINGS } from './palette.js';
+import { t as tr } from './i18n.js';
 
 const firstFree = (all, used, i) => all.find((x) => !used.has(x)) ?? all[i % all.length]; // all taken: cycle
 
@@ -10,9 +11,9 @@ export const nextOrder = (terminals, group) => Math.max(-1, ...terminals.filter(
 export function nextGroup(groups) {
   const names = new Set(groups.map((g) => g.name));
   let n = groups.length + 1;
-  while (names.has(`Grupo ${n}`)) n++;
+  while (names.has(tr('group.n', n))) n++;
   return {
-    name: `Grupo ${n}`,
+    name: tr('group.n', n), // created in the current language, then it's data
     color: firstFree(PALETTE, new Set(groups.map((g) => g.color)), groups.length),
     building: firstFree(BUILDINGS, new Set(groups.map((g) => g.building)), groups.length),
     order: Math.max(-1, ...groups.map((g) => g.order ?? 0)) + 1,
@@ -21,9 +22,9 @@ export function nextGroup(groups) {
 
 // why a group can't go, or null. Only an empty group, never the last one
 export function deleteGroupError(data, id) {
-  if (!data.groups.some((g) => g.id === id)) return `grupo no existe: ${id}`;
-  if (data.groups.length < 2) return 'no se puede borrar el último grupo';
-  if (data.terminals.some((t) => t.group === id)) return 'el grupo tiene terminales: solo se borra vacío';
+  if (!data.groups.some((g) => g.id === id)) return tr('err.noGroup', id);
+  if (data.groups.length < 2) return tr('err.lastGroup');
+  if (data.terminals.some((t) => t.group === id)) return tr('err.groupNotEmpty');
   return null;
 }
 

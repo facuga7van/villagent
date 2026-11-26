@@ -3,6 +3,7 @@ import { svg, stateOf, stateWord, clampVillage } from './glyphs.js';
 import { label } from '../shared/order.js';
 import * as strip from './strip.js';
 import * as scene from './scene/scene.js';
+import { t as tr } from '../shared/i18n.js';
 
 const body = document.body;
 const bar = document.getElementById('titlebar');
@@ -54,9 +55,9 @@ function buildBar() {
   tb.state.append(tb.glyph, tb.word);
   tb.note = span('tb-note');
   tb.mute = span('tb-mute');
-  tb.mute.title = 'silenciado · Ctrl+Shift+M';
+  tb.mute.title = tr('tb.muted');
   tb.mute.append(svg('mute'));
-  bar.replaceChildren(span('tb-none', 'sin terminal activa'), tb.group, span('sep', '·'), tb.label, span('sep', '·'), tb.cwd,
+  bar.replaceChildren(span('tb-none', tr('tb.none')), tb.group, span('sep', '·'), tb.label, span('sep', '·'), tb.cwd,
     span('sep', '·'), tb.state, span('tb-fill'), tb.note, tb.mute);
 }
 

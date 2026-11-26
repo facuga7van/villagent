@@ -13,6 +13,7 @@ import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
 import { pendingCount } from '../shared/signals.js';
 import { runAuto, sceneSeed } from './auto.js';
+import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
@@ -21,6 +22,10 @@ const DEBUG = process.env.ALDEA_DEBUG === '1';
 const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
 // AUTO scene phase (the visual review gate): boots on a fixed village of 4 groups and 9 shells
 const SCENE = AUTO && process.env.ALDEA_AUTO_PHASE === 'scene';
+// AUTO English phase: boots on { ui: { language: 'en' } }, so the setting (not the pin) decides the language
+const EN = AUTO && process.env.ALDEA_AUTO_PHASE === 'en';
+// AUTO pins the language (the driver's text asserts are Spanish): ALDEA_LANG, else es; the English phase never pins
+const LANG_PIN = AUTO && !EN ? process.env.ALDEA_LANG || 'es' : null;
 
 // ---- synchronous top-level setup (before any await) ----
 // AUTO: temp userData so the real aldea.json is untouched. Before the lock: the lock is per userData.
@@ -59,7 +64,7 @@ const clip = AUTO
 let data;              // aldea.json contents
 const live = new Map(); // id -> reducer record, one per terminal (dormido until woken)
 const spawned = new Map(); // id -> { nonce, resumed, started }: the live spawn of each PTY
-let win = null, hook = null, pending = 0, saveTimer = null, closing = false;
+let win = null, hook = null, pending = 0, saveTimer = null, closing = false, lang = 'es';
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
@@ -146,27 +151,28 @@ const snapshot = () => ({
   states: [...live.values()].map(withAlive),
   build: Number(os.release().split('.')[2]) || 0, // the sandboxed preload can't require('os')
   auto: AUTO, // the renderer never plays a sound in AUTO
+  lang, // resolved at boot: ui.language over the system locale
 });
 
 function wake(id, cols, rows) {
   const t = term(id);
-  if (!t) return { error: `no existe: ${id}` };
+  if (!t) return { error: tr('err.noTerm', id) };
   if (ptys.has(id)) return { ok: true };
   return spawnTerm(t, cols, rows, t.kind === 'claude' ? t.sessionId : null);
 }
 
 function restart(id, cols, rows) {
   const t = term(id);
-  if (!t) return { error: `no existe: ${id}` };
+  if (!t) return { error: tr('err.noTerm', id) };
   ptys.kill(id); spawned.delete(id);
   t.sessionId = null; scheduleSave();
   return spawnTerm(t, cols, rows, null);
 }
 
 function create({ group, cwd, kind } = {}, cols, rows) {
-  if (!data.groups.some((g) => g.id === group)) return { error: `grupo no existe: ${group}` };
-  if (kind !== 'claude' && kind !== 'shell') return { error: `tipo inválido: ${kind}` };
-  if (typeof cwd !== 'string' || !cwd) return { error: 'falta la carpeta' };
+  if (!data.groups.some((g) => g.id === group)) return { error: tr('err.noGroup', group) };
+  if (kind !== 'claude' && kind !== 'shell') return { error: tr('err.badKind', kind) };
+  if (typeof cwd !== 'string' || !cwd) return { error: tr('err.noCwd') };
   const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), kind, cwd, label: null, sessionId: null };
   data = pushRecent(data, cwd);
   data.terminals.push(t);
@@ -178,7 +184,7 @@ function create({ group, cwd, kind } = {}, cols, rows) {
 }
 
 function close(id) {
-  if (!term(id)) return { error: `no existe: ${id}` };
+  if (!term(id)) return { error: tr('err.noTerm', id) };
   ptys.kill(id); spawned.delete(id);
   data.terminals = data.terminals.filter((t) => t.id !== id);
   live.delete(id);
@@ -249,7 +255,7 @@ ipcMain.on('badge', (_e, dataUrl, dataUrl2x) => {
   const isImg = (u) => typeof u === 'string' && u.startsWith('data:image/');
   if (!isImg(dataUrl)) { win.setOverlayIcon(null, ''); return; }
   const hi = isImg(dataUrl2x) && screen.getDisplayMatching(win.getBounds()).scaleFactor >= 2;
-  win.setOverlayIcon(nativeImage.createFromDataURL(hi ? dataUrl2x : dataUrl), `${pending} pendientes`);
+  win.setOverlayIcon(nativeImage.createFromDataURL(hi ? dataUrl2x : dataUrl), tr('pending.count', pending));
 });
 
 // ---- window ----
@@ -281,7 +287,7 @@ function createWindow() {
   });
   win.on('close', (e) => {
     if (!closing && !AUTO && [...live.values()].some((s) => s.state === 'working')) {
-      const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: ['Cerrar', 'Cancelar'], defaultId: 1, cancelId: 1, message: 'Hay terminales trabajando. ¿Cerrar igual?' });
+      const r = dialog.showMessageBoxSync(win, { type: 'question', buttons: [tr('close.ok'), tr('close.cancel')], defaultId: 1, cancelId: 1, message: tr('close.busy') });
       if (r === 1) { e.preventDefault(); return; }
     }
     closing = true;
@@ -323,7 +329,13 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false)); // no camera, mic, notifications...
   if (PHASE2) fs.copyFileSync(path.join(LOGDIR, 'seed-phase2.json'), FILE); // missing = phase 1 didn't run with this ALDEA_LOGDIR
   if (SCENE) save(FILE, sceneSeed());
+  if (EN) save(FILE, { ui: { language: 'en' } });
+  // the first run's group is named in the system language ('auto' = the default); then the saved setting wins
+  const pickLang = (setting) => { lang = LANG_PIN || resolveLang(setting, app.getLocale()); setLang(lang); };
+  pickLang('auto');
   data = load(FILE);
+  pickLang(data.ui.language);
+  log(`lang ${lang} locale=${app.getLocale()} setting=${data.ui.language}`);
   for (const t of data.terminals) live.set(t.id, record(t));
   hook = await startHookServer(onEvent);
   log(`boot pid=${process.pid} hookport=${hook.port} userData=${USER}`);
@@ -331,6 +343,6 @@ app.whenReady().then(async () => {
 }).catch((e) => {
   // a failed boot must not leave an invisible process holding the single-instance lock
   logErr(`boot-error ${e.stack}`);
-  if (!AUTO) dialog.showErrorBox('Aldea no pudo arrancar', String(e.message));
+  if (!AUTO) dialog.showErrorBox(tr('boot.failed'), String(e.message));
   app.exit(1);
 });

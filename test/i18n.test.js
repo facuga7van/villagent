@@ -1,0 +1,71 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { setLang, t, has, resolveLang, TABLE } from '../src/shared/i18n.js';
+import { build } from '../src/main/menus.js';
+import { PALETTE, GLYPH } from '../src/shared/palette.js';
+
+test('placeholders, plural pair, missing key returns the input', () => {
+  setLang('es');
+  assert.equal(t('err.noTerm', 't9'), 'no existe: t9');
+  assert.equal(t('pending.count', 1), '1 pendiente');
+  assert.equal(t('pending.count', 3), '3 pendientes');
+  assert.equal(t('no such key'), 'no such key');
+  assert.equal(t('toString'), 'toString'); // never a prototype key
+  setLang('en');
+  assert.equal(t('err.noTerm', 't9'), 'no such terminal: t9');
+  assert.equal(t('pending.count', 1), '1 pending');
+  setLang('xx'); // unknown: unchanged
+  assert.equal(t('menu.close'), 'Close');
+  setLang('es');
+});
+
+test('resolveLang: auto follows the system, a setting wins', () => {
+  assert.equal(resolveLang('auto', 'es-AR'), 'es');
+  assert.equal(resolveLang('auto', 'de-DE'), 'en');
+  assert.equal(resolveLang('en', 'es-AR'), 'en');
+  assert.equal(resolveLang('es', 'en-US'), 'es');
+  assert.equal(resolveLang(undefined, 'es'), 'es');
+  assert.equal(resolveLang('auto', ''), 'en');
+});
+
+test('every key of es exists in en and the reverse, same shape', () => {
+  assert.deepEqual(Object.keys(TABLE.es).sort(), Object.keys(TABLE.en).sort());
+  for (const k of Object.keys(TABLE.es)) assert.equal(Array.isArray(TABLE.es[k]), Array.isArray(TABLE.en[k]), k);
+});
+
+// every literal tr('key') in src/ and every state word is a key in both languages (replaces any grep for accents)
+test('every key used in src/ exists in both languages', () => {
+  const files = fs.readdirSync('src', { recursive: true }).filter((f) => f.endsWith('.js'));
+  const used = new Set(files.flatMap((f) => [...fs.readFileSync(path.join('src', f), 'utf8').matchAll(/\btr\(\s*'([^']+)'/g)].map((m) => m[1])));
+  for (const s of Object.keys(GLYPH)) used.add(`state.${s}`);
+  assert.ok(used.size > 30, `only ${used.size} keys found`);
+  for (const k of used) assert.ok(has(k, 'es') && has(k, 'en'), k);
+});
+
+test('every menus.build label is a table key in both languages (data labels aside)', () => {
+  const data = (o = {}) => ({
+    groups: [{ id: 'g1', name: 'Personal', color: PALETTE[0], order: 0 }, { id: 'g2', name: 'A&B', color: PALETTE[1], order: 1 }],
+    terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'D:/code/x' }],
+    layout: { village: 'bottom' }, ui: { muted: false, recentCwds: ['D:/r&d'] }, ...o,
+  });
+  const DATA = new Set(['A&&B', 'Personal', 'D:/r&&d']); // group names and cwds: data, never translated
+  const cases = [['grass', null, data()], ['grass', null, data({ layout: { village: 'top' }, ui: { muted: true, recentCwds: [] } })],
+    ['group', 'g1', data()], ['group', 'g2', data()], ['terminal', 't1', data()]];
+  for (const lang of ['es', 'en']) {
+    setLang(lang);
+    const walk = (items) => {
+      for (const it of items) {
+        if (it.type === 'separator') continue;
+        if (it.key) { assert.ok(has(it.key, 'es') && has(it.key, 'en'), it.key); assert.equal(it.label, t(it.key)); }
+        else assert.ok(DATA.has(it.label), `hardcoded label: ${it.label}`);
+        if (it.submenu) walk(it.submenu);
+      }
+    };
+    for (const [target, id, d] of cases) walk(build(target, id, d, 'C:/Users/me'));
+  }
+  setLang('en');
+  assert.equal(build('grass', null, data(), '')[0].label, 'New group');
+  setLang('es');
+});

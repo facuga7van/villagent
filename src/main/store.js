@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import { PALETTE } from '../shared/palette.js';
+import { t as tr } from '../shared/i18n.js';
 
 const defaults = () => ({
   version: 1,
-  groups: [{ id: 'g1', name: 'Personal', color: PALETTE[0], building: 'granja', order: 0 }],
+  // the first group's name is created in the current language, then it's data
+  groups: [{ id: 'g1', name: tr('group.first'), color: PALETTE[0], building: 'granja', order: 0 }],
   terminals: [],
   layout: { village: 'bottom', villageHeight: 0.3, collapsed: false, window: null },
-  ui: { active: null, muted: false, motion: true, fontSize: 14, recentCwds: [] },
+  ui: { active: null, muted: false, motion: true, fontSize: 14, recentCwds: [], language: 'auto' },
 });
 
 export function load(file) {

@@ -3,31 +3,33 @@
 import { PALETTE } from '../shared/palette.js';
 import { ordered } from '../shared/order.js';
 import { deleteGroupError } from '../shared/groups.js';
+import { t as tr } from '../shared/i18n.js';
 
-const COLOR_NAMES = ['Naranja', 'Celeste', 'Verde', 'Amarillo', 'Azul', 'Bermellón', 'Rosa', 'Gris']; // PALETTE order
+// a table item: `key` is the i18n key, `label` its text in the current language (data items carry no key)
+const item = (key, o = {}) => ({ key, label: tr(key), ...o });
 const amp = (s) => s.replaceAll('&', '&&'); // Windows menus read a single & as a mnemonic
 const sep = { type: 'separator' };
-const sub = (label, items) => ({ label, ...(items.length ? { submenu: items } : { enabled: false }) });
+const sub = (key, items) => item(key, items.length ? { submenu: items } : { enabled: false });
 
 export function build(target, id, data, home) {
   if (target === 'grass') return [
-    { label: 'Nuevo grupo', action: 'newGroup' },
-    data.layout.village === 'top' ? { label: 'Aldea abajo', action: 'village', value: 'bottom' } : { label: 'Aldea arriba', action: 'village', value: 'top' },
-    { label: data.ui.muted ? 'Activar sonido' : 'Silenciar', action: 'mute' },
+    item('menu.newGroup', { action: 'newGroup' }),
+    data.layout.village === 'top' ? item('menu.villageBottom', { action: 'village', value: 'bottom' }) : item('menu.villageTop', { action: 'village', value: 'top' }),
+    item(data.ui.muted ? 'menu.unmute' : 'menu.mute', { action: 'mute' }),
   ];
   if (target === 'group') {
     const g = data.groups.find((x) => x.id === id);
     if (!g) return null;
     const last = ordered(data.groups, data.terminals).filter((t) => t.group === id).at(-1);
     return [
-      { label: 'Nuevo claude acá…', action: 'newClaude' },
-      sub('Recientes', data.ui.recentCwds.map((cwd) => ({ label: amp(cwd), action: 'recent', value: cwd }))),
-      { label: 'Nueva shell', action: 'newShell', value: last?.cwd ?? home }, // ponytail: "last used" = the group's last terminal; a timestamp if that feels wrong
+      item('menu.newClaude', { action: 'newClaude' }),
+      sub('menu.recent', data.ui.recentCwds.map((cwd) => ({ label: amp(cwd), action: 'recent', value: cwd }))),
+      item('menu.newShell', { action: 'newShell', value: last?.cwd ?? home }), // ponytail: "last used" = the group's last terminal; a timestamp if that feels wrong
       sep,
-      { label: 'Renombrar', action: 'renameGroup' },
-      { label: 'Color', submenu: PALETTE.map((c, i) => ({ label: COLOR_NAMES[i], type: 'radio', checked: c === g.color, action: 'color', value: c })) },
+      item('menu.rename', { action: 'renameGroup' }),
+      item('menu.color', { submenu: PALETTE.map((c, i) => item(`color.${i}`, { type: 'radio', checked: c === g.color, action: 'color', value: c })) }),
       sep,
-      { label: 'Eliminar grupo', action: 'deleteGroup', enabled: !deleteGroupError(data, id) },
+      item('menu.deleteGroup', { action: 'deleteGroup', enabled: !deleteGroupError(data, id) }),
     ];
   }
   if (target === 'terminal') {
@@ -35,11 +37,11 @@ export function build(target, id, data, home) {
     if (!t) return null;
     const others = [...data.groups].sort((a, b) => a.order - b.order).filter((g) => g.id !== t.group);
     return [
-      { label: 'Renombrar', action: 'rename' },
-      sub('Mover a', others.map((g) => ({ label: amp(g.name), action: 'move', value: g.id }))),
+      item('menu.rename', { action: 'rename' }),
+      sub('menu.moveTo', others.map((g) => ({ label: amp(g.name), action: 'move', value: g.id }))),
       sep,
-      { label: 'Reiniciar', action: 'restart' },
-      { label: 'Cerrar', action: 'close' },
+      item('menu.restart', { action: 'restart' }),
+      item('menu.close', { action: 'close' }),
     ];
   }
   return null;
@@ -60,7 +62,7 @@ export function pick(items, want) {
 export async function popup(win, items, x, y) {
   const { Menu } = await import('electron'); // lazy: build() and pick() stay importable from node:test
   return new Promise((resolve) => {
-    const tpl = (list) => list.map(({ action, value, submenu, ...it }) => ({
+    const tpl = (list) => list.map(({ action, value, submenu, key, ...it }) => ({
       ...it, ...(submenu && { submenu: tpl(submenu) }), ...(action && { click: () => resolve({ action, value }) }),
     }));
     const at = Number.isInteger(x) && Number.isInteger(y) ? { x, y } : {};

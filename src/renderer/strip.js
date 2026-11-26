@@ -2,6 +2,7 @@
 // Marks are reused by id: a state change touches ONE mark, a full pass only moves/updates nodes (no innerHTML).
 import { svg, stateOf, markTitle } from './glyphs.js';
 import { label, numberOf } from '../shared/order.js';
+import { t as tr } from '../shared/i18n.js';
 
 const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
@@ -77,7 +78,7 @@ function count() {
   const { list, states } = M();
   const n = list.filter((t) => states[t.id]?.state === 'attn' || states[t.id]?.state === 'listo').length;
   pend.firstChild.textContent = n;
-  pend.lastChild.textContent = n === 1 ? 'pendiente' : 'pendientes';
+  pend.lastChild.textContent = tr('pending', n);
   pend.classList.toggle('some', n > 0);
-  pend.title = n ? 'ir al próximo · Ctrl+Shift+A' : '';
+  pend.title = n ? tr('pending.next') : '';
 }

@@ -1,6 +1,7 @@
 // Pure villager state machine. Spec §5 "Reducer". Returns the same object when nothing changes.
-// the spawnError message for a --resume that died before any SessionStart (main sets it, the renderer and driver read it)
-export const RESUME_FAILED = 'no se pudo retomar la sesión';
+// the spawnError code for a --resume that died before any SessionStart (main sets it, the renderer and driver compare
+// it by identity; the chrome shows t(error), so it's also the i18n key)
+export const RESUME_FAILED = 'resume-failed';
 
 const ATTN_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode']);
 const ATTN_NOTIF = new Set(['agent_needs_input', 'elicitation_dialog']);

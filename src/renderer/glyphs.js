@@ -1,3 +1,5 @@
+import { t as tr } from '../shared/i18n.js';
+
 // Pixel-art glyphs on ONE integer grid (1 sprite px = --px CSS px), plus the chrome's words. Pure except svg().
 // '#' = a pixel in currentColor. Every glyph is 7x7 with 1 px strokes; attn is the only filled one (most urgent).
 export const SPRITES = {
@@ -11,12 +13,12 @@ export const SPRITES = {
   mute: ['...#.....', '..##.....', '####.#.#.', '####..#..', '####.#.#.', '..##.....', '...#.....'],
 };
 
-const WORD = { attn: 'te necesita', listo: 'listo', working: 'trabajando', idle: 'libre', dormido: 'dormido', error: 'error' };
+const STATES = new Set(['attn', 'listo', 'working', 'idle', 'dormido', 'error']); // words: the i18n table's state.*
 
-export const stateOf = (s) => (s && WORD[s.state] ? s.state : 'dormido'); // unknown yet = no PTY
-export const stateWord = (s) => WORD[stateOf(s)] + (s?.state === 'working' && s.tool ? ` ${s.tool}` : '');
+export const stateOf = (s) => (s && STATES.has(s.state) ? s.state : 'dormido'); // unknown yet = no PTY
+export const stateWord = (s) => tr(`state.${stateOf(s)}`) + (s?.state === 'working' && s.tool ? ` ${s.tool}` : '');
 // tooltip: the error message only lives here and in the terminal area (spec §5 Errores)
-export const markTitle = (group, label, s) => [group, label, stateWord(s) + (s?.state === 'error' && s.error ? `: ${s.error}` : '')].join(' · ');
+export const markTitle = (group, label, s) => [group, label, stateWord(s) + (s?.state === 'error' && s.error ? `: ${tr(s.error)}` : '')].join(' · ');
 
 // village height in px: 28 (just the strip) .. 60% of the window
 export const clampVillage = (h, winH) => Math.round(Math.min(Math.max(h, 28), winH * 0.6));

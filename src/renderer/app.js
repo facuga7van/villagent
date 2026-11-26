@@ -19,11 +19,9 @@ import * as sound from './sound.js';
 import * as badge from './badge.js';
 import * as menu from './menu.js';
 import * as scene from './scene/scene.js';
+import { setLang, t as tr } from '../shared/i18n.js';
 
 const api = window.api;
-const HINT = 'Ctrl+Shift+O: nueva terminal · click derecho en la aldea: grupos';
-const PICK = 'Ctrl+1..9: ir a una terminal · Ctrl+Shift+O: nueva terminal';
-const NOT_RESUMED = 'no se pudo retomar la conversación · sesión nueva';
 const msgEl = document.querySelector('#msg span');
 
 let snap = null, list = [], flash = null, auto = false;
@@ -50,13 +48,13 @@ function showMsg(text, isError) {
 // one line in the terminal area: a failed action, the active terminal's spawn error (and what to do), or the first-run hint
 function renderMsg() {
   const id = T.active(), s = states[id];
-  if (flash) return showMsg(flash, true);
+  if (flash) return showMsg(tr(flash), true); // main's errors come translated; a code (or a raw message) goes through t
   if (s?.state === 'error' && !s.alive) {
     // go() on it: a fresh restart for a failed resume, else a wake that retries (goId)
-    const n = numberOf(list, id), what = s.error === RESUME_FAILED ? 'empieza de cero' : 'reintenta';
-    return showMsg(`${s.error} · ${n ? `Ctrl+${n}` : 'click en su aldeano'} ${what} · Ctrl+Shift+W cierra`, true);
+    const n = numberOf(list, id), how = n ? tr('err.byKey', n) : tr('err.byClick');
+    return showMsg(`${tr(s.error)} · ${s.error === RESUME_FAILED ? tr('err.fresh', how) : tr('err.retry', how)} · ${tr('err.close')}`, true);
   }
-  showMsg(id ? '' : snap.terminals.length ? PICK : HINT, false);
+  showMsg(id ? '' : snap.terminals.length ? tr('hint.pick') : tr('hint.first'), false);
 }
 
 async function goId(id) {
@@ -76,7 +74,7 @@ async function goId(id) {
     const fresh = s?.state === 'error' && s.error === RESUME_FAILED;
     const r = await api.invoke(fresh ? 'restart' : 'wake', id, cols, rows);
     if (r?.error && states[id]?.state !== 'error') flash = r.error;
-    else if (fresh && r?.ok) { T.view(id)?.term.reset(); layout.note(NOT_RESUMED, id); } // like choose.restart; the notice makes it visible
+    else if (fresh && r?.ok) { T.view(id)?.term.reset(); layout.note(tr('notice.notResumed'), id); } // like choose.restart; the notice makes it visible
   } finally { waking.delete(id); }
 }
 
@@ -112,7 +110,7 @@ async function setItems(kind, changes) {
 }
 
 // killing a working terminal asks first (close, restart)
-const stopOk = (id, verb) => states[id]?.state !== 'working' || window.confirm(`Esta terminal está trabajando. ¿${verb} igual?`);
+const stopOk = (id, question) => states[id]?.state !== 'working' || window.confirm(question);
 
 // a context-menu choice -> what it does. id = the group or terminal the menu was opened on
 const choose = {
@@ -137,7 +135,7 @@ const choose = {
   move: (id, g) => setItems('terminals', moveTo(snap.terminals, id, g)),
   restart: async (id) => {
     const t = snap.terminals.find((x) => x.id === id);
-    if (!t || !stopOk(id, 'Reiniciarla')) return;
+    if (!t || !stopOk(id, tr('confirm.restart'))) return;
     const v = T.ensureView(id, t.kind); // a view before the first byte: data without a view is dropped
     const { cols, rows } = T.size();
     const r = await api.invoke('restart', id, cols, rows);
@@ -162,7 +160,7 @@ const raw = {
   },
   create,
   close: async (id = T.active()) => {
-    if (!id || !stopOk(id, 'Cerrarla')) return;
+    if (!id || !stopOk(id, tr('confirm.close'))) return;
     await api.invoke('close', id); // the view goes away on 'removed'
   },
   toggleCollapse: () => set('layout', { collapsed: !snap.layout.collapsed }),
@@ -260,6 +258,7 @@ window.addEventListener('focus', () => { if (!menu.renaming()) T.focusActive(); 
 try {
   const boot = await api.invoke('snapshot');
   auto = !!boot.auto;
+  setLang(boot.lang); // before anything renders a word
   T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run });
   for (const r of boot.states) states[r.id] = r;
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui };
@@ -269,7 +268,7 @@ try {
   if (boot.ui.active) await actions.goId(boot.ui.active); else changed();
 } catch (e) {
   console.error(e);
-  showMsg(`Aldea no pudo arrancar: ${e.message}`, true);
+  showMsg(`${tr('boot.failed')}: ${e.message}`, true);
 } finally {
   bootDone();
   if (!auto) delete window.__t; // test hooks exist only for the AUTO driver

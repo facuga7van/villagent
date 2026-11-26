@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import pty from 'node-pty';
+import { t as tr } from '../shared/i18n.js';
 
 // Consomni terminals.ts:27-67: fresh PATH from the registry (the inherited one can be stale).
 function regPath(key) {
@@ -62,14 +63,14 @@ export function createPtyManager({ send, onExit, onInput, log }) {
   }
 
   function spawn(id, { kind, cwd, cols, rows, settingsPath, resumeId }) {
-    if (terms.has(id)) return { error: `ya está viva: ${id}` };
-    if (!cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) return { error: `carpeta no existe: ${cwd}` };
+    if (terms.has(id)) return { error: tr('err.alive', id) };
+    if (!cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) return { error: tr('err.noFolder', cwd) };
     if (!validSize(cols, rows)) { cols = 80; rows = 24; }
     const env = buildEnv(process.env, freshPath(), id);
     let file, args = [];
     if (kind === 'claude') {
       file = which(env.Path, 'claude.exe');
-      if (!file) return { error: which(env.Path, 'claude.cmd') ? 'solo está claude.cmd (npm): hace falta el binario nativo, corré `claude install`' : 'claude.exe no está en el PATH' };
+      if (!file) return { error: which(env.Path, 'claude.cmd') ? tr('err.claudeCmd') : tr('err.noClaude') };
       args = ['--settings', settingsPath, ...(resumeId ? ['--resume', resumeId] : [])];
       // test-only extra args; {id} -> terminal id. Unset = --permission-mode default: Facu's global defaultMode is
       // auto, which never asks, so the driver could never raise attn

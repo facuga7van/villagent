@@ -42,6 +42,10 @@
 //   and at a true 1440x2560 through an offscreen window of the same app; collapsed, 1440x883, village on top) go to
 //   the log dir: the visual gate is a person looking at them.
 //
+// English phase (ALDEA_AUTO_PHASE=en; main boots on { ui: { language: 'en' } } and doesn't pin the language):
+//   en-chrome (snapshot lang, first-run hint, empty title bar, strip count word), en-menus (grass and group labels
+//   through main's menus.build), en-state-word (a shell's title bar word).
+//
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
 //
 // Manual checks for Facu (they need the real window focus, which AUTO never takes):
@@ -50,7 +54,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { clipboard, nativeImage, screen } from 'electron';
+import os from 'node:os';
 import { RESUME_FAILED } from '../shared/reducer.js';
+import * as menus from './menus.js';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
 // screenshots go to the log dir; docs/screens/ only when asked (ALDEA_SCREENS=1), so a plain run leaves git clean
@@ -59,6 +65,7 @@ const WATCHDOG_MS = 8 * 60 * 1000;
 const TRUST = /trust (the files in )?this folder|Do you trust|Yes, proceed|Yes, I trust/i; // Claude's folder-trust dialog
 const PHASE2 = process.env.ALDEA_AUTO_PHASE === '2';
 const SCENE = process.env.ALDEA_AUTO_PHASE === 'scene';
+const EN = process.env.ALDEA_AUTO_PHASE === 'en';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
@@ -486,7 +493,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
     const e = stateIn(await fromMain(), tf) ?? {};
     const sprite = await js(`!!document.querySelector('#msg .g-error')`); // the pixel x, not a text one
     const line = await msgText(), tip = await js(`document.querySelector('.mark[data-id="${tf}"]').title`);
-    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line === `${RESUME_FAILED} · Ctrl+3 empieza de cero · Ctrl+Shift+W cierra` && sprite && tip.endsWith(`error: ${RESUME_FAILED}`) && (await focusOk()),
+    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line === 'no se pudo retomar la sesión · Ctrl+3 empieza de cero · Ctrl+Shift+W cierra' && sprite && tip.endsWith('error: no se pudo retomar la sesión') && (await focusOk()),
       'resume-failed', { sprite, state: `${e.state}${e.alive ? '+' : ''}`, error: e.error, line, tip, focus: await focusOk() });
     await shot('error', 'chunk2');
 
@@ -525,6 +532,26 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
 
 
   // ---- scene phase (ALDEA_AUTO_PHASE=scene): the village, its input, its loop, its cost, and the review shots ----
+  // the language comes from ui.language, not the system locale and not a pin
+  async function phaseEn() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(500);
+    const s = await fromMain(), hint = await msgText();
+    const none = await js(`document.querySelector('#titlebar .tb-none')?.textContent ?? null`);
+    const pend = await js(`document.querySelector('#strip .pend .w')?.textContent ?? null`);
+    check(s.lang === 'en' && s.ui.language === 'en' && hint === 'Ctrl+Shift+O: new terminal · right-click the village: groups' && none === 'no active terminal' && pend === 'pending',
+      'en-chrome', { lang: s.lang, setting: s.ui.language, hint, none, pend });
+    const labels = (target, id) => menus.build(target, id, s, os.homedir()).map((i) => i.label ?? '-');
+    const grass = labels('grass', null), group = labels('group', s.groups[0].id);
+    check(q(grass) === q(['New group', 'Village on top', 'Mute']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { grass, group });
+    const r = await js(`__t.create({ group: ${q(s.groups[0].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
+    const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
+      ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
+    check(!!r?.terminal && word === 'idle', 'en-state-word', { created: !!r?.terminal, word });
+    completed = true;
+  }
+
   async function phaseScene() {
     const { app } = await import('electron');
     await waitFor('!!window.__t', 20000);
@@ -684,7 +711,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue }) {
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : PHASE2 ? phase2 : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : PHASE2 ? phase2 : EN ? phaseEn : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
