@@ -35,7 +35,7 @@ Jerarquía de lectura: `!`, `✓`, aldeanos, edificios y nombres, suelo.
 
 ```js
 layout(groups, counts, w, h, seed, measure, opts)
-  -> { profile, ground, objects, walkAreas, lots, labels, minHeight, minWidth, offset }
+  -> { profile, ground, paths, objects, pens, walkAreas, lots, labels, minHeight, minWidth, offset }
 ```
 
 `opts.full` (modo ventana, pantalla completa): la isla pasa a ser **tierra firme**: el pasto cubre todo `w x h`, sin acantilado y sin un solo píxel transparente. La aldea es la misma.
@@ -45,11 +45,11 @@ Pura. `measure.size(name) -> { w, h, foot, footprint }` y `measure.text(s) -> px
 | Campo | Forma | Notas |
 |---|---|---|
 | `ground.island` | `{ x0, yb, cell: 16, top: [n…], bottom: [n…], cliffRows }` | La silueta: por cada columna de 16 px, cuántas celdas le faltan arriba y abajo. La escena arma el pasto, los bordes y el acantilado con eso. Todo lo de afuera es transparente y deja pasar los clicks |
-| `ground.paths` | `[{ id, x, y, w, h, end: { kind, ref } }]` | Rectángulos de tierra. `end.kind`: `door`, `gate`, `edge`, `path`. El borde de pasto se pone en cada lado que no toca más tierra |
+| `paths` | `[{ id, x, y, w, h, far, end: { kind, ref } }]` | Rectángulos de tierra. `end.kind`: `door`, `gate`, `edge`, `path`. El borde de pasto se pone en cada lado que no toca más tierra |
 | `ground.decals` | `[{ name, x, y }]` | Tierra de cultivo y manchas de pasto. Planos, sin huella |
 | `objects` | `[{ name, x, y, flip, lift?, anim?, group?, footprint }]` | `x, y` = pie y **clave del orden por Y**: se mezclan con los aldeanos, que pasan por delante y por detrás. `footprint { x, y, w, h }`: la base en el suelo, distinta del sprite. `lift`: se dibuja más arriba que su pie (chimenea, aspas, humo). `anim: { fps, when? }` |
 | `walkAreas` | `{ [groupId]: { rects: [{x,y,w,h}], spots: [{ x, y, side, kind }] } }` | La **región** del lote como unión de rectángulos, y sus **puestos de trabajo** (§5.5) |
-| `lots` | `[{ group, x, w, tier, level, buildings: [{ name, x, y, door: { side, x, y }, apron }], sleep: [{x,y,facing}], pens: [{ x, y, w, h, kind }] }]` | `door.side`: `front`, `back`, `left`, `right`. `apron`: el umbral, siempre libre |
+| `lots` | `[{ group, x, w, tier, level, buildings: [{ name, x, y, door: { side, x, y }, apron }], sleep: [{x,y,facing}], pens: [{ x, y, w, h, kind }] }]` | `door.side`: `front` o `back` (no hay vistas de costado). `apron`: el umbral, siempre libre |
 | `labels` | `[{ group, x, y, w, h, name }]` | Sobre el techo del edificio principal |
 | `minHeight`, `minWidth` | px | Por debajo, la escena baja la escala. `minWidth` es un agregado propuesto |
 
