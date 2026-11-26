@@ -6,7 +6,8 @@ Mockups (sprites reales del pack, ubicados a mano con las reglas de este documen
 
 | Archivo en `docs/research/village-mock/` | Qué es |
 |---|---|
-| `aldea-village-mockup-short.png` | **Perfil bajo**: isla de 360x176 a 3x. Todo al fondo, corrales de 2 filas, una fila de acantilado |
+| `aldea-shallow2-360x176.png`, `-537x182.png`, `-288x176.png` | **Perfil bajo, con profundidad** (el vigente): la calle por el medio y los barrios en zigzag. 537x182 es el Normal apaisado real; 288 es una pantalla angosta |
+| `aldea-village-mockup-short.png` | Perfil bajo, primera versión (todo al fondo). **Reemplazada**: se leía como un pasillo |
 | `aldea-village-mockup-1080.png` | Isla de 360x251 lógicos a 3x, sobre un escritorio oscuro con barra de tareas |
 | `aldea-village-mockup-1440.png` | La misma a 4x |
 | `aldea-village-mockup-tall.png` | Isla de 360x326 a 3x: más fondo, más bosque, el molino |
@@ -14,7 +15,7 @@ Mockups (sprites reales del pack, ubicados a mano con las reglas de este documen
 | `…-alpha.png` (uno por cada uno) | La isla sola, PNG con transparencia real |
 | `…-debug.png` (uno por cada uno) | Huellas en rojo, umbrales de puerta en amarillo, red de caminos en azul, regiones de caminata en verde, corrales en magenta |
 
-Scripts, en la misma carpeta: `scene4.py` (perfil hondo; `--all` rehace los cuatro) y `scene5.py` (perfil bajo). PIL, vecino más cercano; leen el pack de `assets/sunnyside/` (fuera del repo). Arma la escena, corre los invariantes y sale con error si alguno falla. Es referencia de reglas y coordenadas, no código de producto.
+Scripts, en la misma carpeta: `scene4.py` (perfil hondo; `--all` rehace los cuatro) , `scene6.py` (perfil bajo vigente) y `scene5.py` (el reemplazado). PIL, vecino más cercano; leen el pack de `assets/sunnyside/` (fuera del repo). Arma la escena, corre los invariantes y sale con error si alguno falla. Es referencia de reglas y coordenadas, no código de producto.
 
 Decisiones de Facu ya incorporadas: aldeanos de costado; recolor de techos OK; **variedad de casas**; Bash = MINING + yunque; la tira va arriba de la escena; carteles sobre el techo; el `!` es el marcador más grande; números en placa oscura; molino = aspas sobre una casita; la casa grande a dos aguas queda para v2; todos los animales, en corrales; techo de Westock más apagado; **la aldea es una isla flotante** sobre el escritorio; **profundidad real**, no un pasillo.
 
@@ -170,14 +171,28 @@ No hay layout en franja. Según el alto lógico (ya redondeado al escalón de 16
 | Perfil | Alto | Pasto | Qué cambia |
 |---|---|---|---|
 | **Hondo** (`deep`) | 240 o más | 192 o más | Edificios de los dos lados de la calle. Tres profundidades al fondo (pie a 14, 18 o 26 px de la calle) y dos adelante (60 o 76). Corrales de 3-4 filas. Acantilado de 2 filas. Mockups 1080, tall y wide |
-| **Bajo** (`shallow`) | 176 a 239 | 144 | **Todos los edificios al fondo**, en dos profundidades (principal a 14, el resto a 18). Los que la estampa tenía adelante pasan al fondo al lado del principal, o no se dibujan si el lote no da. Frente de 46 px: corrales de 2 filas con su ramal, huerta de 2 filas, puestos. Acantilado de 1 fila. Casi sin bosque: no hay franja detrás de las casas, solo árboles en los huecos y las esquinas del borde. Mockup short |
+| **Bajo** (`shallow`) | 176 a 239 | 144 | **Zigzag.** La calle pasa por el medio del pasto (64 px arriba, 64 abajo) y los lotes alternan de lado: uno construye arriba y deja su patio abajo, el siguiente al revés. Acantilado de 1 fila. Detalle abajo. Mockups `aldea-shallow2-*` |
 
 - El barrio es **el mismo** en los dos perfiles: misma estampa, mismo edificio principal, mismo orden. Cambia la profundidad, no la identidad.
-- Cada lote reparte sus edificios **en profundidades distintas a las de su vecino**: es lo que rompe las filas (en el perfil bajo, alternando 14 y 18).
+- Cada lote reparte sus edificios **en profundidades distintas a las de su vecino**: es lo que rompe las filas (en el perfil bajo, del otro lado de la calle).
 - `minHeight = 176` (un escalón: 14 px de aire para las copas + 144 de pasto + 18 de acantilado). Por debajo, la escena baja la escala (3x → 2x) antes que recortar; al generador nunca se le pide menos.
 - `minWidth` = la suma de los mínimos de los lotes en `compact` + 8.
 
-**Costo del perfil bajo, dicho de frente:** vuelve a leerse en tres filas (patio de atrás, calle, frente), los que duermen y los carteles quedan apretados arriba, y pierde el bosque. Sirve como tamaño chico o para pantallas apaisadas; el aprobado sigue siendo el hondo.
+**El perfil bajo, en detalle** (medidas desde el borde de arriba de la calle, como en las estampas):
+
+- **Lado por lote**: el edificio principal va arriba en los lotes pares y abajo en los impares (por su lugar en el orden, nada más). Agregar un grupo al final no da vuelta a ninguno.
+- **Arriba**: pie a 6 px de la calle (el principal) o a 2 (otro edificio). Una casa de 56 px entra justo bajo el borde. Puerta al frente, con su camino corto.
+- **Abajo**: pie a 76 px; el techo arranca 4 px debajo de la calle. Esas casas **se ven de espaldas** (regla de §3): la casita sin puerta, y la de techo plano con la pared toda de ventanas. Su puerta da directo a la calle: el umbral es la celda de arriba del techo, que es calle.
+- **Segundo edificio** de una estampa: del lado contrario al principal. Con dos edificios, un barrio ya tiene los dos lados.
+- **Patio**: la mitad del lote que el edificio principal deja libre. Arriba, corral de 2 filas con el portón abajo; abajo, de 3 filas con el portón arriba. El portón da a la calle (un tramo de 8 px). Huerta de 2 filas y props del mismo lado, solo si entran sin romper nada.
+- **Carteles**: sobre el techo si la casa está arriba; **encima** del techo (2 px adentro) si está abajo, porque arriba de ese techo está su propio umbral. Quedan alternados, dos arriba y dos abajo.
+- **Puestos**: de los dos lados. Arriba, pies entre 3 y 16 px sobre la calle (más arriba el globo se sale de la isla); abajo, entre 26 y 64 px. Se eligen los más separados en altura. Los que duermen: al costado de la puerta arriba, o al costado del umbral (borde de abajo de la calle) si la casa está de espaldas.
+- **Bosque**: en el borde de atrás solo sobre los lotes que construyen abajo (ahí la mitad de arriba es patio) y en las esquinas; arboledas en los márgenes de los dos lados.
+- **Salida norte**: por un lote que construye abajo.
+- **Con más ancho** (537 px, el Normal apaisado): los mismos núcleos, más margen entre ellos, huerta más ancha, más árboles, escalones en los extremos y una muesca abajo.
+- **Angosto** (288 px): estampas `compact` (un edificio por barrio), el mismo zigzag.
+
+**Qué gana y qué cuesta, dicho de frente.** Gana: dos filas de edificios, aldeanos a seis alturas distintas (en el mockup: 72, 74, 75, 90, 124 y 142), carteles alternados que no se pisan nunca. Cuesta: la mitad de las casas principales se ve de espaldas, sin puerta a la vista; el techo de las de arriba toca casi el borde; los corrales de arriba son de 2 filas (un animal); a 288 px con 9 aldeanos queda apretado. Sigue siendo el perfil chico: el aprobado para lucirse es el hondo.
 
 ### 5.3 Lotes
 
@@ -372,6 +387,7 @@ Facu dejó las decisiones visuales y de UX a criterio del diseño. Quedan así:
 | Isla recortada con el bosque asomando por atrás | Sobre un escritorio, un rectángulo se lee como una ventana; una silueta irregular, como un objeto |
 | De noche se oscurece el mundo, nunca los marcadores | El contraste de los globos tiene que ser el mismo a cualquier hora |
 | Sin nieve, sin casa a dos aguas por ahora | Lo que no sale limpio del pack no entra |
+| En el perfil bajo, la calle por el medio y los barrios en zigzag | Con todo al fondo los aldeanos quedaban en fila en un pasillo, que es justo lo que la escena tiene que evitar. Repartir los edificios a los dos lados da profundidad sin un píxel más de alto; el precio (casas de espaldas) ya estaba aprobado en el perfil hondo |
 | Perfil bajo entre 176 y 239 px, en vez de un layout aparte | Media pantalla es mucho para un overlay apaisado. El perfil bajo conserva la isla, los caminos y los corrales con las mismas reglas; un segundo layout sería otro código que mantener y otra cosa que testear |
 | Pantalla completa = tierra firme, sin transparencias | Una ventana normal con agujeros se lee como un error |
 

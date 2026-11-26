@@ -187,7 +187,7 @@ Por qué anclado y no un cajón que empuja: re-generar la aldea en el espacio qu
 
 ## 7. El panel
 
-- **Abrir**: click en un aldeano, atajo global, click en el ícono de bandeja, o cualquier acción que termina en una terminal. Abrir es mostrar: no dispara resize de PTY y no mueve el scroll. Meta < 50 ms, como cambiar de terminal.
+- **Abrir**: click en un aldeano, atajo global, click en el ícono de bandeja, o cualquier acción que termina en una terminal. Abrir es mostrar: no hay reflow, no dispara resize de PTY y no mueve el scroll. Única excepción: la primera vez que se crea el contexto WebGL se reajusta una vez si la medida vieja (hecha con el renderer DOM, con el panel cerrado) no coincide; solo manda resize si las columnas o filas cambian de verdad. Meta < 50 ms, como cambiar de terminal.
 - **Tamaño al lado de la isla**:
 
 | Orientación | Ancho | Alto máximo |
