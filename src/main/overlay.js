@@ -6,7 +6,7 @@ import * as win32 from './win32.js';
 // AUTO never makes a call that could cover Facu's screen, eat his mouse or take his focus: it logs it and skips it
 const unsafe = (name, on) => name === 'alwaysOnTop' || (name === 'ignore' && !on) || (name === 'focusable' && on) || (name === 'skipTaskbar' && !on);
 
-export function control(win, { auto, log, w32 = win32 }) {
+export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   const set = {
     ignore: (on) => (on ? win.setIgnoreMouseEvents(true, { forward: true }) : win.setIgnoreMouseEvents(false)),
     focusable: (on) => win.setFocusable(on),
@@ -27,7 +27,7 @@ export function control(win, { auto, log, w32 = win32 }) {
     if (!skip) set[name](on);
   }
 
-  let mode = 'overlay', saved = 0;
+  let mode = 'overlay', saved = 0, gen = 0, again = 0; // gen: a takeFocus cancels a pending release; again: see releaseFocus
   apply('ignore', true); // click-through from the first frame
 
   // re-installs the WH_MOUSE_LL hook `forward` needs: Windows drops it silently when the main thread stalls
@@ -49,6 +49,7 @@ export function control(win, { auto, log, w32 = win32 }) {
   function focus() { if (auto) log('focus auto-skip'); else win.focus(); }
 
   function takeFocus() {
+    gen++; again = 0;
     if (mode !== 'overlay') return focus();
     const fg = w32.foreground();
     if (fg && fg.pid !== process.pid) saved = fg.hwnd; // Windows won't hand the foreground back by itself
@@ -62,9 +63,21 @@ export function control(win, { auto, log, w32 = win32 }) {
     const back = restore && !auto ? saved : 0;
     saved = 0;
     // before giving up focusability: only the foreground process may hand the foreground over
-    if (back) log(`restore ${w32.setForeground(back) ? 'ok' : 'refused'}`);
-    apply('focusable', false);
+    if (back) { log(`restore ${w32.setForeground(back) ? 'ok' : 'refused'}`); again = back; }
+    // Electron's SetFocusable(false) deactivates the window by activating the NEXT one in z-order (the taskbar, for a
+    // topmost window) whenever our process may still set the foreground: right after our own SetForegroundWindow, and
+    // inside the blur (WM_ACTIVATE) it causes. Gate G8 saw F9 hand the foreground to Shell_TrayWnd. So focusability goes
+    // on a timer (a takeFocus before it cancels it), and the saved window is put back once more if the taskbar took it
+    const g = ++gen;
+    later(() => {
+      if (g !== gen) return;
+      apply('focusable', false);
+      const b = again; again = 0; // kept past the blur's own release, which comes before this timer
+      if (b && w32.foreground()?.hwnd !== b) log(`restore again ${w32.setForeground(b) ? 'ok' : 'refused'}`);
+    }, back ? 100 : 0);
   }
+
+
 
   // window mode (full-screen island) is a normal app; overlay mode floats, passes clicks through and stays out of the taskbar
   function setMode(m) {
