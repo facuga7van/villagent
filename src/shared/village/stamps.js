@@ -12,12 +12,12 @@
 // `on` = moves with that building; `only: 'deep' | 'shallow'` = that profile alone (the shallow mockup's own spots).
 // A mill is `bld.mill.{roof}` + a `mill.blades` part on it at the foot + 3 (hub 10 px under the roof top), and the stamp
 // declares `needs: { clear: 96 }`; without that room it is fallback(stamp): a hut-door, no blades.
-import { hit, grow, boxAt, FEET } from './geom.js';
+import { hit, grow, boxAt, place, FEET } from './geom.js';
+import { pen } from './pens.js';
 import { silhouette } from './island.js';
 import { check } from './invariants.js';
 import { PALETTE } from '../palette.js';
 
-const KIND = { bld: 'building', part: 'part', prop: 'prop', tree: 'tree', crop: 'crop', animal: 'animal', fence: 'fence', flat: 'flat', mill: 'blades' };
 const STREET = 16;
 // the shallow profile (spec §5.2): 144 px of grass = 82 behind the street + the street + a 46 px front
 export const SHALLOW = { back: 82, front: 46, main: -14, other: -18, pen: 24 };
@@ -31,12 +31,6 @@ function box(w, back, front) {
   return silhouette(Math.ceil(w / 16), rows, 0, { full: true, x0: 0, yb: 16 * rows - back });
 }
 
-function place(name, x, y, measure, extra) {
-  const s = measure.size(name);
-  if (!s) throw new Error(`unknown sprite ${name}`);
-  const f = s.footprint;
-  return { name, kind: KIND[name.split('.')[0]] ?? 'prop', x, y, footprint: f ? { x: x + f.dx, y: y + f.dy, w: f.w, h: f.h } : null, ...extra };
-}
 const spriteOf = (o, measure) => { const s = measure.size(o.name); return { x: o.x - (s.w >> 1), y: o.y - s.foot, w: s.w, h: s.h }; };
 
 function building(b, i, measure, color) {
@@ -49,23 +43,15 @@ function building(b, i, measure, color) {
   } });
 }
 
-// a pen (World.enclosure in scene3.py): closed, one gate; its animals along the inner diagonal, none on another
-function pen(p, i, measure) {
-  const id = `pen${i}`, { x, y, cols, rows, gate: g } = p, objects = [];
-  const cell = (name, cx, cy) => objects.push(place(name, x + 16 * cx + 8, y + 16 * cy + 14, measure, { grp: id }));
-  for (let cx = 0; cx < cols; cx++) for (const [cy, l, r] of [[0, 'tl', 'tr'], [rows - 1, 'bl', 'br']]) {
-    const gate = cx === g.col && (g.side === 'top') === (cy === 0);
-    cell(gate ? 'fence.gate' : cx === 0 ? `fence.${l}` : cx === cols - 1 ? `fence.${r}` : 'fence.run', cx, cy);
-  }
-  for (let cy = 1; cy < rows - 1; cy++) for (const cx of [0, cols - 1]) cell('fence.side', cx, cy);
-  const inner = { x: x + 18, y: y + 20, w: 16 * cols - 36, h: 16 * rows - 30 }, gy = g.side === 'top' ? y : y + 16 * (rows - 1);
-  const gate = { x: x + 16 * g.col, y: gy, w: 16, h: 16 }, n = p.animals.length;
+// a stamp's pen (pens.js) with the animals it lists along the inner diagonal (World.enclosure in scene3.py), none on another
+function stampPen(p, i, measure) {
+  const { objects, ...q } = pen({ ...p, id: `pen${i}` }, measure), { inner } = q, n = p.animals.length;
   p.animals.forEach((a, k) => {
     const t = n === 1 ? 0.5 : 0.25 + (0.5 * k) / (n - 1);
-    const o = place(`animal.${a}`, inner.x + Math.round(inner.w * t), inner.y + Math.round(inner.h * (1 - t)), measure, { pen: id });
-    if (!objects.some((q) => q.kind === 'animal' && hit(q.footprint, o.footprint))) objects.push(o);
+    const o = place(`animal.${a}`, inner.x + Math.round(inner.w * t), inner.y + Math.round(inner.h * (1 - t)), measure, { pen: q.id });
+    if (!objects.some((r) => r.kind === 'animal' && hit(r.footprint, o.footprint))) objects.push(o);
   });
-  return { pen: { id, rect: { x, y, w: 16 * cols, h: 16 * rows }, inner, gate, front: { ...gate, y: gy + (g.side === 'top' ? -16 : 16) } }, objects };
+  return { pen: q, objects };
 }
 
 const path = (p, id, sil) => {
@@ -126,7 +112,7 @@ export function expand(stamp, measure, color, profile = 'deep') {
   const head = { profile, w: stamp.w, back, front, island: sil };
 
   if (deep) {   // as written: validate() says whether it is legal
-    const B = stamp.buildings.map((b, i) => building(b, i, measure, color)), P = stamp.pens.map((p, i) => pen(p, i, measure));
+    const B = stamp.buildings.map((b, i) => building(b, i, measure, color)), P = stamp.pens.map((p, i) => stampPen(p, i, measure));
     const C = stamp.crops.filter(has).flatMap((c) => crops(c, measure, c.kinds.length));
     return { ...head,
       objects: [...B, ...stamp.parts.filter(has).map((q) => part(q, B, 0, 0, measure)), ...P.flatMap((p) => p.objects), ...C.flatMap((c) => c.objects)],
@@ -156,7 +142,7 @@ export function expand(stamp, measure, color, profile = 'deep') {
     }
   }
   stamp.pens.forEach((p, i) => {
-    const q = pen({ ...p, y: SHALLOW.pen, rows: 2, gate: { side: 'top', col: p.gate.col } }, i, measure);
+    const q = stampPen({ ...p, y: SHALLOW.pen, rows: 2, gate: { side: 'top', col: p.gate.col } }, i, measure);
     take({ objects: q.objects, pens: [q.pen], paths: [{ id: `p.pen${i}`, x: q.pen.gate.x, y: STREET, w: 16, h: SHALLOW.pen - STREET + 8, far: 'bottom', end: { kind: 'gate', ref: q.pen.id } }] });
   });
   stamp.paths.forEach((p, i) => { if (p.end.kind === 'edge') take({ paths: [path(p, `p${i}`, sil)] }); });   // door and link paths were remade above

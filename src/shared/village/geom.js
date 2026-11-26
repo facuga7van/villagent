@@ -21,3 +21,12 @@ export const boxAt = (b, x, y) => ({ x: x + b.dx, y: y + b.dy, w: b.w, h: b.h })
 export const rngFor = (seed, ...keys) => mulberry32((seed ^ hash(keys.join(':'))) >>> 0);
 // an order of preference drawn once; callers take the first candidate that fits
 export function shuffled(list, rng) { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// a sprite with its foot at (x, y) and its footprint there; its kind is its name's prefix (bld.hut.red -> building)
+const KIND = { bld: 'building', part: 'part', prop: 'prop', tree: 'tree', crop: 'crop', animal: 'animal', fence: 'fence', flat: 'flat', mill: 'blades' };
+export function place(name, x, y, measure, extra) {
+  const s = measure.size(name);
+  if (!s) throw new Error(`unknown sprite ${name}`);
+  const f = s.footprint;
+  return { name, kind: KIND[name.split('.')[0]] ?? 'prop', x, y, footprint: f ? { x: x + f.dx, y: y + f.dy, w: f.w, h: f.h } : null, ...extra };
+}
