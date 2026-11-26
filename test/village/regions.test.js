@@ -87,3 +87,13 @@ test('sleepSpots: beside the door, the feet off its apron and the body off the d
     }
   }
 });
+
+test('a walk region keeps a standing villager whole on the island, and off the fields', () => {
+  for (const [w, h] of [[360, 176], [360, 251], [640, 360], [1024, 640]]) {
+    const L = village(groups, counts, w, h), sil = L.ground.island;
+    for (const g of groups) for (const r of L.walkAreas[g.id].rects) {
+      for (const [x, y] of [[r.x, r.y], [r.x + r.w - 1, r.y], [r.x, r.y + r.h - 1], [r.x + r.w - 1, r.y + r.h - 1]]) assert.ok(inside(sil, boxAt(BODY, x, y)), `${w}x${h} ${g.id}: a villager at (${x},${y}) hangs off the island`);
+      for (const d of L.ground.decals) assert.ok(!hit(r, { x: d.x, y: d.y, w: 16, h: 12 }), `${w}x${h} ${g.id}: region on a field`);
+    }
+  }
+});

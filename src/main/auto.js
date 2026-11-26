@@ -735,15 +735,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // clicking a villager wakes and switches to it, and the keyboard stays in the terminal (spec §4.1)
     let clicks = 0;
+    const missed = [];
     for (let i = 0; i < ids.length; i++) {
       const p = await js(`__t.villager(${i})`);
-      if (!p) continue;
+      if (!p) { missed.push({ i, why: 'no point' }); continue; }
+      const h = await js(`__t.hitAt(${p.x}, ${p.y})`);
       ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
       ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
-      if (await waitFor(`__t.active() === ${q(ids[i])}`, 5000)) clicks++;
+      if (await waitFor(`__t.active() === ${q(ids[i])}`, 5000)) clicks++; else missed.push({ i, id: ids[i], at: p, hit: h, v: (await js('__t.villagers()'))[i] });
       await sleep(300);
     }
-    check(clicks === ids.length && (await focusOk()), 'scene-click-switches', { clicks, of: ids.length, focus: await focusOk() });
+    check(clicks === ids.length && (await focusOk()), 'scene-click-switches', { clicks, of: ids.length, focus: await focusOk(), missed });
 
     // a right-click opens the menu of what's under it (the menu queue answers), and the keyboard comes back
     const rightClick = async (p) => {
@@ -760,8 +762,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(mv === `menu terminal ${ids[5]} null` && mi === 'menu island null null' && mh === 'menu group g1 null' && (await focusOk()),
       'scene-right-click', { villager: mv, island: mi, house: mh, focus: await focusOk() });
 
-    // no trails (review 1): a villager walks away and its old spot is clear on the canvas itself (only spots that are
-    // bare once it left: off the ground, houses, signs, others, and above the tufts along the bottom edge)
+    // no trails (review 1): a villager walks away and its old spot shows the island's ground again on the canvas itself
+    // (Task 48: villagers walk on the island, so the spot is ground, not alpha 0; only spots no sign or sprite covers)
     const vs0 = await js('__t.villagers()');
     let trail = null;
     for (const end = Date.now() + 30000; !trail && Date.now() < end; await sleep(250)) {
@@ -769,14 +771,14 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         for (const v of __t.villagers()) {
           const o = vs0.find((x) => x.id === v.id);
           if (!o || o.home || v.home || Math.hypot(v.x - o.x, v.y - o.y) < 30 || o.y - 10 > __t.scene().H - 30) continue;
-          const a = __t.at(o.x, o.y - 10), b = __t.at(v.x, v.y - 10);
-          if (__t.hitAt(a.x, a.y) !== null) continue;
-          return { id: v.id, from: o, to: v, old: __t.alphaAt(a.x, a.y), now: __t.alphaAt(b.x, b.y) };
+          const a = __t.at(o.x, o.y - 10), b = __t.at(v.x, v.y - 10), h = __t.hitAt(a.x, a.y), g = __t.groundAt(o.x, o.y - 10);
+          if (h?.kind !== 'island' || g.covered || !g.ground) continue;
+          return { id: v.id, from: o, to: v, ground: g.canvas.join() === g.ground.join(), canvas: g.canvas, groundPx: g.ground, now: __t.alphaAt(b.x, b.y) };
         }
         return null; })()`);
     }
     const why = trail ? null : { none: 'no villager walked 30 px off a bare spot in 30 s', before: vs0, after: await js('__t.villagers()') };
-    check(!!trail && trail.old === 0 && trail.now > 0, 'scene-no-trails', trail ?? why);
+    check(!!trail && trail.ground && trail.now > 0, 'scene-no-trails', trail ?? why);
 
     // the loop: frames while expanded, none while collapsed (spec §4.5)
     await sleep(1500);

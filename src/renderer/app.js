@@ -199,6 +199,7 @@ window.__t = {
   clear: () => scene.clearPoint(), // a client point where the scene draws nothing (click-through)
   alphaAt: (x, y) => scene.alphaAt(x, y), // the scene canvas's own alpha there (0..255, null off it)
   hitAt: (x, y) => scene.hit(x, y),
+  groundAt: (x, y) => scene.groundAt(x, y), // a logical point: the canvas pixel, the ground's pixel, covered by a sprite?
   decideAt: (x, y) => hit.at(x, y), // click-through's answer there: { zone, sceneHit, on } (Task 25)
   dragging: () => hit.dragging(),
   at: (x, y) => scene.clientOf(x, y), // a logical scene point (as villagers() reports it) as a client point

@@ -1,87 +1,83 @@
-// Where things go in the village: THE layout interface (a procedural lot generator replaces this implementation).
-//   layout(groups, counts, w, h, seed, measure) -> { width, ground, objects, walkAreas, lots, labels }
-//   groups     sorted by order; counts { [groupId]: terminals }; w, h in logical px; seed for any randomness
-//   measure    { size(name) -> { w, h, foot }, text(s) -> px }: sizes come from the art (sprites.js), never from here
-//   width      the scroll width (>= w)
-//   ground     [{ name, x, y }]: flat tiles, top-left, baked once under everything (the street is just tiles)
-//   objects    [{ name, x, y, flip, color? }]: things that stand, by their FOOT point (x centered); the scene sorts
-//              them once and merges them into its per-frame y-sort, so a villager can walk behind a house or a tree.
-//              name 'house' carries its group's color (the roof follows it)
-//   walkAreas  { [groupId]: rect | [rect] }: where a villager's feet may go (rect = { x, y, w, h }; with several, each
-//              villager keeps to one, picked by its id)
-//   lots       [{ group, x, w, house: { x, y, w, h }, door: { x, y }, sleep: [{ x, y, facing }] }]: one per group;
-//              house = its clickable rect, door = where /exit walks to, sleep = spots for its dormidos, in order
-//   labels     [{ group, x, y, w, h, name, foot }]: the group's name sign (the scene never covers it); foot = the y it
-//              sorts at (with its house)
-// Pure: no DOM, no art. This first version: one house per zone (layout-scene.js), a road under the doors, the name
-// on the house front, a pine between houses, tufts along the bottom edge.
-import { zones } from './layout-scene.js';
-import { mulberry32 } from './wander.js';
+// Where things go in the village: THE layout interface. Since Task 48 the generator (src/shared/village/generate.js)
+// fills it; this file adapts its result to the contract the scene reads.
+//   layout(groups, counts, w, h, seed, measure, opts) -> { width, ground, objects, walkAreas, lots, labels, paths, pens,
+//                                                          minWidth, minHeight, offset, profile, island }
+//   groups     sorted by order; counts { [groupId]: terminals }; w, h in logical px (at least minWidth x minHeight)
+//   measure    { size(name) -> { w, h, foot, footprint }, text(s) -> a label plate's width, roof(color), catalog: the
+//              stamps.json data }: sizes come from the art (sprites.js / sizes.js), never from here
+//   opts.full  window mode: the mainland, grass over the whole island area, no transparent pixel inside it
+//   width      = w (no scroll)
+//   ground     [{ name, x, y, w?, h?, sx?, sy? }]: flat tiles, top-left, in paint order (island cells, their texture,
+//              path dirt and its grass fringe, soil); w/h/sx/sy = a part of the tile (a fringe strip)
+//   objects    [{ name, kind, x, y, z?, lift?, anim?, group?, footprint, flip }]: things that stand, by their FOOT point
+//              (x centered); z (default y) is the draw order; lift draws it higher than its foot
+//   walkAreas  { [groupId]: { rects: [rect], spots: [{ x, y, side, kind }] } }: where a villager may walk (a union of
+//              rects) and its group's workspots (villager k of the group owns spot k)
+//   lots       [{ group, x, w, tier, level, stamp, core: { x, y }, buildings: [{ id, name, x, y, door, apron, main,
+//              rect }], pens: [rect], sleep: [{ x, y, facing }], house: rect, door: { x, y } }]: one per group;
+//              house / door = the main building's clickable rect and where /exit walks to (until Task 49)
+//   labels     [{ group, x, y, w, h, name, foot }]: on the main roof; name cut with … to its plate; foot = its sort y
+//   offset     where the island sits in the w x h window (the generator caps at 1024x640 and centers); every coordinate
+//              above is already in window space
+// Pure: no DOM, no art.
+import { generate, minWidth as genMinWidth, MIN_HEIGHT } from './village/generate.js';
+import { load } from './village/stamps.js';
+import { sleepSpots } from './village/regions.js';
 
-const HOUSE_Y = 3, ROAD_H = 16, PAD = 16; // PAD: the sign's ends, the color chip and the gaps around the name
-const HEADROOM = 6; // a walker's head stays under the sleepers' number plates on the road
-const MIN_WALK = 28, BOTTOM = 6; // the smallest walk area worth having; BOTTOM: a number plate under the feet never gets cut
+export const minHeight = () => MIN_HEIGHT;
+export const minWidth = genMinWidth;
 
-// the height this composition is drawn for: whole houses, the road, a real walk area (the scene picks its scale with it)
-export const minHeight = (measure) => HOUSE_Y + measure.size('house').h + ROAD_H + HEADROOM + MIN_WALK + BOTTOM;
+const catalogs = new WeakMap();   // stamps.json data -> its frozen catalog, loaded once
+const catalogOf = (json) => { if (!catalogs.has(json)) catalogs.set(json, load(json)); return catalogs.get(json); };
 
-export function layout(groups, counts, w, h, seed, measure) {
-  const hs = measure.size('house');
-  // shorter than minHeight: the band moves up and the roofs run off the top edge; the walk area keeps its size
-  const roadY = Math.min(HOUSE_Y + hs.h, h - BOTTOM - MIN_WALK - HEADROOM - ROAD_H), houseY = roadY - hs.h;
-  const band = Math.max(0, roadY + ROAD_H + HEADROOM);
-  const r = zones(groups, counts, w, h - BOTTOM, { building: { w: hs.w, h: Math.max(0, roadY) }, street: band - Math.max(0, roadY) });
-  const Z = r.zones, width = r.scrollWidth;
-  const rng = mulberry32(seed);
+// a name cut with … until its plate fits w
+function fit(name, w, text) {
+  let n = name;
+  while (n.length > 1 && text(n) > w) n = `${n.slice(0, n.endsWith('…') ? -2 : -1)}…`;
+  return n;
+}
 
-  // labels centered on their house: a name that fits in half the way to each neighbor keeps it; a longer one may use
-  // what its neighbors leave free, and only then gets cut
-  const centers = Z.map((z) => z.building.x + (hs.w >> 1));
-  const halfway = Z.map((_, i) => Math.min(i ? (centers[i] - centers[i - 1]) / 2 : centers[i], i < Z.length - 1 ? (centers[i + 1] - centers[i]) / 2 : width - centers[i]) - 1);
-  const firstPass = groups.map((g, i) => Math.min(measure.text(g.name) + PAD, Math.floor(halfway[i] * 2)));
-  const labels = [], lots = [], objects = [];
-  Z.forEach((z, i) => {
-    const c = centers[i];
-    const leftFree = i ? c - (centers[i - 1] + firstPass[i - 1] / 2) - 2 : c;
-    const rightFree = i < Z.length - 1 ? centers[i + 1] - firstPass[i + 1] / 2 - c - 2 : width - c;
-    const room = Math.floor(2 * Math.min(leftFree, rightFree));
-    let name = groups[i].name;
-    while (name.length > 1 && measure.text(name) + PAD > room) name = `${name.slice(0, -2)}…`;
-    const pw = measure.text(name) + PAD;
-    const label = { group: z.id, x: c - (pw >> 1), y: roadY - 14, w: pw, h: 13, name, foot: roadY + 0.5 };
-    const house = { x: z.building.x, y: houseY, w: hs.w, h: hs.h };
-    // the dormidos stand beside the house, outside its sign, facing it: 2 a side, 15 apart (two number plates never
-    // touch: "4" "2" must not read "42")
-    const left = Math.min(house.x, label.x) - 8, right = Math.max(house.x + house.w, label.x + label.w) + 7, sleep = [];
-    for (let k = 0; k < 2; k++) {
-      if (left - k * 15 >= z.x + 6) sleep.push({ x: left - k * 15, y: Math.max(0, roadY - 2), facing: 'right' });
-      if (right + k * 15 <= z.x + z.w - 6) sleep.push({ x: right + k * 15, y: Math.max(0, roadY - 2), facing: 'left' });
-    }
-    labels.push(label);
-    lots.push({ group: z.id, x: z.x, w: z.w, house, door: { x: c, y: roadY + 2 }, sleep });
-    objects.push({ name: 'house', x: c, y: roadY, flip: false, color: groups[i].color, group: z.id });
+// everything moved by (dx, dy): the island sits at `offset` in the window
+function shift(L, dx, dy) {
+  if (!dx && !dy) return L;
+  const r = (q) => q && { ...q, x: q.x + dx, y: q.y + dy };
+  const door = (d) => d && { ...d, x: d.x + dx, y: d.y + dy, rect: r(d.rect), apron: r(d.apron) };
+  const obj = (o) => ({ ...o, x: o.x + dx, y: o.y + dy, ...(o.z !== undefined && { z: o.z + dy }), footprint: r(o.footprint), ...(o.door && { door: door(o.door) }) });
+  return {
+    ...L,
+    ys: L.ys + dy,
+    ground: { ...L.ground, island: { ...L.ground.island, x0: L.ground.island.x0 + dx, yb: L.ground.island.yb + dy }, tiles: L.ground.tiles.map(r), decals: L.ground.decals.map(r) },
+    objects: L.objects.map(obj), paths: L.paths.map(r), labels: L.labels.map(r), placed: L.placed.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })),
+    pens: L.pens.map((p) => ({ ...p, rect: r(p.rect), inner: r(p.inner), gate: r(p.gate), front: r(p.front) })),
+    walkAreas: Object.fromEntries(Object.entries(L.walkAreas).map(([g, a]) => [g, { rects: a.rects.map(r), spots: a.spots.map(r) }])),
+    lots: L.lots.map((l) => ({ ...l, x: l.x + dx, sleep: l.sleep.map(r), pens: l.pens.map(r), buildings: l.buildings.map((b) => ({ ...obj(b), apron: r(b.apron) })) })),
+  };
+}
+
+export function layout(groups, counts, w, h, seed, measure, opts = {}) {
+  const G = shift(generate(groups, counts, w, h, seed, measure, catalogOf(measure.catalog), opts), 0, 0);
+  const L = shift(G, G.offset.x, G.offset.y);
+  const rect = (b) => { const s = measure.size(b.name); return { x: b.x - (s.w >> 1), y: b.y - s.foot, w: s.w, h: s.h }; };
+  const lots = L.lots.map((l) => {
+    const p = L.placed.find((q) => q.group === l.group), main = l.buildings.find((b) => b.main) ?? l.buildings[0];
+    const region = L.walkAreas[l.group]?.rects ?? [], inRegion = (s) => region.some((q) => s.x >= q.x && s.x < q.x + q.w && s.y >= q.y && s.y < q.y + q.h);
+    // the stamp's own sleep spots first, then beside each building's door (on its region, 16 px from the others)
+    const sleep = [...l.sleep];
+    for (const s of l.buildings.flatMap((b) => sleepSpots(b, measure))) if (inRegion(s) && sleep.every((q) => Math.hypot(q.x - s.x, q.y - s.y) >= 16)) sleep.push(s);
+    return { ...l, core: { x: p.x, y: p.y }, buildings: l.buildings.map((b) => ({ ...b, rect: rect(b) })), sleep,
+      house: rect(main), door: { x: main.door.x, y: main.door.side === 'front' ? main.y + 2 : main.door.apron.y + 8 } };
   });
-
-  // the street: dirt tiles with the pack's grass lips on both edges
-  const ground = [];
-  if (roadY >= 0) for (let x = 0; x < width; x += 16) {
-    ground.push({ name: ['ground.dirt', 'ground.dirt2', 'ground.dirt3', 'ground.dirt4'][Math.floor(rng() * 4)], x, y: roadY });
-    ground.push({ name: 'ground.edgeTop', x, y: roadY }, { name: 'ground.edgeBottom', x, y: roadY });
-  }
-
-  // decoration only at the edges, never in the middle of a walk area (visual-direction §4.4)
-  for (let i = 1; i < lots.length; i++) {
-    const a = lots[i - 1].house, b = lots[i].house;
-    if (b.x - (a.x + a.w) >= 40) objects.push({ name: 'deco.pine', x: Math.round((a.x + a.w + b.x) / 2), y: roadY - 3, flip: false });
-  }
-  if (lots[0]?.house.x >= 40) objects.push({ name: 'deco.bush', x: 10, y: roadY - 2, flip: false });
-  const lastH = lots.at(-1)?.house;
-  if (lastH && width - (lastH.x + lastH.w) >= 40) objects.push({ name: 'deco.bush', x: width - 10, y: roadY - 2, flip: false });
-  if (h - band > 50) for (const z of Z) {
-    const n = z.w > 120 ? 3 : 2;
-    for (let k = 0; k < n; k++) objects.push({ name: rng() < 0.5 ? 'deco.tuft' : 'deco.tuft2', x: Math.round(z.x + 8 + ((k + rng()) * (z.w - 16)) / n), y: h - 1 - Math.floor(rng() * 16), flip: rng() < 0.5 });
-  }
-
-  const walkAreas = Object.fromEntries(Z.map((z) => [z.id, z.walk]));
-  return { width, ground, objects, walkAreas, lots, labels };
+  const labels = L.labels.map((l) => {
+    const main = lots.find((x) => x.group === l.group)?.buildings.find((b) => b.main);
+    return { ...l, name: fit(l.name, l.w, measure.text), foot: (main?.y ?? l.y) + 0.5 };
+  });
+  // window mode: grass under the whole window first (the island area may be up to 15 px smaller, or capped at 1024x640)
+  const under = [];
+  if (opts.full) for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) under.push({ name: 'island.grass', x, y });
+  const ground = [...under, ...L.ground.tiles.flatMap((t) => (t.over ? [t, { name: t.over, x: t.x, y: t.y }] : [t])), ...L.ground.decals];
+  return {
+    width: w, ground, objects: L.objects.map((o) => ({ ...o, flip: false })), walkAreas: L.walkAreas, lots, labels,
+    paths: L.paths, pens: L.pens, minWidth: L.minWidth, minHeight: L.minHeight, offset: L.offset, profile: L.profile,
+    island: L.ground.island, backdrop: L.ground.backdrop,
+  };
 }

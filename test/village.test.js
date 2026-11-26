@@ -1,54 +1,76 @@
-// The village layout interface (src/shared/village.js): what any implementation must keep true.
+// The village layout interface (src/shared/village.js, Task 48): the generator behind the contract the scene reads.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, minHeight } from '../src/shared/village.js';
+import fs from 'node:fs';
+import { layout, minHeight, minWidth } from '../src/shared/village.js';
+import { inside } from '../src/shared/village/island.js';
+import { measure as m } from './village/measure.js';
+import { FACU } from './village/village.js';
 
-const SIZES = { house: { w: 32, h: 59, foot: 59 }, 'deco.pine': { w: 14, h: 35, foot: 33 } };
-const measure = { size: (n) => SIZES[n] ?? { w: 16, h: 16, foot: 15 }, text: (s) => s.length * 6 }; // m5x7 is ~6 px a letter
-const facu = [['g1', 'Personal'], ['g2', 'Westock'], ['g3', 'dardo'], ['g4', 'whatsnap']].map(([id, name], order) => ({ id, name, order, color: '#E69F00' }));
-const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+const catalog = JSON.parse(fs.readFileSync(new URL('../assets/stamps.json', import.meta.url), 'utf8'));
+const measure = { ...m, catalog };
+const { groups, counts } = FACU;
+const L360 = layout(groups, counts, 360, 251, 7, measure);
 
-for (const [w, h, gs, counts] of [
-  [360, 182, facu, { g1: 5, g2: 1, g3: 2, g4: 1 }],
-  [360, 120, facu, {}],
-  [960, 162, facu, { g1: 5 }],
-  [360, 59, facu, { g1: 5, g2: 1, g3: 2, g4: 1 }], // shorter than minHeight: roofs run off the top, the rest still fits
-  [360, 182, Array.from({ length: 8 }, (_, i) => ({ id: `g${i}`, name: `Grupo con nombre largo ${i}`, order: i, color: '#56B4E9' })), {}],
-]) {
-  test(`layout ${w}x${h}, ${gs.length} groups`, () => {
-    const L = layout(gs, counts, w, h, 7, measure);
-    assert.equal(L.lots.length, gs.length);
-    assert.equal(L.labels.length, gs.length);
-    assert.ok(L.width >= w);
-    L.lots.forEach((l, i) => {
-      assert.equal(l.group, gs[i].id);
-      const p = L.labels[i];
-      assert.ok(p.x >= 0 && p.x + p.w <= L.width, `label ${p.name} inside the village`);
-      assert.ok(p.w === measure.text(p.name) + 16 && p.name.length > 0);
-      for (const o of L.labels.slice(i + 1)) assert.ok(!overlap(p, o), `labels ${p.name} / ${o.name} overlap`);
-      const a = L.walkAreas[l.group];
-      assert.ok(a && a.w > 0 && a.h > 0, 'a walk area with room');
-      assert.ok(a.x >= l.x && a.x + a.w <= l.x + l.w && a.y >= 0 && a.y + a.h <= h, 'walk area inside its lot and the scene');
-      assert.ok(a.y >= p.y + p.h, 'the walk area starts under the names');
-      for (const s of l.sleep) {
-        assert.ok(s.x < p.x || s.x > p.x + p.w, 'a sleeper never stands on the name');
-        assert.ok(s.y >= 0 && s.y <= h && s.x >= l.x && s.x <= l.x + l.w, 'a sleep spot inside the scene');
-      }
-    });
-    for (const o of L.objects) assert.ok(Number.isFinite(o.x) && Number.isFinite(o.y) && o.name, 'objects by foot point');
-    assert.equal(L.objects.filter((o) => o.name === 'house').length, gs.length);
-    assert.ok(L.ground.every((g) => g.name.startsWith('ground.')));
-    assert.deepEqual(layout(gs, counts, w, h, 7, measure), L, 'same seed, same village');
-  });
-}
-
-test('minHeight fits a whole house, the road and a walk area', () => {
-  const H = minHeight(measure), L = layout(facu, {}, 360, H, 7, measure);
-  assert.ok(L.lots.every((l) => l.house.y >= 0), 'whole houses at minHeight');
-  assert.ok(Object.values(L.walkAreas).every((a) => a.h >= 28));
+test('the contract: width = w (no scroll), ground tiles, objects by foot, a lot and a label per group', () => {
+  assert.equal(L360.width, 360);
+  assert.equal(L360.lots.length, 4);
+  assert.equal(L360.labels.length, 4);
+  assert.ok(L360.ground.length > 0 && L360.ground.every((t) => t.name && Number.isFinite(t.x) && Number.isFinite(t.y)));
+  for (const o of L360.objects) assert.ok(o.name && Number.isFinite(o.x) && Number.isFinite(o.y) && 'footprint' in o && o.flip === false, o.name);
+  for (const g of groups) assert.ok(L360.walkAreas[g.id].rects.length && L360.walkAreas[g.id].spots.length, g.id);
+  assert.equal(L360.profile, 'deep');
+  assert.ok(L360.island && L360.offset && L360.minWidth > 0 && L360.minHeight === 176);
+  assert.deepEqual(layout(groups, counts, 360, 251, 7, measure), L360, 'same seed, same village');
 });
 
-test('a name that fits is never cut (Facu\'s 4 groups at 360 px)', () => {
-  const L = layout(facu, { g1: 5, g2: 1, g3: 2, g4: 1 }, 360, 182, 7, measure);
-  assert.deepEqual(L.labels.map((l) => l.name), ['Personal', 'Westock', 'dardo', 'whatsnap']);
+test("a name that fits is never cut (Facu's 4 groups at 360), and every label is on the island", () => {
+  assert.deepEqual(L360.labels.map((l) => l.name), ['Personal', 'Westock', 'dardo', 'whatsnap']);
+  for (const l of L360.labels) {
+    assert.ok(inside(L360.island, l), l.name);
+    assert.ok(measure.text(l.name) <= l.w, `${l.name} fits its plate`);
+    assert.ok(Number.isFinite(l.foot));
+  }
+  const long = groups.map((g) => ({ ...g, name: `${g.name} con un nombre larguísimo` })), L = layout(long, counts, 360, 251, 7, measure);
+  for (const l of L.labels) assert.ok(measure.text(l.name) <= l.w && (l.name.endsWith('…') || measure.text(l.name) <= l.w), l.name);
+});
+
+test("lot.house and lot.door are the main building's (kept until Task 49), with buildings, pens, sleep and core", () => {
+  for (const l of L360.lots) {
+    const b = l.buildings.find((x) => x.main), s = measure.size(b.name);
+    assert.deepEqual(l.house, { x: b.x - (s.w >> 1), y: b.y - s.foot, w: s.w, h: s.h });
+    assert.equal(l.door.x, b.door.x);
+    assert.ok(l.door.y >= b.y && l.door.y <= b.y + 16);
+    assert.ok(Array.isArray(l.pens) && l.sleep.length >= 1 && Number.isFinite(l.core.x) && Number.isFinite(l.core.y), l.group);
+  }
+});
+
+test('a window larger than 1024x640: the island centered, everything shifted inside the window', () => {
+  const L = layout(groups, counts, 1500, 700, 7, measure);
+  assert.equal(L.width, 1500);
+  assert.ok(L.offset.x > 0 && L.offset.y > 0);
+  for (const o of L.objects) assert.ok(o.x >= L.offset.x - 8 && o.x <= 1500 - L.offset.x + 8 && o.y >= 0 && o.y <= 700, o.name);
+  assert.ok(L.island.x0 >= L.offset.x && L.lots[0].x >= L.offset.x);
+  for (const g of groups) for (const s of L.walkAreas[g.id].spots) assert.ok(L.walkAreas[g.id].rects.some((r) => s.x >= r.x && s.x < r.x + r.w && s.y >= r.y && s.y < r.y + r.h));
+});
+
+test('layout(..., { full: true }): the mainland, no hole anywhere in the window', () => {
+  for (const [w, h] of [[640, 326], [1500, 700]]) {
+    const L = layout(groups, counts, w, h, 7, measure, { full: true });
+    assert.equal(L.island.cliffRows, 0);
+    // every pixel of the window under some ground tile (a 4 px probe grid)
+    for (let y = 0; y < h; y += 4) for (let x = 0; x < w; x += 4) assert.ok(L.ground.some((t) => x >= t.x && x < t.x + (t.w ?? 16) && y >= t.y && y < t.y + (t.h ?? 16)), `${w}x${h}: hole at ${x},${y}`);
+  }
+});
+
+test('minHeight keeps its signature (176); minWidth comes from the groups and counts', () => {
+  assert.equal(minHeight(measure), 176);
+  assert.equal(minWidth(groups, counts), L360.minWidth);
+  assert.ok(minWidth(groups, counts) <= 360);
+});
+
+test('sleep spots stay 16 px apart (two sleepers never lie on each other, their number plates never touch)', () => {
+  for (const [w, h] of [[360, 251], [640, 326], [360, 176]]) for (const l of layout(groups, counts, w, h, 7, measure).lots) {
+    l.sleep.forEach((a, i) => l.sleep.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 16, `${w}x${h} ${l.group}: (${a.x},${a.y}) / (${b.x},${b.y})`)));
+  }
 });

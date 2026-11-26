@@ -25,6 +25,7 @@ const plain = new WeakMap();   // fallback(stamp), once per stamp: depths() memo
 // takes it past 60 %, the approved 360 mockup's own coverage; trimmed first: groves, extra props, lanes, field columns
 const FLOOR = 0.12, CEILING = 0.6, TRIM = ['grove', 'prop', 'lane', 'field'];
 const slotKind = (o) => o.slot?.split(':')[0], slotIndex = (o) => +o.slot.split(':')[2];
+const soil = (decals) => decals.map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 }));   // fields are not walked on
 const spotBoxes = (s) => [boxAt(BODY, s.x, s.y), boxAt(BUBBLE, s.x, s.y), boxAt(BENCH[s.side], s.x, s.y)];
 
 // deep from 240, shallow from 176; below that (or under minWidth) the caller lowers the scale first: asking is a bug
@@ -99,7 +100,7 @@ function build(groups, counts, W, H, seed, measure, catalog, profile, full) {
   for (const r of [...stampObjects.map(sprite), ...M.flatMap((a) => a.spots.map((t) => boxAt(BUBBLE, t.x, t.y)))]) if (r.y < cTop + 16) for (let c = Math.floor((r.x - x0) / 16) - 1; c <= Math.floor((r.x + r.w - 1 - x0) / 16) + 1; c++) if (c >= 0 && c < cols) need[c] = 0;
   const under = { ...box, top: deep ? need : Array(cols).fill(0) }, world = { objects: stampObjects, paths: stampPaths, sleep, spots: [] };
   const chosen = placed.map((p, i) => {
-    const pick = (isl) => spots(lotOf(i), { ...p, a: M[i] }, region(lotOf(i), isl, stampObjects, stampPens, measure), labels, counts[p.group] ?? 0, seed, { ...world, sil: isl });
+    const pick = (isl) => spots(lotOf(i), { ...p, a: M[i] }, region(lotOf(i), isl, stampObjects, stampPens, measure, soil(M.flatMap((a) => a.decals))), labels, counts[p.group] ?? 0, seed, { ...world, sil: isl });
     let S = pick(under);
     if (S.length < (counts[p.group] ?? 0) + 1) { const T = pick(box); if (T.length > S.length) S = T; }
     world.spots.push(...S);
@@ -156,7 +157,7 @@ function build(groups, counts, W, H, seed, measure, catalog, profile, full) {
   const everything = fw.objects, kept = new Set(everything.filter((o) => slotKind(o) === 'field' || slotKind(o) === 'lane').map((o) => `${o.x}:${o.y}`));
   const walkAreas = {};
   placed.forEach((p, i) => {
-    const rects = region(lotOf(i), sil, everything, pens, measure);
+    const rects = region(lotOf(i), sil, everything, pens, measure, soil(fw.decals));
     walkAreas[p.group] = { rects, spots: chosen[i].filter((s) => contains(rects, s) && [BODY, BUBBLE, BENCH[s.side]].every((b) => inside(sil, boxAt(b, s.x, s.y)))) };
   });
   for (const l of lots) {   // each lot's buildings (door, apron) and pens, as the scene reads them

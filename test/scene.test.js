@@ -138,3 +138,19 @@ test('degenerate walk rect, dt spike, NaN and negative dt', () => {
     assert.deepEqual([r.x, r.y], [50, 60]);
   }
 });
+
+// sprites.js size (Task 48 Step 1): recipes and strips measured like the generator does; an unknown name never throws
+test('sprites sizeOf: a recipe, a strip, and an unknown name (16x16, one warning per name)', async () => {
+  const warns = [], orig = console.warn;
+  console.warn = (m) => warns.push(m);
+  try {
+    const { sizeOf } = await import('../src/renderer/scene/sprites.js');
+    assert.deepEqual([sizeOf('bld.flat-3x2.blue').w, sizeOf('bld.flat-3x2.blue').h], [64, 56]);
+    assert.deepEqual([sizeOf('bld.hut-door.orange').w, sizeOf('bld.hut-door.orange').h], [32, 56]);
+    assert.ok(sizeOf('mill.blades').w > 0 && sizeOf('tree.oak').h > 0);
+    assert.ok(sizeOf('house').h > 0);
+    assert.deepEqual(['w', 'h', 'foot'].map((k) => sizeOf('nope.nothing')[k]), [16, 16, 16]);
+    sizeOf('nope.nothing');
+    assert.equal(warns.filter((m) => m.includes('nope.nothing')).length, 1);
+  } finally { console.warn = orig; }
+});

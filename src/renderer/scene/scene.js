@@ -7,7 +7,8 @@
 // The desktop overlay (overlay spec §3, §5): the scene is an island. Its box is #scene, placed by layout.js at main's
 // geometry.island; nothing outside what the layout paints is drawn (transparent), and a 1-bit mask of the baked
 // ground tells click-through where the island is.
-import { layout as village, minHeight } from '../../shared/village.js';
+import { layout as village, minHeight, minWidth } from '../../shared/village.js';
+import STAMPS from '../../../assets/stamps.json' with { type: 'json' };
 import { pickScale } from '../../shared/scale.js';
 import * as mask from '../../shared/mask.js';
 import * as B from '../../shared/villagers.js';
@@ -43,7 +44,8 @@ const env = () => ({ frozen: frozenMotion(), hairs: art.hairs, skins: art.skins,
 export async function init({ model, onChange, actions }) {
   M = model; A = actions;
   art = await sprites.load();
-  measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) };
+  // text = a label plate's width (the name + its color chip and ends, plate() below); catalog = the generator's stamps
+  measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) + 16, roof: (c) => art.roof(c), catalog: STAMPS };
   MIN_H = minHeight(measure);
   reportNeed();
   new ResizeObserver(resize).observe(wrap);
@@ -113,17 +115,16 @@ function layout() {
   const gs = [...groups].sort((a, b) => a.order - b.order);
   const counts = {};
   for (const t of list) counts[t.group] = (counts[t.group] ?? 0) + 1;
-  // full: the island fills a normal window (spec §6); Chunk 6's generator may paint its own opaque backdrop for it
-  L = village(gs, counts, W, H, 7, measure, { full: full() });
+  // full: the island fills a normal window (spec §6): the generator lays the mainland, grass under the whole window
+  const prev = L;
+  L = gs.length ? village(gs, counts, W, H, 7, measure, { full: full() }) : EMPTY(W);
   scrollW = L.width;
   scrollX = Math.min(scrollX, Math.max(0, scrollW - W));
   colorOf = new Map(gs.map((g) => [g.id, g.color]));
-  world.zones = B.zonesFrom(L);
-  world.lots = new Map(L.lots.map((l) => [l.group, l]));
-  world.labels = L.labels;
-  B.clampAll(world, env());
-  // things that stand, sorted once by their foot; each frame merges the villagers in (they walk behind a house)
-  statics = [...L.objects.map((o) => ({ y: o.y, o })), ...L.labels.map((l) => ({ y: l.foot, l }))].sort((a, b) => a.y - b.y);
+  // villagers don't jump on a re-layout (generator spec §5.9): each walks to the same point of its new lot
+  if (prev?.lots.length && L.lots.length) B.relocate(world, prev, L, env()); else B.useLayout(world, L);
+  // things that stand, sorted once by their draw order (z, else the foot); each frame merges the villagers in
+  statics = [...L.objects.map((o) => ({ y: o.z ?? o.y, o })), ...L.labels.map((l) => ({ y: l.foot, l }))].sort((a, b) => a.y - b.y);
   ground = paintGround();
   solidMask = bakeMask();
 }
@@ -142,7 +143,7 @@ function bakeMask() {
 function paintGround() {
   const c = document.createElement('canvas'); c.width = scrollW; c.height = H;
   const g = c.getContext('2d');
-  for (const t of L.ground) art.tile(g, t.name, t.x, t.y);
+  for (const t of L.ground) art.tile(g, t.name, t.x, t.y, t.w, t.h, t.sx, t.sy);
   return c;
 }
 
@@ -162,10 +163,13 @@ function sync() {
   }
 }
 
-// main sizes the window from this (Task 23a), deduped. ponytail: the band scrolls, so it has no minWidth and its
-// minHeight doesn't depend on the groups; Task 48's layout returns minWidth / minHeight per groups and counts
+// main sizes the window from this (Task 23a), deduped: the generator's real minimums for these groups and counts
 let needSent = '';
-const need = () => ({ minW: 360, minH: MIN_H });
+function need() {
+  const { groups, list } = M(), counts = {};
+  for (const t of list) counts[t.group] = (counts[t.group] ?? 0) + 1;
+  return { minW: Math.max(minWidth(groups, counts), 8 + 16), minH: MIN_H };
+}
 const full = () => !!M().geometry?.full;
 function reportNeed() {
   const n = need(), s = `${n.minW}x${n.minH}`;
@@ -260,9 +264,11 @@ function clearOfNames(x, y, w, h) {
 
 function drawStatic(s, sx) { if (s.l) plate(s.l, sx); else drawObject(bx, s.o, sx); }
 function drawObject(g, o, sx) {
-  if (o.name === 'house') { const z = art.size('house'); art.house(g, o.color, o.x - (z.w >> 1) - sx, o.y - z.h); }
-  else art.prop(g, o.name, o.x - sx, o.y, o.flip);
+  if (o.kind === 'building') art.building(g, o.name, colorOf.get(o.group), o.x - sx, o.y);   // Task 49 draws the recipes
+  else art.prop(g, o.name, o.x - sx, o.y - (o.lift ?? 0), o.flip);
 }
+// no groups yet: nothing to draw
+const EMPTY = (w) => ({ width: w, ground: [], objects: [], walkAreas: {}, lots: [], labels: [], paths: [], pens: [], island: null });
 
 function plate(l, sx) {
   const x = l.x - sx;
@@ -424,6 +430,14 @@ export function clientOf(lx, ly) {
 export function housePoint(gid) {
   const l = L?.lots.find((x) => x.group === gid), r = cv.getBoundingClientRect();
   return l && { x: Math.round(r.left + ((l.house.x + l.house.w / 2 - scrollX) * S) / dpr), y: Math.round(r.top + ((Math.max(0, l.house.y) + l.house.h / 2) * S) / dpr) };
+}
+// a logical scene point: the canvas's pixel there, the baked ground's pixel, and whether a static sprite or a sign
+// covers it (the no-trails proof on island ground: once a villager left, the canvas shows the ground again)
+export function groundAt(lx, ly) {
+  const p = clientOf(lx, ly), r = cv.getBoundingClientRect(), x = Math.floor((p.x - r.left) * dpr), y = Math.floor((p.y - r.top) * dpr);
+  const rectOf = (o) => { const z = art.size(o.name); return { x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h }; };
+  const covered = statics.some((s) => { const q = s.l ?? rectOf(s.o); return lx >= q.x && lx < q.x + q.w && ly >= q.y && ly < q.y + q.h; });
+  return { canvas: [...ctx.getImageData(x, y, 1, 1).data], ground: ground ? [...ground.getContext('2d').getImageData(Math.floor(lx), Math.floor(ly), 1, 1).data] : null, covered };
 }
 export const frameCount = () => frames;
 // the review gate: the scene as a scene of cssW x cssH at dpr would draw it (a PNG data URL), then back to the real

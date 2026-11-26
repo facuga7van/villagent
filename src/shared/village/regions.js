@@ -4,15 +4,17 @@
 import { hit, grow, boxAt, rngFor, shuffled, BODY, BUBBLE, BENCH } from './geom.js';
 import { inside } from './island.js';
 
-const CELL = 16, IN = 6;
+// a standing villager stays whole on the island: BODY (geom.js) is [x - 8, x + 9) x [y - 21, y + 13), so its feet keep
+// 21 px from the top edge, 12 from the bottom one (exclusive ends) and 8 from the sides (the spec's 6 px was for the feet)
+const CELL = 16, TOP = 21, BOTTOM = 12, IN = 8;
 const inRect = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
 const sprite = (o, measure) => { const s = measure.size(o.name); return { x: o.x - (s.w >> 1), y: o.y - s.foot - (o.lift ?? 0), w: s.w, h: s.h }; };
 
-// the walkable y range of island column c: below its top cell when that one is a diagonal corner, IN px in
+// the walkable y range of island column c: below its top cell when that one is a diagonal corner, a body's reach in
 function column(sil, c) {
   if (c < 0 || c >= sil.cols) return null;
   const diag = sil.cliffRows > 0 && (c === 0 || c === sil.cols - 1 || sil.top[c - 1] > sil.top[c] || sil.top[c + 1] > sil.top[c]);
-  return [sil.yb - CELL * (sil.rows - sil.top[c]) + (diag ? CELL : 0) + IN, sil.yb - CELL * sil.bottom[c] - IN];
+  return [sil.yb - CELL * (sil.rows - sil.top[c]) + (diag ? CELL : 0) + TOP, sil.yb - CELL * sil.bottom[c] - BOTTOM];
 }
 
 // [x0, x1) intervals minus others
@@ -21,10 +23,11 @@ function subtract(runs, cuts) {
   return runs;
 }
 
-// region(lot, sil, objects, pens, measure) -> [rect]. Bands are cut at every edge that matters, so it is exact for points
-export function region(lot, sil, objects, pens, measure) {
+// region(lot, sil, objects, pens, measure, keepOff) -> [rect]. Bands are cut at every edge that matters, so it is exact for
+// points. keepOff: more rects nobody walks on (the fields' soil)
+export function region(lot, sil, objects, pens, measure, keepOff = []) {
   const x0 = lot.x, x1 = lot.x + lot.w;
-  const block = [...objects.filter((o) => o.footprint).map((o) => grow(o.footprint, 2)), ...objects.filter((o) => o.kind === 'building').map((o) => sprite(o, measure)), ...pens.map((p) => p.rect)]
+  const block = [...objects.filter((o) => o.footprint).map((o) => grow(o.footprint, 2)), ...objects.filter((o) => o.kind === 'building').map((o) => sprite(o, measure)), ...pens.map((p) => p.rect), ...keepOff]
     .filter((r) => r.x < x1 && r.x + r.w > x0);
   const c0 = Math.max(0, Math.floor((x0 - sil.x0) / CELL)), c1 = Math.min(sil.cols - 1, Math.floor((x1 - 1 - sil.x0) / CELL));
   const span = new Map();

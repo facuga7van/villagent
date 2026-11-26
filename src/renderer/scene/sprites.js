@@ -5,11 +5,23 @@
 // A key whose art is missing (a clone without the pack) gets a procedural stand-in and ONE console warning.
 import M from '../../../assets/manifest.json' with { type: 'json' };
 import { SPRITES as GLYPHS } from '../glyphs.js';
+import { sizer } from '../../shared/village/sizes.js';
 
 const ASSETS = new URL('../../../assets/', import.meta.url);
 const INK = '#181425'; // the pack's outline color
 const warned = new Set();
 const warn = (k) => { if (!warned.has(k)) { warned.add(k); console.warn(`aldea art: falta ${k}, uso el reemplazo procedural`); } };
+
+// a name's size (Task 48): manifest sprites and strips, building recipes (sizes.js, the generator's own measure);
+// 'house' = the Task 15 house with its ridge trim; an unknown name: 16x16 and one warning, never a throw
+const known = sizer(M);
+export function sizeOf(name) {
+  if (name === 'house') { const s = M.sprites[`house.${M.roofs['#E69F00'].roof}`]; return { w: s.w, h: s.h + 3, foot: s.h + 3, footprint: null }; }
+  const s = known(name);
+  if (s) return s;
+  warn(name);
+  return { w: 16, h: 16, foot: 16, footprint: null };
+}
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const img = (rel) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = new URL(rel, ASSETS).href; });
@@ -254,11 +266,7 @@ function art(sheets, layers) {
       frameAt(ctx, src ?? memo('gob-fb', () => figureStrip(a.frames, g.frame, g.anchor)), i % a.frames, g.frame.w, g.frame.h, g.anchor.x, g.anchor.y, x, y, flip);
     },
     // a prop or decoration with its foot line at y, centered on x
-    size: (name) => {
-      if (name === 'house') { const c = house('#E69F00'); return { w: c.width, h: c.height, foot: c.height }; }
-      const s = M.sprites[name] ?? M.strips[name];
-      return { w: s.w, h: s.h, foot: s.foot ?? s.h };
-    },
+    size: sizeOf,
     // every strip these looks will draw, built now: the palette swaps never cost a frame later
     prewarm(looks) { for (const v of looks) { for (const a of Object.keys(H.anims)) strip(v, a); strip(v, 'idle', true); } },
     prop(ctx, name, x, y, flip, i = 0) {
@@ -267,8 +275,20 @@ function art(sheets, layers) {
       const s = M.sprites[name], c = sprite(name);
       frameAt(ctx, c, 0, c.width, c.height, c.width >> 1, s?.foot ?? c.height, x, y, flip);
     },
-    // ground tiles and decorations, top-left
-    tile(ctx, name, x, y) { ctx.drawImage(sprite(name), x, y); },
+    // ground tiles and decorations, top-left; w/h/sx/sy = only that part of the tile (a path's grass fringe strip)
+    tile(ctx, name, x, y, w, h, sx = 0, sy = 0) {
+      const c = sprite(name);
+      if (w === undefined) return ctx.drawImage(c, x, y);
+      ctx.drawImage(c, sx, sy, Math.min(w, c.width - sx), Math.min(h, c.height - sy), x, y, Math.min(w, c.width - sx), Math.min(h, c.height - sy));
+    },
+    // a group color's roof kit (what a stamp's {roof} resolves to)
+    roof: (color) => roof(color).roof,
+    // a generated building (bld.<recipe>.<roof>) until Task 49 draws the recipes: the Task 15 placeholder block at its
+    // real size, in its group's color, its foot at y, centered on x
+    building(ctx, name, color, x, y) {
+      const z = sizeOf(name), c = memo(`b:${name}:${color}`, () => block(z.w, z.h, color ?? '#8b9bb4'));
+      ctx.drawImage(c, x - (z.w >> 1), y - z.foot);
+    },
     house(ctx, color, x, y) { ctx.drawImage(house(color), x, y); },
     // the pack's wooden label, w wide (left + middle tiled + right), 13 px tall
     plate(ctx, x, y, w) {
