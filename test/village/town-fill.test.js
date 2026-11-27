@@ -5,7 +5,6 @@ import { check } from '../../src/shared/village/invariants.js';
 import { lint } from '../../src/shared/village/lint.js';
 import { coverage } from '../../src/shared/village/fill.js';
 import { hit } from '../../src/shared/village/geom.js';
-import { corridors } from '../../src/shared/village/town.js';
 import { measure } from './measure.js';
 
 const SEEDS = [1, 7, 42];
@@ -40,8 +39,7 @@ test('growth only removes fill under what is new (a plot, its next free plots, a
       const L2 = townWorld(seed, counts), F2 = withFill(L2, seed), a = bySlot(F), b = bySlot(F2);
       // new: what is newly built (core) or newly reserved (the next free plots); a flower on a next free plot goes when it is built
       const same = (r) => (q) => q.x === r.x && q.y === r.y && q.w === r.w && q.h === r.h;
-      const fresh = [...L2.built.filter((r) => !L.built.some(same(r))), ...aheadOf(L2).filter((r) => !aheadOf(L).some(same(r))),
-        ...corridors(L2.town).filter((r) => !corridors(L.town).some(same(r)))];   // a new neighborhood clears its own ground
+      const fresh = [...L2.built.filter((r) => !L.built.some(same(r))), ...aheadOf(L2).filter((r) => !aheadOf(L).some(same(r)))];
       for (const [slot, o] of Object.entries(a)) {
         if (b[slot]) { assert.deepEqual(b[slot], o, `${seed} ${counts}: ${slot} changed`); continue; }
         // a field or a garden column goes whole: one of its crops (or their soil) is under something new
@@ -72,24 +70,31 @@ test('the cross street\'s gap and the meadow get gardens, groves and flowers: th
   }
 });
 
-test('a new house never takes a tree away: trees keep off every growth corridor of the neighborhoods in use', () => {
+test('growing a neighborhood never moves a house, and every tree it removes is under a new house, path, closing or next free plot', () => {
   for (const seed of SEEDS) {
     const counts = [1, 1, 1, 1, 0, 0, 0, 0];
-    let F = withFill(townWorld(seed, counts), seed);
+    let L = townWorld(seed, counts), F = withFill(L, seed);
     for (let step = 0; step < 24; step++) {
-      counts[(step * 3) % 4]++;   // terminals in the 4 groups that exist; no new group
-      const F2 = withFill(townWorld(seed, counts), seed), now = new Set(F2.objects.filter((o) => o.kind === 'forest').map((o) => o.slot));
-      for (const t of F.objects.filter((o) => o.kind === 'forest')) assert.ok(now.has(t.slot), `${seed} ${counts}: ${t.slot} cut down`);
-      F = F2;
+      counts[(step * 3) % 4]++;
+      const L2 = townWorld(seed, counts), F2 = withFill(L2, seed);
+      const houses = (Z) => Object.fromEntries(Z.objects.filter((o) => o.kind === 'building').map((o) => [o.id, o]));
+      for (const [id, h] of Object.entries(houses(F))) assert.deepEqual(houses(F2)[id], h, `${seed} ${counts}: ${id} moved`);
+      const same = (r) => (q) => q.x === r.x && q.y === r.y && q.w === r.w && q.h === r.h;
+      const fresh = [...L2.built.filter((r) => !L.built.some(same(r))), ...aheadOf(L2).filter((r) => !aheadOf(L).some(same(r)))];
+      const now = new Set(F2.objects.filter((o) => o.kind === 'forest').map((o) => o.slot));
+      for (const t of F.objects.filter((o) => o.kind === 'forest' && !now.has(o.slot))) assert.ok(boxes(t).some((r) => fresh.some((q) => hit(q, r))), `${seed} ${counts}: ${t.slot} cut with nothing new there`);
+      L = L2; F = F2;
     }
   }
 });
 
-test('the forest stands in the meadow off every growth corridor: the corners between the arms and the margin past them', () => {
-  for (const seed of SEEDS) {
-    const L = withFill(townWorld(seed, [5, 1, 2, 1]), seed), C = corridors(L.town), trees = L.objects.filter((o) => o.kind === 'forest');
-    // ponytail: with Facu's 4 arms in use the corridors cover the band and both vertical strips: few trees fit (3-10)
-    assert.ok(trees.length >= 3, `${seed}: ${trees.length} trees`);
-    for (const t of trees) assert.ok(!C.some((c) => hit(c, t.footprint)), `${seed} ${t.slot}`);
-  }
+test("the forest frames the town like the mock: 18+ trees on average around Facu's 9 houses, mixed, with bushes at the groves' edges", () => {
+  const counts = SEEDS.map((seed) => {
+    const L = withFill(townWorld(seed, [5, 1, 2, 1]), seed), trees = L.objects.filter((o) => o.kind === 'forest');
+    assert.ok(trees.length >= 15, `${seed}: ${trees.length} trees`);   // a tight island (seed 1) has room for ~16
+    assert.ok(new Set(trees.map((t) => t.name)).size >= 3, `${seed}: one kind of tree`);
+    assert.ok(L.objects.some((o) => o.slot?.startsWith('bush:')), `${seed}: no bush`);
+    return trees.length;
+  });
+  assert.ok(counts.reduce((a, b) => a + b) / counts.length >= 18, `${counts}`);
 });

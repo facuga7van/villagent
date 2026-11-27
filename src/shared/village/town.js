@@ -185,21 +185,6 @@ export function ahead(town, catalog, measure, n = 2) {
   });
 }
 
-// corridors(town) -> the ground each neighborhood in use may still build on as it grows: an east-west site's half of the band,
-// a vertical street's lanes out to infinity (REACH px each side: the widest reserve, 93, and a 20-letter label over its
-// hall), and its stretch of street through the band. The forest keeps off it (fill.js), so a new house never cuts a tree;
-// only a new neighborhood clears its own ground
-const REACH = 116, FAR = 1e5;
-export function corridors(town) {
-  const { band } = town;
-  return town.groups.flatMap((g) => {
-    if (g.axis === 'h') return [g.sx > 0 ? { x: PLAZA.x + PLAZA.w, y: band.top, w: FAR, h: band.bottom - band.top } : { x: -FAR, y: band.top, w: FAR + PLAZA.x, h: band.bottom - band.top }];
-    const north = g.sy < 0;
-    return [{ x: g.x - REACH, y: north ? -FAR : band.bottom, w: 2 * REACH, h: FAR + (north ? band.top : 0) },
-      { x: g.x - HALF, y: band.top, w: STREET, h: band.bottom - band.top }];
-  });
-}
-
 // closing(seed, site, plots, catalog, measure, type) -> the neighborhood's pen (its type's animals) or yard (its type's
 // props) in the next slot of its shorter row or side, or null with no plots. Its gate reaches the street by a link (east-west)
 // or a spur (vertical); a yard needs none. It moves out as the neighborhood grows.

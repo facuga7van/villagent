@@ -53,7 +53,7 @@ Más de 8 grupos: no hay color para un noveno (la paleta tiene 8). Si algún dí
 ## 4. La isla
 
 1. Se juntan los rectángulos de todo lo construido (edificios con su cartel y su umbral, calles, corrales, la plaza).
-2. Por cada columna de 16 px: desde su contenido más alto menos el margen hasta el más bajo más el margen (16 px de prado, más 8 arriba para los carteles), en una grilla fija en coordenadas del pueblo. Una columna tiene pasto donde lo tienen columnas a los dos lados (convexa por columnas): el hueco entre dos casas es prado, la esquina entre dos brazos queda abierta.
+2. Por cada columna de 16 px: desde su contenido más alto menos el margen hasta el más bajo más el margen (10 px de prado, más 8 arriba para los carteles), en una grilla fija en coordenadas del pueblo. Una columna tiene pasto donde lo tienen columnas a los dos lados (convexa por columnas): el hueco entre dos casas es prado, la esquina entre dos brazos queda abierta.
 3. Se suaviza a escalones de una celda (las diagonales del pack) y sin picos de una celda. Un tercio de las columnas (elegidas por su lugar) baja una celda más: el borde de abajo sale desparejo, con escalones y mesetas, como en el mockup. Un pueblo en cruz da una isla con forma de rombo irregular.
 4. Acantilado de 2 filas debajo de cada columna.
 
@@ -65,7 +65,7 @@ En el prado que queda entre los barrios y en el borde, con las reglas de siempre
 
 **Parcelas reservadas**: en las próximas 2 parcelas libres de cada barrio solo caen huertas y flores (la casa que llega las saca); en el hueco de una transversal, huertas hasta que llega la calle. Una huerta al costado de cada casa, en la parcela que le sigue.
 
-**Ningún árbol cae por crecer** (decidido 2026-11-28): un árbol no pisa nunca el **corredor** de un barrio en uso (su mitad de la franja este-oeste, o su calle vertical con 116 px a cada lado hasta el infinito: la parcela más ancha y el cartel del edificio). Así sumar terminales nunca saca un árbol; solo un barrio nuevo despeja su propio suelo. El costo: con los 4 barrios de Facu los corredores cubren la franja y las dos calles verticales, y el bosque queda en las esquinas entre brazos más allá de ±116 px: 4-10 árboles, no el anillo del mockup (sin la regla serían 18-41).
+**El bosque** (decidido 2026-11-28, opción 1): árboles mezclados en arboledas y sueltos, con arbustos, tocones y piedras en el borde de las arboledas, en todo el prado libre, también en el suelo donde un barrio va a crecer, salvo sus próximas 2 parcelas libres. Un árbol sale solo cuando una casa, una calle, un corral o una de esas parcelas reservadas cae donde está (test: todo árbol que se va queda debajo de algo nuevo; ninguna casa se mueve). Así el bosque enmarca el pueblo como en el mockup: con los 4 barrios de Facu, 16-26 árboles. Cada pieza está en su propia celda fija (20 x 18 px), así que ninguna depende de otra.
 
 ## 6. Aldeanos
 
