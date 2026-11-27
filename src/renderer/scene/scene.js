@@ -56,6 +56,9 @@ let nav = null, hoverApp = null, crewDrawn = 0;
 let grow = null, deferred = false, laidT = null, needT = null, pan = null, panFocus = null, offSig = '';
 // waitBox = { geo, timer }: a change waits for main to grow the box first (the town keeps its pixels in the bigger one)
 let waitBox = null, lastBox = null; // lastBox: how main grew the box for the last change, and the slide it took (AUTO)
+// Task 53: the village debug overlay (debug.js, imported only with ALDEA_VILLAGE_DEBUG); refAt = the reference box F10 picked
+// (0: the real one); seed = the village seed on screen
+let dbg = null, refAt = 0, seed = 7;
 
 const now = () => performance.now() / 1000;
 const frozenMotion = () => reduce.matches || M().ui.motion === false;
@@ -69,6 +72,10 @@ export async function init({ model, onChange, actions }) {
   // text = a label plate's width (the name + its color chip and ends, plate() below); catalog = the generator's stamps
   measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) + 16, roof: (c) => art.roof(c), catalog: STAMPS };
   view = townView(measure);
+  if (M().villageDebug) {
+    dbg = (await import('./debug.js')).create({ art, measure });
+    addEventListener('keydown', debugKey, true);
+  }
   reportNeed();
   // layout.js's reflow() already resized for a geometry change: the observer only catches what it didn't (one bake
   // per size change, Task 27a)
@@ -115,7 +122,8 @@ function resize() {
     matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', resize, { once: true });
   }
   if (waitBox) { boxed(); return; } // the box a waiting change asked for
-  cssW = wrap.clientWidth; cssH = wrap.clientHeight;
+  const ref = refAt && dbg.REFS[refAt - 1];
+  cssW = ref ? ref[1] : wrap.clientWidth; cssH = ref ? ref[2] : wrap.clientHeight;
   if (!cssW || !cssH) return;
   const was = W && `${W}x${H}x${S}`;
   if (!fit(cssW, cssH, dpr)) return;
@@ -211,6 +219,7 @@ function install(v, prev, P) {
   // and signs are hit by their rects and boxes
   solidMask = mask.build(back.getContext('2d').getImageData(0, 0, scrollW, scrollH).data, scrollW, scrollH);
   nav = world.g && crewOf.field(L, measure.size, world.g); // the town's own grid (B.useLayout built it)
+  dbg?.bake(L, { W, H, S, seed, fit: F?.pan ? 'pan' : F?.crop ? 'cut' : 'whole', ref: refAt ? dbg.REFS[refAt - 1][0] : null });
   crew.clear(); // a new layout: they stand at their new places at once (no walk across a changed town)
   planCrew(true);
 }
@@ -530,6 +539,7 @@ function draw(t) {
   for (const o of overlays) if (o.v.st === 'error') bubble(o, 'error', t, still, false, o.x.id === active);
   for (const o of overlays) if (o.v.st === 'listo') bubble(o, 'listo', t, still, false, o.x.id === active);
   for (const o of overlays) if (o.v.st === 'attn') bubble(o, 'attn', t, still, true, o.x.id === active);
+  dbg?.draw(bx, sx, sy); // Task 53: over everything
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.drawImage(buf, 0, 0, W, H, 0, 0, W * S, H * S);
@@ -673,6 +683,16 @@ export function hover(h) {
   refreshTip();
 }
 export const onMoved = (fn) => { moved = fn; };
+// Task 53, only with the debug overlay: F9 hides or shows it, F10 lays the town out in the next reference box (then the real one)
+function debugKey(e) {
+  if (e.key !== 'F9' && e.key !== 'F10') return;
+  e.preventDefault(); e.stopPropagation();
+  if (e.key === 'F9') { dbg.toggle(); redraw(); return; }
+  refAt = (refAt + 1) % (dbg.REFS.length + 1);
+  layoutSig = ''; resize();
+}
+// AUTO: the debug overlay's tally (every bake's check() and lint() faults), null without ALDEA_VILLAGE_DEBUG
+export const debugTally = () => dbg?.tally() ?? null;
 // Ctrl down/up anywhere in Aldea: plates on or off now, and one more frame at the 3 s timeout
 function onCtrl(e) {
   const t = performance.now();
@@ -792,7 +812,7 @@ let rec = null;
 export const record = (on) => { const out = rec; rec = on ? [] : null; return out; };
 // AUTO: the same groups and terminals on another village seed, laid out at once (the review renders)
 export function reseed(n) {
-  view = townView(measure, n); laidT = needT = null; grow = null; layoutSig = '';
+  view = townView(measure, n); seed = n; laidT = needT = null; grow = null; layoutSig = '';
   if (art && fit(cssW, cssH, dpr)) { align(); B.place(world, env()); redraw(); }
   wake();
 }

@@ -129,6 +129,11 @@
 //   Shots in the log dir: grow-seed-<1|7|42>.png (Facu's 9 on three village seeds), grow-stage-<n>.png (the 5 stages of the strip: after opens 1, 2, 4, 6 and 9) and
 //   grow-build-<which>-<k>.png (every stage of one change: a new neighborhood, a house in an old one).
 //
+// Life phase (ALDEA_AUTO_PHASE=life, Tasks 50-53; main boots on sceneSeed()): the review renders of village life, Facu's town
+//   at 3x with every state (life-town.png). With ALDEA_VILLAGE_DEBUG=1 (Task 53): village-debug-<town|short|1080|tall|wide>.png
+//   (the overlay at 3x and in debug.js's reference boxes), and in EVERY phase village-debug-clean (no layout any bake drew had
+//   a check() fault or a lint failure).
+//
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless ALDEA_REAL_HOST names this machine) the AUTO protections are off: really topmost, transparent, focusable when asked.
 //
@@ -182,6 +187,8 @@ const EN = process.env.ALDEA_AUTO_PHASE === 'en';
 const GEO = process.env.ALDEA_AUTO_PHASE === 'geo';
 const SHOTS = process.env.ALDEA_AUTO_PHASE === 'shots';
 const PERF = process.env.ALDEA_AUTO_PHASE === 'perf';
+const LIFE = process.env.ALDEA_AUTO_PHASE === 'life';
+const VDEBUG = process.env.ALDEA_VILLAGE_DEBUG === '1';
 const GROW = process.env.ALDEA_AUTO_PHASE === 'grow';
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: Facu's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
@@ -1965,6 +1972,27 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- life phase (ALDEA_AUTO_PHASE=life, Tasks 50-53): the review renders of village life ----
+  async function phaseLife() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
+    const ids = (await fromMain()).terminals.map((t) => t.id);
+    const rec = (id, state, tool = null) => ({ id, kind: 'shell', state, tool, error: state === 'error' ? 'el proceso salió con código 1' : null, since: Date.now(), alive: true });
+    const A = [['working', 'Bash'], ['working', 'Edit'], ['working', 'Read'], ['attn'], ['idle'], ['listo'], ['working', 'WebFetch'], ['error'], ['dormido']];
+    for (const [i, [st, tl]] of A.entries()) await js(`__t.fakeState(${q(rec(ids[i], st, tl))})`);
+    await sleep(2500);   // the ones that stopped walk to their spots
+    const png = (name, url) => { if (url) fs.writeFileSync(path.join(SCREENS ?? logDir, `${name}.png`), Buffer.from(url.split(',')[1], 'base64')); return !!url; };
+    const need = (await js('__t.scene()')).need;
+    png('life-town', await js(`__t.sceneAt(${3 * need.w}, ${3 * need.h}, 1)`));
+    if (VDEBUG) {
+      const shots = [png('village-debug-town', await js(`__t.sceneAt(${3 * need.w}, ${3 * need.h}, 1)`))];
+      for (const [name, w, h] of [['short', 1440, 236], ['1080', 864, 884], ['tall', 1080, 1880], ['wide', 1920, 540]]) shots.push(png(`village-debug-${name}`, await js(`__t.sceneAt(${w}, ${h}, 1)`)));
+      check(shots.every(Boolean), 'village-debug-shots', shots);
+    }
+    completed = true;
+  }
+
   const watchdog = setTimeout(() => { check(false, 'watchdog', `still running after ${WATCHDOG_MS / 1000} s`); finish(); }, WATCHDOG_MS);
   let finished = false;
   async function finish() {
@@ -1983,6 +2011,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // ALDEA_AUTO_REAL lifts the protections: the driver's own actions take the focus as a user's would (KNOWN, with details)
     check(win32.available && fg.samples > 0 && !fg.ours.length ? true : REAL && win32.available ? 'KNOWN' : false, 'never-foreground',
       win32.available ? { samples: fg.samples, ours: fg.ours.slice(0, 5) } : `win32 unavailable: ${win32.loadError}`);
+    // Task 53: with the debug overlay on, any layout a bake drew with a check() fault or a lint failure fails the run
+    if (VDEBUG) {
+      try { const t = await within(js('__t.villageDebug()')); check(!!t && t.bakes > 0 && !t.check && !t.lint, 'village-debug-clean', t ?? 'no tally'); }
+      catch (e) { check(false, 'village-debug-clean', `read failed: ${e?.message ?? e}`); }
+    }
     if (!completed) check(false, 'incomplete', 'run() did not reach its last line');
     const code = completed && !fails ? 0 : 1;
     fs.appendFileSync(AUTO_LOG, `DONE fails=${fails} completed=${completed} exit=${code}\n`);
@@ -1993,7 +2026,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

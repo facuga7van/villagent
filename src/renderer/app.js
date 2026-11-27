@@ -329,6 +329,7 @@ window.__t = {
   },
   homeSeen: (id) => homeWatch[id] ?? [],
   sceneAt: (w, h, d) => scene.sceneAt(w, h, d),
+  villageDebug: () => scene.debugTally(), // Task 53: every bake's check() and lint() faults (null without ALDEA_VILLAGE_DEBUG)
   shot: () => scene.shot(), // Task 68: the canvas now (no refit)
   seed: (n) => scene.reseed(n), // Task 68: the same town on another village seed (review renders)
   growFrames: (on) => scene.record(on), // Task 68: arm (true) / take (false) the canvas at each stage of the next change
@@ -448,7 +449,7 @@ try {
   setLang(boot.lang); // before anything renders a word
   T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run });
   for (const r of boot.states) states[r.id] = r;
-  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art };
+  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art, villageDebug: !!boot.villageDebug };
   relist();
   layout.init({ model, onChange, actions, T, closePanel }); // the × closes straight, never through the villager rule
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer
