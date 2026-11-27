@@ -361,12 +361,14 @@ export function lanes(world, seed, measure) {
 //   gap    a garden on each side of the east-west street, from a cross street's gap toward the plaza (up to 4 columns of 2
 //          rows, each column its own piece), until that street is built
 //   field  a crop plot within 16 px of a road (lint C4), one in a 72 x 56 cell
-//   tree   a tree in a 20 x 18 cell: dense in grove blocks (4 x 4 cells), sparse elsewhere; never in a cross street's gap
+//   tree   a tree in a 20 x 18 cell: dense in grove blocks (4 x 4 cells), sparse elsewhere; never in a cross street's gap nor
+//          on the ground a neighborhood in use will grow on: it frames the town at its edge and between its arms
 //   bed    a garden in the next slot after each house in use (it yields to everything above)
 //   flat   a flower or a tuft in a 16 px cell
-// townFill(L, blocked, seed, measure, soft) -> { objects (each with its slot), decals }. soft: blocked rects a crop or a
-// flower may still take (the next free plots: a house that comes takes them away; a tree never stands there)
-const GROVE = 0.5, DENSE = 0.75, SPARSE = 0.25, FIELD = 0.25, FLOWER = 0.25;
+// townFill(L, blocked, seed, measure, soft, keepOff) -> { objects (each with its slot), decals }. soft: blocked rects a crop
+// or a flower may still take (the next free plots: a house that comes takes them away). keepOff: where no tree roots or
+// spreads its crown (town.js corridors: the ground the neighborhoods in use will build on), so growth never cuts a tree
+const GROVE = 0.6, DENSE = 0.85, SPARSE = 0.4, FIELD = 0.25, FLOWER = 0.25;
 function townPlot(x, y, cols, rows, kinds, measure, slot) {
   const pl = plot(x, y, cols, rows, kinds, measure, {});
   pl.objects.forEach((o, i) => { o.slot = `${slot}:${i}`; });
@@ -374,7 +376,7 @@ function townPlot(x, y, cols, rows, kinds, measure, slot) {
   const x0 = Math.min(...rs.map((r) => r.x)), y0 = Math.min(...rs.map((r) => r.y));
   return { ...pl, area: grow({ x: x0, y: y0, w: Math.max(...rs.map((r) => r.x + r.w)) - x0, h: Math.max(...rs.map((r) => r.y + r.h)) - y0 }, 2), rs };
 }
-export function townFill(L, blocked, seed, measure, soft = []) {
+export function townFill(L, blocked, seed, measure, soft = [], keepOff = []) {
   const sil = L.ground.island, X0 = sil.x0, X1 = sil.x0 + CELL * sil.cols, Y0 = sil.yb - CELL * sil.rows, Y1 = sil.yb;
   // a field is reached from a road that never moves (lint C4): a street (they only grow), a stub, the plaza; not a pen's link
   const fixed = L.paths.filter((p) => !p.id.startsWith('link.'));
@@ -427,7 +429,7 @@ export function townFill(L, blocked, seed, measure, soft = []) {
     if (rng() >= (grove ? DENSE : SPARSE)) continue;
     const o = place(TREES[Math.floor(rng() * TREES.length)], i * 20 + 7 + Math.floor(rng() * 7), j * 18 + 9 + Math.floor(rng() * 7), measure, { kind: 'forest', slot: `tree:${i}:${j}` });
     const s = sprite(o, measure);
-    if (inside(sil, o.footprint) && clear(s) && !gaps.some((a) => hit(a, s)) && !onCrops(s)) objects.push(o);
+    if (inside(sil, o.footprint) && clear(s) && !gaps.some((a) => hit(a, s)) && !keepOff.some((a) => hit(a, s)) && !onCrops(s)) objects.push(o);
   }
   // a garden beside each house: 2x2 crops in the next slot along its street, when that slot is one of its next free plots
   // (it goes when the next house comes), against the street (lint C4). It yields to anything already there

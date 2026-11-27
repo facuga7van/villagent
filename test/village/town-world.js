@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import { measure } from './measure.js';
 import { load } from '../../src/shared/village/stamps.js';
-import { town, build, ahead, PLAZA } from '../../src/shared/village/town.js';
+import { town, build, ahead, corridors, PLAZA } from '../../src/shared/village/town.js';
 import { townFill } from '../../src/shared/village/fill.js';
 import { roads } from '../../src/shared/village/roads.js';
 import { hull, inside } from '../../src/shared/village/island.js';
@@ -13,6 +13,7 @@ import { BUILDINGS } from '../../src/shared/palette.js';
 export const catalog = load(JSON.parse(fs.readFileSync(new URL('../../assets/stamps.json', import.meta.url), 'utf8')));
 export const NAMES = ['Personal', 'Westock', 'dardo', 'whatsnap', 'blog', 'tesis', 'infra', 'juegos'];
 export const all = (n) => [...Array(n).keys()];
+export const MEADOW = 16;   // the island's margin around what is built: where the forest frames the town
 const sprite = (o) => { const s = measure.size(o.name); return { x: o.x - (s.w >> 1), y: o.y - s.foot, w: s.w, h: s.h }; };
 
 // groups: counts per site (0 = no group there) or [site, [plots]] pairs
@@ -23,7 +24,7 @@ export function townWorld(seed, groups) {
   const labels = townLabels(t, measure, Object.fromEntries(t.groups.map((g) => [g.id, NAMES[g.site]])));
   // a yard is no way in, only a decoration: the island doesn't grow for it, its props stay where the island already is
   const core = [PLAZA, ...paths, ...t.groups.flatMap((g) => [...g.plots.map((p) => p.reserve), ...(g.closing?.kind === 'pen' ? [g.closing.reserve] : [])]), ...labels];
-  const sil = hull(core, 10, seed), walkAreas = {};
+  const sil = hull(core, MEADOW, seed), walkAreas = {};
   const kept = objects.filter((o) => !o.id?.startsWith('close.') || inside(sil, sprite(o)));
   objects.length = 0; objects.push(...kept);
   for (const g of t.groups) {
@@ -42,7 +43,7 @@ export const blockedOf = (L) => [...L.built, ...aheadOf(L)];
 // the layout with the fill (fill.js townFill), its walk regions recut around it (spots and sleepers stay: the fill never
 // reaches a reserve)
 export function withFill(L, seed) {
-  const next = aheadOf(L), f = townFill(L, [...L.built, ...next], seed, measure, next), objects = [...L.objects, ...f.objects], decals = [...L.decals, ...f.decals];
+  const next = aheadOf(L), f = townFill(L, [...L.built, ...next], seed, measure, next, corridors(L.town)), objects = [...L.objects, ...f.objects], decals = [...L.decals, ...f.decals];
   const soil = decals.map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 })), walkAreas = {};
   for (const g of L.town.groups) walkAreas[g.id] = { ...L.walkAreas[g.id], rects: townRegion(L.town, g, L.ground.island, objects, L.pens, L.paths, measure, soil) };
   return { ...L, objects, decals, walkAreas };

@@ -41,10 +41,11 @@ Mismos grupos, mismas terminales, misma semilla: el mismo pueblo en cada arranqu
 Coordenadas del pueblo: la plaza en `(0, 0)`, celdas de 16 px.
 
 - **Plaza**: anillo de 48x48 de tierra, el aljibe en la celda del centro.
-- **Calle este-oeste**: 16 px de alto a la altura de la plaza. Parcelas **arriba** (casa de frente, pie a 16 o 20 px de la calle, con su tramo de camino) y **abajo** (casa **de espaldas**, techo a 16-20 px bajo la calle; el camino llega hasta donde estaría la puerta). Los 16-20 px (no los 4-12 del prototipo) son el patio: ahí se para el aldeano sin pisar la calle, y el que duerme junto a una puerta escondida queda a menos de 28 px de ella (lint V2). El orden de parcelas alterna arriba y abajo. En `x = ±(transversal + 8)` queda el hueco de la transversal.
+- **Calle este-oeste**: 16 px de alto a la altura de la plaza. Parcelas **arriba** (casa de frente, pie a 16-24 px de la calle, con su tramo de camino; el edificio del grupo, siempre a 16) y **abajo** (casa **de espaldas**, techo siempre a 16 px bajo la calle; el camino llega hasta donde estaría la puerta). Sobre esta calle el edificio del grupo tiene a lo sumo 2 filas de techo (la torre de 3 filas queda para las calles verticales): así la franja de la calle este-oeste tiene una sola altura y las calles verticales arrancan pegadas a ella. Los 16-24 px (no los 4-12 del prototipo) son el patio: ahí se para el aldeano sin pisar la calle, y el que duerme junto a una puerta escondida queda a menos de 28 px de ella (lint V2). El orden de parcelas alterna arriba y abajo. En `x = ±(transversal + 8)` queda el hueco de la transversal.
 - **Calles norte, sur y transversales**: verticales. Parcelas a la derecha y a la izquierda, de frente, con un ramal horizontal desde la calle hasta su umbral. Filas cada 76 px. La primera fila arranca más allá de las casas de la calle este-oeste, así que entre la plaza y el barrio del norte hay un tramo de calle entre casas.
 - **Tipo de casa por parcela**: `hash(seed, site, plot)` entre casita y casa 2x2; la parcela 0 es el edificio del grupo. Si una casa ancha pisa el hueco de la transversal, esa parcela usa la casita.
-- **Cierre del barrio**: según su tipo, un corral al final de su calle con el portón sobre ella (vaca, ovejas, patos, cerdo, gallinas) o un patio de props.
+- **Aldeano de una casa de espaldas**: trabaja debajo de ella (12 px bajo su pie, la mesa sin salirse de su ancho) y duerme junto a la esquina de la puerta escondida. Así su parcela ocupa el ancho de la casa más 16 px y la fila de abajo queda tan apretada como la de arriba.
+- **Cierre del barrio**: según su tipo, un corral (vaca, ovejas, patos, cerdo, gallinas) o un patio de props, en la próxima parcela de su fila o su lado más corto, al costado de su calle: en la calle este-oeste con un tramo de 10 px hasta el portón, en una vertical con un ramal hasta él. Nunca más allá de la punta de la calle. El patio no es una entrada: no agranda la isla, y sus props quedan solo donde la isla ya llega.
 - **Variación** (lo que el prototipo todavía no hace y la versión real sí, siempre como función pura de `seed`, `site`, `plot`): el orden de los sitios girado media vuelta y/o espejado por la semilla (nunca un cuarto de vuelta: los dos primeros grupos quedan sobre la calle este-oeste, que crece a lo ancho; uno vertical crece a lo alto, el lado escaso, §7 y §10.1); las calles norte y sur corridas 16 px del centro; un quiebre de una celda cada 3-4 parcelas; la distancia de la transversal entre 176 y 208 (con 128-160 las parcelas de una calle norte o sur y las de la diagonal de al lado se pisan apenas tienen 2-3 casas; `cross()` sube a 208 cuando la calle norte o sur está corrida hacia ese lado). El edificio del grupo es siempre la parcela 0 (el plan lo fija así).
 
 Más de 8 grupos: no hay color para un noveno (la paleta tiene 8). Si algún día hace falta, un segundo anillo de sitios sobre las transversales.
@@ -52,8 +53,8 @@ Más de 8 grupos: no hay color para un noveno (la paleta tiene 8). Si algún dí
 ## 4. La isla
 
 1. Se juntan los rectángulos de todo lo construido (edificios con su cartel y su umbral, calles, corrales, la plaza).
-2. Por cada columna de 16 px: desde su contenido más alto menos el margen hasta el más bajo más el margen (10 px, más 8 arriba para los carteles).
-3. Se suaviza a escalones de una celda (las diagonales del pack) y sin picos de una celda. Un pueblo en cruz da una isla con forma de rombo irregular: las esquinas que quedan entre los brazos son prado, y ahí va el relleno.
+2. Por cada columna de 16 px: desde su contenido más alto menos el margen hasta el más bajo más el margen (16 px de prado, más 8 arriba para los carteles), en una grilla fija en coordenadas del pueblo. Una columna tiene pasto donde lo tienen columnas a los dos lados (convexa por columnas): el hueco entre dos casas es prado, la esquina entre dos brazos queda abierta.
+3. Se suaviza a escalones de una celda (las diagonales del pack) y sin picos de una celda. Un tercio de las columnas (elegidas por su lugar) baja una celda más: el borde de abajo sale desparejo, con escalones y mesetas, como en el mockup. Un pueblo en cruz da una isla con forma de rombo irregular.
 4. Acantilado de 2 filas debajo de cada columna.
 
 La isla crece cuando crece el pueblo. No hay perfiles ni escalones de tamaño: `generate` ya no recibe `w` ni `h`.
@@ -62,7 +63,9 @@ La isla crece cuando crece el pueblo. No hay perfiles ni escalones de tamaño: `
 
 En el prado que queda entre los barrios y en el borde, con las reglas de siempre (huella libre, nada que tape un cartel, una puerta, un umbral, un globo): huertas junto a las granjas, bosque en el borde y arboledas en las esquinas, flores. Por índice y por zona, para que al crecer solo se agregue o se tape lo que una casa nueva necesita.
 
-**Parcelas reservadas**: el relleno no puede caer en las próximas 2 parcelas libres de cada barrio ni en el hueco de una transversal. Así una casa nueva casi nunca tiene que sacar un árbol; si lo saca, sale ese solo.
+**Parcelas reservadas**: en las próximas 2 parcelas libres de cada barrio solo caen huertas y flores (la casa que llega las saca); en el hueco de una transversal, huertas hasta que llega la calle. Una huerta al costado de cada casa, en la parcela que le sigue.
+
+**Ningún árbol cae por crecer** (decidido 2026-11-28): un árbol no pisa nunca el **corredor** de un barrio en uso (su mitad de la franja este-oeste, o su calle vertical con 116 px a cada lado hasta el infinito: la parcela más ancha y el cartel del edificio). Así sumar terminales nunca saca un árbol; solo un barrio nuevo despeja su propio suelo. El costo: con los 4 barrios de Facu los corredores cubren la franja y las dos calles verticales, y el bosque queda en las esquinas entre brazos más allá de ±116 px: 4-10 árboles, no el anillo del mockup (sin la regla serían 18-41).
 
 ## 6. Aldeanos
 
