@@ -19,7 +19,7 @@ import { pendingCount, decideSound } from '../shared/signals.js';
 import { ordered, nextNeedsYou, label } from '../shared/order.js';
 import { createTray } from './tray.js';
 import { summon as summonSteps } from './summon.js';
-import { runAuto, sceneSeed, GEO_DISPLAYS } from './auto.js';
+import { runAuto, sceneSeed, growSeed, GEO_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -44,6 +44,8 @@ const LANG_PIN = AUTO && !EN ? process.env.ALDEA_LANG || 'es' : null;
 const GEO = AUTO && process.env.ALDEA_AUTO_PHASE === 'geo';
 // AUTO shots phase (Task 27a's visual gate): the scene phase's town (Facu's 4 groups, 9 shells) on the geo phase's displays
 const SHOTS = AUTO && process.env.ALDEA_AUTO_PHASE === 'shots';
+// AUTO grow phase (Task 68): Facu's 4 groups with no terminal, the driver opens them one by one
+const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
 // the villager's height in art px (overlay spec §5): the preset floor is computed with it
 const FIGURE_H = JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'assets', 'manifest.json'), 'utf8')).human.figureH;
 
@@ -692,6 +694,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false)); // no camera, mic, notifications...
   if (PHASE2) fs.copyFileSync(path.join(LOGDIR, 'seed-phase2.json'), FILE); // missing = phase 1 didn't run with this ALDEA_LOGDIR
   if (SCENE || SHOTS) save(FILE, sceneSeed());
+  if (GROW) save(FILE, growSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
   if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (GEO || SHOTS ? GEO_DISPLAYS : ''));
   if (fake) log(`fake-displays ${JSON.stringify(fake)}`);

@@ -8,6 +8,7 @@ const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
 const grps = new Map();  // group id -> { el, ini }
 let M, row, pend, lastActive = null;
+let off = new Set(); // Task 68: the villagers a panned island doesn't show (scene.js): their marks carry a top bar
 
 const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
 // replaceChildren only when the order really changed: a mark under the mouse keeps its place (and its click)
@@ -71,7 +72,7 @@ function update(id) {
   if (!t || !m) return;
   const s = states[id], st = stateOf(s);
   if (st !== m.st) { const g = svg(st); m.glyph.replaceWith(g); m.glyph = g; m.st = st; }
-  m.el.className = `mark s-${st}${id === active ? ' on' : ''}`;
+  m.el.className = `mark s-${st}${id === active ? ' on' : ''}${off.has(id) ? ' off' : ''}`;
   m.n.textContent = numberOf(list, id) ?? '';
   m.el.title = markTitle(groups.find((g) => g.id === t.group)?.name ?? '?', label(t, list), s);
 }
@@ -83,4 +84,10 @@ function count() {
   pend.lastChild.textContent = tr('pending', n);
   pend.classList.toggle('some', n > 0);
   pend.title = n ? tr('pending.next') : '';
+}
+
+// Task 68: the scene calls this when the set of villagers outside a panned view changes (never per frame)
+export function offView(ids) {
+  off = new Set(ids);
+  for (const [id, m] of marks) m.el.classList.toggle('off', off.has(id));
 }

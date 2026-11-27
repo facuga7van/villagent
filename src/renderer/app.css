@@ -153,6 +153,8 @@ body.framedrag #frame-guide, body.framedrag #frame-plate { display: block; }
 .mark.on .n { color: var(--text-strong); }
 .mark.on::after { content: ''; position: absolute; left: 3px; right: 3px; bottom: 3px; height: var(--px); background: var(--text-strong); }
 .mark.s-dormido .n { color: var(--muted); }
+/* Task 68: a villager outside a panned island's view: a 1 px bar over its mark (the palette's muted grey) */
+.mark.off::before { content: ''; position: absolute; left: 3px; right: 3px; top: 3px; height: var(--px); background: var(--muted); }
 .pend { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted); }
 .pend.some { cursor: pointer; }
 .pend.some:hover { background: var(--surface); }

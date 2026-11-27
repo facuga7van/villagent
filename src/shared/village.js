@@ -7,8 +7,8 @@
 //              3. else the floor scale (a 24 DIP villager) with the cut island's need reported (main grows the box) and
 //              4. pan: until the box grows, the scene centers the active neighborhood and cuts the rest. S 0: too small
 //              for anything (strip only)
-//   place(T, fit, { focus, full, measure }) -> the layout in window space (w x h logical px):
-//   width      = w (no scroll)
+//   place(T, fit, { focus, full, measure, offset }) -> the layout in window space (w x h logical px):
+//   width      = w, height = h (the scene scrolls over a bigger one: pan)
 //   ground     [{ name, x, y, w?, h?, sx?, sy? }]: flat tiles, top-left, in paint order (island cells, their texture,
 //              path dirt and its grass fringe, soil); w/h/sx/sy = a part of the tile (a fringe strip)
 //   objects    [{ name, kind, x, y, z?, lift?, anim?, group?, footprint, flip }]: things that stand, by their FOOT point
@@ -17,7 +17,8 @@
 //   lots       [{ group, x, w, core: { x, y }, buildings: [{ id, name, x, y, door, apron, main, rect }], pens: [rect],
 //              sleep: [{ x, y, facing }], homes: [{ x, y }] }]: one per group; sleep and homes by its terminals' order
 //   labels     [{ group, x, y, w, h, name, foot }]: on each hall's roof; name cut with … to its plate; foot = its sort y
-//   offset     where the town's origin (the plaza's well) lands in the window; island, need, scale, crop, pan
+//   offset     where the town's origin (the plaza's well) lands in the window (opts.offset: held there, Task 68: a town
+//              that grew in the same box keeps every house where it was); island, need, scale, crop, pan
 //   layout(groups, terminals, box, seed, measure, opts) = the three at once (tests, tools)
 // Pure: no DOM, no art. measure = { size, text, roof, catalog: the stamps.json data }.
 import { generate, cropped } from './village/generate.js';
@@ -64,7 +65,7 @@ function offsetOf(I, need, w, h, pan, core) {
 export function place(T0, f, opts = {}) {
   const T = f.crop ? T0.cut() : T0, { w, h } = f;
   const core = T.lots.find((l) => l.group === opts.focus)?.core ?? T.lots[0]?.core;
-  const { x: dx, y: dy } = offsetOf(T.ground.island, T.need, w, h, f.pan, core);
+  const { x: dx, y: dy } = opts.offset ?? offsetOf(T.ground.island, T.need, w, h, f.pan, core);
   const r = (q) => q && { ...q, x: q.x + dx, y: q.y + dy }, pt = r;
   const door = (d) => d && { ...d, x: d.x + dx, y: d.y + dy, rect: r(d.rect), apron: r(d.apron) };
   const obj = (o) => ({ ...o, x: o.x + dx, y: o.y + dy, ...(o.z !== undefined && { z: o.z + dy }), footprint: r(o.footprint), ...(o.door && { door: door(o.door) }), flip: false });
@@ -78,7 +79,7 @@ export function place(T0, f, opts = {}) {
   if (opts.full) for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) under.push({ name: 'island.grass', x, y });
   const ground = [...under, ...T.ground.tiles.flatMap((t) => (t.over ? [r(t), { name: t.over, x: t.x + dx, y: t.y + dy }] : [r(t)])), ...T.ground.decals.map(r)];
   return {
-    width: w, ground, objects: T.objects.map(obj), lots, labels, island, backdrop: !!opts.full,
+    width: w, height: h, ground, objects: T.objects.map(obj), lots, labels, island, backdrop: !!opts.full,
     walkAreas: Object.fromEntries(Object.entries(T.walkAreas).map(([g, a]) => [g, { rects: a.rects.map(r), spots: a.spots.map(r) }])),
     paths: T.paths.map(r), pens: T.pens.map((p) => ({ ...p, rect: r(p.rect), inner: r(p.inner), gate: r(p.gate), front: r(p.front) })),
     offset: { x: dx, y: dy }, need: f.need, scale: f.S, crop: f.crop, pan: f.pan, decals: T.ground.decals.map(r),

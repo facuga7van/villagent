@@ -114,6 +114,15 @@
 // Task 28b: tray-count (the tray's face and tooltip follow the pending count), notify-only-when-hidden (an attn while
 // the island shows: none; hidden from the tray: one, and the tray menu says Mostrar).
 //
+// Grow phase (ALDEA_AUTO_PHASE=grow, Task 68; main boots on growSeed(): Facu's 4 groups and no terminal, on the real
+// screen's geometry): Facu's 9 shells opened one by one (Personal, Westock, dardo, whatsnap, Personal, dardo, Personal x3).
+//   growth-houses-stay (each open: a change animates; while it runs every earlier house stays on its pixel, and after it
+//   every earlier house is on the same town point; the new one rose; its villager out of its door at the end),
+//   growth-add (3 more and a new group: no earlier house moved), growth-close-one (a closed terminal's villager walks in
+//   first, then only its house goes), growth-reopen (the next one in that group comes back on the same plot).
+//   Shots in the log dir: grow-stage-<n>.png (the 5 stages of the strip: after opens 1, 2, 4, 6 and 9) and
+//   grow-build-<which>-<k>.png (every stage of one change: a new neighborhood, a house in an old one).
+//
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless ALDEA_REAL_HOST names this machine) the AUTO protections are off: really topmost, transparent, focusable when asked.
 //
@@ -167,6 +176,7 @@ const EN = process.env.ALDEA_AUTO_PHASE === 'en';
 const GEO = process.env.ALDEA_AUTO_PHASE === 'geo';
 const SHOTS = process.env.ALDEA_AUTO_PHASE === 'shots';
 const PERF = process.env.ALDEA_AUTO_PHASE === 'perf';
+const GROW = process.env.ALDEA_AUTO_PHASE === 'grow';
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: Facu's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -1356,8 +1366,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await setGeo({ ...geo0, island: { ...geo0.island, width: 1440, height: 236 } });
     const short = await js('__t.scene()'), pShort = await ladderOf(1440, 236, short.dpr), act = await js('__t.active()');
     await sleep(1500);   // the active one walks to its spot
-    const mine = await js(`__t.villagers().find((v) => v.id === ${q(act)})`);
-    const inView = !act || (!!mine && mine.x >= 0 && mine.x < short.W && mine.y >= 0 && mine.y < short.H);
+    const mine = await js(`__t.villagers().find((v) => v.id === ${q(act)})`), sc = (await js('__t.scene()')).scroll; // pan: villagers() is in layout space, the view scrolls over it (Task 68)
+    const inView = !act || (!!mine && mine.x - sc.x >= 0 && mine.x - sc.x < short.W && mine.y - sc.y >= 0 && mine.y - sc.y < short.H);
     await sceneShot('short');
     check(!short.tiny && short.S === pShort.S && short.pan && short.W === pShort.w && short.H === pShort.h && inView, 'scene-short-window', { short, ladder: pShort, active: act, villager: mine });
     // under 64 logical px at the floor scale even panning: the strip alone, no frames
@@ -1843,6 +1853,70 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- grow phase (ALDEA_AUTO_PHASE=grow, Task 68): the town grows on screen as terminals open and close ----
+  async function phaseGrow() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    const info = () => js('__t.scene()');
+    const png = (name, url) => { try { fs.writeFileSync(path.join(logDir, `${name}.png`), Buffer.from(url.split(',')[1], 'base64')); } catch (e) { log(`auto shot-error ${name} ${e.message}`); } };
+    // town coordinates: a house's layout point minus where the town's origin is
+    const town = (i) => Object.fromEntries(i.houses.map((h) => [h.id, `${h.x - i.offset.x},${h.y - i.offset.y}`]));
+    const win = (i) => Object.fromEntries(i.houses.map((h) => [h.id, `${h.x - i.scroll.x},${h.y - i.scroll.y}`]));
+    const kept = (a, b) => Object.entries(a).filter(([id, p]) => b[id] !== p).map(([id, p]) => `${id} ${p} -> ${b[id] ?? 'gone'}`);
+    // one change: from the call until it stands, sampling every house on screen while it animates
+    async function change(fn, rec) {
+      const i0 = await info();
+      if (rec) await js('__t.growFrames(true)');
+      const r = await fn();
+      let ran = null, moved = [], waited = false;
+      for (const end = Date.now() + 15000; Date.now() < end; await sleep(40)) {
+        const i = await info();
+        if (i.deferred) waited = true;
+        if (i.growing) { ran ??= i.growing; moved.push(...kept(win(i0), win(i))); }
+        if (ran && !i.growing && !i.deferred) break;
+      }
+      await sleep(1500); // its villager walks out of its door
+      const i1 = await info(), frames = rec ? await js('__t.growFrames(false)') : null;
+      return { r, i0, i1, ran, waited, moved: [...new Set(moved)], frames };
+    }
+    const open = (group) => change(async () => (await js(`__t.create({ group: ${q(group)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id);
+    const order = ['g1', 'g2', 'g3', 'g4', 'g1', 'g3', 'g1', 'g1', 'g1'], stages = new Set([1, 2, 4, 6, 9]), ids = [];
+    const report = [];
+    for (let n = 1; n <= order.length; n++) {
+      const rec = n === 2 ? 'westock' : n === 5 ? 'personal-2' : null;
+      const c = rec ? await change(async () => (await js(`__t.create({ group: ${q(order[n - 1])}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id, true) : await open(order[n - 1]);
+      ids.push(c.r);
+      const before = town(c.i0), after = town(c.i1), born = Object.keys(after).filter((id) => !(id in before));
+      const v = (await js('__t.villagers()')).find((x) => x.id === c.r);
+      report.push({ n, id: c.r, ms: c.ran?.ms, born, moved: c.moved, refit: c.i0.S !== c.i1.S || c.i0.offset?.x !== c.i1.offset?.x || c.i0.offset?.y !== c.i1.offset?.y, villager: v && { home: v.home, x: v.x, y: v.y } });
+      check(!!c.r && !!c.ran && !c.moved.length && !kept(before, after).length && born.length === 1 && v && v.home !== 'inside', 'growth-houses-stay',
+        { n, group: order[n - 1], ran: c.ran, moved: c.moved, kept: kept(before, after), born, villager: v });
+      if (c.frames) c.frames.forEach((f, k) => png(`grow-build-${rec}-${String(k).padStart(2, '0')}-${f.t}ms`, f.url));
+      if (stages.has(n)) png(`grow-stage-${[...stages].indexOf(n) + 1}`, await js('__t.shot()'));
+    }
+    // Step 4: 3 more terminals and a group -> no earlier house moved
+    const base = town(await info());
+    menuQueue.push({ action: 'newGroup' }); await js(`__t.menu('island', null)`); await sleep(600);
+    const ng = (await fromMain()).groups.find((g) => !['g1', 'g2', 'g3', 'g4'].includes(g.id));
+    const adds = [];
+    for (const g of ['g2', 'g4', ng?.id]) if (g) adds.push(await open(g));
+    const now = town(await info());
+    check(!!ng && adds.length === 3 && adds.every((c) => c.ran && !c.moved.length) && !kept(base, now).length && Object.keys(now).length === Object.keys(base).length + 3, 'growth-add',
+      { group: ng?.id, moved: adds.flatMap((c) => c.moved), kept: kept(base, now), houses: Object.keys(now).length });
+    // close one (Personal's last): its villager walks in first, then only its house goes
+    const last = ids[ids.length - 1], before = town(await info());
+    const cl = await change(() => js(`__t.close(${q(last)})`));
+    const after = town(cl.i1), lost = Object.keys(before).filter((id) => !(id in after));
+    check(cl.waited && cl.ran && cl.ran.gone.length === 1 && lost.length === 1 && !kept(Object.fromEntries(Object.entries(before).filter(([id]) => id !== lost[0])), after).length && !cl.moved.filter((m) => !m.startsWith(`${lost[0]} `)).length,
+      'growth-close-one', { waited: cl.waited, ran: cl.ran, lost, kept: kept(before, after), moved: cl.moved });
+    // reopen: the next terminal of that group takes the plot that freed (the lowest free one): the same house, same place
+    const re = await open('g1'), back = town(re.i1);
+    check(!!re.ran && lost.length === 1 && back[lost[0]] === before[lost[0]] && !kept(before, back).length, 'growth-reopen', { lost: lost[0], was: before[lost[0]], now: back[lost[0]] });
+    png('grow-final', await js('__t.shot()'));
+    fs.writeFileSync(path.join(logDir, 'grow.json'), JSON.stringify(report, null, 1));
+    completed = true;
+  }
+
   const watchdog = setTimeout(() => { check(false, 'watchdog', `still running after ${WATCHDOG_MS / 1000} s`); finish(); }, WATCHDOG_MS);
   let finished = false;
   async function finish() {
@@ -1871,9 +1945,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : SHOTS ? phaseShots : PERF ? phasePerf : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
+
+// the grow phase's village: Facu's 4 groups, no terminal yet (the phase opens them one by one)
+export const growSeed = () => ({ ...sceneSeed(), terminals: [] });
 
 // the scene phase's village (main writes it as aldea.json before boot): Facu's 4 groups and 9 shells
 export function sceneSeed() {

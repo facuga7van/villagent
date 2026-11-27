@@ -8,6 +8,8 @@
 // geometry.island; nothing outside what the layout paints is drawn (transparent), and a 1-bit mask of the baked
 // ground tells click-through where the island is.
 import { townView } from './town-view.js';
+import * as G from './growth.js';
+import { offView } from '../strip.js';
 import { zees } from './zees.js';
 import STAMPS from '../../../assets/stamps.json' with { type: 'json' };
 import * as mask from '../../shared/mask.js';
@@ -32,7 +34,7 @@ const tip = document.getElementById('scene-tip');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
 let M, A, art = null, measure = null, view = null, F = null;   // the town (town-view.js: once per groups and terminals), its fit
-let W = 0, H = 0, S = 2, dpr = 1, cssW = 0, cssH = 0, watchedDpr = 0, scrollX = 0, scrollW = 0, tiny = false;
+let W = 0, H = 0, S = 2, dpr = 1, cssW = 0, cssH = 0, watchedDpr = 0, scrollX = 0, scrollW = 0, scrollY = 0, scrollH = 0, tiny = false;
 // three layers (generator spec §10): back = the ground and the objects whose foot is above every walk region, baked;
 // middle = villagers and every other object (animated ones included), y-sorted per frame; front = the labels, baked
 let L = null, back = null, front = null, solidMask = null, statics = [], colorOf = new Map(), layoutSig = '';
@@ -47,6 +49,11 @@ let holdTimer = 0, platesDrawn = 0;
 // more: parent id -> its "+N"; nav = the layout's grid and free(); hoverApp = the apprentice under the pointer
 const crew = new Map(), more = new Map();
 let nav = null, hoverApp = null, crewDrawn = 0;
+// Task 68: growth on screen (growth.js). grow = { t0, P: the change's plan, stage } while a change animates (F, the fit,
+// is held until it ends); deferred = a change waits for a closed terminal's villager to walk in; laidT = the town of L,
+// needT = the one main sizes the box for (the new town only once it stands); pan = { from, to, t0 } while a panned
+// view scrolls to the active neighborhood (panFocus), offSig = the villagers it doesn't show (the strip marks them)
+let grow = null, deferred = false, laidT = null, needT = null, pan = null, panFocus = null, offSig = '';
 
 const now = () => performance.now() / 1000;
 const frozenMotion = () => reduce.matches || M().ui.motion === false;
@@ -117,15 +124,15 @@ function resize() {
 }
 // the scale, the canvas and the layout for a scene of cssW x cssH at dpr. false = too short: strip only
 function fit(cw, ch, d) {
-  const p = F = view.fit(M(), { boxW: cw, boxH: ch, scaleFactor: d, figureH: art.figureH, size: M().ui.villagerSize }) ?? { S: 2, w: Math.floor(cw * d / 2), h: Math.floor(ch * d / 2) };
+  const before = F, p = F = view.fit(M(), { boxW: cw, boxH: ch, scaleFactor: d, figureH: art.figureH, size: M().ui.villagerSize }) ?? { S: 2, w: Math.floor(cw * d / 2), h: Math.floor(ch * d / 2) };
   tiny = p.S === 0;
   wrap.classList.toggle('tiny', tiny);
-  if (tiny) { stop(); tip.hidden = true; return false; }
+  if (tiny) { stop(); tip.hidden = true; grow = null; return false; }
   S = p.S; W = p.w; H = p.h;
   cv.width = W * S; cv.height = H * S; // this clears the canvas: the caller redraws it, paused or not
   cv.style.width = `${(W * S) / d}px`; cv.style.height = `${(H * S) / d}px`;
   buf.width = W; buf.height = H;
-  layout();
+  layout(before);
   sync();
   return true;
 }
@@ -154,53 +161,136 @@ function pop() {
 // what a layout depends on besides the size: a new one only when it changes (or the size does: fit)
 const sigOf = () => { const { groups, list } = M(); return JSON.stringify([groups.map((g) => [g.id, g.name, g.color, g.order, g.site]), list.map((x) => [x.group, x.plot]), full()]); };
 
-function layout() {
+// before = the fit the town was on: a town that changed in the same box (same scale, nothing panned) stays where it is
+// when it still fits whole there (Task 68: growth never moves a house); else the ladder's place
+function layout(before) {
   if (!art || !W) return;
   bakes++;
   layoutSig = sigOf(); // a resize's fit() then sync() must not lay it out again
+  grow = null;
   // the town (generated again only when its groups or terminals change: the box only re-runs the ladder), placed in the
   // box; full: grass under the whole window (spec §6)
-  const prev = L, v = view.layout(M(), F, W, H, full());
+  const prev = L, T = view.town(M());
+  let v = prev?.offset && before ? view.layout(M(), F, W, H, full(), prev.offset) : null;
+  if (!G.keepPlace(before, F, v?.L)) v = view.layout(M(), F, W, H, full());
+  // the same town moved in its box (a refit): everyone moves with the ground; a changed town: each walks to the same
+  // point of its new lot (generator spec §5.9), and there nobody's ground moved
+  const d = T && T === laidT && prev?.offset && v?.L.offset ? { x: v.L.offset.x - prev.offset.x, y: v.L.offset.y - prev.offset.y } : null;
+  if (d && (d.x || d.y)) B.shift(world, d.x, d.y);
+  install(v, d ? v.L : prev, null);
+  laidT = needT = T;
+  // pan: the view keeps its ground still, then scrolls to the active neighborhood
+  // (follow() centers it, clamped: no clamp here, or a resize would scroll a narrow island off center first)
+  scrollX = F.pan ? scrollX + (d?.x ?? 0) : 0;
+  scrollY = F.pan ? scrollY + (d?.y ?? 0) : 0;
+  panFocus = undefined; pan = null;
+  if (F.pan) follow(!prev?.pan || !d);
+  // the same box and scale, the town moved in it (it grew past it): it slides there in the pan's 6 whole-pixel steps
+  else if (d && (d.x || d.y) && before && before.S === F.S && before.w === F.w && before.h === F.h && !frozenMotion()) {
+    scrollX = -d.x; scrollY = -d.y; pan = { from: { x: -d.x, y: -d.y }, to: { x: 0, y: 0 }, t0: now() };
+  }
+  reportNeed();
+}
+// L = v's layout on screen: villagers to it, the layers baked, the mask, the apprentices' field. P: a change animating
+function install(v, prev, P) {
   L = v?.L ?? EMPTY(W);
-  scrollW = L.width;
-  scrollX = Math.min(scrollX, Math.max(0, scrollW - W));
+  scrollW = L.width; scrollH = Math.max(H, L.height ?? H);
   colorOf = v?.colorOf ?? new Map();
-  // villagers don't jump on a re-layout (generator spec §5.9): each walks to the same point of its new lot
   if (prev?.lots.length && L.lots.length) B.relocate(world, prev, L, env()); else B.useLayout(world, L);
   // the layers: an object goes to the back when its foot is above the top of every walk region (no villager can stand
-  // behind it) and nothing animates it; the rest is sorted once by draw order (z, else the foot), merged per frame
+  // behind it) and nothing animates it; the rest is sorted once by draw order (z, else the foot), merged per frame.
+  // A change: what rises or sinks is never baked, and what sinks is drawn from the old town until it's gone
   const top = Math.min(...Object.values(L.walkAreas).flatMap((a) => a.rects.map((r) => r.y)));
-  const behind = (o) => !animated(o) && o.y < top, byZ = (a, b) => (a.z ?? a.y) - (b.z ?? b.y);
-  statics = L.objects.filter((o) => !behind(o)).sort(byZ).map((o) => ({ y: o.z ?? o.y, o }));
-  back = bake((g) => {
-    for (const t of L.ground) art.tile(g, t.name, t.x, t.y, t.w, t.h, t.sx, t.sy);
-    for (const o of L.objects.filter(behind).sort(byZ)) drawObject(g, o, 0, 0);
-  });
-  front = bake((g) => { for (const l of L.labels) plate(g, l, 0); });
+  const behind = (o) => !animated(o) && o.y < top && !P?.anim.has(o), byZ = (a, b) => (a.z ?? a.y) - (b.z ?? b.y);
+  backObjects = L.objects.filter(behind).sort(byZ);
+  statics = [...L.objects.filter((o) => !behind(o)), ...(P?.gone ?? [])].sort(byZ).map((o) => ({ y: o.z ?? o.y, o }));
+  layers(P ? P.ground(0) : L.ground, P ? P.labels(0) : L.labels);
   // click-through's silhouette: the back layer (the island, and the forest that reaches past it); buildings, villagers
   // and signs are hit by their rects and boxes
-  solidMask = mask.build(back.getContext('2d').getImageData(0, 0, scrollW, H).data, scrollW, H);
+  solidMask = mask.build(back.getContext('2d').getImageData(0, 0, scrollW, scrollH).data, scrollW, scrollH);
   nav = world.g && crewOf.field(L, measure.size, world.g); // the town's own grid (B.useLayout built it)
   crew.clear(); // a new layout: they stand at their new places at once (no walk across a changed town)
   planCrew(true);
+}
+let backObjects = [];
+function layers(ground, labels) {
+  back = bake((g) => {
+    for (const t of ground) art.tile(g, t.name, t.x, t.y, t.w, t.h, t.sx, t.sy);
+    for (const o of backObjects) drawObject(g, o, 0, 0, 0);
+  });
+  front = bake((g) => { for (const l of labels) plate(g, l, 0, 0); });
 }
 // a strip in objects[].anim (Task 51 sets them) or the mill's blades: never baked
 const animated = (o) => !!o.anim || o.kind === 'blades';
 // a layer the size of the scene, painted once per layout (outside what it paints stays transparent)
 function bake(paint) {
-  const c = document.createElement('canvas'); c.width = scrollW; c.height = H;
+  const c = document.createElement('canvas'); c.width = scrollW; c.height = scrollH;
   paint(c.getContext('2d'));
   return c;
+}
+
+// ---- growth (Task 68) ----
+// the town changed in the same box: from the town on screen to the new one placed at the same offset (every house that
+// stays on its pixel), animated by growth.js; the fit is held, the ladder re-fits when it ends (endGrow). false: nothing
+// to animate (reduced motion, nothing drawn yet, a change with no build), the caller lays it out at once
+function startGrow() {
+  if (frozenMotion() || !L?.offset || !F || F.S === 0) return false;
+  const v = view.layout(M(), F, W, H, full(), L.offset);
+  if (!v) return false;
+  const P = G.plan(L, v.L, measure.size);
+  if (!P.end) return false;
+  layoutSig = sigOf(); bakes++;
+  const prev = L, t = now();
+  grow = { t0: t, P, stage: P.stage(0) };
+  install(v, prev, P); // the cores didn't move: nobody walks but a changed neighborhood's
+  laidT = view.town(M()); // needT stays: main grows the box only once the town stands
+  return true;
+}
+// a change's frame at t: its stage's layers baked again when they change (never per frame), what moves drawn in draw()
+function growAt(t) {
+  const gt = t - grow.t0, k = grow.P.stage(gt);
+  if (k !== grow.stage) { grow.stage = k; layers(grow.P.ground(gt), grow.P.labels(gt)); }
+  nextAt = Math.min(nextAt, grow.t0 + grow.P.next(gt));
+}
+// the change stands: the new town laid out again for real (its own bake and mask, the ladder's fit, main's need)
+function endGrow() {
+  const was = `${W}x${H}x${S}`;
+  grow = null; layoutSig = '';
+  if (!fit(cssW, cssH, dpr)) return;
+  if (was !== `${W}x${H}x${S}`) pop();
+  align();
+  B.place(world, env());
+  moved?.();
+}
+// pan: the view to the active terminal's neighborhood, in 6 whole-pixel steps over 250 ms (instant: at once)
+function follow(instant) {
+  const { list, active } = M(), gid = list.find((x) => x.id === active)?.group ?? L.lots[0]?.group;
+  if (gid === panFocus) return;
+  panFocus = gid;
+  const core = L.lots.find((l) => l.group === gid)?.core ?? L.lots[0]?.core;
+  if (!core) return;
+  const to = G.scrollTo(core, W, H, scrollW, scrollH);
+  if (instant || frozenMotion()) { scrollX = to.x; scrollY = to.y; pan = null; return; }
+  pan = { from: { x: scrollX, y: scrollY }, to, t0: now() };
 }
 
 function sync() {
   if (!art || !M) return;
   reportNeed(); // before the W check: a scene too short to draw must still ask for room
   const { list, states } = M();
-  const sig = sigOf();
-  if (sig !== layoutSig && W) { layoutSig = sig; if (!fit(cssW, cssH, dpr)) return; }
+  const sig = sigOf(), t = now();
+  if (sig !== layoutSig && W) {
+    // Task 68: a closed terminal's villager walks into its house first; the old town stays until it's in (tick)
+    B.retire(world, list, t, env());
+    deferred = B.leaving(world);
+    if (!deferred && !startGrow()) { layoutSig = sig; if (!fit(cssW, cssH, dpr)) return; }
+  }
   if (!W) return;
-  B.sync(world, list, states, now(), env());
+  const had = new Set(world.V.keys());
+  B.sync(world, list, states, t, env());
+  // a new house's villager waits inside it until it stands, then walks out of its door
+  if (grow) for (const id of world.V.keys()) if (!had.has(id)) B.house(world, id, grow.t0 + grow.P.end);
+  if (F?.pan && !grow) follow(false);
   planCrew();
   const fresh = [...world.V.values()].filter((v) => !warmed.has(v.id));
   if (fresh.length) {
@@ -257,7 +347,7 @@ function stepCrew(dt) {
 let needSent = '';
 // the island cut to what is built (the ladder's 2nd step): main grows the box to it at the floor scale (3rd step)
 function need() {
-  const n = view?.town(M())?.cut().need ?? { w: 64, h: 64 };
+  const n = (needT ?? view?.town(M()))?.cut().need ?? { w: 64, h: 64 }; // Task 68: the town on screen, the new one once it stands
   return { minW: n.w, minH: n.h };
 }
 const full = () => !!M().geometry?.full;
@@ -282,6 +372,9 @@ function tick(ms) {
   const t = ms / 1000, dtMove = last ? t - last : 0, dtWait = lastWait ? t - lastWait : 0;
   last = lastWait = t;
   const walking = B.update(world, dtMove, dtWait, t, env()) | stepCrew(dtMove);
+  if (deferred && !B.leaving(world)) { deferred = false; sync(); } // the closed terminal's villager is in: its house goes
+  if (grow && t - grow.t0 >= grow.P.end) endGrow();
+  if (paused()) { stop(); return; }
   draw(t);
   if (walking) { raf = requestAnimationFrame(tick); moved?.(); return; } // a villager may walk under a still pointer
   // asleep until the next thing that changes on screen
@@ -302,44 +395,49 @@ function draw(t) {
   frames++;
   nextAt = Infinity;
   const { list, active } = M();
-  const sx = Math.round(scrollX), still = frozenMotion();
+  if (pan) { const p = G.panAt(pan, t); scrollX = p.x; scrollY = p.y; nextAt = Math.min(nextAt, p.next); if (p.done) pan = null; }
+  if (grow) growAt(t);
+  const sx = Math.round(scrollX), sy = Math.round(scrollY), still = frozenMotion();
   bx.clearRect(0, 0, W, H); // the ground may go transparent (the desktop overlay): never leave last frame's pixels
-  bx.drawImage(back, sx, 0, W, H, 0, 0, W, H);
+  bx.drawImage(back, sx, sy, W, H, 0, 0, W, H);
   const items = [], overlays = [];
-  for (const x of list) {
+  // Task 68: a closed terminal's villager on its way in is drawn too (no plate, no pointer, no bubble)
+  const gone = [...world.V.values()].filter((v) => v.gone).map((v) => ({ id: v.id, group: v.gid, gone: true }));
+  for (const x of [...list, ...gone]) {
     const v = world.V.get(x.id);
     if (!v || v.home === 'inside' || v.sx === undefined) continue;
-    const X = Math.round(v.sx) - sx, Y = Math.round(v.sy) + (x.id === pressId ? 1 : 0); // pressed: 1 px down
+    const X = Math.round(v.sx) - sx, Y = Math.round(v.sy) - sy + (x.id === pressId ? 1 : 0); // pressed: 1 px down
     let flip = v.sface === 'left', anim = 'idle', f = 0, dimmed = false;
     if (v.walking || v.home === 'going' || v.settle) { anim = 'walk'; f = fr(t, 0, 8); }
     else if (v.st === 'working') {
       const tl = art.tool(v.tool), pf = fr(t, v.propAt ?? v.stAt, 8), PX = Math.round(v.propX) - sx;
       flip = v.dir < 0; anim = tl.anim; f = fr(t, v.stAt, 8);
-      if (v.propX !== undefined) items.push({ y: Y - 0.5, draw: () => prop(tl.prop, PX, Y, v.dir < 0, pf, t, v) });   // no bench (taken ground): none
+      if (v.propX !== undefined) items.push({ y: Y + sy - 0.5, draw: () => prop(tl.prop, PX, Y, v.dir < 0, pf, t, v) });   // no bench (taken ground): none
     } else if (v.st === 'dormido') dimmed = true;
     else if (v.st === 'idle' && v.vari && t >= v.vari.at) {
       const k = fr(t, v.vari.at, 8);
       if (k < art.frames(v.vari.anim)) { anim = v.vari.anim; f = k; } else v.vari = null;
     }
     const ring = x.id === hoverId ? HOVER : null; // hovered: a 1 px light outline (a palette color, never a glow)
-    items.push({ y: Y, draw: () => art.char(bx, v.look, anim, f, X, Y, flip, dimmed, ring) });
-    overlays.push({ v, x, X, Y, flip });
+    items.push({ y: Y + sy, draw: () => art.char(bx, v.look, anim, f, X, Y, flip, dimmed, ring) }); // sorted by their layout foot, as the statics
+    if (!x.gone) overlays.push({ v, x, X, Y, flip });
   }
+  if (F?.pan || offSig) offMarks(overlays);
   crewDrawn = 0;
   for (const m of crew.values()) {
     // no plate, no bubble, no ring: a helper at the bench, facing it; walking in or out with the pack's walk
-    const X = Math.round(m.x) - sx, Y = Math.round(m.y), moving = !!m.path, flip = moving ? m.face < 0 : m.x > m.bench, f = still ? 0 : fr(t, m.t0, 8);
+    const X = Math.round(m.x) - sx, Y = Math.round(m.y) - sy, moving = !!m.path, flip = moving ? m.face < 0 : m.x > m.bench, f = still ? 0 : fr(t, m.t0, 8);
     if (!m.leaving) crewDrawn++;
-    items.push({ y: Y, draw: () => art.apprentice(bx, f, X, Y, flip, moving ? 'walk' : 'doing') });
+    items.push({ y: Y + sy, draw: () => art.apprentice(bx, f, X, Y, flip, moving ? 'walk' : 'doing') });
   }
   items.sort((a, b) => a.y - b.y);
   // merge the villagers into the statics (both sorted by foot): ties go to the static (a villager on a house's line
   // stands in front of it)
   for (let i = 0, j = 0; i < statics.length || j < items.length;) {
-    if (j >= items.length || (i < statics.length && statics[i].y <= items[j].y)) drawObject(bx, statics[i++].o, sx, t);
+    if (j >= items.length || (i < statics.length && statics[i].y <= items[j].y)) drawObject(bx, statics[i++].o, sx, t, sy);
     else items[j++].draw();
   }
-  bx.drawImage(front, sx, 0, W, H, 0, 0, W, H);
+  bx.drawImage(front, sx, sy, W, H, 0, 0, W, H);
   // overlays ALWAYS last (spec §4): numbers, the pointer, the z's, smoke, then the bubbles ("!" on top of everything)
   platesDrawn = 0;
   if (hold.shown(performance.now())) for (const o of overlays) platesDrawn += number(o, numberOf(list, o.x.id), o.x.id === active);
@@ -353,31 +451,44 @@ function draw(t) {
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.drawImage(buf, 0, 0, W, H, 0, 0, W * S, H * S);
+  const stage = grow ? `g${grow.stage}` : pan ? `p${sx},${sy}` : null; // AUTO: each stage of a change, each step of the slide after it
+  if (rec && stage && rec.stage !== stage) { rec.stage = stage; rec.push({ t: Math.round((t - (grow?.t0 ?? rec.t0 ?? t)) * 1000), url: cv.toDataURL('image/png') }); }
+  if (rec && grow) rec.t0 = grow.t0;
   refreshTip();
 }
 
 // overlays never cover a group's name: a screen-logical rect clear of every label?
 function clearOfNames(x, y, w, h) {
-  const sx = Math.round(scrollX);
-  return !world.labels.some((p) => x + sx < p.x + p.w && x + w + sx > p.x && y < p.y + p.h && y + h > p.y);
+  const sx = Math.round(scrollX), sy = Math.round(scrollY);
+  return !world.labels.some((p) => x + sx < p.x + p.w && x + w + sx > p.x && y + sy < p.y + p.h && y + h + sy > p.y);
 }
 
 // lift draws it higher than its foot, never changes its sort key; a strip in anim plays at its fps (the blades: frame 0
 // until Task 51 turns them)
-function drawObject(g, o, sx, t) {
-  if (o.kind === 'building') return art.building(g, o, colorOf.get(o.group), o.x - sx, o.y);
-  art.prop(g, o.name, o.x - sx, o.y - (o.lift ?? 0), o.flip, o.anim ? fr(t, 0, o.anim.fps) : 0);
+// Task 68: one that rises or sinks (growth.js) is drawn that many px down, cut at its resting bottom, or not at all
+function drawObject(g, o, sx, t, sy = 0) {
+  const a = grow?.P.anim.get(o), k = a ? grow.P.sinkAt(a, t - grow.t0) : 0;
+  if (k === null) return;
+  if (k) { g.save(); g.beginPath(); g.rect(0, 0, g.canvas.width, a.bottom - sy); g.clip(); }
+  if (o.kind === 'building') art.building(g, o, colorOf.get(o.group), o.x - sx, o.y - sy + k);
+  else art.prop(g, o.name, o.x - sx, o.y - sy - (o.lift ?? 0) + k, o.flip, o.anim ? fr(t, 0, o.anim.fps) : 0);
+  if (k) g.restore();
+}
+// pan: which villagers the view doesn't show (their feet outside it) -> the strip marks them, only when that changes
+function offMarks(overlays) {
+  const out = F?.pan ? overlays.filter((o) => o.X < 0 || o.X >= W || o.Y < 0 || o.Y >= H).map((o) => o.x.id) : [], sig = out.join();
+  if (sig !== offSig) { offSig = sig; offView(out); }
 }
 // no groups yet: nothing to draw
 const EMPTY = (w) => ({ width: w, ground: [], objects: [], walkAreas: {}, lots: [], labels: [], paths: [], pens: [], island: null });
 
-function plate(g, l, sx) {
-  const x = l.x - sx;
-  art.plate(g, x, l.y, l.w);
+function plate(g, l, sx, sy = 0) {
+  const x = l.x - sx, y = l.y - sy;
+  art.plate(g, x, y, l.w);
   // the group color chip (Okabe-Ito, data): 5x5 with the pack's 1 px outline, then the name in the pack's ink
-  g.fillStyle = INK; g.fillRect(x + 4, l.y + 3, 7, 7);
-  g.fillStyle = colorOf.get(l.group) ?? '#BBBBBB'; g.fillRect(x + 5, l.y + 4, 5, 5);
-  art.text(g, l.name, x + 13, l.y + 10, INK);
+  g.fillStyle = INK; g.fillRect(x + 4, y + 3, 7, 7);
+  g.fillStyle = colorOf.get(l.group) ?? '#BBBBBB'; g.fillRect(x + 5, y + 4, 5, 5);
+  art.text(g, l.name, x + 13, y + 10, INK);
 }
 
 // the prop "pulls out" of the ground: 2 px showing, then 2 px sunk, then in place (3 frames at 8 fps)
@@ -405,10 +516,10 @@ function number(o, n, on) {
 // 1..9 plates and the bubbles), at the parent's waist away from its bench, else on the bench's side, else under its feet:
 // the first place with nothing solid or a name under it
 function extra(o, n) {
-  const s = `+${n}`, w = art.textWidth(s), d = world.zones.get(o.v.gid)?.spots[o.v.k]?.side === 'left' ? -1 : 1, sx = Math.round(scrollX);
+  const s = `+${n}`, w = art.textWidth(s), d = world.zones.get(o.v.gid)?.spots[o.v.k]?.side === 'left' ? -1 : 1, sx = Math.round(scrollX), sy = Math.round(scrollY);
   const figs = [...crew.values()].map((m) => ({ x: m.x + crewOf.SPRITE.dx, y: m.y + crewOf.SPRITE.dy, w: crewOf.SPRITE.w, h: crewOf.SPRITE.h }));
   const at = [[d > 0 ? o.X - 8 - w : o.X + 8, o.Y - 6], [d > 0 ? o.X + 8 : o.X - 8 - w, o.Y - 6], [o.X - (w >> 1), o.Y + 22]]
-    .find(([x, y]) => !nav || nav.bare({ x: x + sx, y: y - 7, w, h: 8 }, figs)) ?? [o.X - (w >> 1), o.Y + 22]; // under the feet: below where the Ctrl plate goes
+    .find(([x, y]) => !nav || nav.bare({ x: x + sx, y: y + sy - 7, w, h: 8 }, figs)) ?? [o.X - (w >> 1), o.Y + 22]; // under the feet: below where the Ctrl plate goes
   art.text(bx, s, at[0], at[1], '#3a4466');
 }
 
@@ -448,11 +559,11 @@ export function hit(cx, cy) {
   if (!W || tiny || collapsed()) return null;
   const r = cv.getBoundingClientRect();
   if (cx < r.left || cy < r.top || cx >= r.right || cy >= r.bottom) return null;
-  const lx = ((cx - r.left) * dpr) / S + scrollX, ly = ((cy - r.top) * dpr) / S;
+  const lx = ((cx - r.left) * dpr) / S + scrollX, ly = ((cy - r.top) * dpr) / S + scrollY;
   const hb = art.hitbox, a = art.anchor;
   const box = (v, grow) => { const cxl = v.sx + hb.x + hb.w / 2 - a.x, cyl = v.sy + hb.y + hb.h / 2 - a.y; return { x: cxl - hb.w * grow, y: cyl - hb.h * grow, w: hb.w * 2 * grow, h: hb.h * 2 * grow }; };
   const inside = (b) => lx >= b.x && lx <= b.x + b.w && ly >= b.y && ly <= b.y + b.h;
-  const vs = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sx !== undefined);
+  const vs = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sx !== undefined && !v.gone);
   // draw order: statics before villagers on the same foot line, so on a tie the villager is in front; every building
   // of a lot is its group's; the labels are the front layer, over everything
   const order = [
@@ -502,7 +613,7 @@ function refreshTip() {
   tip.hidden = false;
   const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight, ax = m ? m.x : v.sx, ay = m ? m.y : v.sy;
   const x = r.left + ((ax - scrollX) * S) / dpr, below = M().geometry?.dock === 'top';
-  const y = below ? r.top + ((ay + 14) * S) / dpr + 4 : r.top + ((ay - (m ? 18 : 24)) * S) / dpr - hh - 4;
+  const y = below ? r.top + ((ay - scrollY + 14) * S) / dpr + 4 : r.top + ((ay - scrollY - (m ? 18 : 24)) * S) / dpr - hh - 4;
   const clamp = (n, hi) => Math.round(Math.max(4, Math.min(n, hi - 4)));
   tip.style.left = `${clamp(x - w / 2, innerWidth - w)}px`;
   tip.style.top = `${clamp(y, innerHeight - hh)}px`;
@@ -515,7 +626,7 @@ export function point(i) {
   const { list } = M(), v = list[i] && world.V.get(list[i].id);
   if (!v || v.sx === undefined) return null;
   const r = cv.getBoundingClientRect(), hb = art.hitbox, a = art.anchor;
-  return { x: Math.round(r.left + ((v.sx + hb.x + hb.w / 2 - a.x - scrollX) * S) / dpr), y: Math.round(r.top + ((v.sy + hb.y + hb.h / 2 - a.y) * S) / dpr) };
+  return { x: Math.round(r.left + ((v.sx + hb.x + hb.w / 2 - a.x - scrollX) * S) / dpr), y: Math.round(r.top + ((v.sy + hb.y + hb.h / 2 - a.y - scrollY) * S) / dpr) };
 }
 // the first visible logical pixel (scanned from the right, every 4 px) whose hit passes `ok`, as a client point
 function scan(ok) {
@@ -542,11 +653,11 @@ export function alphaAt(cx, cy) {
 // a logical scene point (scroll space, as villagers() reports) as a client point
 export function clientOf(lx, ly) {
   const r = cv.getBoundingClientRect();
-  return { x: Math.round(r.left + ((lx - scrollX + 0.5) * S) / dpr), y: Math.round(r.top + ((ly + 0.5) * S) / dpr) };
+  return { x: Math.round(r.left + ((lx - scrollX + 0.5) * S) / dpr), y: Math.round(r.top + ((ly - scrollY + 0.5) * S) / dpr) };
 }
 export function housePoint(gid) {
   const l = L?.lots.find((x) => x.group === gid), h = l && (l.buildings.find((b) => b.main) ?? l.buildings[0])?.rect, r = cv.getBoundingClientRect();
-  return h && { x: Math.round(r.left + ((h.x + h.w / 2 - scrollX) * S) / dpr), y: Math.round(r.top + ((Math.max(0, h.y) + h.h / 2) * S) / dpr) };
+  return h && { x: Math.round(r.left + ((h.x + h.w / 2 - scrollX) * S) / dpr), y: Math.round(r.top + ((Math.max(scrollY, h.y) + h.h / 2 - scrollY) * S) / dpr) };
 }
 // a logical scene point: the canvas's pixel there, the baked back layer's pixel, and whether a middle-layer sprite or a
 // sign covers it (the no-trails proof on island ground: once a villager left, the canvas shows the back layer again)
@@ -574,4 +685,14 @@ export function sceneAt(cw, ch, d) {
 }
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking }));
 const town = () => (view && M ? view.town(M()) : null);
-export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), plates: platesDrawn });
+export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), plates: platesDrawn,
+  // Task 68: every house in layout coordinates (offset = where the town's origin is: minus it, town coordinates), the
+  // view's scroll, a change animating (its phases) or waiting for a villager to walk in, the strip's off-view marks
+  offset: L?.offset ?? null, scroll: { x: Math.round(scrollX), y: Math.round(scrollY) }, houses: (L?.lots ?? []).flatMap((l) => l.buildings.map((b) => ({ id: b.id, group: l.group, x: b.x, y: b.y }))),
+  growing: grow ? { ms: Math.round(grow.P.end * 1000), phases: grow.P.phases, born: grow.P.born.filter((o) => o.kind === 'building').map((o) => o.id), gone: grow.P.gone.filter((o) => o.kind === 'building').map((o) => o.id) } : null,
+  deferred, off: offSig ? offSig.split(',') : [] });
+// AUTO: the canvas at each stage of the next change (on), then the frames recorded (off)
+let rec = null;
+export const record = (on) => { const out = rec; rec = on ? [] : null; return out; };
+// AUTO: the canvas as it is now (a growth stage without sceneAt's refit)
+export const shot = () => { if (!paused()) draw(now()); return cv.toDataURL('image/png'); };

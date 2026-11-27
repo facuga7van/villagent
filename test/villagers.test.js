@@ -343,3 +343,61 @@ test('no pathfinding per frame: 0 routes over 1000 quiet updates, one per new ta
   B.sync(W, list, st({ t1: 'dormido' }, 'attn'), 100, env);
   assert.equal(B.stats.routes, n + 1, 'going home: one route');
 });
+
+// Task 68: growth on screen
+test('a closed terminal: its villager walks into its house and only then is gone; reduced motion: gone at once', () => {
+  const { W } = setup();
+  B.sync(W, list, st({}), 0, env);
+  run(W, 0, 3);
+  const v = W.V.get('t6'), door = W.lots.get('g2').homes[0];
+  B.sync(W, list.filter((x) => x.id !== 't6'), st({}), 3, env);
+  assert.ok(W.V.has('t6') && v.gone && B.leaving(W), 'still there, on its way home');
+  assert.deepEqual([v.tx, v.ty], [door.x, door.y]);
+  let t = 3;
+  while (W.V.has('t6') && t < 15) { t += 0.05; B.update(W, 0.05, 0.05, t, env); }
+  assert.ok(!W.V.has('t6') && !B.leaving(W), 'in, and gone');
+  assert.ok(t < 3 + 8, `walked in (${t.toFixed(1)} s), not the timeout`);
+  B.sync(W, list.filter((x) => x.id !== 't7'), st({}), t, { ...env, frozen: true });
+  assert.ok(!W.V.has('t7'));
+});
+
+test('a closed terminal whose villager sleeps by its door gets up there, and one already inside goes at once', () => {
+  const { W } = setup();
+  B.sync(W, list, st({ t9: 'dormido' }), 0, { ...env, frozen: true });
+  const v = W.V.get('t9'), lie = B.sleepSpots(W).get('t9');
+  B.sync(W, list.filter((x) => x.id !== 't9'), st({}), 1, env);
+  assert.ok(v.gone && v.home === 'going');
+  assert.ok(Math.hypot(v.path[0].x - lie.x, v.path[0].y - lie.y) < 1e-9, 'it walks from where it lay');
+  const u = W.V.get('t8');
+  u.home = 'inside';
+  B.sync(W, list.filter((x) => x.id !== 't9' && x.id !== 't8'), st({}), 1, env);
+  assert.ok(!W.V.has('t8'));
+});
+
+test("a new house's villager waits inside until it is built, then walks out of its door", () => {
+  const { W } = setup();
+  B.sync(W, list, st({}), 0, env);
+  B.house(W, 't6', 2);
+  const v = W.V.get('t6'), door = W.lots.get('g2').homes[0];
+  assert.equal(v.home, 'inside');
+  run(W, 0, 1.9);
+  assert.equal(v.home, 'inside');
+  B.update(W, 0.05, 0.05, 2, env);
+  assert.equal(v.home, null);
+  assert.deepEqual([v.x, v.y], [door.x, door.y]);
+  run(W, 2.05, 6);
+  assert.ok(Math.hypot(v.x - door.x, v.y - door.y) > 4, 'it walked off');
+});
+
+test('shift: the same town moved in its box carries everyone with it, mid-walk too', () => {
+  const { W } = setup();
+  B.sync(W, list, st({ t1: 'working' }), 0, env);
+  run(W, 0, 2);
+  const before = new Map([...W.V.values()].map((v) => [v.id, { x: v.x, y: v.y, path: v.path?.map((p) => ({ ...p })) }]));
+  B.shift(W, 16, -8);
+  for (const v of W.V.values()) {
+    const b = before.get(v.id);
+    assert.deepEqual([v.x, v.y], [b.x + 16, b.y - 8]);
+    if (b.path) assert.deepEqual(v.path.map((p) => [p.x, p.y]), b.path.map((p) => [p.x + 16, p.y - 8]));
+  }
+});

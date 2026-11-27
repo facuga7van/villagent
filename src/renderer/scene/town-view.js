@@ -3,7 +3,9 @@
 // with no scene state around it.
 //   town(model)                    -> the prepared town, or null with no groups
 //   fit(model, box)                -> the ladder's { S, w, h, crop, pan, need } (null: no town)
-//   layout(model, fit, w, h, full) -> { L (place()'s layout), colorOf: Map group -> color } (null: no town)
+//   layout(model, fit, w, h, full, offset) -> { L (place()'s layout), colorOf: Map group -> color } (null: no town).
+//              offset: held (Task 68: a town that grew stays where it was). pan: the whole cut island, the scene scrolls
+//              over it to the active terminal's neighborhood (Task 68 follows it)
 import { prepare, ladder, place } from '../../shared/village.js';
 
 export function townView(measure, seed = 7) {
@@ -17,12 +19,11 @@ export function townView(measure, seed = 7) {
   return {
     town,
     fit: (model, box) => { const t = town(model); return t && ladder(box, t); },
-    layout: (model, f, w, h, full) => {
+    layout: (model, f, w, h, full, offset) => {
       const t = town(model);
       if (!t) return null;
-      // pan: the active terminal's neighborhood in the middle (Task 68 follows it)
-      const focus = model.terminals?.find((x) => x.id === model.active)?.group;
-      return { L: place(t, { ...f, w, h }, { focus, full, measure }), colorOf: new Map(model.groups.map((g) => [g.id, g.color])) };
+      const box = f.pan ? { w: f.need.w, h: f.need.h } : { w, h };
+      return { L: place(t, { ...f, ...box }, { full, measure, offset }), colorOf: new Map(model.groups.map((g) => [g.id, g.color])) };
     },
   };
 }

@@ -236,6 +236,7 @@ function blocked(w, v, o, dt) {
 function arrive(w, v, t) {
   const kind = v.kind;
   stop(v); w.ev++;
+  if (kind === 'home' && v.gone) { w.V.delete(v.id); return; }   // a closed terminal's villager: in, and gone
   if (kind === 'home') { v.home = 'inside'; v.insideUntil = t + 1.2; return; }
   if (kind === 'settle') { v.propAt = t; v.popAt = t; makeRoom(w, v); return; }
   v.wait = 5 + v.rng() * 7;
@@ -291,10 +292,46 @@ function avoidList(w) {
   return a;
 }
 
+// Task 68: a closed terminal's villager walks into its house first (v.gone), then it is deleted (arrive); at once when
+// it is already inside, with reduced motion, with no house or no way there. GONE_S: one that never gets there goes anyway
+const GONE_S = 8;
+export function retire(w, list, t, env) {
+  const ids = new Set(list.map((x) => x.id));
+  for (const [id, v] of w.V) {
+    if (ids.has(id) || v.gone) continue;
+    const door = homeOf(w, v);
+    if (env.frozen || v.home === 'inside' || !door) { w.V.delete(id); w.ev++; continue; }
+    if (v.st === 'dormido' && !v.home) { const s = sleepAt(w, v); Object.assign(v, { x: s.x, y: s.y }); }   // up from where it lies
+    Object.assign(v, { gone: true, goneAt: t, st: 'idle', vari: null, bench: undefined, benchAsk: null });
+    if (v.home !== 'going') { stop(v); if (!go(w, v, door, 'home')) { w.V.delete(id); w.ev++; } }
+  }
+}
+// someone still walking home to be removed (the scene keeps the old town until nobody is)
+export const leaving = (w) => [...w.V.values()].some((v) => v.gone);
+// Task 68: a new house's villager waits inside it until its house is built, then walks out of its door (comeOut)
+export function house(w, id, until) {
+  const v = w.V.get(id), d = v && homeOf(w, v);
+  if (!d) return;
+  stop(v);
+  Object.assign(v, { home: 'inside', insideUntil: until, x: d.x, y: d.y, tx: d.x, ty: d.y });
+  w.ev++;
+}
+// the same town moved in its box (a refit): everyone moves with the ground, mid-walk too
+export function shift(w, dx, dy) {
+  const mv = (p) => { if (p) { p.x += dx; p.y += dy; } };
+  for (const v of w.V.values()) {
+    v.x += dx; v.y += dy;
+    if (v.tx !== undefined) { v.tx += dx; v.ty += dy; }
+    if (v.sx !== undefined) { v.sx += dx; v.sy += dy; }
+    if (v.propX !== undefined) v.propX += dx;
+    if (v.path) { v.path = v.path.map((p) => ({ ...p })); v.path.forEach(mv); }
+  }
+}
+
 // one villager per terminal: new ones appear in their region, gone ones leave, state changes run transition()
 export function sync(w, list, states, t, env) {
-  const ids = new Set(list.map((x) => x.id)), order = new Map();
-  for (const id of w.V.keys()) if (!ids.has(id)) { w.V.delete(id); w.ev++; }
+  const order = new Map();
+  retire(w, list, t, env);
   for (const x of list) {
     const s = states[x.id], st = s?.state && s.state in WORDS ? s.state : 'dormido', z = w.zones.get(x.group);
     const k = order.get(x.group) ?? 0;
@@ -495,6 +532,7 @@ export function update(w, dtMove, dtWait, t, env) {
   for (const v of w.V.values()) {
     const z = w.zones.get(v.gid);
     if (!z || !z.rects.length) continue;
+    if (v.gone && t - v.goneAt > GONE_S) { w.V.delete(v.id); w.ev++; continue; }
     if (v.home === 'inside') { if (t >= v.insideUntil) comeOut(w, v, t, z, env); continue; }
     if (v.want && v.wantEv !== w.ev) go(w, v, { x: v.tx, y: v.ty }, v.want);   // no route last time: something changed since
     if (v.path) {
