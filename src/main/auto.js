@@ -121,7 +121,10 @@
 //   shapes), gate-facu-<2x|3x>.png (sceneAt), gate-8x3-<orientation>-<chica|normal|grande>.png and gate-8x3-town.png (4 more
 //   groups, 3 terminals each), gate-small-<orientation>-<normal|grande|full>.png and gate-small-3x.png (2 houses in the
 //   big boxes, the panel closed), gate-stage-<1..5>[-vertical].png (the mock's 5 growth stages from that town up). gate-done:
-//   every shot taken and 8 groups of 3.
+//   every shot taken and 8 groups of 3. Full screen with the panel open, per orientation (gate-full-<orientation>-<closed|open>.png):
+//   full-panel-free-<o> (what the town draws, in its box, never meets the panel; grass to the box's corners),
+//   full-panel-back-<o> (closed: the box is the island, the same fit and town rect as before it opened), full-panel-click-<o>
+//   (a villager's pixel switches the open panel to it; the panel's middle is the panel's zone, the scene hits nothing there).
 //
 // Grow phase (ALDEA_AUTO_PHASE=grow, Task 68; main boots on growSeed(): Facu's 4 groups and no terminal, on the real
 // screen's geometry): Facu's 9 shells opened one by one (Personal, Colmena, horno, campanas, Personal, horno, Personal x3).
@@ -2232,6 +2235,58 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         await place(p);
         for (const open of [true, false]) { await js(`__t.panel(${open})`); await sleep(900); await cap(`landscape-${name}-${open ? 'open' : 'closed'}`); }
         facts[`landscape-${name}`] = { ...(await info()), geometry: (({ island, panel, side, over }) => ({ island, panel, side, over }))(await js('__t.geometry()')) };
+      }
+      await place({ docked: true, x: null, preset: 'normal' });
+    }
+    // stream m: full screen with the panel open, on each display: the town fits the rect the panel leaves (what it draws
+    // never under the panel), the whole window again once it closes; a villager's pixel still switches the panel to it,
+    // and the panel's own pixels never reach the scene. Shots gate-full-<orientation>-<closed|open>.png
+    {
+      const ids = (await fromMain()).terminals.map((t) => t.id); // seed order = Aldea order
+      const meet = (a, b) => !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      const clip = (a, b) => { const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y); return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y }; };
+      const fitNow = async () => { const i = await js('__t.scene()'); return { S: i.S, W: i.W, H: i.H, crop: i.crop, pan: i.pan, town: i.client?.town ?? null, box: i.client?.box ?? null }; };
+      const near = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
+      for (const d of [land, vert].filter(Boolean)) {
+        const o = orient(d);
+        await pick({ action: 'moveTo', value: d.id });
+        await pick({ action: 'size', value: 'full' });
+        await js('__t.panel(false)'); await sleep(900);
+        const closed = await fitNow(), island = (await js('__t.geometry()'))?.island;
+        await cap(`full-${o}-closed`);
+        await js('__t.panel(true)'); await sleep(900);
+        const p = (await js('__t.panel()')).rect, open = await fitNow();
+        await cap(`full-${o}-open`);
+        const seen = open.town && open.box && clip(open.town, open.box), bx = open.box;
+        // full = grass under the whole box, a panned view too (never the window's background beside the town)
+        const corners = bx ? await js(`[${[[bx.x + 4, bx.y + 4], [bx.x + bx.width - 5, bx.y + 4], [bx.x + 4, bx.y + bx.height - 5], [bx.x + bx.width - 5, bx.y + bx.height - 5]].map(([x, y]) => `__t.alphaAt(${Math.round(x)}, ${Math.round(y)})`)}]`) : [];
+        // a villager that isn't the active one, on a pixel where the window's own hit test finds it (the panel is on top:
+        // under it, the zone is the panel's; villagers wander: until one stands clear)
+        let target = null;
+        for (let k = 0; k < 50 && !target; k++) {
+          const act = await js('__t.active()');
+          for (const [i, id] of ids.entries()) {
+            const pt = id !== act && (await js(`__t.villager(${i})`));
+            if (pt && (await js(`__t.decideAt(${pt.x}, ${pt.y})`))?.sceneHit?.id === id) { target = { id, pt }; break; }
+          }
+          if (!target) await sleep(100);
+        }
+        let clicked = false;
+        if (target) {
+          ev({ type: 'mouseDown', x: target.pt.x, y: target.pt.y, button: 'left', clickCount: 1 });
+          ev({ type: 'mouseUp', x: target.pt.x, y: target.pt.y, button: 'left', clickCount: 1 });
+          clicked = await waitFor(`__t.active() === ${q(target.id)} && __t.panel().open`, 3000);
+        }
+        const mid = { x: Math.round(p.x + p.width / 2), y: Math.round(p.y + p.height / 2) };
+        const onPanel = await js(`__t.decideAt(${mid.x}, ${mid.y})`), sceneThere = await js(`__t.hitAt(${mid.x}, ${mid.y})`);
+        await js('__t.panel(false)'); await sleep(900);
+        const back = await fitNow();
+        facts[`full-${o}`] = { closed, open, back, panel: p, island };
+        check(!!seen && seen.width > 0 && seen.height > 0 && !meet(seen, p) && !meet(open.box, p) && corners.length === 4 && corners.every((x) => x === 255),
+          `full-panel-free-${o}`, { town: open.town, box: open.box, panel: p, S: open.S, crop: open.crop, pan: open.pan, corners });
+        check(near(closed.box, island) && near(back.box, island) && back.S === closed.S && back.W === closed.W && back.H === closed.H && near(back.town, closed.town),
+          `full-panel-back-${o}`, { island, closed, back });
+        check(clicked && onPanel?.zone === 'panel' && sceneThere === null, `full-panel-click-${o}`, { target, clicked, onPanel, sceneThere });
       }
       await place({ docked: true, x: null, preset: 'normal' });
     }
