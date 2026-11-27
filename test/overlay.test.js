@@ -157,10 +157,14 @@ test('rearm re-installs the mouse hook: ignore without, then with forward', () =
   const { win, ov, lines } = make(true);
   ov.hit(true); ov.rearm('unresponsive');
   // the renderer is told to drop its cached hit (it still thinks the pointer is ours)
-  assert.deepEqual(win.calls.slice(1), [['setIgnoreMouseEvents', true], ['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
+  // (AUTO: no forward, the person's real mouse never reaches the driver's renderer)
+  assert.deepEqual(win.calls.slice(1), [['setIgnoreMouseEvents', true], ['setIgnoreMouseEvents', true, { forward: false }], ['send', 'rearm']]);
   assert.ok(lines.includes('rearm unresponsive'));
   ov.hit(false); // already ignoring after the rearm: deduped
   assert.equal(win.calls.length, 4);
+  const real = make(false);
+  real.ov.rearm('x');
+  assert.deepEqual(real.win.calls.slice(1), [['setIgnoreMouseEvents', true], ['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
 });
 
 test('move (the island drag): setPosition only, whole DIP; AUTO only logs it', () => {

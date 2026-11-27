@@ -117,8 +117,11 @@ export function fakeDisplays(s) {
 const unsafe = (name, on) => name === 'alwaysOnTop' || name === 'focusable' || (name === 'ignore' && !on) || (name === 'skipTaskbar' && !on);
 
 export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
+  // AUTO never forwards the REAL mouse to the renderer: the driver's input is sendInputEvent, and the person using the
+  // PC would steer its captured drags and hover waits (seen: the size frame's guide following Facu's cursor)
+  const fwd = { forward: !auto };
   const set = {
-    ignore: (on) => (on ? win.setIgnoreMouseEvents(true, { forward: true }) : win.setIgnoreMouseEvents(false)),
+    ignore: (on) => (on ? win.setIgnoreMouseEvents(true, fwd) : win.setIgnoreMouseEvents(false)),
     focusable: (on) => win.setFocusable(on),
     skipTaskbar: (on) => win.setSkipTaskbar(on),
     alwaysOnTop: (on) => win.setAlwaysOnTop(on),
@@ -149,7 +152,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     log(`rearm ${why}`);
     state.ignore = true;
     win.setIgnoreMouseEvents(true);
-    win.setIgnoreMouseEvents(true, { forward: true });
+    win.setIgnoreMouseEvents(true, fwd);
     resync();
   }
 
