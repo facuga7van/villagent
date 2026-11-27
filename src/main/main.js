@@ -46,8 +46,9 @@ const SETTINGS2 = AUTO && process.env.ALDEA_AUTO_PHASE === 'settings2';
 const LANG_PIN = AUTO && !EN && !SETTINGS2 ? process.env.ALDEA_LANG || 'es' : null;
 // AUTO geometry phase: fixed fake displays unless ALDEA_FAKE_DISPLAY says otherwise (auto.js)
 const GEO = AUTO && process.env.ALDEA_AUTO_PHASE === 'geo';
-// AUTO shots phase (Task 27a's visual gate): the scene phase's town (Facu's 4 groups, 9 shells) on the geo phase's displays
-const SHOTS = AUTO && process.env.ALDEA_AUTO_PHASE === 'shots';
+// AUTO shots phase (Task 27a's visual gate) and gate phase (Task 69's): the scene phase's town (Facu's 4 groups, 9 shells)
+// on the geo phase's displays
+const SHOTS = AUTO && ['shots', 'gate'].includes(process.env.ALDEA_AUTO_PHASE);
 // AUTO grow phase (Task 68): Facu's 4 groups with no terminal, the driver opens them one by one
 const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
 // AUTO first-run phase (Task 34): a fresh first run, the welcome card and the tips

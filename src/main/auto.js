@@ -115,6 +115,13 @@
 // Task 28b: tray-count (the tray's face and tooltip follow the pending count), notify-only-when-hidden (an attn while
 // the island shows: none; hidden from the tray: one, and the tray menu says Mostrar).
 //
+// Gate phase (ALDEA_AUTO_PHASE=gate, Task 69; main boots on sceneSeed() on GEO_DISPLAYS or ALDEA_FAKE_DISPLAY, like shots).
+// Run it twice, with and without ALDEA_VILLAGE_DEBUG=1 (the twins). Shots in the log dir, gate.json with each one's scale:
+//   gate-landscape-<normal|corner-left|centered|band>-<open|closed>.png (Step 3: Normal on the landscape display and box
+//   shapes), gate-facu-<2x|3x>.png (sceneAt), gate-8x3-<orientation>-<chica|normal|grande>.png and gate-8x3-town.png (4 more
+//   groups, 3 terminals each), gate-small-<orientation>-<normal|grande|full>.png and gate-small-3x.png (2 houses in the
+//   big boxes, the panel closed). gate-done: every shot taken and 8 groups of 3.
+//
 // Grow phase (ALDEA_AUTO_PHASE=grow, Task 68; main boots on growSeed(): Facu's 4 groups and no terminal, on the real
 // screen's geometry): Facu's 9 shells opened one by one (Personal, Colmena, horno, campanas, Personal, horno, Personal x3).
 //   growth-houses-stay (each open: a change animates, after the box grew when the town needed it; from the build's start
@@ -222,6 +229,7 @@ const SCENE = process.env.ALDEA_AUTO_PHASE === 'scene';
 const EN = process.env.ALDEA_AUTO_PHASE === 'en';
 const GEO = process.env.ALDEA_AUTO_PHASE === 'geo';
 const SHOTS = process.env.ALDEA_AUTO_PHASE === 'shots';
+const GATE = process.env.ALDEA_AUTO_PHASE === 'gate';
 const PERF = process.env.ALDEA_AUTO_PHASE === 'perf';
 const LIFE = process.env.ALDEA_AUTO_PHASE === 'life';
 const VDEBUG = process.env.ALDEA_VILLAGE_DEBUG === '1';
@@ -2197,6 +2205,94 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- gate phase (ALDEA_AUTO_PHASE=gate, Task 69's visual gate): see the header. Shots only, no verdict but gate-done
+  // (and village-debug-clean with ALDEA_VILLAGE_DEBUG=1, as in every phase) ----
+  async function phaseGate() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
+    const ds = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || GEO_DISPLAYS), done = [];
+    const orient = (d) => (d.workArea.height > d.workArea.width ? 'vertical' : 'landscape');
+    const pick = async (choice) => { menuQueue.push(choice); await js(`window.api.invoke('menu', { target: 'island', id: null })`); await sleep(600); };
+    const place = async (p) => { await js(`window.api.invoke('setPlace', ${q(p)})`); await sleep(1500); };
+    const png = (name, url) => { if (url) { fs.writeFileSync(path.join(logDir, `gate-${name}.png`), Buffer.from(url.split(',')[1], 'base64')); done.push(name); } };
+    const cap = async (name) => { await shot(name, 'gate'); done.push(name); };
+    const info = async () => { const i = await js('__t.scene()'); return { S: i.S, W: i.W, H: i.H, crop: i.crop, pan: i.pan, need: i.need }; };
+    const facts = {};
+    const land = ds.find((d) => orient(d) === 'landscape'), vert = ds.find((d) => orient(d) === 'vertical');
+    // Step 3, the landscape question: Facu's 9 at Normal on the landscape display, then box shapes (fractions of the work
+    // area): the corner on the other side, the box centered, a full-width band
+    if (land) {
+      await pick({ action: 'moveTo', value: land.id });
+      const shapes = [['normal', { docked: true, x: null, preset: 'normal' }], ['corner-left', { docked: true, x: 0, preset: 'normal' }],
+        ['centered', { docked: true, x: Math.round((land.workArea.width - Math.round(land.workArea.width * 0.45)) / 2), preset: 'normal' }],
+        ['band', { docked: true, x: 0, preset: null, w: 1, h: 0.85 }]];
+      for (const [name, p] of shapes) {
+        await place(p);
+        for (const open of [true, false]) { await js(`__t.panel(${open})`); await sleep(900); await cap(`landscape-${name}-${open ? 'open' : 'closed'}`); }
+        facts[`landscape-${name}`] = { ...(await info()), geometry: (({ island, panel, side, over }) => ({ island, panel, side, over }))(await js('__t.geometry()')) };
+      }
+      await place({ docked: true, x: null, preset: 'normal' });
+    }
+    // item c: the bubbles on the real overlay (Normal, the panel closed): "!" over a roof, over grass and by a hall, a ✓, a ✗
+    {
+      const ids = (await fromMain()).terminals.map((t) => t.id);
+      const rec = (id, state) => ({ id, kind: 'shell', state, tool: null, error: state === 'error' ? 'el proceso salió con código 1' : null, since: Date.now(), alive: true });
+      for (const [i, st] of [[0, 'attn'], [3, 'attn'], [5, 'attn'], [6, 'listo'], [8, 'error']]) await js(`__t.fakeState(${q(rec(ids[i], st))})`);
+      await js('__t.panel(false)'); await sleep(3000);
+      await cap('markers');
+      for (const i of [0, 3, 5, 6, 8]) await js(`__t.fakeState(${q(rec(ids[i], 'dormido'))})`);
+      await sleep(1500);
+    }
+    // item a: Facu's 9 at 3x, whole (the pan option crops it to a box)
+    const need9 = (await js('__t.scene()')).need;
+    png('facu-3x', await js(`__t.sceneAt(${3 * need9.w}, ${3 * need9.h}, 1)`));
+    png('facu-2x', await js(`__t.sceneAt(${2 * need9.w}, ${2 * need9.h}, 1)`));
+    // 8 groups x 3: four more groups, then terminals until each has 3 (motion off: each change stands at once)
+    await js('__t.ui({ motion: false })');
+    for (let i = 0; i < 4; i++) { menuQueue.push({ action: 'newGroup' }); await js(`__t.menu('island', null)`); await sleep(400); }
+    let snap = await fromMain();
+    for (const g of snap.groups) for (let n = snap.terminals.filter((t) => t.group === g.id).length; n < 3; n++) { await js(`__t.create({ group: ${q(g.id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`); await sleep(250); }
+    snap = await fromMain();
+    for (const g of snap.groups) for (const t of snap.terminals.filter((x) => x.group === g.id).slice(3)) { await js(`__t.close(${q(t.id)})`); await sleep(150); } // Personal has 5
+    await waitFor('__t.scene().villagers === 24', 15000);
+    snap = await fromMain();
+    const per = Object.fromEntries(snap.groups.map((g) => [g.name, snap.terminals.filter((t) => t.group === g.id).length]));
+    await sleep(1500);
+    for (const d of [vert, land].filter(Boolean)) {
+      await pick({ action: 'moveTo', value: d.id });
+      for (const p of ['chica', 'normal', 'grande']) {
+        await pick({ action: 'size', value: p });
+        await js('__t.panel(true)'); await sleep(1500);
+        await cap(`8x3-${orient(d)}-${p}`);
+        facts[`8x3-${orient(d)}-${p}`] = await info();
+      }
+    }
+    const need24 = (await js('__t.scene()')).need;
+    png('8x3-town', await js(`__t.sceneAt(${2 * need24.w}, ${2 * need24.h}, 1)`));
+    // item a: a small town (Personal's first 2 houses) in the big boxes, the panel closed
+    const keep = snap.terminals.filter((t) => t.group === snap.groups[0].id).slice(0, 2).map((t) => t.id);
+    for (const t of snap.terminals) if (!keep.includes(t.id)) { await js(`__t.close(${q(t.id)})`); await sleep(150); }
+    await waitFor(`__t.scene().villagers === 2`, 15000);
+    await sleep(1500);
+    for (const d of [land, vert].filter(Boolean)) {
+      await pick({ action: 'moveTo', value: d.id });
+      for (const p of ['normal', 'grande', 'full']) {
+        await pick({ action: 'size', value: p });
+        await js('__t.panel(false)'); await sleep(1500);
+        await cap(`small-${orient(d)}-${p}`);
+        facts[`small-${orient(d)}-${p}`] = await info();
+      }
+    }
+    const need2 = (await js('__t.scene()')).need;
+    png('small-3x', await js(`__t.sceneAt(${3 * need2.w}, ${3 * need2.h}, 1)`));
+    await js('__t.ui({ motion: true })');
+    await pick({ action: 'resetPlace' });
+    fs.writeFileSync(path.join(logDir, 'gate.json'), JSON.stringify({ per, need9, need24, need2, facts }, null, 1));
+    check(done.length > 20 && Object.values(per).length === 8 && Object.values(per).every((n) => n === 3), 'gate-done', { shots: done.length, per });
+    completed = true;
+  }
+
   // ---- grow phase (ALDEA_AUTO_PHASE=grow, Task 68): the town grows on screen as terminals open and close ----
   async function phaseGrow() {
     await waitFor('!!window.__t', 20000);
@@ -2629,7 +2725,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : GATE ? phaseGate : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
