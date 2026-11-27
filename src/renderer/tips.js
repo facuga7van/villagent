@@ -4,12 +4,15 @@
 import { createTips } from '../shared/tips.js';
 import { t as tr } from '../shared/i18n.js';
 import { townTop, onLaid } from './scene/scene.js';
+import { sceneBox } from '../shared/panel-rule.js';
 
 export const TIP_MS = 6000, HIDE_MS = 3000; // first-hide holds the island back: shorter
 let M, setUi, isHidden, on = false, timer = 0, ended = null;
 const q = createTips();
 const el = document.getElementById('tip');
 const seen = () => M().ui.tipsSeen ?? [];
+// where a plate goes: over the scene's box (the island, or what the open panel leaves of a full one)
+const box = () => { const g = M?.().geometry; return g?.island && sceneBox(g, document.body.classList.contains('open')); };
 
 // model() -> app's model; setUi(o) -> the ui patch; hidden() -> the island is hidden now (a tip waits for 'shown')
 export function init(o) {
@@ -51,12 +54,12 @@ export function place(p, i) {
 
 // the town grew or moved under a plate that's up (its first terminal's house, a bigger box): the plate follows it
 onLaid(() => {
-  const i = M?.().geometry?.island;
+  const i = box();
   if (i) for (const p of [el, document.getElementById('plate')]) if (!p.hidden) place(p, i);
 });
 
 function draw(id) {
-  const i = M().geometry?.island;
+  const i = box();
   el.textContent = textOf(id);
   el.dataset.id = id;
   el.hidden = false;

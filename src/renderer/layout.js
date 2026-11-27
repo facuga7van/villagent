@@ -7,6 +7,7 @@ import * as scene from './scene/scene.js';
 import { t as tr } from '../shared/i18n.js';
 import { gripSize, toggleFrac } from '../shared/grip.js';
 import { place } from './tips.js';
+import { sceneBox } from '../shared/panel-rule.js';
 
 const body = document.body;
 const bar = document.getElementById('titlebar');
@@ -51,7 +52,9 @@ function applyLayout() {
   const gk = g ? JSON.stringify([g.panelMax, g.side, g.over]) : '';
   if (gk !== gripKey) { gripKey = gk; cancelGrip(); }
   if (g?.side) body.dataset.side = g.side;
-  for (const [k, r] of [['island', g?.island], ['panel', g?.panel]]) {
+  // the scene's box: the island, or over a full one with the panel open the rect it leaves free (the town reframes
+  // there: the scene's ResizeObserver and reflow() refit it, and back to the whole window on close)
+  for (const [k, r] of [['island', g?.island], ['panel', g?.panel], ['scene', g?.island && sceneBox(g, body.classList.contains('open'))]]) {
     if (!r) continue;
     for (const [v, n] of [['x', r.x], ['y', r.y], ['w', r.width], ['h', r.height]]) body.style.setProperty(`--${k}-${v}`, `${n}px`);
   }
@@ -97,7 +100,7 @@ function buildBar() {
 const plateEl = document.getElementById('plate');
 let plateTimer = 0;
 export function plate(text, ms = 6000) {
-  const i = M().geometry?.island;
+  const g = M().geometry, i = g?.island && sceneBox(g, body.classList.contains('open'));
   if (!i) return;
   plateEl.textContent = text;
   plateEl.hidden = false;

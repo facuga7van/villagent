@@ -94,8 +94,9 @@ body.landscape:not(.over, .hside) #titlebar, body.landscape:not(.over, .hside) #
 
 /* ---- the island: #village holds only the scene ---- */
 /* the scene (scene.js): a canvas in device pixels, blitted at an integer scale, in the island's own box. Transparent:
-   only what the layout paints is the island (spec §3). Under the panel (z-index 1) when it goes over it (spec §6) */
-#scene { position: fixed; left: var(--island-x, 0); top: var(--island-y, 0); width: var(--island-w, 0); height: var(--island-h, 0);
+   only what the layout paints is the island (spec §3). Under the panel (z-index 1) when it goes over it (spec §6); over a
+   full island the open panel takes its side and the box is the rect left free (layout.js, panel-rule.sceneBox) */
+#scene { position: fixed; left: var(--scene-x, 0); top: var(--scene-y, 0); width: var(--scene-w, 0); height: var(--scene-h, 0);
   overflow: hidden; background: transparent; }
 /* window mode (a full-screen island) is a normal window: never a see-through hole, whatever the layout paints */
 body.full #scene { background: var(--bg); }

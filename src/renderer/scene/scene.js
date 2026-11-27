@@ -25,6 +25,7 @@ import * as sprites from './sprites.js';
 import { createHold } from '../plates.js';
 import * as crewOf from '../../shared/apprentices.js';
 import { t as tr } from '../../shared/i18n.js';
+import { sceneBox } from '../../shared/panel-rule.js';
 
 // both from ENDESGA 32, the pack's palette (visual-direction §4.1): the outline ink and its lightest grey (--text-strong)
 const INK = '#181425', HOVER = '#ffffff';
@@ -870,9 +871,16 @@ export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, min
   // view's scroll, a change animating (its phases) or waiting for a villager to walk in, the strip's off-view marks
   offset: L?.offset ?? null, scroll: { x: Math.round(scrollX), y: Math.round(scrollY) }, houses: (L?.lots ?? []).flatMap((l) => l.buildings.map((b) => ({ id: b.id, group: l.group, x: b.x, y: b.y, screen: screenOf(b.x, b.y) }))),
   boxWait: !!waitBox, lastBox, inView: inView(), box: boxAbs(M().geometry), growing: grow ? { at: Math.round((now() - grow.t0) * 1000), ms: Math.round(grow.P.end * 1000), built: Math.round(grow.P.built * 1000), frames: grow.P.frames, phases: grow.P.phases, born: grow.P.born.filter((o) => o.kind === 'building').map((o) => o.id), gone: grow.P.gone.filter((o) => o.kind === 'building').map((o) => o.id) } : null,
-  deferred, off: offSig ? offSig.split(',') : [] });
-// the box on the work area (DIP)
-const boxAbs = (g) => (g?.island && g.area ? { x: g.island.x - g.area.x, y: g.island.y - g.area.y, w: g.island.width, h: g.island.height } : null);
+  deferred, off: offSig ? offSig.split(',') : [], client: { town: townRect(), box: rectOf(wrap) } });
+// client rects (window px): the scene's box (#scene) and what the town draws (its bounds) at the view's scroll now
+const rectOf = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+function townRect() {
+  if (!L?.bounds || !W || tiny) return null;
+  const r = cv.getBoundingClientRect(), b = L.bounds, k = S / dpr;
+  return { x: r.left + (b.x - scrollX) * k, y: r.top + (b.y - scrollY) * k, width: b.w * k, height: b.h * k };
+}
+// the box on the work area (DIP): the island, or what the open panel leaves of a full one (layout.js)
+const boxAbs = (g, b = g?.island && sceneBox(g, document.body.classList.contains('open'))) => (b && g.area ? { x: b.x - g.area.x, y: b.y - g.area.y, w: b.width, h: b.height } : null);
 // the town on screen whole (the island and every sprite past it: nothing cut at the box's edge) at the view's scroll now
 function inView() {
   const b = L?.bounds;
@@ -882,7 +890,7 @@ function inView() {
 }
 // a layout point on the work area (DIP, from main's geometry): where it is on screen, whatever the box did
 function screenOf(x, y) {
-  const g = M().geometry, ax = g?.island && g.area ? g.island.x - g.area.x : 0, ay = g?.island && g.area ? g.island.y - g.area.y : 0, r = (v) => Math.round(v * 100) / 100;
+  const b = boxAbs(M().geometry), ax = b?.x ?? 0, ay = b?.y ?? 0, r = (v) => Math.round(v * 100) / 100;
   return { x: r(ax + ((x - scrollX) * S) / dpr), y: r(ay + ((y - scrollY) * S) / dpr) };
 }
 // AUTO: the canvas at each stage of the next change (on), then the frames recorded (off)
