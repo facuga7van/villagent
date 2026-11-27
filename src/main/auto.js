@@ -2857,7 +2857,7 @@ export const growSeed = () => ({ ...sceneSeed(), terminals: [] });
 // the scene phase's village (main writes it as aldea.json before boot): the author's 4 groups and 9 shells
 export function sceneSeed() {
   const g = [['g1', 'Personal', '#E69F00', 'granja'], ['g2', 'Colmena', '#56B4E9', 'deposito'], ['g3', 'horno', '#009E73', 'forja'], ['g4', 'campanas', '#F0E442', 'correo']];
-  const t = [['g1', 'primatech'], ['g1', 'aldea'], ['g1', 'facturador'], ['g1', 'notas'], ['g1', 'dotfiles'], ['g2', 'colmena'], ['g3', 'horno'], ['g3', 'horno-api'], ['g4', 'campanas']];
+  const t = [['g1', 'tejedores'], ['g1', 'aldea'], ['g1', 'cartografo'], ['g1', 'notas'], ['g1', 'dotfiles'], ['g2', 'colmena'], ['g3', 'horno'], ['g3', 'horno-api'], ['g4', 'campanas']];
   const order = {};
   return {
     version: 1,
