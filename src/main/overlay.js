@@ -13,11 +13,18 @@ export const NEED0 = { minW: 384, minH: 416 };
 // (landscape panels get side grips), `r` = reconcile's answer (setPlace writes to r.key). need = the renderer's minW/minH.
 // The size frame (Task 27b): area = the work area and presets = each preset's island size now (need included), both for
 // its guide; framing = a frame is on screen: the window is the whole work area (a guide may go anywhere in it)
-export function geometry(layout, displays, primaryId, need, scale, framing = false) {
+// nudge (Task 68): where a box that grew for the town sits off its place's own spot ({ x, y } DIP, for the place it was
+// made for: nudgeFor), so it grew toward the side the town grows; clamped into the work area (a dock or the screen's
+// edge pins a side: then it grows the other way)
+export function geometry(layout, displays, primaryId, need, scale, framing = false, nudge = null) {
   const r = reconcile(layout, displays, primaryId), d = r.display, a = d.workArea;
   // the isla mini (layout.collapsed, Task 26c): the strip alone, at the island's dock edge (placement.stripBox); the
   // panel goes beside it as beside an island
-  const island = layout.collapsed ? { ...stripBox(d, r.place), full: false } : islandBox(d, r.place, need, scale);
+  let island = layout.collapsed ? { ...stripBox(d, r.place), full: false } : islandBox(d, r.place, need, scale);
+  if (nudge && !layout.collapsed && !island.full && nudge.place === placeKey(r)) {
+    const c = (v, lo, n) => Math.round(Math.max(lo, Math.min(lo + n, v)));
+    island = { ...island, x: c(island.x + nudge.x, a.x, a.width - island.width), y: c(island.y + nudge.y, a.y, a.height - island.height) };
+  }
   const p = panelRect(d, island, r.place.panel), max = panelRect(d, island, { w: 1, h: 1 }).rect;
   const want = framing ? { x: a.x, y: a.y, width: a.width, height: a.height } : windowRect(d, island, max).rect;
   const rel = (q) => ({ x: q.x - want.x, y: q.y - want.y, width: q.width, height: q.height });
@@ -27,6 +34,15 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
   }));
   return { r, want, island: rel(island), panel: rel(p.rect), panelMax: rel(max), side: p.side, over: p.over, dock: dock(d),
     full: island.full, scaleFactor: d.scaleFactor, vertical: a.height > a.width, area: rel(a), presets, docked: !!r.place.docked, framing };
+}
+
+// the place a nudge belongs to: another display, a drag, a preset or a move ends it
+export const placeKey = (r) => JSON.stringify([r.key, r.place]);
+// the nudge that makes a box grow toward `lean` ({ x, y }: -1 left/up, 1 right/down, 0 as it was): the old box (absolute
+// DIP) keeps its far edge, the default box (no nudge, the new size) is where the place puts it; was = the nudge before
+export function nudgeFor(before, def, lean, was = { x: 0, y: 0 }) {
+  const axis = (k, size, l, w) => (l > 0 ? before[k] - def[k] : l < 0 ? before[k] + before[size] - def[size] - def[k] : w);
+  return { x: axis('x', 'width', lean.x, was.x), y: axis('y', 'height', lean.y, was.y) };
 }
 
 // what the renderer gets (the 'geometry' event and the snapshot): everything but main's own want and r

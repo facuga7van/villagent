@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, dragTick, setRect, clampInto } from '../src/main/overlay.js';
+import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, dragTick, setRect, clampInto, nudgeFor, placeKey } from '../src/main/overlay.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox } from '../src/main/placement.js';
 import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
@@ -554,4 +554,29 @@ test('window mode drops the fullscreen hide reason; tray stays and becomes a min
   b.ov.setMode('window');
   const n = named(b.win);
   assert.ok(b.ov.isHidden() && n.indexOf('minimize') >= 0 && n.indexOf('minimize') < n.indexOf('setOpacity:1'), n.join(','));
+});
+
+// Task 68: a box that grows for the town grows toward the side the town grows, when its dock and the screen let it
+test('nudge: the grown box keeps its far edge (toward the lean); a corner or the dock pins a side, then it grows the other way', () => {
+  const ds = fakeDisplays(V2), abs = (g) => ({ x: g.island.x + g.want.x, y: g.island.y + g.want.y, width: g.island.width, height: g.island.height });
+  const grow = (layout, lean) => {
+    const before = abs(geometry(layout, ds, 1, NEED23, SC23)), big = { minW: 500, minH: 400 };
+    const g0 = geometry(layout, ds, 1, big, SC23), n = { place: placeKey(g0.r), ...nudgeFor(before, abs(g0), lean) };
+    return { before, after: abs(geometry(layout, ds, 1, big, SC23, false, n)) };
+  };
+  // a loose Chica box in the middle of the landscape display: right keeps its left edge, left its right edge; down its
+  // top, up its bottom
+  const loose = lay({ display: '2', places: { 2: { docked: false, x: 500, y: 200, preset: 'chica', panel: { w: 0.5, h: 0.5 } } } });
+  const r = grow(loose, { x: 1, y: 1 }), l = grow(loose, { x: -1, y: -1 });
+  assert.ok(r.after.width > r.before.width && r.after.height > r.before.height);
+  assert.deepEqual([r.after.x, r.after.y], [r.before.x, r.before.y]);
+  assert.deepEqual([l.after.x + l.after.width, l.after.y + l.after.height], [l.before.x + l.before.width, l.before.y + l.before.height]);
+  // the docked corner (x null: the right one, the dock at the top): it can't grow right nor up; it grows left and down
+  const c = grow(lay({ display: '2', places: { 2: { docked: true, x: null, y: null, preset: 'chica', panel: { w: 0.5, h: 0.5 } } } }), { x: 1, y: -1 });
+  assert.ok(c.after.width > c.before.width);
+  assert.equal(c.after.x + c.after.width, c.before.x + c.before.width);
+  assert.equal(c.after.y, c.before.y);
+  // a nudge for another place (a drag, a preset) is ignored
+  const layout = loose, g0 = geometry(layout, ds, 1, NEED23, SC23);
+  assert.deepEqual(geometry(layout, ds, 1, NEED23, SC23, false, { place: 'other', x: 300, y: 0 }).island, g0.island);
 });

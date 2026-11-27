@@ -7,7 +7,7 @@ import { load, save, pushRecent, newId, setPlace, freeSite, freePlot } from './s
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
-import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays, NEED0 } from './overlay.js';
+import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
 import { reconcile, defaultPlace, stepPreset, key as keyOf } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
@@ -92,6 +92,8 @@ let win = null, ov = null, hook = null, pending = 0, saveTimer = null, closing =
 // the overlay's geometry (Task 23a): the renderer's need (its layout's minWidth/minHeight, logical px; a constant until
 // the first report), the fake displays (AUTO only), the last geometry sent
 let need = { ...NEED0 }, fake = null, geo = null, lastG = null, screenTimer = null;
+// Task 68: where the box sits off its place's spot after it grew toward the side the town grows (overlay.nudgeFor)
+let nudge = null;
 // the renderer's panel (Task 26a), cached: main can't ask it. Tasks 23b and 28a read it
 let panelState = { open: false, active: null, focused: false };
 // another app fullscreen on the island's monitor (Task 29). AUTO never probes the real screen (a real fullscreen app on
@@ -136,7 +138,7 @@ function updatePending(force = false) {
 
 // ---- geometry (overlay spec §2, §4) ----
 const displays = () => (fake ? { list: fake, primary: fake[0].id } : { list: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
-const computeGeometry = () => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize }, framing); };
+const computeGeometry = (n = nudge) => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize }, framing, n); };
 const fmt = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
 // fake displays: the log keeps the fake rect, the real window stays on the real screen: the primary when it fits whole,
 // else the first real display it fits (a vertical fake on a real vertical monitor: its shots aren't cut), else the primary
@@ -519,10 +521,20 @@ ipcMain.on('sizeStep', (_e, dir) => {
   if (preset !== r.place.preset) placeIpc({ preset });
 });
 // the layout's minimum (logical px) whenever groups or counts change: adding a group can grow the window
+// (Task 68) lean = the side the town grows ({ x, y }: -1, 0, 1): the box grows toward it when its dock and the screen
+// let it, keeping its far edge where it was
 ipcMain.on('need', (_e, n) => {
   const ok = (v) => Number.isFinite(v) && v >= 0 && v <= 10000;
   if (!n || !ok(n.minW) || !ok(n.minH) || (n.minW === need.minW && n.minH === need.minH)) return;
+  const was = lastG && { x: lastG.island.x + lastG.want.x, y: lastG.island.y + lastG.want.y, width: lastG.island.width, height: lastG.island.height };
   need = { minW: n.minW, minH: n.minH };
+  const l = n.lean, side = (v) => (v === 1 || v === -1 ? v : 0);
+  if (was && l && (side(l.x) || side(l.y)) && !drag) {
+    const g0 = computeGeometry(null), def = { x: g0.island.x + g0.want.x, y: g0.island.y + g0.want.y, width: g0.island.width, height: g0.island.height };
+    const key = placeKey(g0.r);
+    nudge = { place: key, ...nudgeFor(was, def, { x: side(l.x), y: side(l.y) }, nudge?.place === key ? nudge : undefined) };
+    log(`nudge ${nudge.x},${nudge.y} lean ${side(l.x)},${side(l.y)}`);
+  }
   log(`need ${need.minW}x${need.minH}`);
   if (win && !win.isDestroyed()) applyGeometry();
 });

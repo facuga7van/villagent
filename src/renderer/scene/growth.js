@@ -23,6 +23,8 @@
 // keepPlace(prev, next, L) -> may the town stay at its old offset: same scale and box, nothing panned, and L (the new
 // town placed there) whole inside the box. Else the ladder re-fits it (after the animation, never during it).
 // panAt(p, t) -> the scroll of a pan { from, to, t0 } at t: whole pixels, 6 steps over 250 ms (CSS steps(6)).
+// leanOf, fitShift: which side a grown island sticks out of its box (main grows the box that way), and the one slide that
+// puts it whole in the box when main couldn't (a dock pins that side).
 // scrollTo(core, W, H, w, h) -> the scroll that centers core in a W x H view of a w x h layout, its edges never inside
 // (a side narrower than the view: centered, the scroll negative).
 import { cells, inside, legal, legalize } from '../../shared/village/island.js';
@@ -155,15 +157,15 @@ export function plan(L0, L1, size) {
 
   const times = [...from.values(), ...to.values(), ...frames.map((_, i) => s2 + i * STEP), ...(bigGone ? [1, 2, 3].map((k) => k * STEP) : []),
     ...(bigBorn.length ? [0, 1, 2, 3].map((k) => s3 + k * STEP) : []), ...small.map((o) => anim.get(o).at), s4, end];
-  const events = [...new Set(times)].filter((x) => x > 0).sort((p, q) => p - q);
+  const events = end ? [...new Set([0, ...times])].filter((x) => x >= 0).sort((p, q) => p - q) : [];
   return {
     end, built: s4, events, born, gone, anim, frames: K, phases: { sink: [0, s1], out: [s1, s2], in: [s2, s3], rise: [s3, s4], pop: [s4, end] },
     // the ground at t, in paint order: the island, then L1's other tiles that show, then L0's that still do
     ground: (t) => [...isleAt(t), ...L1.ground.filter((x) => !isIsle(x) && (!from.has(x) || t >= from.get(x))), ...old.filter((x) => t < to.get(x))],
     labels: (t) => [...L1.labels.filter((l) => l0.has(labelKey(l)) || t >= s4), ...L0.labels.filter((l) => !l1.has(labelKey(l)) && t < s1)],
     // how many px a changing object is sunk at t: null = not drawn, 0 = in place (whole)
-    sinkAt: (a, t0) => {
-      const t = Math.max(0, t0);   // a frame drawn a hair before the change's own clock
+    sinkAt: (a, t) => {
+      if (t < 0) return a.kind === 'gone' || a.kind === 'out' ? 0 : null;   // before the change's own clock (a slide first)
       if (a.kind === 'out') return null;
       if (a.kind === 'pop') return t < a.at - 1e-9 ? null : 0;
       if (a.kind === 'gone') { const k = Math.floor(t / STEP + 1e-6); return k >= RISE - 1 ? null : [2, a.h - 3][k]; }
@@ -183,10 +185,22 @@ export function keepPlace(prev, next, L) {
   return x >= 0 && y >= 0 && x + 16 * I.cols <= next.w && y + 16 * (I.rows + I.cliffRows) <= next.h;
 }
 
-const PAN = 0.25, PAN_STEPS = 6;
+export const PAN = 0.25;
+const PAN_STEPS = 6;
 export function panAt(p, t) {
   const k = Math.min(PAN_STEPS, Math.max(0, Math.floor(((t - p.t0) * PAN_STEPS) / PAN + 1e-6)));
   return { x: Math.round(p.from.x + ((p.to.x - p.from.x) * k) / PAN_STEPS), y: Math.round(p.from.y + ((p.to.y - p.from.y) * k) / PAN_STEPS), done: k >= PAN_STEPS, next: k < PAN_STEPS ? p.t0 + ((k + 1) * PAN) / PAN_STEPS : Infinity };
+}
+// leanOf(I, W, H) -> the side an island (layout coords) sticks out of a W x H box: { x, y } in -1, 0, 1 (both sides: 0)
+export function leanOf(I, W, H) {
+  const x0 = I.x0, x1 = I.x0 + 16 * I.cols, y0 = I.yb - 16 * I.rows, y1 = I.yb + 16 * I.cliffRows;
+  const side = (lo, hi, n) => (lo < 0 && hi <= n ? -1 : hi > n && lo >= 0 ? 1 : 0);
+  return { x: side(x0, x1, W), y: side(y0, y1, H) };
+}
+// fitShift(I, W, H) -> the least move { x, y } that puts the island whole in the box (0 on an axis where it can't fit)
+export function fitShift(I, W, H) {
+  const axis = (lo, hi, n) => (hi - lo > n ? 0 : lo < 0 ? -lo : hi > n ? n - hi : 0);
+  return { x: axis(I.x0, I.x0 + 16 * I.cols, W), y: axis(I.yb - 16 * I.rows, I.yb + 16 * I.cliffRows, H) };
 }
 export function scrollTo(core, W, H, w, h) {
   const c = (v, n) => (n < 0 ? Math.round(n / 2) : Math.max(0, Math.min(n, Math.round(v))));   // narrower than the view: centered

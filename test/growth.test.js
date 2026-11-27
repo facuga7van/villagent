@@ -2,7 +2,7 @@
 // at the same offset, the refit decision and the pan steps. No DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, between, keepPlace, panAt, scrollTo, keyOf, STEP } from '../src/renderer/scene/growth.js';
+import { plan, between, keepPlace, panAt, scrollTo, keyOf, STEP, leanOf, fitShift } from '../src/renderer/scene/growth.js';
 import { legal, notch, NOTCH } from '../src/shared/village/island.js';
 import { prepare, ladder, place } from '../src/shared/village.js';
 import { FACU, BOX, sceneMeasure as measure, terminalsOf } from './village/village.js';
@@ -72,7 +72,7 @@ test('a closed terminal: its house sinks first, then its road retracts from the 
   assert.equal(hall.group, 'g5');
   const A = P.anim.get(hall);
   assert.deepEqual([0, 1, 2].map((k) => P.sinkAt(A, k * STEP + 1e-6)), [2, A.h - 3, null]);
-  assert.equal(P.sinkAt(A, -0.01), 2, 'a frame a hair early: still drawn');
+  assert.equal(P.sinkAt(A, -0.01), 0, 'before the change starts (a slide first): in place');
   const [a, b] = P.phases.out, kept = new Set(dirt(L0.ground).map(cell));
   assert.ok(b > a && a === P.phases.sink[1]);
   let left = dirt(P.ground(a - 1e-6)).filter((c) => !kept.has(cell(c)));
@@ -181,4 +181,24 @@ test('small fill pops in whole after the house stands, nearest it first, a few p
   for (let i = 1; i < frames.length; i++) assert.ok(Math.min(...byFrame.get(frames[i]).map(d)) >= Math.min(...byFrame.get(frames[i - 1]).map(d)) - 1e-9, 'nearest first');
   // what goes and is small (the flowers on the plot): gone from the first frame
   for (const o of P.gone.filter((q) => P.anim.get(q).kind === 'out')) assert.equal(P.sinkAt(P.anim.get(o), 0), null);
+});
+
+test('leanOf and fitShift: the side a grown island sticks out of its box, and the one slide that puts it whole in it', () => {
+  const I = (x0, cols, top, rows) => ({ x0, cols, yb: top + 16 * rows, rows, cliffRows: 2 });
+  assert.deepEqual(leanOf(I(0, 20, 0, 10), 320, 192), { x: 0, y: 0 });
+  assert.deepEqual(leanOf(I(16, 20, 0, 10), 320, 192), { x: 1, y: 0 }, 'past the right edge');
+  assert.deepEqual(leanOf(I(-16, 20, -16, 10), 320, 192), { x: -1, y: -1 }, 'past the left and the top');
+  assert.deepEqual(leanOf(I(-16, 30, 0, 10), 320, 192), { x: 0, y: 0 }, 'past both sides: no side');
+  assert.deepEqual(fitShift(I(48, 20, 0, 10), 360, 192), { x: -8, y: 0 });
+  assert.deepEqual(fitShift(I(-32, 20, 8, 10), 360, 192), { x: 32, y: -8 }, 'right and up a little');
+  assert.deepEqual(fitShift(I(0, 30, 0, 14), 360, 192), { x: 0, y: 0 }, "too big for the box: no slide (it can't fit)");
+});
+
+test('a change whose build waits for a slide: before its clock nothing new shows and what goes stays in place', () => {
+  const { L0, L1 } = pair(FACU9, { ...FACU9, g5: 1 }, 4, 5), P = plan(L0, L1, measure.size);
+  const k = (t) => `${t.name}|${t.x},${t.y},${t.w},${t.h},${t.sx},${t.sy}`;
+  assert.deepEqual(new Set(P.ground(-0.2).map(k)), new Set(L0.ground.map(k)), "the old town's ground");
+  for (const o of P.born) assert.equal(P.sinkAt(P.anim.get(o), -0.2), null);
+  for (const o of P.gone) assert.equal(P.sinkAt(P.anim.get(o), -0.2), 0);
+  assert.equal(P.stage(-0.2), 0);
 });
