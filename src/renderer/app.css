@@ -22,11 +22,13 @@ body[data-side='down']:not(.over) #grip, body.over[data-side='up'] #grip { order
 /* the terminal's bottom line never doubles the frame: against it (the isla mini's strip is out of the flow) or 6 px
    from it (the grip band; the frame draws that edge, as on top) */
 body.collapsed #terms, body[data-side='down']:not(.over) #terms { border-bottom: 0; }
-/* over the island in landscape: a right column, the grip its left edge */
-body.over[data-side='right'] #panel { padding-left: 6px; }
-body.over[data-side='right'] #grip { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; height: auto; }
-body.over[data-side='right'] #grip { cursor: col-resize; }
-body.over[data-side='right'] #grip::before { top: calc(50% - 8 * var(--px)); left: calc(50% - var(--px) / 2); width: var(--px); height: calc(16 * var(--px)); }
+/* a column (body.hside): beside a landscape corner box (Task 27a), on its left or right, or over a full landscape island
+   (the right column). The grip is its far edge (the left one, or the right one beside it on the right): the width */
+body.hside #panel { padding-left: 6px; }
+body.hside #grip { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; height: auto; cursor: col-resize; }
+body.hside #grip::before { top: calc(50% - 8 * var(--px)); left: calc(50% - var(--px) / 2); width: var(--px); height: calc(16 * var(--px)); }
+body.hside:not(.over)[data-side='right'] #panel { padding-left: 0; padding-right: 6px; }
+body.hside:not(.over)[data-side='right'] #grip { left: auto; right: 0; }
 
 /* the unroll (spec §7): opening reveals the panel from the island's side (from its anchored edge when over) in 4 whole
    sprite-pixel steps, ~120 ms, no easing; it's a clip, nothing resizes and the keyboard is live from the first step.
@@ -34,7 +36,8 @@ body.over[data-side='right'] #grip::before { top: calc(50% - 8 * var(--px)); lef
 @property --cut { syntax: '<length>'; inherits: false; initial-value: 0px; }
 #panel { --unroll-len: var(--panel-h, 0px); --c: round(down, var(--cut), var(--px)); --clip: inset(var(--c) 0 0 0); }
 body[data-side='down']:not(.over) #panel, body.over[data-side='up'] #panel { --clip: inset(0 0 var(--c) 0); }
-body.over[data-side='right'] #panel { --unroll-len: var(--panel-w, 0px); --clip: inset(0 0 0 var(--c)); }
+body.hside #panel { --unroll-len: var(--panel-w, 0px); --clip: inset(0 0 0 var(--c)); }
+body.hside:not(.over)[data-side='right'] #panel { --clip: inset(0 var(--c) 0 0); }
 body.unroll #panel { animation: unroll var(--unroll-ms, 120ms) steps(4, jump-start); clip-path: var(--clip); }
 @keyframes unroll { from { --cut: var(--unroll-len); } to { --cut: 0px; } }
 
@@ -68,10 +71,10 @@ body.unroll #panel { animation: unroll var(--unroll-ms, 120ms) steps(4, jump-sta
 .grip::before { content: ''; position: absolute; background: var(--border); }
 #grip::before { left: calc(50% - 8 * var(--px)); width: calc(16 * var(--px)); top: calc(50% - var(--px) / 2); height: var(--px); }
 .grip.side { display: none; position: absolute; top: 0; bottom: 0; width: 6px; z-index: 2; cursor: col-resize; }
-body.landscape:not(.over) .grip.side { display: block; }
-body.landscape:not(.over) #terms { margin-inline: 6px; } /* the side grips sit in this margin, never over xterm's scrollbar or last column */
+body.landscape:not(.over, .hside) .grip.side { display: block; }
+body.landscape:not(.over, .hside) #terms { margin-inline: 6px; } /* the side grips sit in this margin, never over xterm's scrollbar or last column */
 /* nor over the × or the strip's count: the rows they cross keep 8 px clear at each end */
-body.landscape:not(.over) #titlebar, body.landscape:not(.over) #strip { padding-right: 8px; }
+body.landscape:not(.over, .hside) #titlebar, body.landscape:not(.over, .hside) #strip { padding-right: 8px; }
 #grip-l { left: 0; }
 #grip-r { right: 0; }
 .grip.side::before { top: calc(50% - 8 * var(--px)); height: calc(16 * var(--px)); left: calc(50% - var(--px) / 2); width: var(--px); background: none; }
@@ -94,6 +97,10 @@ body.collapsed #scene { display: none; }
 body.collapsed #strip { position: fixed; z-index: 2; visibility: visible; left: var(--island-x, 0); top: var(--island-y, 0);
   width: var(--island-w, 0); height: var(--island-h, 28px); border: var(--px) solid var(--border); }
 #scene.tiny canvas { visibility: hidden; } /* too short for the scene even at 1x: only the strip */
+/* a new size (Task 27a): the new bake pops in 3 frames of 50 ms (2 art px low, 1 over, in place), whole art pixels
+   (--spx, set by scene.js), no easing. translate, not transform: align() owns the canvas's transform */
+#scene.pop canvas { animation: pop 150ms steps(1, end); }
+@keyframes pop { 0% { translate: 0 calc(2 * var(--spx, 2px)); } 33.333% { translate: 0 calc(-1 * var(--spx, 2px)); } 66.667%, 100% { translate: 0 0; } }
 /* the hover tooltip: same HUD as the rename box (flat surface, one --px line, square, chrome font) */
 #scene-tip { position: fixed; z-index: 25; pointer-events: none; white-space: nowrap; padding: 4px 6px; font: 12px/1 var(--chrome-font);
   color: var(--text); background: var(--surface); border: var(--px) solid var(--border); }

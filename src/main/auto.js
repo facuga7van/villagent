@@ -6,7 +6,8 @@
 //   hooks-settings  StopFailure/PostToolUseFailure load without a settings warning (Task 5 fix)
 //   1 listo-hidden  "say hi" reaches listo on the hidden claude
 //   2 shift-enter, paste-no-submit, ctrlc-copy
-//   3 focus-ctrl2, focus-strip-click, panel-grip-release (Task 26b: the far grip, one resizeAll, focus back),
+//   3 focus-ctrl2, focus-strip-click, panel-grip-release (Task 26b: the far grip, one resizeAll, focus back; a column
+//     beside a landscape corner box, Task 27a: the far grip sets the width),
 //     panel-grip-grow-visible (growing: the guide past the edge sits inside the clip main widened to the biggest panel),
 //     panel-grip-dblclick (max <-> the chosen size), panel-grip-width (landscape: a side edge sets the width)
 //   + context menus (Task 12): a native menu can't be clicked by sendInputEvent, so main answers `menu` from
@@ -93,7 +94,12 @@
 // docked drops settled unless reduced motion), move-to-menu ("Mover a" 2 brings back 2's place; "Volver al lugar por
 // defecto" = the default on the primary). Task 26a: over-island-anchor (a full landscape place: the panel is the island's
 // right column, the DOM follows it with the grip on its left edge). Task 26c: mini-geometry (the isla mini's want = the
-// strip + the biggest panel), then geo-top-beside / geo-over / geo-top-mini shots on display 2.
+// strip + the biggest panel), then geo-top-beside / geo-over / geo-top-mini shots on display 2. Task 27a: size-presets
+// (each preset from the island menu on both displays: the island = placement's islandBox, the scene's S = pickScale's,
+// never tiny, window mode only for full; no frames once the pops end), resize-one-bake (one layout per change),
+// full-is-window-mode (the logged setters), size-per-monitor (Grande on 1 survives a trip to 2), size-wheel (Ctrl+wheel
+// on the island: one step per 200 ms, both ways); geo-27a-<orientation>-<preset> shots (a vertical fake runs on a real
+// vertical monitor when there is one).
 //
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless the host is the notebook, MORAPC) the AUTO protections are off: really topmost, transparent, focusable when asked.
@@ -364,10 +370,13 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       return { guide, resizes: since(s1).filter((l) => / resizeAll /.test(l)).length, place: await placeNow(), focus: await focusOk() };
     };
     const geoP = await js('__t.geometry()');
-    const farDy = geoP.side === 'down' && !geoP.over ? -60 : 60; // toward the island: smaller
-    const gr = await gripDrag('#grip', 0, farDy);
-    check(gr.guide === 'h' && gr.resizes === 1 && gr.place?.panel?.h < 1 && gr.focus && (await active()) === t2 && !(await js(`!!document.getElementById('guide')`)),
-      'panel-grip-release', gr);
+    // a column (beside a landscape corner box, Task 27a, or over a full one): the far grip sets the width
+    const hs = geoP.side === 'left' || geoP.side === 'right', ax = hs ? 'w' : 'h';
+    const far = hs ? (geoP.side === 'right' && !geoP.over ? -60 : 60) : (geoP.side === 'down' && !geoP.over ? -60 : 60); // toward the island: smaller
+    const along = (d) => (hs ? [d, 0] : [0, d]);
+    const gr = await gripDrag('#grip', ...along(far));
+    check(gr.guide === ax && gr.resizes === 1 && gr.place?.panel?.[ax] < 1 && gr.focus && (await active()) === t2 && !(await js(`!!document.getElementById('guide')`)),
+      'panel-grip-release', { ...gr, side: geoP.side });
     const dbl = async (sel) => {
       const g = await rect(sel);
       for (const n of [1, 2]) { ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: n }); ev({ type: 'mouseUp', x: g.x, y: g.y, button: 'left', clickCount: n }); }
@@ -377,24 +386,24 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // growing it back part of the way: while the grip drags, main widens the clip to the biggest panel, so the guide past
     // the panel's current edge is inside the clip (a rect of the last `shape` line), and the clip shrinks back after
     {
-      const g = await rect('#grip'), s2 = Date.now(), up = -farDy / 2;
+      const g = await rect('#grip'), s2 = Date.now(), [ux, uy] = along(-far / 2);
       ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: 1 });
-      for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: g.x, y: g.y + (up * k) / 6, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
+      for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: g.x + (ux * k) / 6, y: g.y + (uy * k) / 6, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
       await sleep(200);
       const guide = await js(`(() => { const r = document.getElementById('guide')?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
       const shapeOfLine = (l) => (l ?? '').split(' ').slice(2).map((t) => /(-?\d+),(-?\d+),(\d+)x(\d+)/.exec(t)).filter(Boolean).map((m) => ({ x: +m[1], y: +m[2], width: +m[3], height: +m[4] }));
       const during = shapeOfLine(since(s2).filter((l) => / shape /.test(l)).at(-1));
-      const panelNow = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { y: r.y, bottom: r.bottom }; })()`);
-      ev({ type: 'mouseUp', x: g.x, y: g.y + up, button: 'left', clickCount: 1 });
+      const panelNow = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: r.x, right: r.right, y: r.y, bottom: r.bottom }; })()`);
+      ev({ type: 'mouseUp', x: g.x + ux, y: g.y + uy, button: 'left', clickCount: 1 });
       await sleep(900);
       const tail = since(s2).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(grip|shape) /.test(l));
       const inside = !!guide && during.some((r) => guide.x >= r.x - 0.5 && guide.x + guide.width <= r.x + r.width + 0.5 && guide.y >= r.y - 0.5 && guide.y + guide.height <= r.y + r.height + 0.5);
-      const outsidePanel = !!guide && (guide.y < panelNow.y || guide.y > panelNow.bottom);
+      const outsidePanel = !!guide && (hs ? guide.x < panelNow.x || guide.x > panelNow.right : guide.y < panelNow.y || guide.y > panelNow.bottom);
       check(inside && outsidePanel && tail[0] === 'grip start' && tail.includes('grip end') && /^shape /.test(tail.at(-1)), 'panel-grip-grow-visible', { guide, clip: during, panel: panelNow, log: tail });
     }
-    const chosen = (await placeNow())?.panel?.h, toMax = await dbl('#grip'), backTo = await dbl('#grip'), max2 = await dbl('#grip');
-    check(toMax?.h === 1 && backTo?.h === chosen && max2?.h === 1 && (await focusOk()), 'panel-grip-dblclick', { chosen, toMax, back: backTo, max2 });
-    if (!geoP.vertical && !geoP.over) {
+    const chosen = (await placeNow())?.panel?.[ax], toMax = await dbl('#grip'), backTo = await dbl('#grip'), max2 = await dbl('#grip');
+    check(toMax?.[ax] === 1 && backTo?.[ax] === chosen && max2?.[ax] === 1 && (await focusOk()), 'panel-grip-dblclick', { axis: ax, chosen, toMax, back: backTo, max2 });
+    if (!geoP.vertical && !geoP.over && !hs) {
       const gw = await gripDrag('#grip-r', -100, 0);
       const wBack = await dbl('#grip-r');
       check(gw.guide === 'w' && gw.resizes === 1 && gw.place?.panel?.w < 1 && gw.focus && wBack?.w === 1, 'panel-grip-width', { ...gw, back: wBack });
@@ -731,7 +740,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'en-chrome', { lang: s.lang, setting: s.ui.language, hint, none, pend });
     const labels = (target, id) => menus.build(target, id, s, os.homedir()).map((i) => i.label ?? '-');
     const island = labels('island', null), group = labels('group', s.groups[0].id);
-    check(q(island) === q(['New group', 'Mute', '-', 'Move to', 'Back to the default place']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
+    check(q(island) === q(['New group', 'Mute', '-', 'Size', 'Move to', 'Back to the default place']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
     const r = await js(`__t.create({ group: ${q(s.groups[0].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
       ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
@@ -1424,14 +1433,14 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     };
     const D1 = ds[0].workArea, D2 = ds[1].workArea;
     const up = await dragOnce({ x: D2.x + 300, y: D2.y + 10 }); // 10 under 2's top edge: inside the magnet
-    const loose = await dragOnce({ x: D2.x + 400, y: 300 }); // the middle of 2
+    const loose = await dragOnce({ x: D2.x + 400, y: D2.y + 100 }); // the middle of 2 (Normal there is 85 % tall)
     const isl1 = (await js('__t.geometry()')).island;
     const down = await dragOnce({ x: 0, y: D1.y + D1.height - isl1.height + 5 }); // 5 past 1's bottom edge
     const settles = await js('window.__settles');
     const ok = (r) => r.mid.windowStill && r.mid.main && r.moves && r.shapes.every(Boolean) && q(r.want) === q(r.expected) && r.magnetAfter === null;
     check(ok(up) && ok(loose) && ok(down)
       && up.mid.magnet === 'top' && up.display === '2' && up.place.docked === true && up.place.x === 300 && q(up.place.bounds) === q(ds[1].bounds) && up.end === 'drag end 2 docked top'
-      && loose.mid.magnet === null && loose.display === '2' && loose.place.docked === false && loose.place.x === 400 && loose.place.y === 300 - D2.y
+      && loose.mid.magnet === null && loose.display === '2' && loose.place.docked === false && loose.place.x === 400 && loose.place.y === 100
       && down.mid.magnet === 'bottom' && down.display === '1' && down.place.docked === true && down.place.x === 0 && down.place.preset === 'normal' && down.place.panel.h === 0.5
       && q(settles) === q(still ? [] : ['top', 'bottom']),
       'drag-moves-place', { up, loose, down, settles, reducedMotion: still });
@@ -1490,7 +1499,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     {
       const viaMenu = async (choice) => { menuQueue.push(choice); await js(`window.api.invoke('menu', { target: 'island', id: null })`); await sleep(400); };
       await viaMenu({ action: 'moveTo', value: ds[1].id });
-      await js(`window.api.invoke('setPlace', { docked: true, x: null, y: null, preset: 'normal' })`); await sleep(800);
+      // Chica: landscape Normal is a near-square box with no room above or below (the panel goes over it, Task 27a)
+      await js(`window.api.invoke('setPlace', { docked: true, x: null, y: null, preset: 'chica' })`); await sleep(800);
       await shot('top-beside', 'geo');
       await js(`window.api.invoke('setPlace', { preset: 'full' })`); await sleep(800);
       await shot('over', 'geo');
@@ -1499,6 +1509,85 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await shot('top-mini', 'geo');
       press('H', ['control', 'shift']); await sleep(400);
       await viaMenu({ action: 'resetPlace' });
+    }
+
+    // ---- Task 27a: the size presets from the island menu, each monitor its own, full = window mode, one bake each ----
+    {
+      const pickSize = async (choice) => {
+        const s1 = Date.now();
+        menuQueue.push(choice);
+        const c = await js(`window.api.invoke('menu', { target: 'island', id: null })`);
+        await sleep(500);
+        return { c, s1 };
+      };
+      const box4 = (r) => r && { x: r.x, y: r.y, width: r.width, height: r.height };
+      const rows = [];
+      for (const d of ds.slice(0, 2)) {
+        await pickSize({ action: 'moveTo', value: d.id });
+        for (const p of ['chica', 'normal', 'grande', 'full']) {
+          const b0 = (await js('__t.scene()')).bakes;
+          const { c, s1 } = await pickSize({ action: 'size', value: p });
+          const sn = await fromMain(), r = reconcile(sn.layout, ds, ds[0].id), g = await js('__t.geometry()'), i = await js('__t.scene()');
+          const want = wants(s1).at(-1), size = sn.ui.villagerSize;
+          const box = box4(islandBox(r.display, r.place, need0, { figureH, size }));
+          const abs = want && { x: want.x + g.island.x, y: want.y + g.island.y, width: g.island.width, height: g.island.height };
+          const ps = pickScale({ boxW: g.island.width, boxH: g.island.height, scaleFactor: i.dpr, figureH, size, need: need0 });
+          rows.push({ d: d.id, p, chosen: c?.value, placed: r.place.preset, island: abs, box, S: i.S, pickS: ps.S, tiny: i.tiny, bakes: i.bakes - b0, mode: ov.mode() });
+        }
+      }
+      const okRow = (x) => x.chosen === x.p && x.placed === x.p && q(x.island) === q(x.box) && x.S === x.pickS && !x.tiny && x.bakes === 1 && x.mode === (x.p === 'full' ? 'window' : 'overlay');
+      await sleep(1000); // no loop stays running after the last pop
+      const f1 = await js('__t.frames()'); await sleep(1000);
+      const f2 = await js('__t.frames()');
+      check(rows.length === 8 && rows.every(okRow) && f2 === f1, 'size-presets', { bad: rows.filter((x) => !okRow(x)), rows: rows.length, framesAfter: [f1, f2] });
+      check(rows.every((x) => x.bakes === 1), 'resize-one-bake', rows.map((x) => `${x.d}:${x.p}=${x.bakes}`));
+
+      // full from the menu is window mode, by the logged setters (AUTO never makes them); back to Normal is overlay
+      const s1 = Date.now();
+      await pickSize({ action: 'size', value: 'normal' });
+      const toOverlay = lines(s1);
+      await pickSize({ action: 'size', value: 'full' });
+      const toWindow = lines(s1).slice(toOverlay.length);
+      await pickSize({ action: 'size', value: 'normal' });
+      // (ignore 0 only when the pointer had left it at 1: deduped)
+      const four = ['alwaysOnTop 0 auto-skip', 'focusable 1 auto-skip', 'minimizable 1'];
+      check(toOverlay.includes('mode overlay') && toWindow.includes('mode window') && four.every((x) => toWindow.includes(x)) && ov.mode() === 'overlay' && !win.isFocusable() && !win.isAlwaysOnTop(),
+        'full-is-window-mode', { toWindow: toWindow.filter((l) => /^(mode|alwaysOnTop|ignore|focusable|skipTaskbar|minimizable) /.test(l)) });
+
+      // each monitor keeps its own size: Grande on 1, display 2 keeps what it had, back on 1 it is Grande again
+      await pickSize({ action: 'moveTo', value: ds[0].id });
+      await pickSize({ action: 'size', value: 'grande' });
+      const onA = (await fromMain()).layout;
+      const bHad = onA.places[String(ds[1].id)]?.preset;
+      await pickSize({ action: 'moveTo', value: ds[1].id });
+      const onB = (await fromMain()).layout;
+      await pickSize({ action: 'moveTo', value: ds[0].id });
+      const backA = (await fromMain()).layout;
+      check(onA.places[String(ds[0].id)].preset === 'grande' && onB.display === String(ds[1].id) && onB.places[onB.display].preset === bHad && bHad === 'normal'
+        && backA.display === String(ds[0].id) && backA.places[backA.display].preset === 'grande', 'size-per-monitor',
+      { a: onA.places[String(ds[0].id)], b: onB.places[onB.display], backA: backA.places[backA.display] });
+
+      // Ctrl+wheel over the island (display 2: its window fits the real screen): one step per 200 ms, both ways
+      await pickSize({ action: 'moveTo', value: ds[1].id });
+      // the island's left quarter: the open panel covers its right half (a column over it on landscape Normal)
+      // (the island moves and resizes with each step: the point is taken again)
+      const quarter = () => js(`(() => { const r = document.getElementById('scene').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 4), y: Math.round(r.y + r.height / 2) }; })()`);
+      const wheel = (p, dy) => ev({ type: 'mouseWheel', x: p.x, y: p.y, deltaX: 0, deltaY: dy, modifiers: ['control'], canScroll: true });
+      const presetNow = async () => { const l = (await fromMain()).layout; return l.places[l.display].preset; };
+      const w0 = await presetNow(), p0 = await quarter();
+      wheel(p0, -120); wheel(p0, -120); await sleep(500); // two notches inside 200 ms: one step
+      const w1 = await presetNow(), p1 = await quarter();
+      wheel(p1, 120); await sleep(500);
+      const w2 = await presetNow();
+      check(w0 === 'normal' && w1 !== w0 && ['chica', 'grande'].includes(w1) && w2 === w0, 'size-wheel', { before: w0, afterTwoNotches: w1, back: w2, at: [p0, p1] });
+
+      // the four presets on both orientations, for the visual gate (shown to Facu)
+      for (const d of ds.slice(0, 2)) {
+        await pickSize({ action: 'moveTo', value: d.id });
+        for (const p of ['chica', 'normal', 'grande', 'full']) { await pickSize({ action: 'size', value: p }); await sleep(300); await shot(`27a-${d.id === ds[0].id ? 'vertical' : 'landscape'}-${p}`, 'geo'); }
+        await pickSize({ action: 'size', value: 'normal' });
+      }
+      await pickSize({ action: 'resetPlace' });
     }
 
     // ---- Task 23b: confirm is async in main; the driver's canned answers ----

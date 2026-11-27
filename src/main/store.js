@@ -71,7 +71,7 @@ export const newId = (prefix) => prefix + Date.now().toString(36) + Math.random(
 const frac = (v) => Number.isFinite(v) && v > 0 && v <= 1;
 const PLACE = {
   docked: (v) => typeof v === 'boolean',
-  x: (v) => v === null || Number.isFinite(v), // null = centered / on the dock edge
+  x: (v) => v === null || Number.isFinite(v), // null = the right corner (landscape) or centered (vertical)
   y: (v) => v === null || Number.isFinite(v),
   preset: (v) => v === null || SIZES.includes(v),
   w: frac, h: frac,

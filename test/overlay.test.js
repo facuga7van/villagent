@@ -283,14 +283,17 @@ test('geometry: the saved display wins over the primary; full = the work area, p
 
 test('geometry: a bigger need grows the island and changes the window', () => {
   const ds = fakeDisplays('1920x1080@1,bottom;1080x1920@1.25,bottom');
-  // the window already spans the work area's height (island + panel): a taller island first eats the panel's room,
-  // and once no side has 320 the panel goes over it and the window is the island alone
-  const a = geometry(lay(), ds, 1, NEED23, SC23), b = geometry(lay(), ds, 1, { minW: 360, minH: 400 }, SC23);
-  assert.deepEqual(a.want, { x: 423, y: 0, width: 1075, height: 1032 });
-  assert.deepEqual(b.want, { x: 423, y: 232, width: 1075, height: 800 }); // minH 400 at the floor scale S 2 = 800 DIP
+  // the vertical (2): the window already spans the work area's height (island + panel above): a taller island first eats
+  // the panel's room, and once no side has 320 the panel goes over it and the window is the island alone
+  const v = lay({ display: '2' });
+  const a = geometry(v, ds, 1, NEED23, SC23), b = geometry(v, ds, 1, { minW: 360, minH: 800 }, SC23);
+  assert.deepEqual(a.want, { x: 1920, y: 0, width: 864, height: 1488 });
+  assert.deepEqual(b.want, { x: 1920, y: 208, width: 864, height: 1280 }); // minH 800 at the floor scale S 2 / 1.25 = 1280 DIP
   assert.ok(b.over && !a.over);
-  const wide = geometry(lay(), ds, 1, { minW: 700, minH: 176 }, SC23);
+  // the landscape (1), Chica: a wider need widens it (720x619 in the right corner -> 1400 wide), the panel above it
+  const wide = geometry(lay({ display: '1', places: { 1: { preset: 'chica' } } }), ds, 1, { minW: 700, minH: 176 }, SC23);
   assert.equal(wide.want.width, 1400);
+  assert.equal(wide.side, 'up');
 });
 
 test('dropPlace: the display under the island, that display\'s own place moved there, docked inside the magnet', () => {

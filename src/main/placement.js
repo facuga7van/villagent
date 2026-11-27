@@ -2,11 +2,13 @@
 // StripConfig.fit_preset. Pure: a display is { id, bounds, workArea, scaleFactor }, rects are { x, y, width, height }
 // in DIP. A place (saved per display, store.setPlace) = { docked, x, y, preset, w, h, panel: { w, h }, bounds }:
 // x, y = the island's top-left relative to the work area (null = centered / on the dock edge), w, h = fractions of the
-// work area for preset null, panel.w/h = fractions of the panel's maximum.
+// work area for preset null, panel.w/h = fractions of the panel's maximum. x null on a landscape display = against the
+// right edge (organic town decision, 2026-11-27: near-square boxes in a bottom corner), on a vertical one = centered.
 import { floorScale } from '../shared/scale.js';
 
 export const SIZES = ['chica', 'normal', 'grande', 'full'];
-const PRESET = { chica: { v: [1, 0.30], l: [0.40, 0.28] }, normal: { v: [1, 0.40], l: [0.56, 0.35] }, grande: { v: [1, 0.55], l: [0.80, 0.50] } };
+// vertical: full-width bands; landscape: near-square boxes docked in a corner (Facu, 2026-11-27: a town needs height)
+const PRESET = { chica: { v: [1, 0.30], l: [0.32, 0.60] }, normal: { v: [1, 0.40], l: [0.45, 0.85] }, grande: { v: [1, 0.55], l: [0.60, 1] } };
 const MAGNET = 24, GAP = 8, ROOM = 320, PANEL_MIN = 160, STRIP = 28;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -23,10 +25,13 @@ export function dock({ bounds: b, workArea: a }) {
 
 export const defaultPlace = () => ({ docked: true, x: null, y: null, preset: 'normal', panel: { w: 1, h: 1 } });
 
+// where x null puts a box `width` wide, relative to the work area: the right corner on landscape, centered on vertical
+const nullX = (d, width) => (vertical(d) ? (d.workArea.width - width) / 2 : d.workArea.width - width);
+
 // a width x height island placed by `place` on d: docked -> on the dock edge; loose -> where it was; always inside
 function position(d, place, width, height) {
   const a = d.workArea;
-  const x = place.x ?? (a.width - width) / 2;
+  const x = place.x ?? nullX(d, width);
   const y = place.docked || place.y == null ? (dock(d) === 'top' ? 0 : a.height - height) : place.y;
   return { x: a.x + Math.round(clamp(x, 0, a.width - width)), y: a.y + Math.round(clamp(y, 0, a.height - height)), width, height };
 }
@@ -52,7 +57,8 @@ export function islandBox(d, place, need, { figureH, size }) {
   return { ...position(d, place, width, height), full: false };
 }
 
-// the display under the island's center (else the nearest), magnet to its dock edge, else clamped
+// the display under the island's center (else the nearest), magnet to its dock edge (and on it to its two corners: the
+// right one is x null on landscape, so it stays in the corner across size changes), else clamped
 export function placeOnDrop(r, displays) {
   const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
   const dist = ({ bounds: b }) => Math.hypot(cx - clamp(cx, b.x, b.x + b.width), cy - clamp(cy, b.y, b.y + b.height));
@@ -60,7 +66,10 @@ export function placeOnDrop(r, displays) {
   const a = d.workArea;
   const docked = dock(d) === 'top' ? r.y <= a.y + MAGNET : bottom(r) >= bottom(a) - MAGNET; // past the edge counts
   const p = position(d, { docked, x: r.x - a.x, y: r.y - a.y }, Math.min(r.width, a.width), Math.min(r.height, a.height));
-  return { displayId: d.id, key: key(d), x: p.x - a.x, y: p.y - a.y, docked };
+  let x = p.x - a.x;
+  if (docked && x <= MAGNET) x = 0;
+  else if (docked && bottomX(a) - bottomX(p) <= MAGNET) x = vertical(d) ? a.width - p.width : null;
+  return { displayId: d.id, key: key(d), x, y: p.y - a.y, docked };
 }
 
 const same = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
@@ -82,6 +91,8 @@ export function reconcile(layout, displays, primaryId) {
 // the panel: { rect, side, over }.
 // - beside (over false): a side of the island with ROOM, the dock's opposite side first. side 'up' = above the island
 //   (grip on its top edge), 'down' = below it (grip on its bottom edge). Sizes of spec §7, centered on the island.
+//   Landscape, neither has ROOM (the corner boxes, Task 27a): the free side next to it, the roomier one: 'left' (grip on
+//   its left edge) or 'right' (grip on its right edge), up to 960 x 800, level with the island's dock edge.
 // - over (over true, no side has ROOM: full or a huge island), anchored on the island:
 //   landscape -> a right column, side 'right' (grip on its left edge), width min(960, 50 %);
 //   vertical -> a block up to 70 % tall on the side away from the dock (spec §1: a top dock mirrors everything):
@@ -102,6 +113,14 @@ export function panelRect(d, island, panel) {
     const x = clamp(Math.round(island.x + (island.width - width) / 2), a.x, a.x + a.width - width);
     const y = side === 'up' ? island.y - GAP - height : bottom(island) + GAP;
     return { rect: { x, y, width, height }, side, over: false };
+  }
+  const left = island.x - a.x, right = bottomX(a) - bottomX(island), hroom = Math.max(left, right);
+  if (!vertical(d) && hroom >= ROOM) {
+    const s = left >= right ? 'left' : 'right';
+    const width = size(Math.min(hroom - GAP, 960), panel.w), height = size(Math.min(a.height, 800), panel.h);
+    const x = s === 'left' ? island.x - GAP - width : bottomX(island) + GAP;
+    const y = clamp(dock(d) === 'top' ? island.y : bottom(island) - height, a.y, bottom(a) - height);
+    return { rect: { x, y, width, height }, side: s, over: false };
   }
   const inside = (x, y, width, height) => {
     width = Math.min(width, a.width); height = Math.min(height, a.height);
@@ -134,6 +153,16 @@ export function windowRect(d, island, panelMax) {
   };
   const rel = (q) => ({ x: q.x - r.x, y: q.y - r.y, width: q.width, height: q.height });
   return { rect: { x: r.x, y: r.y, width: r.width, height: r.height }, island: rel(island), panel: rel(panelMax) };
+}
+
+// Ctrl+wheel over the island (spec §5): the next (dir 1) or previous (dir -1) preset, chica..full; a custom size steps to
+// the first preset bigger (or smaller) by area, and stays when there is none
+export function stepPreset(d, place, dir) {
+  const i = SIZES.indexOf(place.preset);
+  if (i >= 0) return SIZES[clamp(i + Math.sign(dir), 0, SIZES.length - 1)];
+  const area = (p) => { const s = presetSize(d, p); return s.width * s.height; }, now = area(place);
+  const by = SIZES.filter((p) => (dir > 0 ? area({ preset: p }) > now : area({ preset: p }) < now));
+  return (dir > 0 ? by[0] : by.at(-1)) ?? null;
 }
 
 // for the size guides: the nearest candidate within `within`, else the value

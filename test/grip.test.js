@@ -26,6 +26,17 @@ test('over a landscape island (right column): the left edge sets the width, the 
   assert.deepEqual(gripSize(col, 'far', 1400, 0), { axis: 'w', size: 520, frac: 0.542, line: 1400 });
 });
 
+test('beside a corner box (Task 27a): its far edge sets the width; the island side stays', () => {
+  // left of the island: the left edge moves, the right one stays
+  const left = { side: 'left', over: false, panel: { x: 88, y: 232, width: 960, height: 800 }, panelMax: { x: 88, y: 232, width: 960, height: 800 } };
+  assert.deepEqual(gripSize(left, 'far', 548, 0), { axis: 'w', size: 500, frac: 0.521, line: 548 });
+  // right of it: the right edge moves, the left one stays
+  const right = { side: 'right', over: false, panel: { x: 104, y: 232, width: 960, height: 800 }, panelMax: { x: 104, y: 232, width: 960, height: 800 } };
+  assert.deepEqual(gripSize(right, 'far', 604, 0), { axis: 'w', size: 500, frac: 0.521, line: 604 });
+  assert.equal(gripSize(right, 'far', 5000, 0).size, 960);
+  assert.equal(gripSize(right, 'far', 0, 0).size, 160);
+});
+
 test('side edges beside a landscape island: the width, symmetric around the center (the panel stays centered)', () => {
   assert.deepEqual(gripSize(up, 'right', 750, 0), { axis: 'w', size: 500, frac: 0.521, line: 750 });
   assert.deepEqual(gripSize(up, 'left', 250, 0), { axis: 'w', size: 500, frac: 0.521, line: 250 });

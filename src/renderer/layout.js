@@ -42,6 +42,9 @@ function applyLayout() {
   // island the grip is its inner edge
   body.classList.toggle('over', !!g?.over);
   body.classList.toggle('landscape', !!g && !g.vertical); // beside a landscape island the side edges are grips too
+  // a column next to the island (Task 27a's corner boxes: left or right of it) or over it (the right column): its far
+  // edge sets the width
+  body.classList.toggle('hside', g?.side === 'left' || g?.side === 'right');
   // a grip drag measures against panelMax and side: when they change under it, it ends unapplied
   const gk = g ? JSON.stringify([g.panelMax, g.side, g.over]) : '';
   if (gk !== gripKey) { gripKey = gk; cancelGrip(); }
@@ -164,7 +167,7 @@ function grips() {
     el.addEventListener('dblclick', () => {
       const g = M().geometry;
       if (!g?.panelMax) return;
-      const axis = el.dataset.grip === 'far' && !(g.over && g.side === 'right') ? 'h' : 'w';
+      const axis = el.dataset.grip === 'far' && g.side !== 'left' && g.side !== 'right' ? 'h' : 'w';
       const cur = axis === 'h' ? g.panel.height / g.panelMax.height : g.panel.width / g.panelMax.width;
       const t = toggleFrac(cur, last[axis]);
       last[axis] = t.last;

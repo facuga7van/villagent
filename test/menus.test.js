@@ -37,8 +37,17 @@ test('terminal menu: Mover a lists the other groups only', () => {
 });
 
 test('island menu shows the other sound state; no "Aldea arriba/abajo" (the taskbar side decides, overlay spec §11)', () => {
-  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Silenciar', '-', 'Mover a', 'Volver al lugar por defecto']);
+  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Silenciar', '-', 'Tamaño', 'Mover a', 'Volver al lugar por defecto']);
   assert.deepEqual(labels(build('island', null, D({ ui: { muted: true } }), '')).slice(0, 2), ['Nuevo grupo', 'Activar sonido']);
+});
+
+test('island menu: Tamaño is a radio of the four presets, the one in use checked (none for a custom size)', () => {
+  const size = (preset) => build('island', null, D(), '', { list: [], primary: 1, current: '1', preset }).find((x) => x.key === 'menu.size');
+  assert.deepEqual(size('grande').submenu.map((x) => [x.label, x.value, x.checked, x.type]), [
+    ['Chica', 'chica', false, 'radio'], ['Normal', 'normal', false, 'radio'], ['Grande', 'grande', true, 'radio'], ['Pantalla completa', 'full', false, 'radio'],
+  ]);
+  assert.ok(size(null).submenu.every((x) => !x.checked));
+  assert.deepEqual(pick([size('normal')], { action: 'size', value: 'full' }), { action: 'size', value: 'full' });
 });
 
 test('island menu: Mover a lists every display (n · physical size · principal), the current one checked', () => {

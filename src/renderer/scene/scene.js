@@ -34,7 +34,7 @@ let W = 0, H = 0, S = 2, dpr = 1, cssW = 0, cssH = 0, watchedDpr = 0, scrollX = 
 // middle = villagers and every other object (animated ones included), y-sorted per frame; front = the labels, baked
 let L = null, back = null, front = null, solidMask = null, statics = [], colorOf = new Map(), layoutSig = '';
 const world = B.world(), warmed = new Set();
-let raf = 0, timer = 0, last = 0, lastWait = 0, minimized = false, frames = 0, hoverId = null, pressId = null;
+let raf = 0, timer = 0, last = 0, lastWait = 0, minimized = false, frames = 0, bakes = 0, hoverId = null, pressId = null;
 let nextAt = Infinity; // filled while drawing: the soonest frame change of anything animated
 let moved = null; // hit.js: decide again under a still pointer when something moved (overlay spec §3)
 
@@ -51,7 +51,9 @@ export async function init({ model, onChange, actions }) {
   measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) + 16, roof: (c) => art.roof(c), catalog: STAMPS };
   view = townView(measure);
   reportNeed();
-  new ResizeObserver(resize).observe(wrap);
+  // layout.js's reflow() already resized for a geometry change: the observer only catches what it didn't (one bake
+  // per size change, Task 27a)
+  new ResizeObserver(() => { if (wrap.clientWidth !== cssW || wrap.clientHeight !== cssH) resize(); }).observe(wrap);
   window.api.on('hidden', () => { minimized = true; stop(); });
   window.api.on('shown', () => { minimized = false; resize(); });
   reduce.addEventListener('change', () => wake());
@@ -65,8 +67,21 @@ export async function init({ model, onChange, actions }) {
   wrap.addEventListener('pointerdown', (e) => { const v = e.button === 0 && hit(e.clientX, e.clientY); press(v?.kind === 'terminal' ? v.id : null); });
   addEventListener('pointerup', () => press(null));
   addEventListener('blur', () => press(null));
-  wrap.addEventListener('wheel', (e) => { if (scrollW > W) { scrollX = Math.max(0, Math.min(scrollW - W, scrollX + Math.sign(e.deltaY || e.deltaX) * 24)); wake(); } }, { passive: true });
+  wrap.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) return sizeStep(e);
+    if (scrollW > W) { scrollX = Math.max(0, Math.min(scrollW - W, scrollX + Math.sign(e.deltaY || e.deltaX) * 24)); wake(); }
+  }, { passive: false });
+  wrap.addEventListener('animationend', () => wrap.classList.remove('pop'));
   resize();
+}
+
+// Ctrl+wheel over the island (spec §5): the next preset up (wheel up) or down, one step per 200 ms; main picks it
+let stepAt = 0;
+function sizeStep(e) {
+  e.preventDefault(); // Chromium never zooms
+  if (!e.deltaY || e.timeStamp - stepAt < 200) return;
+  stepAt = e.timeStamp;
+  window.api.send('sizeStep', e.deltaY < 0 ? 1 : -1);
 }
 
 // ---- geometry ----
@@ -81,7 +96,9 @@ function resize() {
   }
   cssW = wrap.clientWidth; cssH = wrap.clientHeight;
   if (!cssW || !cssH) return;
+  const was = W && `${W}x${H}x${S}`;
   if (!fit(cssW, cssH, dpr)) return;
+  if (was && was !== `${W}x${H}x${S}`) pop();
   align();
   if (!minimized && !collapsed()) { B.place(world, env()); draw(now()); }
   wake();
@@ -113,8 +130,23 @@ export function reflow() {
   else { align(); wake(); }
 }
 
+// a new size plays a 3-frame pop of the new bake (Task 27a): a CSS step animation on the canvas, so no loop runs for it.
+// Reduced motion: none
+function pop() {
+  wrap.classList.remove('pop');
+  if (frozenMotion()) return;
+  wrap.style.setProperty('--spx', `${S / dpr}px`); // one art pixel, in CSS px
+  void wrap.offsetWidth; // restart it on a second change in a row
+  wrap.classList.add('pop');
+}
+
+// what a layout depends on besides the size: a new one only when it changes (or the size does: fit)
+const sigOf = () => { const { groups, list } = M(); return JSON.stringify([groups.map((g) => [g.id, g.name, g.color, g.order, g.site]), list.map((x) => [x.group, x.plot]), full()]); };
+
 function layout() {
   if (!art || !W) return;
+  bakes++;
+  layoutSig = sigOf(); // a resize's fit() then sync() must not lay it out again
   // the town (generated again only when its groups or terminals change: the box only re-runs the ladder), placed in the
   // box; full: grass under the whole window (spec §6)
   const prev = L, v = view.layout(M(), F, W, H, full());
@@ -150,8 +182,8 @@ function bake(paint) {
 function sync() {
   if (!art || !M) return;
   reportNeed(); // before the W check: a scene too short to draw must still ask for room
-  const { list, states, groups } = M();
-  const sig = JSON.stringify([groups.map((g) => [g.id, g.name, g.color, g.order, g.site]), list.map((x) => [x.group, x.plot]), full()]);
+  const { list, states } = M();
+  const sig = sigOf();
   if (sig !== layoutSig && W) { layoutSig = sig; if (!fit(cssW, cssH, dpr)) return; }
   if (!W) return;
   B.sync(world, list, states, now(), env());
@@ -445,4 +477,4 @@ export function sceneAt(cw, ch, d) {
 }
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking }));
 const town = () => (view && M ? view.town(M()) : null);
-export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer) });
+export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop') });

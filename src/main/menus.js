@@ -4,6 +4,7 @@ import { PALETTE } from '../shared/palette.js';
 import { ordered } from '../shared/order.js';
 import { deleteGroupError } from '../shared/groups.js';
 import { t as tr } from '../shared/i18n.js';
+import { SIZES } from './placement.js';
 
 // a table item: `key` is the i18n key, `label` its text in the current language (data items carry no key); `args` fill
 // its placeholders
@@ -18,12 +19,16 @@ const screen = (d, i, { primary, current }) => item(d.id === primary ? 'menu.dis
   type: 'radio', checked: String(d.id) === current, action: 'moveTo', value: d.id,
 });
 
-// screens (island only) = { list: the displays, primary: its id, current: the island's display key }
+// "Tamaño" (Task 27a): the four presets, the island's one checked (none for a custom size)
+const size = (preset) => item('menu.size', { submenu: SIZES.map((p) => item(`size.${p}`, { type: 'radio', checked: p === preset, action: 'size', value: p })) });
+
+// screens (island only) = { list: the displays, primary: its id, current: the island's display key, preset: its size }
 export function build(target, id, data, home, screens) {
   if (target === 'island') return [
     item('menu.newGroup', { action: 'newGroup' }),
     item(data.ui.muted ? 'menu.unmute' : 'menu.mute', { action: 'mute' }),
     sep,
+    size(screens?.preset),
     sub('menu.moveTo', (screens?.list ?? []).map((d, i) => screen(d, i, screens))),
     item('menu.resetPlace', { action: 'resetPlace' }),
   ];

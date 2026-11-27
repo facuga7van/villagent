@@ -45,6 +45,8 @@ export const TABLE = {
     'menu.display': '{0} · {1}',
     'menu.displayPrimary': '{0} · {1} · principal',
     'menu.resetPlace': 'Volver al lugar por defecto',
+    'menu.size': 'Tamaño',
+    'size.chica': 'Chica', 'size.normal': 'Normal', 'size.grande': 'Grande', 'size.full': 'Pantalla completa',
     'menu.restart': 'Reiniciar',
     'menu.close': 'Cerrar',
     // the Okabe-Ito set, PALETTE order
@@ -110,6 +112,8 @@ export const TABLE = {
     'menu.display': '{0} · {1}',
     'menu.displayPrimary': '{0} · {1} · primary',
     'menu.resetPlace': 'Back to the default place',
+    'menu.size': 'Size',
+    'size.chica': 'Small', 'size.normal': 'Normal', 'size.grande': 'Large', 'size.full': 'Full screen',
     'menu.restart': 'Restart',
     'menu.close': 'Close',
     'color.0': 'Orange', 'color.1': 'Sky blue', 'color.2': 'Green', 'color.3': 'Yellow',

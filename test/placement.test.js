@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dock, islandBox, presetSize, defaultPlace, placeOnDrop, reconcile, panelRect, stripBox, windowRect, key, snapGuide, SIZES } from '../src/main/placement.js';
+import { dock, islandBox, presetSize, defaultPlace, placeOnDrop, reconcile, panelRect, stripBox, windowRect, key, snapGuide, stepPreset, SIZES } from '../src/main/placement.js';
 import { pickScale } from '../src/shared/scale.js';
 
 // a display in DIP; the taskbar (t DIP) on one side, or none
@@ -26,46 +26,50 @@ test('Normal on the vertical 1080x1920 @125 % reaches the deep profile (248)', (
   assert.deepEqual(logical(V, b), { S: 3, w: 360, h: 248 });
 });
 
-test('Normal on landscape is the shallow profile on purpose; Grande is deep on both', () => {
-  const n = logical(L, at(L, 'normal'));
-  assert.deepEqual(n, { S: 2, w: 537, h: 180 });
-  assert.ok(n.h >= 176 && n.h < 240);
-  assert.ok(logical(QHD, at(QHD, 'normal')).h >= 176);
-  assert.ok(logical(UHD, at(UHD, 'normal')).h >= 176);
-  assert.deepEqual(logical(L, at(L, 'grande')), { S: 2, w: 768, h: 258 });
+test("landscape presets are near-square boxes in the bottom-right corner; Facu's 9-house town fits Normal at S 2", () => {
+  // organic town decision (2026-11-27): Normal = 45 % x 85 % of the work area, against the right corner
+  assert.deepEqual(rect(at(L, 'normal', NONE)), { x: 1056, y: 155, width: 864, height: 877 });
+  assert.deepEqual(logical(L, at(L, 'normal')), { S: 2, w: 432, h: 438 });
+  // the town asks 384x460 logical: 877 DIP is 438 at S 2, so the box grows to the need at the floor scale (920)
+  const town = islandBox(L, defaultPlace(), { minW: 384, minH: 460 }, SC);
+  assert.deepEqual(rect(town), { x: 1056, y: 112, width: 864, height: 920 });
+  assert.deepEqual(pickScale({ boxW: town.width, boxH: town.height, scaleFactor: 1, figureH: 18, size: 'normal', need: { minW: 384, minH: 460 } }), { S: 2, w: 432, h: 460 });
+  assert.ok(logical(QHD, at(QHD, 'normal')).h >= 240);
+  assert.ok(logical(UHD, at(UHD, 'normal')).h >= 240);
+  assert.deepEqual(logical(L, at(L, 'grande')), { S: 3, w: 384, h: 344 });
   assert.ok(logical(V, at(V, 'grande')).h >= 240);
 });
 
-test('landscape 1080p at 125 % and 150 %: Chica <= Normal < Grande, Normal at most 40 % (floor villager 24 DIP, S 2)', () => {
-  for (const [d, strict] of [[D(13, 1536, 864, 1.25), true], [D(14, 1280, 720, 1.5), false]]) {
-    const [c, n, g] = ['chica', 'normal', 'grande'].map((p) => at(d, p).height);
-    // at 150 % Chica and Normal both sit on the floor (176 logical at S 2 = 235 DIP): equal, not smaller
-    assert.ok((strict ? c < n : c <= n) && n < g, JSON.stringify({ sf: d.scaleFactor, c, n, g }));
-    assert.ok(n <= 0.4 * d.workArea.height, JSON.stringify({ sf: d.scaleFactor, n, of: d.workArea.height }));
-    assert.equal(logical(d, at(d, 'normal')).S, 2); // villagers of 28.8 / 24 DIP, below the 32-56 range on purpose
-    assert.ok(logical(d, at(d, 'normal')).h >= 176);
+test('landscape 1080p at 125 % and 150 %: Chica < Normal < Grande, all in the right corner (floor villager 24 DIP)', () => {
+  for (const d of [D(13, 1536, 864, 1.25), D(14, 1280, 720, 1.5)]) {
+    const [c, n, g] = ['chica', 'normal', 'grande'].map((p) => at(d, p));
+    const msg = JSON.stringify({ sf: d.scaleFactor, c, n, g });
+    assert.ok(c.height < n.height && n.height < g.height && c.width <= n.width && n.width < g.width, msg);
+    for (const b of [c, n, g]) assert.equal(b.x + b.width, d.workArea.width, msg);
   }
-  assert.deepEqual([at(D(13, 1536, 864, 1.25), 'chica').height, at(D(13, 1536, 864, 1.25), 'normal').height], [282, 286]);
-  assert.deepEqual([at(D(14, 1280, 720, 1.5), 'chica').height, at(D(14, 1280, 720, 1.5), 'normal').height], [235, 235]);
+  // Chica's width is the need at S 2 (360 logical); the heights are the preset's
+  const wh = (d) => ['chica', 'normal', 'grande'].map((p) => [at(d, p).width, at(d, p).height]);
+  assert.deepEqual(wh(D(13, 1536, 864, 1.25)), [[576, 490], [691, 694], [922, 816]]);
+  assert.deepEqual(wh(D(14, 1280, 720, 1.5)), [[480, 403], [576, 571], [768, 672]]);
 });
 
 test('every preset on both orientations, as fractions of the work area', () => {
   const sizes = (d) => Object.fromEntries(SIZES.map((p) => { const b = at(d, p, NONE); return [p, [b.width, b.height, b.full]]; }));
   assert.deepEqual(sizes(V), { chica: [864, 446, false], normal: [864, 595, false], grande: [864, 818, false], full: [864, 1488, true] });
-  assert.deepEqual(sizes(L), { chica: [768, 289, false], normal: [1075, 361, false], grande: [1536, 516, false], full: [1920, 1032, true] });
+  assert.deepEqual(sizes(L), { chica: [614, 619, false], normal: [864, 877, false], grande: [1152, 1032, false], full: [1920, 1032, true] });
   assert.deepEqual(rect(at(L, 'full')), L.workArea);
-  // preset null = the place's own fractions
-  assert.deepEqual(rect(at(L, null, NONE, { w: 0.5, h: 0.25 })), { x: 480, y: 774, width: 960, height: 258 });
+  // preset null = the place's own fractions (x null: the right corner on landscape)
+  assert.deepEqual(rect(at(L, null, NONE, { w: 0.5, h: 0.25 })), { x: 960, y: 774, width: 960, height: 258 });
   assert.deepEqual(rect(at(L, null, NONE)), rect(at(L, 'normal', NONE))); // no fractions: Normal, never a NaN rect
-  assert.deepEqual(presetSize(L, { preset: 'grande' }), { width: 1536, height: 516 });
+  assert.deepEqual(presetSize(L, { preset: 'grande' }), { width: 1152, height: 1032 });
   assert.deepEqual(presetSize(L, { preset: 'full' }), { width: 1920, height: 1032 });
 });
 
 test('the need grows a preset (1366x768): never below the village at the smallest candidate scale', () => {
   // smallest candidate at 1.0 is S 2: 360x176 logical = 720x352 DIP
-  assert.deepEqual([at(SMALL, 'chica', NONE).width, at(SMALL, 'chica', NONE).height], [546, 202]);
-  assert.deepEqual([at(SMALL, 'chica').width, at(SMALL, 'chica').height], [720, 352]);
-  assert.deepEqual([at(SMALL, 'normal').width, at(SMALL, 'normal').height], [765, 352]);
+  assert.deepEqual([at(SMALL, 'chica', NONE).width, at(SMALL, 'chica', NONE).height], [437, 432]);
+  assert.deepEqual([at(SMALL, 'chica').width, at(SMALL, 'chica').height], [720, 432]);
+  assert.deepEqual([at(SMALL, 'normal').width, at(SMALL, 'normal').height], [720, 612]);
   // never past the work area, even for a huge need
   assert.deepEqual(rect(at(SMALL, 'normal', { minW: 5000, minH: 5000 })), SMALL.workArea);
 });
@@ -80,10 +84,11 @@ test('dock: the taskbar side; left, right or hidden -> bottom', () => {
   // gaps on both sides (an odd work area): the bigger one wins
   assert.equal(dock({ bounds: { x: 0, y: 0, width: 100, height: 100 }, workArea: { x: 0, y: 10, width: 100, height: 60 } }), 'bottom');
   assert.equal(dock({ bounds: { x: 0, y: 0, width: 100, height: 100 }, workArea: { x: 0, y: 30, width: 100, height: 60 } }), 'top');
-  // docked islands sit on that edge, centered
-  assert.deepEqual(rect(at(D(9, 1920, 1080, 1, 'top'), 'normal')), { x: 423, y: 48, width: 1075, height: 361 });
-  assert.deepEqual(rect(at(D(9, 1920, 1080, 1, 'left'), 'normal')), { x: 460, y: 702, width: 1048, height: 378 });
-  assert.deepEqual(rect(at(D(9, 1920, 1080, 1, 'none'), 'normal')), { x: 423, y: 702, width: 1075, height: 378 });
+  // docked islands sit on that edge, in the right corner (landscape) or centered (vertical)
+  assert.deepEqual(rect(at(D(9, 1920, 1080, 1, 'top'), 'normal')), { x: 1056, y: 48, width: 864, height: 877 });
+  assert.deepEqual(rect(at(D(9, 1920, 1080, 1, 'left'), 'normal')), { x: 1078, y: 162, width: 842, height: 918 });
+  assert.deepEqual(rect(at(D(9, 1920, 1080, 1, 'none'), 'normal')), { x: 1056, y: 162, width: 864, height: 918 });
+  assert.equal(islandBox(V, { ...defaultPlace(), preset: null, w: 0.5, h: 0.3 }, NONE, SC).x, 216); // narrow on the vertical: centered
 });
 
 test('defaultPlace: docked, centered, Normal, the biggest panel', () => {
@@ -112,6 +117,13 @@ test('placeOnDrop: magnet within 24 of the dock edge, else loose and clamped', (
   assert.deepEqual(placeOnDrop(r(-1000, 300), [L, W, N]), { displayId: 8, key: '8', x: 845, y: 300, docked: false }); // center at -462
   assert.deepEqual(placeOnDrop(r(300, -1080 + 48 + 10), [L, W, N]), { displayId: 9, key: '9', x: 300, y: 0, docked: true });
   assert.deepEqual(placeOnDrop(r(300, -700), [L, W, N]), { displayId: 9, key: '9', x: 300, y: 332, docked: false });
+  // on the dock edge the two corners snap too: left = x 0; right = x null on landscape (it stays in the corner when the
+  // size changes), the right edge's x on the vertical (null centers there)
+  assert.deepEqual(placeOnDrop(r(20, 671), [L]), { displayId: 2, key: '2', x: 0, y: 671, docked: true });
+  assert.deepEqual(placeOnDrop(r(1920 - 1075 - 20, 671), [L]), { displayId: 2, key: '2', x: null, y: 671, docked: true });
+  assert.equal(placeOnDrop(r(1920 - 1075 - 30, 671), [L]).x, 815); // 30 from the corner: where it was dropped
+  assert.equal(placeOnDrop(r(20, 300), [L]).x, 20); // loose: no corner
+  assert.deepEqual(placeOnDrop({ x: 450, y: 1190, width: 400, height: 300 }, [V]), { displayId: 1, key: '1', x: 464, y: 1188, docked: true });
 });
 
 test('reconcile: saved display by id, by bounds, else the primary; never mutates', () => {
@@ -161,7 +173,7 @@ test('reconcile: a saved partial panel is merged over the default panel (never a
   assert.ok(Object.values(p).every(Number.isFinite), JSON.stringify(p));
 });
 
-test('panelRect: beside the island when the free side has 320, else over it (each preset, both orientations)', () => {
+test('panelRect: beside the island when a free side has 320, else over it (each preset, both orientations)', () => {
   const p = (d, preset, panel = { w: 1, h: 1 }, extra) => { const r = panelRect(d, at(d, preset, NEED, extra), panel); return [r.side, r.over, rect(r.rect)]; };
   // vertical 864x1488: chica 446 tall leaves 1042, normal 893, grande 670 (45 %): all beside
   assert.deepEqual(p(V, 'chica'), ['up', false, { x: 0, y: 0, width: 864, height: 1034 }]);
@@ -169,38 +181,48 @@ test('panelRect: beside the island when the free side has 320, else over it (eac
   assert.deepEqual(p(V, 'grande'), ['up', false, { x: 0, y: 0, width: 864, height: 662 }]);
   // full: a top block over the island, up to 70 %
   assert.deepEqual(p(V, 'full'), ['up', true, { x: 0, y: 0, width: 864, height: 1042 }]);
-  // landscape 1920x1032: chica (grown to 352) leaves 680, normal 671, grande 516: beside, <= 800 tall, >= 960 wide
-  assert.deepEqual(p(L, 'chica'), ['up', false, { x: 480, y: 0, width: 960, height: 672 }]);
-  assert.deepEqual(p(L, 'normal'), ['up', false, { x: 423, y: 0, width: 1075, height: 663 }]);
-  assert.deepEqual(p(L, 'grande'), ['up', false, { x: 192, y: 0, width: 1536, height: 508 }]);
+  // landscape 1920x1032, boxes in the right corner: chica (619 tall) leaves 413 above: beside, 960 wide, shifted inside
+  // the work area; normal (877) and grande (1032) leave < 320 above: beside on the left (the free side), up to 960 x 800,
+  // level with the island's bottom
+  assert.deepEqual(p(L, 'chica'), ['up', false, { x: 960, y: 0, width: 960, height: 405 }]);
+  assert.deepEqual(p(L, 'normal'), ['left', false, { x: 88, y: 232, width: 960, height: 800 }]);
+  assert.deepEqual(p(L, 'grande'), ['left', false, { x: 0, y: 232, width: 760, height: 800 }]);
   // full: a right column over the island, min(960, 50 %)
   assert.deepEqual(p(L, 'full'), ['right', true, { x: 960, y: 0, width: 960, height: 1032 }]);
   // a big custom island leaves < 320 on both sides: over
   assert.deepEqual(p(L, null, undefined, { w: 1, h: 0.8 }), ['right', true, { x: 960, y: 206, width: 960, height: 826 }]);
   // top dock: the panel goes down
-  assert.deepEqual(p(D(9, 1920, 1080, 1, 'top'), 'normal'), ['down', false, { x: 423, y: 417, width: 1075, height: 663 }]);
+  assert.deepEqual(p(D(9, 1920, 1080, 1, 'top'), 'chica'), ['down', false, { x: 960, y: 675, width: 960, height: 405 }]);
+  assert.deepEqual(p(D(9, 1920, 1080, 1, 'top'), 'normal'), ['left', false, { x: 88, y: 48, width: 960, height: 800 }]); // level with the top
   // a loose island near the top of a bottom-dock display: the side with room
-  assert.equal(p(L, 'normal', undefined, { docked: false, x: 0, y: 100 })[0], 'down');
+  assert.equal(p(L, 'chica', undefined, { docked: false, x: 0, y: 50 })[0], 'down');
   // over on a top-dock vertical display: mirrored, the block sits at the island's bottom
   const VT = D(12, 864, 1536, 1.25, 'top');
   assert.deepEqual(p(VT, 'full'), ['down', true, { x: 0, y: 48 + 1488 - 1042, width: 864, height: 1042 }]);
-  // over a narrow island: 160 wide at least, inside the work area (it was x -64)
+  // a narrow island in the left corner: the free side is its right
   const narrow = islandBox(L, { ...defaultPlace(), preset: null, w: 0.05, h: 0.95, docked: false, x: 0 }, NONE, SC);
   assert.deepEqual(rect(narrow), { x: 0, y: 52, width: 96, height: 980 });
-  assert.deepEqual(panelRect(L, narrow, { w: 1, h: 1 }), { rect: { x: 0, y: 52, width: 160, height: 980 }, side: 'right', over: true });
+  assert.deepEqual(panelRect(L, narrow, { w: 1, h: 1 }), { rect: { x: 104, y: 232, width: 960, height: 800 }, side: 'right', over: false });
+  // over a narrow island on the vertical: 160 wide at least, inside the work area
   const tallV = islandBox(V, { ...defaultPlace(), preset: null, w: 0.05, h: 0.95, docked: false, x: 0 }, NONE, SC);
   const pv = panelRect(V, tallV, { w: 0.01, h: 1 });
   assert.ok(pv.over && pv.rect.width === 160 && pv.rect.x === 0, JSON.stringify(pv));
   // panel.w/h are fractions of the maximum, 160 at least, centered on the island
-  assert.deepEqual(p(L, 'normal', { w: 0.5, h: 0.5 })[2], { x: 692, y: 331, width: 538, height: 332 });
-  assert.deepEqual(p(L, 'normal', { w: 0.01, h: 0.01 })[2], { x: 881, y: 503, width: 160, height: 160 });
+  assert.deepEqual(p(L, 'chica', { w: 0.5, h: 0.5 })[2], { x: 1320, y: 202, width: 480, height: 203 });
+  assert.deepEqual(p(L, 'chica', { w: 0.01, h: 0.01 })[2], { x: 1480, y: 245, width: 160, height: 160 });
 });
 
 test('windowRect: the island + the biggest panel, with both relative to it; full = the work area', () => {
-  const island = at(L, 'normal'), panel = panelRect(L, island, { w: 1, h: 1 }).rect;
+  const island = at(L, 'chica'), panel = panelRect(L, island, { w: 1, h: 1 }).rect;
   assert.deepEqual(windowRect(L, island, panel), {
-    rect: { x: 423, y: 0, width: 1075, height: 1032 },
-    island: { x: 0, y: 671, width: 1075, height: 361 }, panel: { x: 0, y: 0, width: 1075, height: 663 },
+    rect: { x: 960, y: 0, width: 960, height: 1032 },
+    island: { x: 240, y: 413, width: 720, height: 619 }, panel: { x: 0, y: 0, width: 960, height: 405 },
+  });
+  // the panel beside a corner box (landscape Normal): the window spans both
+  const n = at(L, 'normal');
+  assert.deepEqual(windowRect(L, n, panelRect(L, n, { w: 1, h: 1 }).rect), {
+    rect: { x: 88, y: 155, width: 1832, height: 877 },
+    island: { x: 968, y: 0, width: 864, height: 877 }, panel: { x: 0, y: 77, width: 960, height: 800 },
   });
   const full = at(L, 'full');
   assert.deepEqual(windowRect(L, full, panelRect(L, full, { w: 1, h: 1 }).rect).rect, L.workArea);
@@ -223,9 +245,21 @@ test('the window, the island and the panel never leave the work area', () => {
 
 test('stripBox: the isla mini, the strip\'s height at the dock edge', () => {
   assert.deepEqual(stripBox(V, defaultPlace(V)), { x: 0, y: 1488 - 28, width: 864, height: 28 });
-  assert.deepEqual(stripBox(L, defaultPlace(L)), { x: 423, y: 1032 - 28, width: 1075, height: 28 });
+  assert.deepEqual(stripBox(L, defaultPlace(L)), { x: 1056, y: 1032 - 28, width: 864, height: 28 });
   assert.deepEqual(stripBox(D(9, 1920, 1080, 1, 'top'), defaultPlace(L)).y, 48);
-  assert.deepEqual(stripBox(L, { ...defaultPlace(L), docked: false, x: 10, y: 20 }), { x: 10, y: 20, width: 1075, height: 28 });
+  assert.deepEqual(stripBox(L, { ...defaultPlace(L), docked: false, x: 10, y: 20 }), { x: 10, y: 20, width: 864, height: 28 });
+});
+
+test('stepPreset: Ctrl+wheel goes to the next or previous preset; a custom size to the first bigger or smaller', () => {
+  const P = (preset, o) => ({ ...defaultPlace(), preset, ...o });
+  assert.equal(stepPreset(L, P('normal'), 1), 'grande');
+  assert.equal(stepPreset(L, P('normal'), -1), 'chica');
+  assert.equal(stepPreset(L, P('grande'), 1), 'full');
+  assert.equal(stepPreset(L, P('full'), 1), 'full'); // the ends stay
+  assert.equal(stepPreset(L, P('chica'), -1), 'chica');
+  assert.equal(stepPreset(L, P(null, { w: 0.4, h: 0.7 }), 1), 'normal'); // 768x722: between chica and normal
+  assert.equal(stepPreset(L, P(null, { w: 0.4, h: 0.7 }), -1), 'chica');
+  assert.equal(stepPreset(L, P(null, { w: 0.1, h: 0.1 }), -1), null); // under chica: nothing below, stays custom
 });
 
 test('snapGuide: the nearest candidate within 12, else the value', () => {

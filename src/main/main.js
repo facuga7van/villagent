@@ -8,7 +8,7 @@ import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
 import { createOverlay, geometry, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays, NEED0 } from './overlay.js';
-import { reconcile, defaultPlace, key as keyOf } from './placement.js';
+import { reconcile, defaultPlace, stepPreset, key as keyOf } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
 import * as menus from './menus.js';
@@ -120,8 +120,14 @@ function updatePending(force = false) {
 const displays = () => (fake ? { list: fake, primary: fake[0].id } : { list: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
 const computeGeometry = () => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize }); };
 const fmt = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
-// fake displays: the log keeps the fake rect, the real window stays on the real screen
-const target = (g) => (fake ? clampInto(g.want, screen.getPrimaryDisplay().workArea) : g.want);
+// fake displays: the log keeps the fake rect, the real window stays on the real screen: the primary when it fits whole,
+// else the first real display it fits (a vertical fake on a real vertical monitor: its shots aren't cut), else the primary
+function target(g) {
+  if (!fake) return g.want;
+  const primary = screen.getPrimaryDisplay();
+  const fits = [primary, ...screen.getAllDisplays()].find((d) => d.workArea.width >= g.want.width && d.workArea.height >= g.want.height);
+  return clampInto(g.want, (fits ?? primary).workArea);
+}
 
 // the window around the island and the biggest panel, verified, logged and sent. Never saves (screen events call it).
 // Not during an island drag (it would put the window back where the drag started): the drop applies it
@@ -331,14 +337,15 @@ function patch(p) {
 // the user's choice from the native menu; AUTO answers from the driver's queue and never pops a real one (it takes focus)
 async function menu({ target, id, x, y } = {}) {
   if (!data) return null;
-  const { list, primary } = displays();
-  const items = menus.build(target, id, data, os.homedir(), { list, primary, current: computeGeometry().r.key });
+  const { list, primary } = displays(), { r } = computeGeometry();
+  const items = menus.build(target, id, data, os.homedir(), { list, primary, current: r.key, preset: r.place.preset });
   if (!items) return null;
   const c = AUTO ? menus.pick(items, menuQueue.shift()) : await ov.withFocus(() => menus.popup(win, items, x, y));
   log(`menu ${target} ${id} ${c?.action ?? 'null'}`);
   // the place actions are main's (it holds the displays); the renderer has nothing to do for them
   if (c?.action === 'moveTo') placeOn(c.value, false);
   if (c?.action === 'resetPlace') placeOn(primary, true);
+  if (c?.action === 'size') placeIpc({ preset: c.value }); // full = window mode (applyGeometry's setMode)
   return c && { ...c, id };
 }
 
@@ -405,6 +412,12 @@ ipcMain.on('clipWrite', (_e, s) => { if (typeof s === 'string') clip.writeText(s
 ipcMain.on('hit', (_e, on) => ov?.hit(!!on));
 ipcMain.on('dragStart', (_e, offset) => dragStart(offset));
 ipcMain.on('dragEnd', () => dragEnd());
+// Ctrl+wheel over the island (the renderer sends one step per 200 ms): the next or previous preset (spec §5)
+ipcMain.on('sizeStep', (_e, dir) => {
+  if ((dir !== 1 && dir !== -1) || drag) return;
+  const { r } = computeGeometry(), preset = stepPreset(r.display, r.place, dir);
+  if (preset !== r.place.preset) placeIpc({ preset });
+});
 // the layout's minimum (logical px) whenever groups or counts change: adding a group can grow the window
 ipcMain.on('need', (_e, n) => {
   const ok = (v) => Number.isFinite(v) && v >= 0 && v <= 10000;
