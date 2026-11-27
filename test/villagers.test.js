@@ -161,7 +161,7 @@ test('360 -> 640: nobody jumps in that frame, and each walks to the same point o
     stayed++;
     assert.deepEqual({ x: v.x, y: v.y }, b, `${v.id} jumped`);
   }
-  assert.ok(stayed >= 6, `${stayed} on the new island`);
+  assert.ok(stayed >= 5, `${stayed} on the new island`);   // the cut island lost its false end staircase (Task 68 follow-up): one fewer
   // everyone walks: the stopped ones to their spot, the rest to the same lot-local point; where each first comes to rest
   const rest = new Map();
   for (let t = 20; t < 80 && rest.size < W.V.size; t += 0.05) {

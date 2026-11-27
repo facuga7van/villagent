@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { silhouette, legal, flatten, inside, topAt, cells } from '../../src/shared/village/island.js';
+import { silhouette, legal, flatten, inside, topAt, cells, fill, notch, NOTCH } from '../../src/shared/village/island.js';
 import { rngFor } from '../../src/shared/village/geom.js';
 
 const ROWS = { deep: 12, shallow: 9 };
@@ -205,4 +205,26 @@ test('hull with a seed: some bottom steps become plateaus (more grass only, neve
   ragged.bottom.forEach((b, c) => assert.ok(b <= plain.bottom[c]));
   assert.ok(ragged.bottom.some((b, c) => b < plain.bottom[c]), 'some step changed');
   assert.deepEqual(hull(rs, 10, 7), ragged);
+});
+
+// Task 68 follow-up: one landmass. A V bitten into the bottom (the cut of Facu's town had 6 cells) is filled down to NOTCH,
+// adding grass only; the ragged edge (1-2 cell steps and dips) stays
+test('fill: a deep notch is filled to NOTCH cells, grass only; a shallow dip and the slopes at the ends stay', () => {
+  const v = [0, 0, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, 1, 1, 1], f = fill(v);
+  assert.equal(notch(v), 5);
+  assert.ok(notch(f) <= NOTCH && f.every((x, i) => x <= v[i]));
+  assert.deepEqual(fill([0, 1, 2, 1, 0, 0]), [0, 1, 2, 1, 0, 0], 'a 2-cell dip is the ragged edge');
+  assert.deepEqual(fill([5, 4, 3, 2, 1, 0]), [5, 4, 3, 2, 1, 0], 'a slope at the end is no notch');
+});
+
+test('hull and crop: never a bite deeper than NOTCH, the rects still inside, crop no bigger than the island', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const core = randomRects(seed, 6), s = hull([...core, ...randomRects(seed + 1000, 3)], 40, seed);
+    assert.ok(notch(s.top) <= NOTCH && notch(s.bottom) <= NOTCH, `hull ${seed}: ${s.top} | ${s.bottom}`);
+    for (const n of [0, 1, 2]) {
+      const c = crop(s, core, n);
+      for (const r of core) assert.ok(inside(c, r), `crop ${seed} ${n}`);
+      assert.ok(notch(c.top) <= NOTCH && notch(c.bottom) <= NOTCH, `crop ${seed} ${n}: ${c.top} | ${c.bottom}`);
+    }
+  }
 });

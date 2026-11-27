@@ -745,5 +745,11 @@ function screenOf(x, y) {
 // AUTO: the canvas at each stage of the next change (on), then the frames recorded (off)
 let rec = null;
 export const record = (on) => { const out = rec; rec = on ? [] : null; return out; };
+// AUTO: the same groups and terminals on another village seed, laid out at once (the review renders)
+export function reseed(n) {
+  view = townView(measure, n); laidT = needT = null; grow = null; layoutSig = '';
+  if (art && fit(cssW, cssH, dpr)) { align(); B.place(world, env()); redraw(); }
+  wake();
+}
 // AUTO: the canvas as it is now (a growth stage without sceneAt's refit)
 export const shot = () => { if (!paused()) draw(now()); return cv.toDataURL('image/png'); };

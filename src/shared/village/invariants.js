@@ -14,7 +14,7 @@
 //   labels    [{ group, name, x, y, w, h }]
 // measure.size(name) -> { w, h, foot }: the sprite is centered on x with its foot line `foot` px from its top.
 import { hit, touch, grow, boxAt, BUBBLE, BODY, FEET } from './geom.js';
-import { inside } from './island.js';
+import { inside, notch, NOTCH } from './island.js';
 import { chimneyFault } from './sizes.js';
 import * as nav from './nav.js';
 
@@ -178,8 +178,15 @@ export function chimneys(L, measure) {
   return out;
 }
 
+// 9b (Task 68 follow-up): the island is one landmass: neither edge bites into it deeper than NOTCH cells (island.js fill)
+export function landmass(L) {
+  const I = L.ground.island, out = [];
+  for (const [edge, a] of [['top', I.top], ['bottom', I.bottom]]) { const n = notch(a); if (n > NOTCH) out.push(v('landmass', `the island's ${edge} edge bites ${n} cells in (at most ${NOTCH})`, edge)); }
+  return out;
+}
+
 export const check = (L, measure) => [
-  ...footprints(L), ...doors(L, measure), ...network(L), ...fences(L), ...animals(L), ...edges(L, measure), ...labels(L), ...spots(L), ...chimneys(L, measure),
+  ...footprints(L), ...doors(L, measure), ...network(L), ...fences(L), ...animals(L), ...edges(L, measure), ...labels(L), ...spots(L), ...chimneys(L, measure), ...landmass(L),
 ];
 
 // 10 (the town, Task 67): every spot and sleep spot is reachable on the walk grid villagers use (nav.grid with the whole

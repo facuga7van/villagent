@@ -122,7 +122,7 @@
 //   growth-add (3 more and a new group: no earlier house moved), growth-box-first (a change whose town needs a bigger box
 //   asks main first and animates in the grown box, every house on its screen pixel; KNOWN when no change needed one), growth-close-one (a closed terminal's villager walks in
 //   first, then only its house goes), growth-reopen (the next one in that group comes back on the same plot).
-//   Shots in the log dir: grow-stage-<n>.png (the 5 stages of the strip: after opens 1, 2, 4, 6 and 9) and
+//   Shots in the log dir: grow-seed-<1|7|42>.png (Facu's 9 on three village seeds), grow-stage-<n>.png (the 5 stages of the strip: after opens 1, 2, 4, 6 and 9) and
 //   grow-build-<which>-<k>.png (every stage of one change: a new neighborhood, a house in an old one).
 //
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
@@ -1899,6 +1899,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       if (c.frames) c.frames.forEach((f, k) => png(`grow-build-${rec}-${String(k).padStart(2, '0')}-${f.t}ms`, f.url));
       if (stages.has(n)) png(`grow-stage-${[...stages].indexOf(n) + 1}`, await js('__t.shot()'));
     }
+    // Facu's town (4 groups, 9 terminals) on village seeds 1, 7 and 42 (grow-seed-<n>.png), then back to 7
+    for (const sd of [1, 42, 7]) { await js(`__t.seed(${sd})`); await sleep(2500); png(`grow-seed-${sd}`, await js('__t.shot()')); }
     // Step 4: 3 more terminals and a group -> no earlier house moved
     const base = town(await info());
     menuQueue.push({ action: 'newGroup' }); await js(`__t.menu('island', null)`); await sleep(600);

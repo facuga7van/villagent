@@ -122,6 +122,24 @@ export function flatten(sil, keep) {
   return s;
 }
 
+// a floating island reads as one landmass (Task 68 follow-up): no edge bites into it deeper than NOTCH cells. A profile's
+// notch at column c = how many cells it is missing past the shallower of its two banks (the least missing on each side,
+// itself included); fill() takes every notch down to NOTCH by adding grass only (the ragged edge, its 1-2 cell steps and
+// dips, stays). Monotone: a profile with less missing never ends with more
+export const NOTCH = 2;
+function banks(a) {
+  const L = [], R = [];
+  for (let c = 0, m = Infinity; c < a.length; c++) L[c] = m = Math.min(m, a[c]);
+  for (let c = a.length - 1, m = Infinity; c >= 0; c--) R[c] = m = Math.min(m, a[c]);
+  return a.map((_, c) => Math.max(L[c], R[c]));
+}
+export const notch = (a) => { const b = banks(a); return Math.max(0, ...a.map((v, c) => v - b[c])); };
+export function fill(a) { const b = banks(a); return a.map((v, c) => Math.min(v, b[c] + NOTCH)); }
+// both profiles of a silhouette filled with grass, legal again
+function solid(s) {
+  return { ...s, top: legalize(fill(s.top)), bottom: legalize(fill(s.bottom)) };
+}
+
 // hull(rects, margin = 10) -> the island around a town (organic town spec §4; hull() in town.py): per 16 px column, the span
 // of what is built there plus the margin (8 px more on top, for the labels), on a grid fixed in town coordinates so a bigger
 // town only adds cells; column-convex (a column has grass wherever columns on both sides of it do: a gap between two houses
@@ -150,20 +168,27 @@ export function hull(rects, margin = 10, seed = null) {
   legalize(top); legalize(bottom);
   for (let c = 0; c < cols; c++) while (rows - top[c] - bottom[c] < 3) { if (top[c] >= bottom[c]) top[c]--; else bottom[c]--; }
   legalize(top); legalize(bottom);
-  return flatten({ x0, yb, cols, rows, top, bottom, cliffRows: 2 }, rects);
+  return solid(flatten({ x0, yb, cols, rows, top, bottom, cliffRows: 2 }, rects));
 }
 
 // crop(sil, core, cells) -> the same island with its meadow cut down to `cells` around the built core (the fit ladder, spec §7);
 // 0: no meadow at all, the island right around what is built
 export function crop(sil, core, cells) {
-  const h = hull(core, Math.max(0, CELL * cells - 8)), s = { ...sil, top: [...sil.top], bottom: [...sil.bottom] }, ytop = sil.yb - CELL * sil.rows;
+  const h = hull(core, Math.max(0, CELL * cells - 8)), s0 = { ...sil, top: [...sil.top], bottom: [...sil.bottom] }, ytop = sil.yb - CELL * sil.rows;
   for (let c = 0; c < sil.cols; c++) {
     const k = (sil.x0 + CELL * c - h.x0) / CELL;
-    if (k < 0 || k >= h.cols) { s.top[c] = sil.rows; s.bottom[c] = 0; continue; }
-    s.top[c] = Math.max(s.top[c], Math.ceil((h.yb - CELL * (h.rows - h.top[k]) - ytop) / CELL));
-    s.bottom[c] = Math.max(s.bottom[c], Math.ceil((sil.yb - (h.yb - CELL * h.bottom[k])) / CELL));
-    if (s.top[c] + s.bottom[c] >= sil.rows) { s.top[c] = sil.rows; s.bottom[c] = 0; }
+    if (k < 0 || k >= h.cols) { s0.top[c] = sil.rows; s0.bottom[c] = 0; continue; }
+    s0.top[c] = Math.max(s0.top[c], Math.ceil((h.yb - CELL * (h.rows - h.top[k]) - ytop) / CELL));
+    s0.bottom[c] = Math.max(s0.bottom[c], Math.ceil((sil.yb - (h.yb - CELL * h.bottom[k])) / CELL));
+    if (s0.top[c] + s0.bottom[c] >= sil.rows) { s0.top[c] = sil.rows; s0.bottom[c] = 0; }
   }
+  // only the columns that keep grass: an empty column next to them (top all missing, bottom 0) would make legalize grow a
+  // false staircase of ground out of it, the deep bite under a cut town's corner (Task 68 follow-up)
+  const has0 = (c) => sil.rows - s0.top[c] - s0.bottom[c] > 0;
+  let a = 0, b = sil.cols - 1;
+  while (a < b && !has0(a)) a++;
+  while (b > a && !has0(b)) b--;
+  const s = { ...sil, x0: sil.x0 + CELL * a, cols: b - a + 1, top: s0.top.slice(a, b + 1), bottom: s0.bottom.slice(a, b + 1) };
   legalize(s.top); legalize(s.bottom);
   const f = flatten(s, core), has = (c) => f.rows - f.top[c] - f.bottom[c] > 0;
   // trimmed to its grass: the empty columns at the ends and the empty rows above and below go

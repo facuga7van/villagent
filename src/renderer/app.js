@@ -330,6 +330,7 @@ window.__t = {
   homeSeen: (id) => homeWatch[id] ?? [],
   sceneAt: (w, h, d) => scene.sceneAt(w, h, d),
   shot: () => scene.shot(), // Task 68: the canvas now (no refit)
+  seed: (n) => scene.reseed(n), // Task 68: the same town on another village seed (review renders)
   growFrames: (on) => scene.record(on), // Task 68: arm (true) / take (false) the canvas at each stage of the next change
   // the visual review gate only: a fake reducer record through the same path as main's 'state' (AUTO only, like all of __t)
   fakeState: (r) => { states[r.id] = r; changed(r.id); },

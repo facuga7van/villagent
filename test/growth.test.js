@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { plan, between, keepPlace, panAt, scrollTo, keyOf, STEP } from '../src/renderer/scene/growth.js';
-import { legal } from '../src/shared/village/island.js';
+import { legal, notch, NOTCH } from '../src/shared/village/island.js';
 import { prepare, ladder, place } from '../src/shared/village.js';
 import { FACU, BOX, sceneMeasure as measure, terminalsOf } from './village/village.js';
 import { BUILDINGS, PALETTE } from '../src/shared/palette.js';
@@ -136,6 +136,7 @@ test('the new ground grows a ring per frame: every frame a whole legal island ho
     let prev = ground(L0.island);
     for (const s of F) {
       assert.ok(legal(s.top) && legal(s.bottom), 'a legal profile');
+      assert.ok(notch(s.top) <= NOTCH && notch(s.bottom) <= NOTCH, `one landmass: ${s.top} | ${s.bottom}`);
       const now = ground(s);
       for (const k of prev) assert.ok(now.has(k), `ground ${k} went away`);
       // one ring: every new cell touches (8-neighbor) the ground of the frame before

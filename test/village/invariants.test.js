@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { check, footprints, doors, network, fences, animals, edges, labels, spots, chimneys } from '../../src/shared/village/invariants.js';
+import { check, footprints, doors, network, fences, animals, edges, labels, spots, chimneys, landmass } from '../../src/shared/village/invariants.js';
 import { measure } from './measure.js';
 
 // A small legal village on a flat 256x192 island (grass x 0..256, y 16..208): a hut with a front door north of the
@@ -47,7 +47,7 @@ test('the base village is legal', () => {
 
 test('every rule is its own export and check is their union', () => {
   const L = base();
-  for (const f of [footprints, network, fences, animals, labels, spots]) assert.deepEqual(f(L), []);
+  for (const f of [footprints, network, fences, animals, labels, spots, landmass]) assert.deepEqual(f(L), []);
   for (const f of [doors, edges, chimneys]) assert.deepEqual(f(L, measure), []);
 });
 
@@ -149,4 +149,12 @@ test('a violation names its rule and what it is about', () => {
   const L = base(); L.labels.push({ group: 'g2', x: 50, y: 20, w: 40, h: 13, name: 'g2' });
   const [v] = check(L, measure);
   assert.equal(v.rule, 'labels'); assert.equal(typeof v.msg, 'string'); assert.deepEqual([v.a, v.b], ['g1', 'g2']);
+});
+
+test('9b landmass: a bite deeper than 2 cells into either edge breaks it; a 2-cell dip does not', () => {
+  const bite = (edge, a) => { const L = base(); const I = L.ground.island; L.ground.island = { ...I, [edge]: a(I[edge].length) }; return L; };
+  const v = (n) => Array.from({ length: n }, (_, c) => Math.max(0, 4 - Math.abs(c - (n >> 1))));   // a V 4 cells deep in the middle
+  assert.deepEqual(landmass(bite('bottom', v)).map((x) => x.rule), ['landmass']);
+  assert.deepEqual(landmass(bite('top', v)).map((x) => x.rule), ['landmass']);
+  assert.deepEqual(landmass(bite('bottom', (n) => Array.from({ length: n }, (_, c) => (c === 3 ? 2 : c === 2 || c === 4 ? 1 : 0)))), []);
 });
