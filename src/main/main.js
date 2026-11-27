@@ -11,6 +11,7 @@ import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, dra
 import { reconcile, defaultPlace, stepPreset, key as keyOf } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
+import { createUpdates, updatedTo, freeInstallDir } from './updates.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
@@ -301,6 +302,7 @@ const snapshot = () => ({
   art: process.env.ALDEA_ART || null, // 'missing': the scene draws its procedural stand-ins, as without the pack (Task 49)
   geometry: geo, // the island, the panel and the rest, relative to the window (Task 23a)
   hotkey, // { accel, ok }: a hotkey another program holds is said once on the island (Task 28a)
+  updatedTo: updated, // Task 35: the version this launch was updated to, announced once
 });
 
 function wake(id, cols, rows) {
@@ -627,6 +629,31 @@ function watchFs() {
 // AUTO only: __t.fs(v), the driver's stand-in for another app going fullscreen
 ipcMain.on('fs', (_e, v) => { if (AUTO) fsInjected = !!v; });
 
+// ---- updates (Task 35, updates.js has the network rule): packaged, opted in, not portable, never AUTO. The tray and
+// Acerca de (Tasks 28b/33b) read updates.state(). ALDEA_UPDATE_FEED pins a generic feed; ALDEA_UPDATE_AUTO=1 downloads and
+// installs without asking (the local feed test only)
+let updates = null, updated = null;
+async function startUpdates() {
+  const off = AUTO ? 'auto' : !app.isPackaged ? 'dev' : process.env.PORTABLE_EXECUTABLE_DIR ? 'portable' : data.ui.updates === false ? 'opted-out' : null;
+  if (off) return log(`updates off ${off}`);
+  const { autoUpdater } = (await import('electron-updater')).default;
+  const say = (m) => log(`updater ${m}`);
+  autoUpdater.logger = { info: say, warn: say, error: say, debug: () => {} };
+  updates = createUpdates({
+    autoUpdater, current: app.getVersion(), log, feed: process.env.ALDEA_UPDATE_FEED || null,
+    unattended: process.env.ALDEA_UPDATE_AUTO === '1', beforeInstall: beforeUpdate,
+  });
+  updates.start();
+}
+// a working terminal asks first; then every PTY gone, saved, and nothing left running from the install folder
+async function beforeUpdate() {
+  if ([...live.values()].some((s) => s.state === 'working') && !(await confirm('close.busy'))) return false;
+  closing = true;
+  await ptys.killAll();
+  saveNow();
+  await freeInstallDir({ dir: path.dirname(process.execPath), ours: app.getAppMetrics().map((m) => m.pid), log });
+}
+
 // the AUTO driver's way out: every PTY gone, the store written, then the exit code it decided
 async function shutdown(code) {
   closing = true;
@@ -665,12 +692,16 @@ app.whenReady().then(async () => {
   data = load(FILE);
   pickLang(data.ui.language);
   log(`lang ${lang} locale=${app.getLocale()} setting=${data.ui.language}`);
+  // Task 35: announced once after an update. ui.lastVersion is main's alone (patch.js has no rule for it)
+  updated = updatedTo(data.ui.lastVersion, app.getVersion());
+  if (!AUTO && data.ui.lastVersion !== app.getVersion()) { data.ui.lastVersion = app.getVersion(); saveNow(); }
   for (const t of data.terminals) live.set(t.id, record(t));
   registerHotkey();
   hook = await startHookServer(onEvent);
   log(`boot pid=${process.pid} hookport=${hook.port} userData=${USER}`);
   log(`win32 ${(await win32.load()) ? 'ok' : `unavailable ${win32.loadError}`}`);
   await createWindow();
+  startUpdates();
 }).catch((e) => {
   // a failed boot must not leave an invisible process holding the single-instance lock
   logErr(`boot-error ${e.stack}`);

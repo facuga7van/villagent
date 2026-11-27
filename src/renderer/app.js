@@ -450,6 +450,7 @@ try {
   if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the hint lives in the panel
   if (boot.hotkey && !boot.hotkey.ok) layout.plate(tr('hotkey.busy', boot.hotkey.accel)); // once, on the island (spec §8)
   if (boot.ui.active) await actions.wake(boot.ui.active); else changed();
+  if (boot.updatedTo) layout.plate(tr('notice.updated', boot.updatedTo), 8000); // Task 35 Step 6: once, on the island
 } catch (e) {
   console.error(e);
   showMsg(`${tr('boot.failed')}: ${e.message}`, true);

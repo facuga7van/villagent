@@ -83,3 +83,23 @@ Teclas muertas del teclado español e IME, pegar imágenes, la hora de trabajo r
 | Oculta (otra app en pantalla completa) | 0 frames, renderer 0 %, GPU 0 % | 0 frames, renderer 0 %, GPU 0.01 % |
 
 Todo muy por debajo de los límites: no hace falta bajar el movimiento a 30 fps. La primera corrida en la notebook dio números del mismo orden (Normal 0.24 % / 0.40 %, completa 0.28 % / 0.51 %); en esa corrida la 10.ª shell falló al arrancar porque faltaba la carpeta sandbox, así que vale la segunda.
+
+## MVP: build empaquetado (Tareas 18 y 35, 2026-11-26)
+
+`npm run dist` (staging del pack + electron-builder 26.18.0, sin firma): Villagent 0.1.0, `appId` `ar.facu.villagent`, `name` `villagent` (fija la carpeta de instalación `%LOCALAPPDATA%\Programs\villagent`; con `aldea` quedaba en `Programs\aldea`). Datos del usuario: `%APPDATA%\Villagent` (antes `%APPDATA%\aldea`; el `aldea.json` de desarrollo no se migra).
+
+| | |
+|---|---|
+| Instalador NSIS (`Villagent-Setup-0.1.0.exe`, un clic, por usuario) | 127.6 MB |
+| Portable (`Villagent-0.1.0-portable.exe`) | 114.1 MB |
+| `win-unpacked` | 381 MB; `app.asar` 11.8 MB; `app.asar.unpacked` (node-pty, koffi, @koromix) 12 MB |
+| Arte dentro del build | 93 archivos (exactamente `sheetsOf`), 221 KB; `npx @electron/asar list` no muestra nada más bajo `assets/sunnyside` |
+| RAM del árbol de la app con 10 shells, sin claude (`app.getAppMetrics`, PC) | 456 MB working set, 356 MB privada |
+| CPU con 10 terminales, isla Normal, panel cerrado (PC, empaquetado, AUTO) | renderer 0.10 %, GPU 0.17 % de un core; oculta: 0 frames |
+| Arranque: creación del proceso hasta `__t.ready` (primer arranque tras el build, disco tibio) | 809 ms |
+
+Todas las fases AUTO pasan contra `dist/win-unpacked/Villagent.exe` (1+2: 48 PASS; scene: 35; en: 5; geo: 12; perf: 4; `scene-cpu-full` KNOWN, como en dev). Las capturas de la fase scene muestran el arte real del pack, no los reemplazos.
+
+**Actualización de punta a punta** (notebook, feed genérico local con `ALDEA_UPDATE_FEED` + `ALDEA_UPDATE_AUTO=1`, servidor HTTP propio sirviendo `latest.yml` y el instalador 0.1.1): instalar 0.1.0 en silencio (12.8 s, acceso en el menú Inicio, sin acceso en el escritorio) → la app pide `latest.yml` 0.4 s después de arrancar, ve 0.1.1, la baja y llama a `quitAndInstall` → 17.4 s después de arrancar el exe instalado ya es 0.1.1 y la app se relanzó sola (`ui.lastVersion` = 0.1.1). Desinstalar: se va el exe y el acceso, quedan los datos. El portable registra `updates off portable`.
+
+**SmartScreen (sin firma, a propósito):** un instalador bajado con el navegador muestra "Windows protegió su PC" con editor desconocido; se sigue con "Más información" → "Ejecutar de todas formas". Hasta que el archivo junte reputación pasa en cada versión. `publisherName` queda sin definir (no hay certificado). El texto exacto en una cuenta limpia queda para la checklist manual de Facu (Tarea 18 paso 8).
