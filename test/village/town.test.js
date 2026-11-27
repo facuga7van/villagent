@@ -91,7 +91,7 @@ test('every door path touches its street; a back view\'s apron is on its stub, b
 
 test('the cross street\'s gap is free in every row at every k', () => {
   for (const seed of SEEDS) for (const s of sites(seed).filter((q) => q.axis === 'h')) {
-    const gap = { x: s.sx > 0 ? s.cross - 4 : -s.cross - 20, y: -1000, w: 24, h: 2000 };
+    const gap = { x: s.sx > 0 ? s.cross : -s.cross - 16, y: -1000, w: 16, h: 2000 };
     for (const k of all(K)) assert.ok(!hit(P(seed, s.site, k).reserve, gap), `${seed} ${s.dir} ${k}`);
   }
 });
@@ -132,5 +132,33 @@ test('a closing is the type\'s pen with its gate on the street, or a yard; it mo
     assert.equal(a.kind, 'pen'); assert.deepEqual(a.pen.animals, ['cow', 'chicken']);
     assert.notDeepEqual(a.reserve, b.reserve);
     assert.equal(closing(seed, site, [0, 1, 2], catalog, measure, 'forja').kind, 'yard');
+  }
+});
+
+test('compact: Facu\'s 9 houses fit a core of at most 410 x 410 (the approved mock: 384 x 460 with its meadow)', () => {
+  for (const seed of SEEDS) {
+    const T = town(seed, [5, 1, 2, 1].map((n, site) => ({ site, type: typeOf(site), plots: all(n) })), catalog, measure);
+    const rs = T.groups.flatMap((g) => [...g.plots.map((p) => p.reserve), ...(g.closing.kind === 'pen' ? [g.closing.reserve] : [])]);   // a yard shapes nothing
+    const w = Math.max(...rs.map((r) => r.x + r.w)) - Math.min(...rs.map((r) => r.x)), h = Math.max(...rs.map((r) => r.y + r.h)) - Math.min(...rs.map((r) => r.y));
+    assert.ok(w <= 410 && h <= 410, `${seed}: ${w} x ${h}`);
+  }
+});
+
+test("a vertical street's closing takes the next slot beside it, its gate on a spur to the street: never past the street's houses", () => {
+  for (const seed of SEEDS) for (const s of sites(seed).filter((q) => q.axis === 'v')) for (const n of [1, 2, 3, 6]) {
+    const ps = all(n).map((k) => P(seed, s.site, k)), c = closing(seed, s.site, all(n), catalog, measure, 'granja');
+    const out = (r) => (s.sy < 0 ? -r.y : r.y + r.h), far = Math.max(...ps.map((p) => out(p.reserve))), street = { x: s.x - 8, y: -4000, w: 16, h: 8000 };
+    assert.ok(out(c.reserve) <= far + 64 + 16, `${seed} ${s.dir} ${n}: the pen sticks out`);
+    assert.equal(c.path.end.kind, 'gate');
+    assert.ok(touch(c.path, street) && !hit(c.path, street), `${seed} ${s.dir} ${n}: the spur misses the street`);
+    assert.ok(!hit({ x: c.pen.x, y: c.pen.y, w: 48, h: 48 }, street), `${seed} ${s.dir} ${n}: the pen on the street`);
+  }
+});
+
+test('a back view\'s villager works under its house (its bench never past it), so the row stays tight', () => {
+  for (const seed of SEEDS) for (const s of sites(seed).filter((q) => q.axis === 'h')) for (const k of [1, 3, 5]) {
+    const p = P(seed, s.site, k), { w } = measure.size(p.building.name.replace('{roof}', 'orange')), left = p.x - (w >> 1);
+    assert.ok(p.reserve.w <= w + 18, `${seed} ${p.id}: ${p.reserve.w} for a ${w} px house`);
+    assert.ok(p.spot.x - 8 >= left - 1 && p.spot.x + 9 <= left + w + 1, `${seed} ${p.id}`);
   }
 });

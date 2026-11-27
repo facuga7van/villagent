@@ -24,11 +24,10 @@ export function roads(town) {
       ...used.filter((g) => g.cross && g.dir[1] === d).map((g) => g.cross + 16));
     if (far > 24) out.push({ id: `street.${d}`, x: sx > 0 ? 24 : -far, y: -8, w: far - 24, h: 16, far: sx > 0 ? 'right' : 'left', end: { kind: 'path' } });
   }
-  // a vertical street out to its last spur, or to its pen's gate (it closes the street)
+  // a vertical street out to its last spur (a house's, or its pen's)
   for (const g of used.filter((q) => q.axis === 'v')) {
-    const north = g.sy < 0, from = g.cross ? 8 : 24, pen = g.closing?.kind === 'pen' ? g.closing.pen : null;
-    const to = Math.max(...g.plots.map((p) => (north ? -p.path.y : p.path.y + p.path.h)), ...(pen ? [north ? -(pen.y + 16 * pen.rows) : pen.y] : []));
-    out.push({ id: `street.${g.dir}`, x: g.x - 8, y: north ? -to : from, w: 16, h: to - from, far: north ? 'top' : 'bottom', end: pen ? { kind: 'gate', ref: pen.id } : { kind: 'path' } });
+    const north = g.sy < 0, from = g.cross ? 8 : 24, to = Math.max(...own(g).map((p) => (north ? -p.y : p.y + p.h)));
+    out.push({ id: `street.${g.dir}`, x: g.x - 8, y: north ? -to : from, w: 16, h: to - from, far: north ? 'top' : 'bottom', end: { kind: 'path' } });
   }
   return [...out, ...used.flatMap(own)];
 }

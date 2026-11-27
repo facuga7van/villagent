@@ -174,11 +174,11 @@ test('hull: growing the town (sites and plots, in any order) never shrinks the i
   };
   for (const seed of [1, 7, 42]) {
     const r = rngFor(seed, 'grow'), counts = Array(8).fill(0);
-    let a = hull(built(seed, counts.map((n, i) => (i ? 0 : 1))));
+    let a = hull(built(seed, counts.map((n, i) => (i ? 0 : 1))), 10, seed);
     for (let step = 0; step < 40; step++) {
       counts[Math.floor(r() * 8)]++;
       if (!counts[0]) counts[0] = 1;
-      const b = hull(built(seed, counts));
+      const b = hull(built(seed, counts), 10, seed);
       for (let x = a.x0 + 8; x < a.x0 + 16 * a.cols; x += 16) for (let y = a.yb - 16 * a.rows + 8; y < a.yb; y += 16)
         if (grassAt(a, x, y)) assert.ok(grassAt(b, x, y), `seed ${seed} step ${step} ${counts}: lost (${x},${y})`);
       a = b;
@@ -196,4 +196,13 @@ test('crop: the meadow margin cut down to n cells keeps the core inside, is lega
       assert.ok(area(c) <= area(s));
     }
   }
+});
+
+test('hull with a seed: some bottom steps become plateaus (more grass only, never past the lowest row), the same rects inside', () => {
+  const rs = cross(140), plain = hull(rs), ragged = hull(rs, 10, 7);
+  for (const r of rs) assert.ok(inside(ragged, r));
+  assert.ok(legal(ragged.bottom) && ragged.rows === plain.rows && ragged.yb === plain.yb);
+  ragged.bottom.forEach((b, c) => assert.ok(b <= plain.bottom[c]));
+  assert.ok(ragged.bottom.some((b, c) => b < plain.bottom[c]), 'some step changed');
+  assert.deepEqual(hull(rs, 10, 7), ragged);
 });

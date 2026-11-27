@@ -362,6 +362,7 @@ export function lanes(world, seed, measure) {
 //          rows, each column its own piece), until that street is built
 //   field  a crop plot within 16 px of a road (lint C4), one in a 72 x 56 cell
 //   tree   a tree in a 20 x 18 cell: dense in grove blocks (4 x 4 cells), sparse elsewhere; never in a cross street's gap
+//   bed    a garden in the next slot after each house in use (it yields to everything above)
 //   flat   a flower or a tuft in a 16 px cell
 // townFill(L, blocked, seed, measure, soft) -> { objects (each with its slot), decals }. soft: blocked rects a crop or a
 // flower may still take (the next free plots: a house that comes takes them away; a tree never stands there)
@@ -428,12 +429,27 @@ export function townFill(L, blocked, seed, measure, soft = []) {
     const s = sprite(o, measure);
     if (inside(sil, o.footprint) && clear(s) && !gaps.some((a) => hit(a, s)) && !onCrops(s)) objects.push(o);
   }
+  // a garden beside each house: 2x2 crops in the next slot along its street, when that slot is one of its next free plots
+  // (it goes when the next house comes), against the street (lint C4). It yields to anything already there
+  const beds = [];
+  for (const g of L.town.groups) for (const p of g.plots) {
+    const s = g, r = p.reserve, rng = rngFor(seed, 'bed', g.site, p.k), kinds = [0, 1].map(() => CROPS[Math.floor(rng() * CROPS.length)]);
+    let x, y;
+    if (s.axis === 'h') { x = s.sx > 0 ? r.x + r.w + 10 : r.x - 24; y = p.k % 2 ? 20 : -26; }
+    else { x = p.k % 2 ? s.x - 34 : s.x + 20; y = s.sy < 0 ? r.y - 17 : r.y + r.h + 11; }
+    const pl = townPlot(x, y, 2, 2, kinds, measure, `bed:${g.site}:${p.k}`);
+    const taken = [...objects.filter((o) => o.footprint).map((o) => sprite(o, measure)), ...decals.map((d) => grow({ x: d.x, y: d.y, w: 16, h: 12 }, 4)), ...beds];
+    // only inside a next free plot: it comes with the house before it, and goes with the next one
+    const within = (a) => soft.some((q) => a.x >= q.x && a.y >= q.y && a.x + a.w <= q.x + q.w && a.y + a.h <= q.y + q.h);
+    if (!within(pl.area) || gaps.some((a) => hit(a, pl.area)) || pl.rs.some((q) => taken.some((t) => hit(t, q))) || !fits(pl)) continue;
+    take(pl); beds.push(pl.area);
+  }
   // flowers and tufts: flat, under everything
   for (let i = Math.floor(X0 / 16); i * 16 < X1; i++) for (let j = Math.floor(Y0 / 16); j * 16 < Y1; j++) {
     const rng = rngFor(seed, 'flat', i, j);
     if (rng() >= FLOWER) continue;
     const o = place(FLATS[Math.floor(rng() * FLATS.length)], i * 16 + 4 + Math.floor(rng() * 8), j * 16 + 6 + Math.floor(rng() * 8), measure, { z: 0, slot: `flat:${i}:${j}` }), s = sprite(o, measure);
-    if (inside(sil, s) && soft_(s) && !onCrops(s)) objects.push(o);
+    if (inside(sil, s) && soft_(s) && !onCrops(s) && !beds.some((a) => hit(a, s))) objects.push(o);
   }
   return { objects, decals };
 }

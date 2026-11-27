@@ -127,7 +127,9 @@ export function flatten(sil, keep) {
 // town only adds cells; column-convex (a column has grass wherever columns on both sides of it do: a gap between two houses
 // is meadow, the corner between two arms of a cross stays open); then legal (one-cell steps, no one-cell peak, by adding
 // grass only), at least 3 cells of grass per column, raised wherever a diagonal corner tile still cuts a rect.
-export function hull(rects, margin = 10) {
+// seed: a ragged bottom edge, as in the mockups: about a third of the columns (by their place in town coordinates, so it
+// holds as the town grows) reach one cell lower; long even staircases turn into steps and short plateaus.
+export function hull(rects, margin = 10, seed = null) {
   const f = (v) => CELL * Math.floor(v / CELL), up = (v) => CELL * Math.ceil(v / CELL);
   const x0 = f(Math.min(...rects.map((r) => r.x)) - margin), x1 = up(Math.max(...rects.map((r) => r.x + r.w)) + margin);
   const Y0 = f(Math.min(...rects.map((r) => r.y)) - margin - 8), yb = up(Math.max(...rects.map((r) => r.y + r.h)) + margin);
@@ -136,6 +138,9 @@ export function hull(rects, margin = 10) {
     top[c] = Math.min(top[c], Math.floor((r.y - margin - 8 - Y0) / CELL));
     bottom[c] = Math.min(bottom[c], Math.floor((yb - r.y - r.h - margin) / CELL));
   }
+  // the ragged edge: a column picked by its place reaches one cell lower, never past the island's lowest row (more content:
+  // the rest stays monotone)
+  if (seed !== null) for (let c = 0; c < cols; c++) if (bottom[c] !== Infinity && bottom[c] > 0 && hash(`${seed}:edge:${x0 / CELL + c}`) % 3 === 0) bottom[c]--;
   for (const a of [top, bottom]) {   // mins and maxes over what is built: a bigger town only lowers them
     const L = [], R = [];
     for (let c = 0, m = Infinity; c < cols; c++) L[c] = m = Math.min(m, a[c]);

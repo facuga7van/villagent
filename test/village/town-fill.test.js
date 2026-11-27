@@ -39,7 +39,7 @@ test('growth only removes fill under what is new (a plot, its next free plots, a
       const L2 = townWorld(seed, counts), F2 = withFill(L2, seed), a = bySlot(F), b = bySlot(F2);
       // new: what is newly built (core) or newly reserved (the next free plots); a flower on a next free plot goes when it is built
       const same = (r) => (q) => q.x === r.x && q.y === r.y && q.w === r.w && q.h === r.h;
-      const fresh = [...L2.core.filter((r) => !L.core.some(same(r))), ...aheadOf(L2).filter((r) => !aheadOf(L).some(same(r)))];
+      const fresh = [...L2.built.filter((r) => !L.built.some(same(r))), ...aheadOf(L2).filter((r) => !aheadOf(L).some(same(r)))];
       for (const [slot, o] of Object.entries(a)) {
         if (b[slot]) { assert.deepEqual(b[slot], o, `${seed} ${counts}: ${slot} changed`); continue; }
         // a field or a garden column goes whole: one of its crops (or their soil) is under something new
