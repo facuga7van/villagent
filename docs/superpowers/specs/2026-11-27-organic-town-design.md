@@ -154,6 +154,7 @@ Cada regla tiene dos tests en `test/village/lint.test.js`: un caso mínimo armad
 | F8 | Corral | Los animales están adentro, nunca sobre las tablas | Para eso es la cerca |
 | F9 | Corral | Bebederos y comederos van adentro del corral, nunca afuera ni sobre la cerca | El agua es para los que están adentro |
 | F10 | Corral | El interior de un corral no pisa tierra de cultivo | Los animales se comen la huerta |
+| F11 | Corral | Dos animales nunca se enciman: el arte de cada uno (su cuadro menos el margen transparente) no pisa el de otro, tampoco a mitad de un salto | Cada animal ocupa su lugar |
 | C1 | Huerta | Todo cultivo crece sobre su tierra | No se siembra en el pasto |
 | C2 | Huerta | Las filas están alineadas: misma y por fila, mismo paso entre plantas | Se siembra en surcos |
 | C3 | Huerta | Ningún cultivo bajo la copa de un árbol ni bajo un edificio | Ahí no da el sol |

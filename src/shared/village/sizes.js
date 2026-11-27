@@ -1,8 +1,8 @@
 // Sizes by name (Task 48): what the generator measures and what sprites.js draws come from the same function.
-// sizer(manifest)(name) -> { w, h, foot, footprint, faces?, kind? } | undefined (faces: 'down' | 'any', which way a sign or
+// sizer(manifest)(name) -> { w, h, foot, footprint, faces?, kind?, pad? } | undefined (faces: 'down' | 'any', which way a sign or
 // a bench looks; kind: 'sign' | 'bench' | 'cart', what the realism lint treats it as). A manifest sprite or strip has its rect; a building
 // recipe (bld.<recipe>.<roof>: hut, hut-door, mill = the hut's body, flat-NxR) its computed size; anything else is
-// unknown (the caller picks a fallback). footprint: the sprite's own, else its kind's default, relative to the foot.
+// unknown (the caller picks a fallback). pad: [top, right, bottom, left] clear px around the art in its frame. footprint: the sprite's own, else its kind's default, relative to the foot.
 export function sizer(M) {
   const B = M.buildings, F = M.footprints;
   function recipe(name) {
@@ -23,7 +23,7 @@ export function sizer(M) {
   }
   return (name) => {
     const s = M.sprites[name] ?? M.strips[name];
-    const base = s ? { w: s.w, h: s.h, foot: s.foot ?? s.h, ...(s.faces && { faces: s.faces }), ...(s.kind && { kind: s.kind }) } : name.startsWith('bld.') ? recipe(name) : undefined;
+    const base = s ? { w: s.w, h: s.h, foot: s.foot ?? s.h, ...(s.faces && { faces: s.faces }), ...(s.kind && { kind: s.kind }), ...(s.pad && { pad: s.pad }) } : name.startsWith('bld.') ? recipe(name) : undefined;
     if (!base) return undefined;
     base.foot ??= base.h;
     return { ...base, footprint: footprint(name, base) };

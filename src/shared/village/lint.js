@@ -10,7 +10,7 @@ import { STAND } from './nav.js';
 import * as B from '../villagers.js';
 import { inside } from './island.js';
 import { chimneyFault, wallCol, blueprint } from './sizes.js';
-import { NEED, room, interior } from './pens.js';
+import { NEED, room, interior, body } from './pens.js';
 import { PALETTE } from '../palette.js';
 
 const within = (outer, r) => r.x >= outer.x && r.y >= outer.y && r.x + r.w <= outer.x + outer.w && r.y + r.h <= outer.y + outer.h;
@@ -153,6 +153,13 @@ export const RULES = [
     const p = L.pens.find((q) => q.id === a.pen);
     return p && penned(L, p, a.footprint) ? [] : [[`${key(a)} not inside the fences of ${a.pen}`, a.pen]];
   })),
+  rule('F11', 'Corral', 'Cada animal ocupa su lugar: dos no se enciman', (L, measure) => {
+    const A = L.objects.filter((o) => o.kind === 'animal'), out = [];
+    for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
+      if (hit(body(A[i], measure), body(A[j], measure))) out.push([`${key(A[i])} and ${key(A[j])} overlap`, A[i].pen]);
+    }
+    return out;
+  }),
   rule('F9', 'Corral', 'El agua es para los que están adentro', (L) => {
     const fences = L.objects.filter((o) => o.kind === 'fence');
     return L.objects.filter((o) => o.footprint && o.kind !== 'animal' && o.kind !== 'fence' && (o.pen !== undefined || /^prop\.trough/.test(o.name))).flatMap((o) => {

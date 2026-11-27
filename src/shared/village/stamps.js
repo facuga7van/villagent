@@ -17,7 +17,7 @@
 // A mill is `bld.mill.{roof}` + a `mill.blades` part on it at the foot + 3 (hub 10 px under the roof top), and the stamp
 // declares `needs: { clear: 96 }`; without that room it is fallback(stamp): a hut-door, no blades.
 import { hit, grow, boxAt, place, FEET } from './geom.js';
-import { pen } from './pens.js';
+import { pen, body } from './pens.js';
 import { silhouette } from './island.js';
 import { check } from './invariants.js';
 import { PALETTE } from '../palette.js';
@@ -60,13 +60,14 @@ function building(b, i, measure, color) {
   } });
 }
 
-// a stamp's pen (pens.js) with the animals it lists along the inner diagonal (World.enclosure in scene3.py), none on another
+// a stamp's pen (pens.js) with the animals it lists along the inner diagonal (World.enclosure in scene3.py); one whose body
+// would overlap another's is left out
 function stampPen(p, i, measure) {
   const { objects, ...q } = pen({ ...p, id: `pen${i}` }, measure), { inner } = q, n = p.animals.length;
   p.animals.forEach((a, k) => {
     const t = n === 1 ? 0.5 : 0.25 + (0.5 * k) / (n - 1);
     const o = place(`animal.${a}`, inner.x + Math.round(inner.w * t), inner.y + Math.round(inner.h * (1 - t)), measure, { pen: q.id });
-    if (!objects.some((r) => r.kind === 'animal' && hit(r.footprint, o.footprint))) objects.push(o);
+    if (!objects.some((r) => r.kind === 'animal' && hit(body(r, measure), body(o, measure)))) objects.push(o);   // never one over another (lint F11)
   });
   return { pen: q, objects };
 }

@@ -11,7 +11,7 @@
 //   smoke    over each chimney, one of the pack's 5 strips fixed per chimney; on while someone of its group works
 //   fire     on a forge or a campfire, on while someone of its group works
 //   animal   its 4-frame idle at FPS, a phase each; per pen, every 10-30 s one hops 4-10 px (0.3 s) inside its pen
-//            (pens.js hop: off the rails and the other animals)
+//            (pens.js hop: off the rails, its body off the other animals')
 //   tree     still; a gust every 30-60 s sweeps the island left to right in 2 s, each tree playing its strip once
 //   glint    on an ore, every 20-40 s
 //   bird     every 1-3 min one lands for 10-20 s on a roof's ridge: never on a label, never within 24 px of a bubble
@@ -21,7 +21,7 @@
 // With motion off only the smoke moves (a fire burns, still; the eyes stay open). Not here: the mill's blades (no mill is
 // built yet), the grove mushrooms (the fill plants none).
 import { hit, grow, rngFor } from './geom.js';
-import { hop } from './pens.js';
+import { hop, body } from './pens.js';
 import { hash } from '../villagers.js';
 
 export const FPS = 4;
@@ -49,7 +49,7 @@ export function setup(L, measure, seed) {
       const F = FIRES[o.name];
       actors.push({ id: `fire:${o.id ?? `${o.x},${o.y}`}`, kind: 'fire', group: o.group, name: F.name, x: o.x + F.dx, y: o.y + F.dy, f: 0, lift: 0, on: false, raw: true, z: (o.z ?? o.y) + 0.01 });
     } else if (o.kind === 'animal') {
-      actors.push({ id: `animal:${o.pen}:${o.x},${o.y}`, kind: 'animal', o, pen: o.pen, name: o.name, x: o.x, y: o.y, f: 0, lift: 0, footprint: o.footprint, ph: hash(`${o.x},${o.y}`) % 4, z: o.z ?? o.y });
+      actors.push({ id: `animal:${o.pen}:${o.x},${o.y}`, kind: 'animal', o, pen: o.pen, name: o.name, x: o.x, y: o.y, f: 0, lift: 0, footprint: o.footprint, body: body(o, measure), ph: hash(`${o.x},${o.y}`) % 4, z: o.z ?? o.y });
     } else if (SWAYS.has(o.name)) {
       actors.push({ id: `tree:${o.slot ?? `${o.x},${o.y}`}`, kind: 'tree', o, name: o.name, x: o.x, y: o.y, f: 0, lift: o.lift ?? 0, z: o.z ?? o.y });
     } else if (ORES.has(o.name)) {
@@ -86,7 +86,7 @@ export function ambient(state, t, env) {
   // ---- pens: a hop due starts now; one under way advances its step
   for (const a of actors.filter((q) => q.kind === 'animal' && q.hop)) {
     const k = Math.min(HOPS, Math.floor((t - a.hop.t0) / HOP + 1e-6));
-    if (k >= HOPS || !motion) { Object.assign(a, { x: a.hop.to.x, y: a.hop.to.y, lift: 0 }); a.footprint = a.hop.fp; delete a.hop; continue; }
+    if (k >= HOPS || !motion) { Object.assign(a, { x: a.hop.to.x, y: a.hop.to.y, lift: 0 }); a.footprint = a.hop.fp; a.body = a.hop.body; delete a.hop; continue; }
     Object.assign(a, { x: Math.round(a.hop.from.x + ((a.hop.to.x - a.hop.from.x) * k) / HOPS), y: Math.round(a.hop.from.y + ((a.hop.to.y - a.hop.from.y) * k) / HOPS), lift: k ? 2 : 0 });
     times.push(a.hop.t0 + (k + 1) * HOP);
   }
@@ -95,9 +95,11 @@ export function ambient(state, t, env) {
       const r = rngFor(seed, 'hop', p.id, p.k + 1), herd = actors.filter((a) => a.kind === 'animal' && a.pen === p.id && !a.hop);
       const a = herd[Math.floor(r() * herd.length)];
       if (a) {
-        const others = actors.filter((q) => q.kind === 'animal' && q.pen === p.id && q !== a).map((q) => q.hop?.fp ?? q.footprint);
-        const to = hop(p.pn, { x: a.x, y: a.y, footprint: a.footprint }, r, others);
-        if (to.x !== a.x || to.y !== a.y) { a.hop = { t0: p.at, from: { x: a.x, y: a.y }, to: { x: to.x, y: to.y }, fp: to.footprint }; times.push(p.at + HOP); }
+        const others = actors.filter((q) => q.kind === 'animal' && q.pen === p.id && q !== a).map((q) => q.hop?.body ?? q.body);
+        const to = hop(p.pn, { x: a.x, y: a.y, footprint: a.footprint, body: a.body }, r, others);
+        // every step of the jump (lifted 2 px) clear of the others too: no animal ever overlaps another, mid-air either
+        const air = [1, 2].map((k) => ({ ...a.body, x: a.body.x + Math.round(((to.x - a.x) * k) / HOPS), y: a.body.y + Math.round(((to.y - a.y) * k) / HOPS) - 2 }));
+        if ((to.x !== a.x || to.y !== a.y) && !air.some((b) => others.some((q) => hit(q, b)))) { a.hop = { t0: p.at, from: { x: a.x, y: a.y }, to: { x: to.x, y: to.y }, fp: to.footprint, body: to.body }; times.push(p.at + HOP); }
       }
       p.k++; p.at += between(r, 10, 30);
     }

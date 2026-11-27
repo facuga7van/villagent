@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, ambient, rectOf, FPS } from '../../src/shared/village/ambient.js';
 import { hit, boxAt, BUBBLE, grow } from '../../src/shared/village/geom.js';
+import { body } from '../../src/shared/village/pens.js';
 import { FACU, sceneMeasure as measure, windowLayout } from './village.js';
 
 const L = windowLayout(FACU.groups, FACU.counts), groupOf = new Map(L.objects.map((o) => [o, o.group]));
@@ -38,8 +39,11 @@ test('over a simulated hour every animal foot stays in its pen, off the rails an
       const fp = { ...a.o.footprint, x: a.o.footprint.x + x - a.o.x, y: a.o.footprint.y + y - a.o.y };
       for (const f of L.objects.filter((o) => o.kind === 'fence' && o.grp === a.pen)) assert.ok(!hit(f.footprint, fp), `${a.id} on a rail`);
     }
+    // two animals never overlap (lint F11), mid-hop too
+    const A = r.state.actors.filter((q) => q.kind === 'animal').map((q) => ({ id: q.id, b: body({ name: q.name, x: Math.round(q.x), y: Math.round(q.y) - q.lift }, measure) }));
+    for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) assert.ok(!hit(A[i].b, A[j].b), `${A[i].id} on ${A[j].id}`);
   });
-  assert.ok(hops > 60, `${hops} hops in an hour`);   // one per pen every 10-30 s, 3 pens
+  assert.ok(hops > 40, `${hops} hops in an hour`);   // one per pen every 10-30 s (a pen with room to move)
 });
 
 test('dirty rects cover exactly the sprites that changed', () => {

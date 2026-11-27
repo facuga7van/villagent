@@ -56,6 +56,11 @@ function walk(pts) {
   return out;
 }
 // a case: change(L) on base() for bad, fix(L) after it for good (default: base() untouched)
+// a case whose measure draws every animal as a 1 px dot (its pad takes the whole frame but one pixel)
+const dots = (c) => {
+  const m = { ...measure, size: (n) => { const z = measure.size(n); return n.startsWith('animal.') ? { ...z, pad: [z.foot - 1, z.w - (z.w >> 1) - 1, z.h - z.foot, z.w >> 1] } : z; } };
+  return { bad: () => ({ ...c.bad(), measure: m }), good: () => ({ ...c.good(), measure: m }) };
+};
 const pair = (bad, good = () => {}) => ({ bad: () => { const L = base(); bad(L); return { L }; }, good: () => { const L = base(); good(L); return { L }; } });
 
 export const CASES = {
@@ -77,8 +82,11 @@ export const CASES = {
   F4: pair((L) => { L.paths = L.paths.filter((p) => p.id !== 'p.pen'); }),
   F5: pair((L) => { L.walkAreas.g1.spots.push({ x: 120, y: 122, side: 'right', kind: 'yard' }); }),   // a villager working in the gateway
   F6: pair((L) => { L.objects.push(place('tree.pine', 136, 161, measure, { kind: 'tree' })); }),   // a trunk through the east side
-  F7: pair((L) => { L.objects.push(place('animal.sheep', 122, 166, measure, { pen: 'pen' }), place('animal.pig', 116, 150, measure, { pen: 'pen' })); },   // 900 px² in 676
-    (L) => { L.objects.push(place('animal.chicken', 122, 166, measure, { pen: 'pen' }), place('animal.duck', 116, 150, measure, { pen: 'pen' })); }),      // 540
+  // F7 with a fixture measure whose animals are drawn as a dot (no body to overlap: F11 stays out of it)
+  F7: dots(pair((L) => { L.objects.push(place('animal.sheep', 122, 166, measure, { pen: 'pen' }), place('animal.pig', 116, 150, measure, { pen: 'pen' })); },   // 900 px² in 676
+    (L) => { L.objects.push(place('animal.chicken', 122, 166, measure, { pen: 'pen' }), place('animal.duck', 116, 150, measure, { pen: 'pen' })); })),     // 540
+  F11: pair((L) => { L.objects.push(place('animal.chicken', 124, 162, measure, { pen: 'pen' })); },   // a chicken over the cow
+    (L) => { const cow = L.objects.find((o) => o.kind === 'animal'); L.objects = L.objects.filter((o) => o !== cow); L.objects.push(place('animal.duck', 120, 150, measure, { pen: 'pen' }), place('animal.duck', 120, 164, measure, { pen: 'pen' })); }),   // two ducks, one above the other
   F8: pair((L) => { const a = L.objects.find((o) => o.kind === 'animal'); Object.assign(a, place('animal.cow', 120, 172, measure, { pen: 'pen' })); }),   // on the bottom boards
   F9: pair((L) => { L.objects.push(place('prop.trough', 120, 176, measure, { pen: 'pen' })); },   // a trough on the fence
     (L) => { L.objects.push(place('prop.bucket', 124, 164, measure, { pen: 'pen' })); }),          // a pail inside

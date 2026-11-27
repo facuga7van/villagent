@@ -38,11 +38,17 @@ export function fit(animals, space) {
   return out;
 }
 
-// a foot is free when its footprint keeps off the rails and off the other animals
-const free = (pn, o, others) => !pn.objects.some((f) => hit(f.footprint, o.footprint)) && !others.some((r) => hit(r, o.footprint));
+// what an animal's art covers on screen: its frame minus the manifest's pad. Two never overlap (lint F11)
+export function body(o, measure) {
+  const s = measure.size(o.name), [t, r, b, l] = s.pad ?? [0, 0, 0, 0];
+  return { x: o.x - (s.w >> 1) + l, y: o.y - s.foot + t, w: s.w - l - r, h: s.h - t - b };
+}
+// a foot is free when its footprint keeps off the rails and its body off the other animals' bodies
+const free = (pn, o, others) => !pn.objects.some((f) => hit(f.footprint, o.footprint)) && !others.some((r) => hit(r, o.body));
 
 // stock(pen, animals?, seed, measure) -> animal objects at seeded feet inside inner: the ones listed, else one per 600 px²
-// of inner (1-4) of a seeded kind, never more than its room holds (fit). One that finds no free foot in 24 draws is left out
+// of inner (1-4) of a seeded kind, never more than its room holds (fit). One that finds no free foot in 24 draws (its body
+// clear of the others': a 3x3 pen has room for one big animal, or two ducks one above the other) is left out
 export function stock(pn, animals, seed, measure) {
   const n = animals?.length ?? Math.max(1, Math.min(4, Math.round((pn.inner.w * pn.inner.h) / 600)));
   const out = [], space = room(pn.rect);
@@ -53,19 +59,20 @@ export function stock(pn, animals, seed, measure) {
     if (!kind) break;
     for (let t = 0; t < 24; t++) {
       const o = place(`animal.${kind}`, pn.inner.x + Math.floor(r() * pn.inner.w), pn.inner.y + Math.floor(r() * pn.inner.h), measure, { pen: pn.id });
-      if (free(pn, o, out.map((a) => a.footprint))) { out.push(o); used += NEED[kind]; break; }
+      if (free(pn, { ...o, body: body(o, measure) }, out.map((a) => body(a, measure)))) { out.push(o); used += NEED[kind]; break; }
     }
   }
   return out;
 }
 
-// the animal's next foot: 4-10 px away, inside inner and free of rails and of `others` (footprints); else it stays
+// the animal's next foot: 4-10 px away, inside inner, its footprint off the rails and its body (a.body) off `others`
+// (the other animals' bodies); else it stays
 export function hop(pn, a, rng, others = []) {
   for (let t = 0; t < 8; t++) {
     const ang = rng() * 2 * Math.PI, d = 4 + rng() * 6, x = Math.round(a.x + d * Math.cos(ang)), y = Math.round(a.y + d * Math.sin(ang));
     const dist = Math.hypot(x - a.x, y - a.y);
     if (dist < 4 || dist > 10 || !inside(pn.inner, x, y)) continue;
-    const fp = a.footprint && { ...a.footprint, x: a.footprint.x + x - a.x, y: a.footprint.y + y - a.y }, b = { ...a, x, y, footprint: fp };
+    const mv = (r) => r && { ...r, x: r.x + x - a.x, y: r.y + y - a.y }, b = { ...a, x, y, footprint: mv(a.footprint), body: mv(a.body ?? a.footprint) };
     if (free(pn, b, others)) return b;
   }
   return a;
