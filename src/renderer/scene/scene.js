@@ -16,6 +16,7 @@ import { markTitle } from '../glyphs.js';
 import { label, numberOf } from '../../shared/order.js';
 import * as menu from '../menu.js';
 import * as sprites from './sprites.js';
+import { createHold } from '../plates.js';
 
 // both from ENDESGA 32, the pack's palette (visual-direction §4.1): the outline ink and its lightest grey (--text-strong)
 const INK = '#181425', HOVER = '#ffffff';
@@ -37,6 +38,9 @@ const world = B.world(), warmed = new Set();
 let raf = 0, timer = 0, last = 0, lastWait = 0, minimized = false, frames = 0, bakes = 0, hoverId = null, pressId = null;
 let nextAt = Infinity; // filled while drawing: the soonest frame change of anything animated
 let moved = null; // hit.js: decide again under a still pointer when something moved (overlay spec §3)
+// Task 71: the 1..9 plates only while Ctrl is held (plates.js); platesDrawn = how many the last frame drew (the driver)
+const hold = createHold();
+let holdTimer = 0, platesDrawn = 0;
 
 const now = () => performance.now() / 1000;
 const frozenMotion = () => reduce.matches || M().ui.motion === false;
@@ -66,7 +70,8 @@ export async function init({ model, onChange, actions }) {
   wrap.addEventListener('mouseleave', () => press(null));
   wrap.addEventListener('pointerdown', (e) => { const v = e.button === 0 && hit(e.clientX, e.clientY); press(v?.kind === 'terminal' ? v.id : null); });
   addEventListener('pointerup', () => press(null));
-  addEventListener('blur', () => press(null));
+  addEventListener('blur', () => { press(null); if (hold.blur()) redraw(); });
+  for (const type of ['keydown', 'keyup']) addEventListener(type, onCtrl, true); // capture: before xterm or a text box
   wrap.addEventListener('wheel', (e) => {
     if (e.ctrlKey) return sizeStep(e);
     if (scrollW > W) { scrollX = Math.max(0, Math.min(scrollW - W, scrollX + Math.sign(e.deltaY || e.deltaX) * 24)); wake(); }
@@ -276,7 +281,8 @@ function draw(t) {
   }
   bx.drawImage(front, sx, 0, W, H, 0, 0, W, H);
   // overlays ALWAYS last (spec §4): numbers, the pointer, the z's, smoke, then the bubbles ("!" on top of everything)
-  for (const o of overlays) number(o, numberOf(list, o.x.id), o.x.id === active);
+  platesDrawn = 0;
+  if (hold.shown(performance.now())) for (const o of overlays) platesDrawn += number(o, numberOf(list, o.x.id), o.x.id === active);
   for (const o of overlays) if (o.x.id === active) art.pointer(bx, o.X, o.Y - 21);
   for (const o of overlays) if (o.v.st === 'dormido' && !o.v.home) zzz(o, t, still);
   for (const o of overlays) if (o.v.st === 'error' && clearOfNames(o.X - 16, o.Y - 49, 15, 37)) art.smoke(bx, fr(t, o.v.stAt, 8), o.X - 8, o.Y - 12);
@@ -327,11 +333,12 @@ function prop(name, x, y, flip, pf, t, v) {
 // the number 1..9 under the feet on a dark plate (the chrome's --surface, light digit); the active one white with a
 // dark digit (and the pack's pointer over its head)
 function number(o, n, on) {
-  if (!n) return;
+  if (!n) return 0;
   const s = String(n), w = art.textWidth(s) + 6, x = o.X - (w >> 1), y = o.Y + 2;
   bx.fillStyle = INK; bx.fillRect(x, y, w, 11);
   bx.fillStyle = on ? '#ffffff' : '#262b44'; bx.fillRect(x + 1, y + 1, w - 2, 9); // dark plate; the active one white
   art.text(bx, s, x + 3, y + 9, on ? INK : '#c0cbdc');
+  return 1;
 }
 
 // "z z z", looping while it sleeps: a 5 px Z, a 4 px z and a 3 px z rise over the head one after another, each stepping
@@ -399,6 +406,14 @@ export function hover(h) {
   refreshTip();
 }
 export const onMoved = (fn) => { moved = fn; };
+// Ctrl down/up anywhere in Aldea: plates on or off now, and one more frame at the 3 s timeout
+function onCtrl(e) {
+  const t = performance.now();
+  if (hold.key(e, t)) redraw();
+  clearTimeout(holdTimer);
+  const d = hold.deadline();
+  if (d !== Infinity) holdTimer = setTimeout(redraw, Math.max(0, d - t) + 5);
+}
 function press(id) { if (id !== pressId) { pressId = id; redraw(); } }
 // one frame now when the loop is asleep (a running loop draws it on its next frame anyway)
 function redraw() { if (!raf && !paused()) draw(now()); }
@@ -407,7 +422,8 @@ function redraw() { if (!raf && !paused()) draw(now()); }
 function refreshTip() {
   const v = hoverId && world.V.get(hoverId), { groups, list, states } = M(), t = v && list.find((x) => x.id === hoverId);
   if (!v || !t || v.home === 'inside' || tiny) { tip.hidden = true; return; }
-  tip.textContent = markTitle(groups.find((g) => g.id === t.group)?.name ?? '?', label(t, list), states[hoverId]);
+  const n = numberOf(list, hoverId); // Task 71: the shortcut, since the plate only shows with Ctrl held
+  tip.textContent = markTitle(groups.find((g) => g.id === t.group)?.name ?? '?', label(t, list), states[hoverId]) + (n ? ` · Ctrl+${n}` : '');
   tip.hidden = false;
   const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight;
   const x = r.left + ((v.sx - scrollX) * S) / dpr, below = M().geometry?.dock === 'top';
@@ -481,4 +497,4 @@ export function sceneAt(cw, ch, d) {
 }
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking }));
 const town = () => (view && M ? view.town(M()) : null);
-export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop') });
+export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), plates: platesDrawn });

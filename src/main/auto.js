@@ -49,6 +49,8 @@
 //   town-whole-beside (Task 27a: at the default preset the town is whole, no crop or pan, and the panel is beside it),
 //   scene-tip-side (the tooltip above the head with the dock at the bottom, under the feet at the top).
 //   Task 30: capture-alpha (capturePage: the corner alpha 0, the open panel 255; flattened = KNOWN).
+//   Task 71: plates-on-ctrl (no plates; Ctrl held draws one per shown villager; up, blur and 3 s with no key hide them;
+//   the tooltip ends in "· Ctrl+n").
 //   Task 25: hit-map (click-through's answer: a clear point false, island ground, a villager and the title bar true),
 //   drag-threshold (a 2 px press stays a click; 12 px starts main's drag, the mouse stays ours off our pixels, the drop
 //   over a villager doesn't switch to it, and with no fake cursor fed main stores nothing).
@@ -973,6 +975,38 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     if (clear) await move(clear);
     await setGeo(geo0);
     check(geo0.dock === 'bottom' && !!above && above.bottom <= above.villager.y && !!below && below.top >= below.villager.y, 'scene-tip-side', { dock: geo0.dock, above, below });
+
+    // ---- Task 71: number plates only while Ctrl is held; the tooltip carries the shortcut ----
+    {
+      const plates = async () => { await sleep(120); return (await js('__t.scene()')).plates; };
+      const p0 = await plates();
+      ev({ type: 'keyDown', keyCode: 'Control', modifiers: ['control'] });
+      const held = await plates();
+      await sceneShot('plates-ctrl-held');
+      ev({ type: 'keyUp', keyCode: 'Control', modifiers: [] });
+      const up = await plates();
+      await sceneShot('plates-ctrl-released');
+      ev({ type: 'keyDown', keyCode: 'Control', modifiers: ['control'] });
+      const again = await plates();
+      await js('window.dispatchEvent(new Event("blur"))');
+      const blurred = await plates();
+      ev({ type: 'keyUp', keyCode: 'Control', modifiers: [] });
+      ev({ type: 'keyDown', keyCode: 'Control', modifiers: ['control'] }); await sleep(3300);
+      const timedOut = await plates();
+      ev({ type: 'keyUp', keyCode: 'Control', modifiers: [] });
+      const tipText = async () => {
+        for (let k = 0; k < 20; k++) {
+          const p = await js('__t.villager(5)');
+          if (p) { await move(p); const t = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`); if (t) return t; }
+          await sleep(100);
+        }
+        return null;
+      };
+      const tip6 = await tipText(), shown = (await js('__t.villagers()')).filter((v) => v.home !== 'inside').length;
+      if (clear) await move(clear);
+      check(p0 === 0 && held > 0 && held === shown && up === 0 && again === held && blurred === 0 && timedOut === 0 && / · Ctrl\+6$/.test(tip6 ?? ''),
+        'plates-on-ctrl', { before: p0, held, shown, released: up, again, blurred, timedOut, tip: tip6 });
+    }
 
     // hover = a 1 px light outline, pressed = 1 px down (looked at in the shots)
     const hv5 = await js('__t.villager(5)');
