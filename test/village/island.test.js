@@ -136,3 +136,64 @@ const GOLDEN = {
   39: { top: '654322111221111000011111122222100012345', bottom: '432100000000000000000100000000000123456' },
   64: { top: '6543221112100100012111100100000111122222211111222211000122222345', bottom: '4321000000000000000000000000000000100000000000000000000000123456' },
 };
+
+// ---- Task 64: the island as the town's hull
+const { hull, crop } = await import('../../src/shared/village/island.js');
+const grassAt = (s, x, y) => inside(s, { x, y, w: 1, h: 1 });
+const cross = (arm) => [{ x: -24, y: -24, w: 48, h: 48 }, { x: 24, y: -8, w: arm, h: 16 }, { x: -24 - arm, y: -8, w: arm, h: 16 },
+  { x: -8, y: -24 - arm, w: 16, h: arm }, { x: -8, y: 24, w: 16, h: arm }, { x: 60, y: -70, w: 48, h: 56 }, { x: -100, y: 20, w: 32, h: 56 }];
+const randomRects = (seed, n) => { const r = rngFor(seed, 'hull'); return Array.from({ length: n }, () => ({ x: Math.floor(r() * 400) - 200, y: Math.floor(r() * 400) - 200, w: 8 + Math.floor(r() * 64), h: 8 + Math.floor(r() * 64) })); };
+
+test('hull: every rect inside, a legal profile, 2 cliff rows, 3+ cells of grass per column', () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const rs = randomRects(seed, 1 + (seed % 12)), s = hull(rs);
+    for (const r of rs) assert.ok(inside(s, r), `seed ${seed}: ${JSON.stringify(r)}`);
+    assert.ok(legal(s.top) && legal(s.bottom), `seed ${seed}`);
+    assert.equal(s.cliffRows, 2);
+    s.top.forEach((t, c) => assert.ok(s.rows - t - s.bottom[c] >= 3, `seed ${seed} column ${c}`));
+    assert.ok(s.x0 % 16 === 0 && s.yb % 16 === 0);   // a grid fixed in town coordinates
+  }
+});
+
+test('hull: a cross-shaped town gets staircase corners, never a rectangle; it stays tight around what is built', () => {
+  const s = hull(cross(120));
+  assert.ok(new Set(s.top).size > 2 && new Set(s.bottom).size > 2, `top ${s.top} bottom ${s.bottom}`);
+  // the corner between two arms is open: well outside every arm, no grass
+  assert.ok(!grassAt(s, 130, -130) && !grassAt(s, -130, 130));
+  for (const r of cross(120)) assert.ok(inside(s, r));
+});
+
+test('hull: growing the town (sites and plots, in any order) never shrinks the island anywhere', async () => {
+  const fs = await import('node:fs'), { measure } = await import('./measure.js'), { load } = await import('../../src/shared/village/stamps.js');
+  const { town, PLAZA } = await import('../../src/shared/village/town.js'), { roads } = await import('../../src/shared/village/roads.js');
+  const catalog = load(JSON.parse(fs.readFileSync(new URL('../../assets/stamps.json', import.meta.url), 'utf8')));
+  const T = ['granja', 'deposito', 'forja', 'correo', 'molino', 'taller', 'posada', 'torre'];
+  const built = (seed, counts) => {
+    const t = town(seed, counts.map((n, site) => ({ site, type: T[site], plots: [...Array(n).keys()] })).filter((g) => g.plots.length), catalog, measure);
+    return [PLAZA, ...roads(t), ...t.groups.flatMap((g) => [...g.plots.map((p) => p.reserve), ...(g.closing ? [g.closing.reserve] : [])])];
+  };
+  for (const seed of [1, 7, 42]) {
+    const r = rngFor(seed, 'grow'), counts = Array(8).fill(0);
+    let a = hull(built(seed, counts.map((n, i) => (i ? 0 : 1))));
+    for (let step = 0; step < 40; step++) {
+      counts[Math.floor(r() * 8)]++;
+      if (!counts[0]) counts[0] = 1;
+      const b = hull(built(seed, counts));
+      for (let x = a.x0 + 8; x < a.x0 + 16 * a.cols; x += 16) for (let y = a.yb - 16 * a.rows + 8; y < a.yb; y += 16)
+        if (grassAt(a, x, y)) assert.ok(grassAt(b, x, y), `seed ${seed} step ${step} ${counts}: lost (${x},${y})`);
+      a = b;
+    }
+  }
+});
+
+test('crop: the meadow margin cut down to n cells keeps the core inside, is legal and no bigger', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const core = randomRects(seed, 6), s = hull([...core, ...randomRects(seed + 1000, 3)], 40);
+    for (const n of [1, 2]) {
+      const c = crop(s, core, n), area = (q) => q.top.reduce((a, t, i) => a + q.rows - t - q.bottom[i], 0);
+      for (const r of core) assert.ok(inside(c, r), `seed ${seed} n ${n}`);
+      assert.ok(legal(c.top) && legal(c.bottom));
+      assert.ok(area(c) <= area(s));
+    }
+  }
+});

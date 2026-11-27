@@ -122,6 +122,46 @@ export function flatten(sil, keep) {
   return s;
 }
 
+// hull(rects, margin = 10) -> the island around a town (organic town spec §4; hull() in town.py): per 16 px column, the span
+// of what is built there plus the margin (8 px more on top, for the labels), on a grid fixed in town coordinates so a bigger
+// town only adds cells; column-convex (a column has grass wherever columns on both sides of it do: a gap between two houses
+// is meadow, the corner between two arms of a cross stays open); then legal (one-cell steps, no one-cell peak, by adding
+// grass only), at least 3 cells of grass per column, raised wherever a diagonal corner tile still cuts a rect.
+export function hull(rects, margin = 10) {
+  const f = (v) => CELL * Math.floor(v / CELL), up = (v) => CELL * Math.ceil(v / CELL);
+  const x0 = f(Math.min(...rects.map((r) => r.x)) - margin), x1 = up(Math.max(...rects.map((r) => r.x + r.w)) + margin);
+  const Y0 = f(Math.min(...rects.map((r) => r.y)) - margin - 8), yb = up(Math.max(...rects.map((r) => r.y + r.h)) + margin);
+  const cols = (x1 - x0) / CELL, rows = (yb - Y0) / CELL, top = Array(cols).fill(Infinity), bottom = Array(cols).fill(Infinity);
+  for (const r of rects) for (let c = Math.floor((r.x - margin - x0) / CELL); c <= Math.floor((r.x + r.w + margin - 1 - x0) / CELL); c++) {
+    top[c] = Math.min(top[c], Math.floor((r.y - margin - 8 - Y0) / CELL));
+    bottom[c] = Math.min(bottom[c], Math.floor((yb - r.y - r.h - margin) / CELL));
+  }
+  for (const a of [top, bottom]) {   // mins and maxes over what is built: a bigger town only lowers them
+    const L = [], R = [];
+    for (let c = 0, m = Infinity; c < cols; c++) L[c] = m = Math.min(m, a[c]);
+    for (let c = cols - 1, m = Infinity; c >= 0; c--) R[c] = m = Math.min(m, a[c]);
+    for (let c = 0; c < cols; c++) a[c] = Math.min(a[c], Math.max(L[c], R[c]));
+  }
+  legalize(top); legalize(bottom);
+  for (let c = 0; c < cols; c++) while (rows - top[c] - bottom[c] < 3) { if (top[c] >= bottom[c]) top[c]--; else bottom[c]--; }
+  legalize(top); legalize(bottom);
+  return flatten({ x0, yb, cols, rows, top, bottom, cliffRows: 2 }, rects);
+}
+
+// crop(sil, core, cells) -> the same island with its meadow cut down to `cells` around the built core (the fit ladder, spec §7)
+export function crop(sil, core, cells) {
+  const h = hull(core, CELL * cells - 8), s = { ...sil, top: [...sil.top], bottom: [...sil.bottom] }, ytop = sil.yb - CELL * sil.rows;
+  for (let c = 0; c < sil.cols; c++) {
+    const k = (sil.x0 + CELL * c - h.x0) / CELL;
+    if (k < 0 || k >= h.cols) { s.top[c] = sil.rows; s.bottom[c] = 0; continue; }
+    s.top[c] = Math.max(s.top[c], Math.ceil((h.yb - CELL * (h.rows - h.top[k]) - ytop) / CELL));
+    s.bottom[c] = Math.max(s.bottom[c], Math.ceil((sil.yb - (h.yb - CELL * h.bottom[k])) / CELL));
+    if (s.top[c] + s.bottom[c] >= sil.rows) { s.top[c] = sil.rows; s.bottom[c] = 0; }
+  }
+  legalize(s.top); legalize(s.bottom);
+  return flatten(s, core);
+}
+
 // the tiles, back to front: the cliff rows (drawn behind the grass), then the grass column by column, top down
 export function cells(sil) {
   const { x0, yb, cols, rows, top, bottom, cliffRows } = sil, cliff = [], grassCells = [];
