@@ -1,0 +1,58 @@
+// The tray icon (overlay spec §9, §11; Task 28b): the pending count, a way back when the island is hidden, and the
+// island menu's essentials when the tray is all that shows. trayMenu() and tooltip() are pure; createTray() owns the one
+// Tray. No GUID is ever passed (an unsigned build ties it to the exe path: the portable would break). In AUTO no Tray is
+// made: `last` keeps what it would show, for the driver.
+import { t as tr } from '../shared/i18n.js';
+
+const sep = { type: 'separator' };
+const item = (key, action) => ({ key, label: tr(key), action });
+
+export const trayMenu = ({ hidden, muted }) => [
+  item(hidden ? 'tray.show' : 'tray.hide', 'toggle'),
+  item(muted ? 'menu.unmute' : 'menu.mute', 'mute'),
+  item('menu.settings', 'settings'),
+  item('tray.data', 'data'),
+  sep,
+  item('menu.quit', 'quit'),
+];
+
+export const tooltip = (n) => (n ? tr('tray.tip', n) : 'Villagent');
+
+// onClick: a left click (= the hotkey); onChoose(action): a menu choice; onBalloon: a click on the balloon
+export function createTray({ auto, log, onClick = () => {}, onChoose = () => {}, onBalloon = () => {} }) {
+  let tray = null;
+  const now = { face: null, n: 0, hidden: false, muted: false }; // what the tray shows, merged from every update
+  const last = { face: null, tooltip: tooltip(0), menu: trayMenu(now) };
+
+  // partial: { face, n, images: { 16|20|24|32: PNG data URL } } from the renderer's drawing, { hidden, muted } from main
+  async function update({ images, ...partial }) {
+    Object.assign(now, partial);
+    Object.assign(last, { face: now.face, tooltip: tooltip(now.n), menu: trayMenu(now) });
+    if (auto) return;
+    const { Tray, Menu, nativeImage } = await import('electron'); // lazy: the pure part stays importable from node:test
+    if (images && Object.keys(images).length) {
+      // one image, a representation per size: Windows picks the one for the tray's DPI (16 at 100 %, 20, 24, 32 at 200 %)
+      const img = nativeImage.createEmpty();
+      for (const [px, dataURL] of Object.entries(images)) img.addRepresentation({ scaleFactor: px / 16, dataURL });
+      if (tray) tray.setImage(img);
+      else {
+        tray = new Tray(img);
+        tray.on('click', () => onClick());
+        // built at each right click: the labels follow the state and the language without bookkeeping
+        tray.on('right-click', () => tray.popUpContextMenu(Menu.buildFromTemplate(trayMenu(now).map(({ key, action, ...it }) => ({ ...it, ...(action && { click: () => onChoose(action) }) })))));
+        tray.on('balloon-click', () => onBalloon());
+        log('tray created');
+      }
+    }
+    tray?.setToolTip(last.tooltip);
+  }
+
+  // the fallback when Windows can't show a toast (no Start-menu shortcut: the portable build, or run from the code)
+  function balloon(title, content) {
+    if (!tray) return false;
+    tray.displayBalloon({ title, content, iconType: 'info' });
+    return true;
+  }
+
+  return { update, balloon, last };
+}

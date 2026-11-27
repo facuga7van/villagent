@@ -1,4 +1,4 @@
-import { app, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session, powerMonitor, globalShortcut } from 'electron';
+import { app, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session, powerMonitor, globalShortcut, Notification, shell } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,8 +14,9 @@ import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
-import { pendingCount } from '../shared/signals.js';
-import { ordered, nextNeedsYou } from '../shared/order.js';
+import { pendingCount, decideSound } from '../shared/signals.js';
+import { ordered, nextNeedsYou, label } from '../shared/order.js';
+import { createTray } from './tray.js';
 import { summon as summonSteps } from './summon.js';
 import { runAuto, sceneSeed, GEO_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
@@ -50,6 +51,8 @@ if (AUTO) {
   for (const d of fs.readdirSync(os.tmpdir())) if (d.startsWith('aldea-auto-')) try { fs.rmSync(path.join(os.tmpdir(), d), { recursive: true, force: true }); } catch {}
   app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-auto-')));
 }
+// before any window: Windows ties toasts and taskbar grouping to it (frozen: a published build's shortcut carries it)
+app.setAppUserModelId('ar.facu.villagent');
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 if (AUTO) {
@@ -93,6 +96,10 @@ let framing = false; // the island's size frame is on screen (Task 27b): the win
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empty = yes: AUTO never asks)
 let hotkey = { accel: '', ok: true }; // the global hotkey and whether Windows gave it to us (the settings row reads it)
+// the attn notification (Task 28b): the sound's debounce, the toasts kept alive until clicked or closed (a collected one
+// loses its click handler), how many fired (the driver's count: AUTO shows none), the balloon's terminal
+const notifyMem = { byTerm: {}, lastAny: 0 }, toasts = new Set();
+let notified = 0, balloonId = null;
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
 const term = (id) => data.terminals.find((t) => t.id === id);
@@ -114,6 +121,7 @@ function updatePending(force = false) {
   if (n === pending && !force) return;
   const grew = n > pending;
   pending = n;
+  refreshTray(); // its tooltip carries the count
   // overlay mode has no taskbar button: the island and the tray (Task 28b) carry the count
   if (AUTO || !win || win.isDestroyed() || ov?.mode() !== 'window') return;
   win.setTitle(n ? `Aldea (${n})` : 'Aldea');
@@ -142,6 +150,7 @@ function applyGeometry() {
   const was = ov?.mode();
   ov?.setMode(g.full ? 'window' : 'overlay'); // spec §2, §6: a full-screen island is a normal window
   if (was !== 'window' && ov?.mode() === 'window') updatePending(true); // the title carries the count again
+  if (ov && was !== ov.mode()) sendReasons(); // window mode drops the fullscreen reason (overlay.setMode)
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   lastG = g;
   ov?.shape(shapeOf(g, panelState.open, gripping), g.scaleFactor); // after the bounds: the clip is relative to the window
@@ -230,7 +239,9 @@ function apply(id, ev) {
 }
 // a terminal's new record: stored, logged, sent, counted (the AUTO driver's fake states come through here too)
 function commit(id, next) {
+  const prev = live.get(id);
   live.set(id, next);
+  if (next.state === 'attn' && prev?.state !== 'attn') notifyAttn(id, prev?.state);
   log(`state ${id} ${next.state}`);
   send('state', withAlive(next));
   updatePending();
@@ -336,10 +347,56 @@ function patch(p) {
   const size = data.ui.villagerSize, mini = data.layout.collapsed;
   applyPatch(data, p);
   scheduleSave();
+  refreshTray(); // Silenciar / Activar sonido
   // the preset floor scale follows the villager size; the isla mini is the strip's rect (Task 26c)
   if (data.ui.villagerSize !== size || data.layout.collapsed !== mini) applyGeometry();
   return { ok: true };
 }
+
+// ---- the tray, hiding and the attn notification (overlay spec §9, §11; Task 28b) ----
+// hidden from the tray (or a fullscreen app, Task 29): the renderer hears the reasons (a sound over a fullscreen app may be
+// muted, ui.muteFullscreen) and the tray's Mostrar/Ocultar follows
+const REASONS = ['tray', 'fullscreen'];
+function setHidden(reason, on) {
+  if (on) ov.hideOverlay(reason); else ov.showOverlay(reason);
+  sendReasons();
+  refreshTray();
+}
+const sendReasons = () => send('reasons', REASONS.filter((r) => ov.hiddenFor(r)));
+const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, n: pending });
+function trayChoose(action) {
+  if (action === 'toggle') setHidden('tray', !ov.hiddenFor('tray'));
+  else if (action === 'data') shell.openPath(USER);
+  else if (action === 'quit') quit();
+  else send('menu', { action }); // mute, settings: the renderer's, as from the island menu
+}
+// a terminal that needs you while the island is hidden from the tray, with ui.notify on: a Windows toast (or the tray's
+// balloon where toasts can't show: run from the code, or the portable build, have no Start-menu shortcut). The sound's
+// debounce (3 s per terminal, 1 s overall). A click brings the island back on that terminal. Never in AUTO
+function notifyAttn(id, prevState) {
+  if (!ov?.hiddenFor('tray') || !data.ui.notify) return;
+  if (decideSound(prevState, 'attn', { id, now: Date.now(), isActive: false, windowFocused: false, muted: false }, notifyMem) !== 'bell') return;
+  notified++;
+  log(`notify ${id}`);
+  if (AUTO) return;
+  const t = term(id), title = t ? label(t, ordered(data.groups, data.terminals)) : 'Villagent', body = tr('notify.attn');
+  const open = () => { setHidden('tray', false); send('summon', [`open:${id}`]); };
+  if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR || !Notification.isSupported()) {
+    if (tray.balloon(title, body)) balloonId = id;
+    return;
+  }
+  const n = new Notification({ title, body });
+  toasts.add(n);
+  const done = () => toasts.delete(n);
+  n.on('click', () => { done(); open(); });
+  n.on('close', done);
+  n.on('failed', done);
+  n.show();
+}
+const tray = createTray({
+  auto: AUTO, log, onClick: () => summon('tray'), onChoose: trayChoose,
+  onBalloon: () => { if (balloonId && live.has(balloonId)) { setHidden('tray', false); send('summon', [`open:${balloonId}`]); } },
+});
 
 // ---- "traer Villagent" (overlay spec §8, Task 28a): the hotkey, a second launch, a tray click ----
 // main decides from its cached panelState and its own states (summon.js); the renderer runs the steps it can ('open',
@@ -351,7 +408,7 @@ function summon(why) {
   const last = list.some((t) => t.id === data.ui.active) ? data.ui.active : list[0]?.id ?? null;
   const steps = summonSteps({ hidden: ov.hiddenFor('tray'), panelOpen: panelState.open, focused: panelState.focused, pending: nextNeedsYou(list, states), last });
   log(`summon ${why} ${steps.join(' ')}`);
-  if (steps[0] === 'show') ov.showOverlay('tray');
+  if (steps[0] === 'show') setHidden('tray', false);
   send('summon', steps);
 }
 
@@ -377,7 +434,7 @@ async function menu({ target, id, x, y } = {}) {
   if (c?.action === 'moveTo') placeOn(c.value, false);
   if (c?.action === 'resetPlace') placeOn(primary, true);
   if (c?.action === 'size') placeIpc({ preset: c.value }); // full = window mode (applyGeometry's setMode)
-  if (c?.action === 'hide') ov.hideOverlay('tray'); // back with the hotkey, the tray or a second launch
+  if (c?.action === 'hide') setHidden('tray', true); // back with the hotkey, the tray or a second launch
   if (c?.action === 'quit') quit();
   return c && { ...c, id };
 }
@@ -487,12 +544,18 @@ ipcMain.on('focus', (_e, id) => {
   if (data.ui.active !== id) { data.ui.active = id; scheduleSave(); }
   if (win?.isFocused()) apply(id, { type: 'focus' }); // spec §5 flow 3: active WITH the window focused
 });
-// the badge at 1x (16x16) and 2x (32x32). SetOverlayIcon takes ONE bitmap (addRepresentation is ignored):
-// send the one for the window's display, never a blurry upscale at 200%.
+// the badge at 1x (16x16) and 2x (32x32), plus the tray's face (Task 28b: { face, images: 16|20|24|32 px }). The tray
+// always takes its face (the count is main's own); the overlay icon only in window mode (overlay mode has no taskbar
+// button). SetOverlayIcon takes ONE bitmap (addRepresentation is ignored): the one for the window's display, never a
+// blurry upscale at 200%.
 // ponytail: picked when the count changes; dragging the window to another monitor keeps the old one until then
-ipcMain.on('badge', (_e, dataUrl, dataUrl2x) => {
+const isImg = (u) => typeof u === 'string' && u.startsWith('data:image/');
+const FACES = ['normal', 'count', 'muted', 'update'], TRAY_PX = ['16', '20', '24', '32'];
+ipcMain.on('badge', (_e, dataUrl, dataUrl2x, face) => {
+  if (face && FACES.includes(face.face) && face.images && TRAY_PX.every((k) => isImg(face.images[k]))) {
+    tray.update({ face: face.face, n: pending, images: Object.fromEntries(TRAY_PX.map((k) => [k, face.images[k]])) });
+  }
   if (!win || win.isDestroyed() || ov?.mode() !== 'window') return; // no taskbar button in overlay mode
-  const isImg = (u) => typeof u === 'string' && u.startsWith('data:image/');
   if (!isImg(dataUrl)) { win.setOverlayIcon(null, ''); return; }
   const hi = isImg(dataUrl2x) && screen.getDisplayMatching(win.getBounds()).scaleFactor >= 2;
   win.setOverlayIcon(nativeImage.createFromDataURL(hi ? dataUrl2x : dataUrl), tr('pending.count', pending));
@@ -541,7 +604,8 @@ async function createWindow() {
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState });
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
+    tray: tray.last, notified: () => notified, setHidden });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 
@@ -552,7 +616,7 @@ function watchFs() {
   const read = AUTO ? () => fsInjected : () => { const p = win32.probe(h); return isFullscreen(p, p.ours); };
   fsWatch = watchFullscreen({
     read, enabled: () => ov.mode() === 'overlay' && data.ui.hideFullscreen !== false,
-    onChange: (on) => { log(`fullscreen ${on ? 1 : 0}`); if (on) ov.hideOverlay('fullscreen'); else ov.showOverlay('fullscreen'); },
+    onChange: (on) => { log(`fullscreen ${on ? 1 : 0}`); setHidden('fullscreen', on); }, // the renderer hears it (ui.muteFullscreen)
     onError: (e) => logErr(`fullscreen off ${e.message}`),
   });
   win.on('closed', () => fsWatch.stop());

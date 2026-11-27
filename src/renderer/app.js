@@ -38,7 +38,7 @@ const openMs = []; // the same for openPanel() (closed -> open, until the next f
 
 const model = () => ({ ...snap, list, states, active: T.active() });
 function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
-function changed(id = null) { if (!snap) return; renderMsg(); badge.update(api, pendingCount(states)); for (const cb of subs) cb(id); pushPanel(); }
+function changed(id = null) { if (!snap) return; renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted); for (const cb of subs) cb(id); pushPanel(); }
 
 const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
@@ -331,6 +331,7 @@ window.__t = {
   fakeState: (r) => { states[r.id] = r; changed(r.id); },
   sounds: () => ({ ...sounds }),
   badge: (n) => (n === undefined ? badge.lastBadge() : badge.render(n)),
+  trayFace: (n, muted) => badge.trayFace(n, muted), // the tray's face for n pending: { face, images: 16|20|24|32 } (Task 28b)
   // renders both voices offline (silent): proof the synthesis runs, plus the real context's state, never played
   sound: async () => {
     const out = {};
@@ -345,18 +346,22 @@ window.__t = {
   },
 };
 
-// spec §4.3: a sound when a terminal enters attn/listo out of sight. AUTO never plays one (Task 7 fix)
+// spec §4.3: a sound when a terminal enters attn/listo out of sight, at ui.volume; hidden it still sounds (it's the only
+// channel left), except over a fullscreen app with ui.muteFullscreen (overlay spec §9). AUTO never plays one (Task 7 fix)
+let reasons = []; // why main hides the island now ('tray', 'fullscreen')
 function signal(r) {
   const prev = states[r.id]?.state;
   states[r.id] = r;
   if (!snap) return;
-  const s = decideSound(prev, r.state, { id: r.id, now: Date.now(), isActive: r.id === T.active(), windowFocused: document.hasFocus(), muted: !!snap.ui.muted }, soundMem);
+  const muted = !!snap.ui.muted || (!!snap.ui.muteFullscreen && reasons.includes('fullscreen'));
+  const s = decideSound(prev, r.state, { id: r.id, now: Date.now(), isActive: r.id === T.active(), windowFocused: document.hasFocus(), muted }, soundMem);
   if (!s) return;
   sounds.decided++;
   if (auto) return;
   sounds.played++;
-  try { sound.play(s); } catch (e) { console.error(e); } // a broken audio device must not stop the repaint
+  try { sound.play(s, snap.ui.volume); } catch (e) { console.error(e); } // a broken audio device must not stop the repaint
 }
+api.on('reasons', (r) => { reasons = Array.isArray(r) ? r : []; });
 api.on('state', (r) => { signal(r); changed(r.id); });
 // the island and the panel inside the window (Task 23a); layout.js places the chrome and the scene from it (Task 24)
 const vis = { hidden: 0, shown: 0 };

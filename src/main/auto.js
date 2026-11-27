@@ -106,6 +106,8 @@
 // at 50 ms, the grip and zone 'frame' after 150 ms; the point there is transparent ground, so zone 'canvas' before);
 // geo-27b-frame / -drag shots. Task 28a: summon-cycle (the hotkey's handler 3 times, two attn shells: closed -> open on
 // the oldest attn -> close once focused), panel-focus-hotkey (xterm's textarea has the keyboard after a summon opens).
+// Task 28b: tray-count (the tray's face and tooltip follow the pending count), notify-only-when-hidden (an attn while
+// the island shows: none; hidden from the tray: one, and the tray menu says Mostrar).
 //
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless the host is the notebook, MORAPC) the AUTO protections are off: really topmost, transparent, focusable when asked.
@@ -129,6 +131,12 @@
 //   - Task 29 FPS risk (gate doc): PresentMon on that game, `PresentMode` with the island hidden over it vs. Villagent
 //     closed. "Composed: Flip" only with Villagent = the invisible topmost window costs; then move it off the monitor
 //     while hidden (never hide()). Also note the in-game FPS both ways.
+//   - Task 28a: Ctrl+Shift+Space from another app: closed -> the panel opens on the next one that needs you with the
+//     keyboard in it; again while it's focused -> it closes. A second launch does the same. With another program holding
+//     the combination, the island says "El atajo ... está en uso por otro programa" once at boot.
+//   - Task 28b: the tray icon at 100 / 125 / 150 % (crisp, no blur; the count, the muted x), its tooltip and right-click
+//     menu (Mostrar / Ocultar follows); Ocultar from the island menu, then an attn: a toast (installed build) or the tray
+//     balloon (run from the code, portable), and its click brings the island back on that terminal.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -160,7 +168,7 @@ const DSF = Number(process.env.ALDEA_DSF) || 1;
 const PLACE2 = { docked: false, x: 40, y: 40, preset: 'grande', panel: { w: 0.8, h: 0.6 } };
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden }) {
   const wc = win.webContents;
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
@@ -1670,6 +1678,35 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         && q(sl) === q([`summon hotkey open:${a}`, `summon hotkey open:${a}`, 'summon hotkey close']), 'summon-cycle', { a, b, c1, c2, c3, log: sl });
       check(c1.focus && c2.focus, 'panel-focus-hotkey', { opened: c1.focus, refocused: c2.focus });
       fakeState(a, 'idle'); fakeState(b, 'idle');
+      await sleep(400);
+
+      // ---- Task 28b: the tray (AUTO makes none: tray = what it would show) follows the pending count; the attn
+      // notification fires only while the island is hidden from the tray (AUTO counts it, never shows one) ----
+      const seen = () => ({ face: tray.face, tooltip: tray.tooltip, first: tray.menu[0]?.key });
+      const none0 = seen();
+      fakeState(a, 'attn'); await sleep(600);
+      const one = seen();
+      fakeState(a, 'idle'); await sleep(600);
+      const none = seen();
+      check(none0.face === 'normal' && one.face === 'count' && one.tooltip === 'Villagent · 1 pendiente' && none.face === 'normal' && none.tooltip === 'Villagent',
+        'tray-count', { before: none0, one, none });
+      const n0 = notified();
+      fakeState(b, 'attn'); await sleep(300);
+      const visible = notified() - n0;
+      fakeState(b, 'idle');
+      setHidden('tray', true); await sleep(300);
+      fakeState(a, 'attn'); await sleep(300);
+      const hidden = { count: notified() - n0, menu: seen().first, reasons: await js('__t.vis()') };
+      setHidden('tray', false); await sleep(300);
+      const shown = seen().first;
+      check(visible === 0 && hidden.count === 1 && hidden.menu === 'tray.show' && shown === 'tray.hide' && lines(T0).some((l) => l === `notify ${a}`),
+        'notify-only-when-hidden', { visible, hidden, shown });
+      // the faces for the visual gate: tray-<face>-<px>.png in the log dir (normal, 2 and 10 pending, muted)
+      for (const [n, muted, name] of [[0, false, 'normal'], [2, false, 'count2'], [10, false, 'count10'], [0, true, 'muted']]) {
+        const f = await js(`__t.trayFace(${n}, ${muted})`);
+        for (const [px, url] of Object.entries(f.images)) fs.writeFileSync(path.join(logDir, `tray-${name}-${px}.png`), nativeImage.createFromDataURL(url).toPNG());
+      }
+      fakeState(a, 'idle');
       for (const id of [a, b]) await js(`__t.close(${q(id)})`);
       await sleep(300);
     }
