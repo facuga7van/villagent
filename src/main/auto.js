@@ -29,7 +29,7 @@
 //     the window below, Task 30), the window is still not focusable, not on top, click-through: ex-style)
 //   + first-run (no aldea.json: one empty "Personal" group, the hint, the panel open: Task 26a), first-run-hint-gone (after __t.create)
 //   Phase 1 ends writing <logDir>/seed-phase2.json: its t1 (answered "say hi") active, t2, a claude with a fake
-//   sessionId, and the primary's place set to PLACE2 (a loose Grande island, a smaller panel).
+//   sessionId, and the primary's place set to PLACE2 (a loose Chica island, a smaller panel).
 //
 // Phase 2 (ALDEA_AUTO_PHASE=2, SAME ALDEA_LOGDIR as phase 1; main copies the seed in as aldea.json before boot):
 //   place-restored (Task 30, was bounds-primary: PLACE2 came back as saved, main applied its geometry, not the default's,
@@ -46,6 +46,7 @@
 //   scale), scene-transparent (a canvas corner has alpha 0 on the canvas itself and no hit; #scene is transparent, opaque
 //   --bg with a full geometry), scene-hit-mask (null where nothing is drawn, island on the ground, terminal on a villager;
 //   main's ignore 0|1 follows the pointer), scene-no-trails (a villager's old spot is alpha 0 once it walked away),
+//   town-whole-beside (Task 27a: at the default preset the town is whole, no crop or pan, and the panel is beside it),
 //   scene-tip-side (the tooltip above the head with the dock at the bottom, under the feet at the top).
 //   Task 30: capture-alpha (capturePage: the corner alpha 0, the open panel 255; flattened = KNOWN).
 //   Task 25: hit-map (click-through's answer: a clear point false, island ground, a villager and the title bar true),
@@ -159,13 +160,15 @@ const PHASE2 = process.env.ALDEA_AUTO_PHASE === '2';
 const SCENE = process.env.ALDEA_AUTO_PHASE === 'scene';
 const EN = process.env.ALDEA_AUTO_PHASE === 'en';
 const GEO = process.env.ALDEA_AUTO_PHASE === 'geo';
+const SHOTS = process.env.ALDEA_AUTO_PHASE === 'shots';
 const PERF = process.env.ALDEA_AUTO_PHASE === 'perf';
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: Facu's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
 // the primary's place phase 1 saves and phase 2 must get back (place-restored): x, y are work-area offsets
-const PLACE2 = { docked: false, x: 40, y: 40, preset: 'grande', panel: { w: 0.8, h: 0.6 } };
+// Chica: landscape Grande is the work area's full height (Task 27a), so a loose one can't sit at y 40
+const PLACE2 = { docked: false, x: 40, y: 40, preset: 'chica', panel: { w: 0.8, h: 0.6 } };
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
 export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden }) {
@@ -856,6 +859,13 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(near(box.scene, geo0.island) && i0.S === p0.S && i0.W === p0.w && i0.H === p0.h && i0.crop === p0.crop && i0.pan === p0.pan && Math.abs(box.canvas.x - box.scene.x) < 1 && Math.abs(box.canvas.y - box.scene.y) < 1
       && box.canvas.width <= box.scene.width + 0.5 && box.canvas.height <= box.scene.height + 0.5,
       'scene-island-box', { island: geo0.island, box, scene: i0, pickScale: p0 });
+    // Task 27a's presets: Facu's 4-group town sits whole (no crop, no pan) at the default preset, the panel beside it
+    // (landscape: next to the corner box; vertical: above the band), never over it
+    {
+      const i = geo0.island, p = geo0.panelMax, apart = i.x >= p.x + p.width || p.x >= i.x + i.width || i.y >= p.y + p.height || p.y >= i.y + i.height;
+      check(!geo0.over && apart && !i0.crop && !i0.pan && !i0.tiny, 'town-whole-beside',
+        { side: geo0.side, over: geo0.over, vertical: geo0.vertical, island: i, panelMax: p, S: i0.S, crop: i0.crop, pan: i0.pan, need: i0.need });
+    }
 
     // transparent around the island: a canvas corner is alpha 0 on the canvas itself, and not ours; window mode is opaque
     const c0 = { x: Math.ceil(box.canvas.x) + 1, y: Math.ceil(box.canvas.y) + 1 };
@@ -1023,14 +1033,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       };
       const activeMark = async () => rect(`.mark[data-id="${await active()}"]`);
       const shapes = (from) => lines(from).filter((l) => /^shape /.test(l)).map((l) => l.split(' ').length - 1); // rects per clip
-      // the panel over the island (overlay `over`) covers its side: these checks click the active villager with the panel
-      // open, so the active one is the villager farthest from the panel, the one a person can reach
-      if (geo0.over) {
-        const pr = geo0.panel, far = [];
-        for (let i = 0; i < ids.length; i++) { const p = await js(`__t.villager(${i})`); if (p) far.push([Math.abs(p.x - (pr.x + pr.width / 2)), i]); }
-        const [, i] = far.sort((x, y) => y[0] - x[0])[0];
-        if ((await active()) !== ids[i]) await goto(i + 1, ids[i]);
-      }
+      // these checks click the active villager with the panel open: at the default preset the panel is beside the island
+      // (Task 27a's corner boxes on landscape), never over it
+      if (geo0.over) throw new Error(`the default preset put the panel over the island: ${q(geo0)}`);
       if (clear) await move(clear);
       const a = await active();
 
@@ -1113,8 +1118,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
       // the keyboard is in xterm after a villager click (above: open), a mark click (a switch) and a menu cancel
       const afterVillager = await focusOk();
-      const other = ids[ids.indexOf(a) - 1] ?? ids[ids.indexOf(a) + 1]; // its neighbor, scrolled into the strip's view first
-      await js(`document.querySelector('.mark[data-id="${other}"]').scrollIntoView({ block: 'nearest', inline: 'nearest' })`); await sleep(100);
+      const other = ids[ids.indexOf(a) - 1] ?? ids[ids.indexOf(a) + 1]; // its neighbor (the panel beside the island is wide: every mark shows)
       s0 = Date.now();
       await click(await rect(`.mark[data-id="${other}"]`));
       const afterMark = { focus: await focusOk(), active: await active() };
@@ -1618,12 +1622,19 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const shown = await js(`[...document.querySelectorAll('.fgrip')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.dataset.edge)`);
       await shot('27b-frame', 'geo');
       const gripAt = (edge) => js(`(() => { const r = document.querySelector('.fgrip[data-edge=${edge}]').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+      // The window spans the real primary's work area while framing and forwards the REAL mouse's moves (forward: true):
+      // a person moving it over the screen steers a captured drag. So no pauses inside the drag, the plate is read right
+      // after the moves, and the last move is sent again just before the release (the drag stores its last move)
       const dragGrip = async (edge, dx, dy, name) => {
         const p = await gripAt(edge), b0 = (await js('__t.scene()')).bakes;
+        const to = (k) => ev({ type: 'mouseMove', x: p.x + (dx * k) / 6, y: p.y + (dy * k) / 6, button: 'left', modifiers: ['leftButtonDown'] });
         ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
-        for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: p.x + (dx * k) / 6, y: p.y + (dy * k) / 6, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(40); }
-        const during = { guide: await js(`getComputedStyle(document.getElementById('frame-guide')).display`), plate: await js(`document.getElementById('frame-plate').textContent`) };
+        for (let k = 1; k <= 6; k++) to(k);
+        const read = () => js(`({ guide: getComputedStyle(document.getElementById('frame-guide')).display, plate: document.getElementById('frame-plate').textContent })`);
+        let during = await read();
+        for (let i = 0; i < 25 && during.guide !== 'block'; i++) { await sleep(20); during = await read(); } // the moves land
         if (name) await shot(name, 'geo');
+        to(6);
         ev({ type: 'mouseUp', x: p.x + dx, y: p.y + dy, button: 'left', clickCount: 1 });
         await sleep(800);
         const sn = await fromMain();
@@ -1728,6 +1739,32 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- shots phase (ALDEA_AUTO_PHASE=shots, Task 27a's visual gate): Facu's town (sceneSeed) at each preset on the
+  // vertical and the landscape fake display, the panel open; shots-<orientation>-<preset>.png in the log dir. Plus
+  // shots-town-whole: at Normal the town is whole (no crop, no pan) and the panel beside it on both ----
+  async function phaseShots() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
+    const ds = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || GEO_DISPLAYS);
+    const pick = async (choice) => { menuQueue.push(choice); await js(`window.api.invoke('menu', { target: 'island', id: null })`); await sleep(600); };
+    const whole = [];
+    for (const d of ds.slice(0, 2)) {
+      const o = d.workArea.height > d.workArea.width ? 'vertical' : 'landscape';
+      await pick({ action: 'moveTo', value: d.id });
+      for (const p of ['chica', 'normal', 'grande', 'full']) {
+        await pick({ action: 'size', value: p });
+        await js('__t.panel(true)');
+        await sleep(1500); // the villagers walk to their new places
+        if (p === 'normal') { const g = await js('__t.geometry()'), i = await js('__t.scene()'); whole.push({ o, side: g.side, over: g.over, S: i.S, crop: i.crop, pan: i.pan, tiny: i.tiny }); }
+        await shot(`${o}-${p}`, 'shots');
+      }
+    }
+    check(whole.length === 2 && whole.every((x) => !x.over && !x.crop && !x.pan && !x.tiny), 'shots-town-whole', whole);
+    await pick({ action: 'resetPlace' });
+    completed = true;
+  }
+
   const watchdog = setTimeout(() => { check(false, 'watchdog', `still running after ${WATCHDOG_MS / 1000} s`); finish(); }, WATCHDOG_MS);
   let finished = false;
   async function finish() {
@@ -1756,7 +1793,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : PERF ? phasePerf : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : SHOTS ? phaseShots : PERF ? phasePerf : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

@@ -40,6 +40,8 @@ const EN = AUTO && process.env.ALDEA_AUTO_PHASE === 'en';
 const LANG_PIN = AUTO && !EN ? process.env.ALDEA_LANG || 'es' : null;
 // AUTO geometry phase: fixed fake displays unless ALDEA_FAKE_DISPLAY says otherwise (auto.js)
 const GEO = AUTO && process.env.ALDEA_AUTO_PHASE === 'geo';
+// AUTO shots phase (Task 27a's visual gate): the scene phase's town (Facu's 4 groups, 9 shells) on the geo phase's displays
+const SHOTS = AUTO && process.env.ALDEA_AUTO_PHASE === 'shots';
 // the villager's height in art px (overlay spec §5): the preset floor is computed with it
 const FIGURE_H = JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'assets', 'manifest.json'), 'utf8')).human.figureH;
 
@@ -652,9 +654,9 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null); // otherwise Ctrl+R reloads and Ctrl+W closes (spec 4.2)
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false)); // no camera, mic, notifications...
   if (PHASE2) fs.copyFileSync(path.join(LOGDIR, 'seed-phase2.json'), FILE); // missing = phase 1 didn't run with this ALDEA_LOGDIR
-  if (SCENE) save(FILE, sceneSeed());
+  if (SCENE || SHOTS) save(FILE, sceneSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
-  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (GEO ? GEO_DISPLAYS : ''));
+  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (GEO || SHOTS ? GEO_DISPLAYS : ''));
   if (fake) log(`fake-displays ${JSON.stringify(fake)}`);
   // the first run's group is named in the system language ('auto' = the default); then the saved setting wins
   // an invalid pin falls back like 'auto'
