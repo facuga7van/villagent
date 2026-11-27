@@ -2,11 +2,11 @@
 // beside their parent's workbench (free cells of the nav grid), and their walk in from the parent's door and back out.
 // No plate, no bubble, never their own click target: the scene draws them and hit() answers with their parent.
 import { CELL, route, smooth } from './village/nav.js';
-import { boxAt, hit, BODY, BENCH, FEET } from './village/geom.js';
+import { boxAt, hit, BODY, BENCH, FEET, MINI } from './village/geom.js';
 import { walkGrid } from './villagers.js';
 
 export const SHOW = 3; // at most 3 per villager; the rest is a "+N" beside the parent
-export const SPRITE = { dx: -8, dy: -11, w: 16, h: 11 }; // the small goblin around its feet (tools/mini-goblin.json: 16x11)
+export const SPRITE = MINI; // the small goblin around its feet (tools/mini-goblin.json: 16x11)
 // two apprentices' figures never touch: their 16x11 boxes 1 px apart at least, side by side or one row behind
 export const SPREAD = { x: SPRITE.w + 1, y: SPRITE.h + 1 };
 // feet offsets on a bench's side (x for d = +1; d = -1 mirrors it), every 2 px up to 64 px out and 26 px up or down,
@@ -34,7 +34,8 @@ function cellsFree(g, r) {
 //    ways) and every label (exact rects: the grid's margin on top of a 34 px body leaves no yard any room);
 //  - its figure drawn over nothing solid: no object with a footprint (fences, pens, props, buildings, trunks), no
 //    villager at its spot, no name;
-//  - its feet off `others` (the feet of whoever stands there now: villagers, the apprentices already placed).
+//  - its feet off `others` (the feet of whoever stands there now: villagers, the apprentices already placed);
+//  - its figure off `figs` (the figures of the villagers standing there now, its parent too: geom FIGURE boxes).
 export function field(L, size, g = walkGrid(L)) {
   if (!L?.island) return null;
   const spots = Object.values(L.walkAreas).flatMap((a) => a.spots ?? []), labels = L.labels ?? [];
@@ -45,9 +46,9 @@ export function field(L, size, g = walkGrid(L)) {
     return z ? { x: o.x - (z.w >> 1), y: o.y - (z.foot ?? z.h) - (o.lift ?? 0), w: z.w, h: z.h } : o.footprint;
   });
   const cover = [...art, ...spots.map((s) => boxAt(BODY, s.x, s.y)), ...labels];
-  const free = (p, others = []) => {
+  const free = (p, others = [], figs = []) => {
     const feet = boxAt(FEET, p.x, p.y), fig = boxAt(SPRITE, p.x, p.y);
-    return cellsFree(g, feet) && !busy.some((r) => hit(r, feet)) && !cover.some((r) => hit(r, fig)) && !others.some((r) => hit(r, feet));
+    return cellsFree(g, feet) && !busy.some((r) => hit(r, feet)) && !cover.some((r) => hit(r, fig)) && !others.some((r) => hit(r, feet)) && !figs.some((r) => hit(r, fig));
   };
   // bare(r, others): nothing solid, no bench, no name and none of `others` under r (where the scene may put the "+N")
   const benches = spots.map((s) => boxAt(BENCH[s.side] ?? BENCH.right, s.x, s.y));
@@ -56,17 +57,28 @@ export function field(L, size, g = walkGrid(L)) {
 }
 
 // a parent's apprentices (oldest first) seated beside the bench at `spot`: up to SHOW on free places, the rest (and any
-// that find no room) counted in its "+N" -> { seats: [{ a, p }], more }
-export function seat(list, spot, free, taken = []) {
-  const { shown } = crowd(list), at = slots(spot, free, shown.length, taken);
-  return { seats: at.map((p, i) => ({ a: shown[i], p })), more: list.length - at.length };
+// that find no room) counted in its "+N" -> { seats: [{ a, p }], more }. prev: id -> the place each one already has; it
+// keeps it while it is still free, beside this bench and apart from the others (a villager wandering by moves nobody)
+export function seat(list, spot, free, taken = [], prev = new Map()) {
+  const { shown } = crowd(list), kept = new Map(), mine = [];
+  for (const a of shown) {
+    const p = prev.get(a.id), d = spot.side === 'left' ? -1 : 1;
+    if (!p || !RING.some(([dx, dy]) => (p.x === spot.x + d * dx || p.x === spot.x - d * dx) && p.y === spot.y + dy)) continue;
+    const others = [...taken, ...mine];
+    if (others.every((q) => apartOf(q, p)) && free(p, others.map((q) => boxAt(FEET, q.x, q.y)))) { kept.set(a.id, p); mine.push(p); }
+  }
+  const fresh = slots(spot, free, shown.length - kept.size, [...taken, ...mine]);
+  const seats = [];
+  for (const a of shown) { const p = kept.get(a.id) ?? fresh.shift(); if (p) seats.push({ a, p }); }
+  return { seats, more: list.length - seats.length };
 }
+const apartOf = (q, p) => Math.abs(q.x - p.x) >= SPREAD.x || Math.abs(q.y - p.y) >= SPREAD.y;
 
 // up to n feet spots beside the bench at `spot` ({ x, y, side }), each free and SPREAD apart from the others and from `taken`;
 // with no room on the bench's side (the island's edge), the parent's other side
 export function slots(spot, free, n = SHOW, taken = []) {
   const d = spot.side === 'left' ? -1 : 1, out = [];
-  const apart = (p) => [...taken, ...out].every((q) => Math.abs(q.x - p.x) >= SPREAD.x || Math.abs(q.y - p.y) >= SPREAD.y);
+  const apart = (p) => [...taken, ...out].every((q) => apartOf(q, p));
   for (const side of [d, -d]) for (const [dx, dy] of RING) {
     if (out.length >= n || (side !== d && out.length)) break;
     const p = { x: spot.x + side * dx, y: spot.y + dy };

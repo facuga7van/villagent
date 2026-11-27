@@ -118,7 +118,7 @@ function still(w, v) {
     if (p) out.push(zone(feetAt(p)));
     if (b) out.push(zone(b));
   }
-  for (const r of w.crew ?? []) out.push(zone(r)); // Task 70: the apprentices' feet (the scene sets them)
+  for (const p of w.crew ?? []) out.push(zone(feetAt(p))); // Task 70: the apprentices' feet (the scene sets them: w.crew, their feet points)
   return out;
 }
 // is p free for v's feet: nobody's feet nor bench there
@@ -129,7 +129,7 @@ function clearAt(w, v, p) {
     const q = standing(w, o), b = benchOf(o);
     if ((q && hit(f, feetAt(q))) || (b && hit(f, b))) return false;
   }
-  return !(w.crew ?? []).some((r) => hit(f, r));
+  return !(w.crew ?? []).some((p) => hit(f, feetAt(p)));
 }
 // the idle ones standing on p (feet touching) move on
 function nudge(w, v, p) {

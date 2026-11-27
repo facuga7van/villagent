@@ -5,7 +5,7 @@ import { crowd, field, slots, seat, path, step, SHOW, SPRITE } from '../src/shar
 import { walkGrid } from '../src/shared/villagers.js';
 import { STAND } from '../src/shared/village/nav.js';
 import { CELL } from '../src/shared/village/nav.js';
-import { boxAt, hit, BODY, BENCH, FEET } from '../src/shared/village/geom.js';
+import { boxAt, hit, BODY, BENCH, FEET, FIGURE } from '../src/shared/village/geom.js';
 import { FACU, BOX, NAMES, windowLayout, sceneMeasure as measure } from './village/village.js';
 import { RULES } from '../src/shared/village/lint.js';
 import { BUILDINGS, PALETTE } from '../src/shared/palette.js';
@@ -136,4 +136,60 @@ test('Task 70: no two apprentice figures intersect (Facu, 8x3, a cramped bench),
   // a strip two figures wide: two side by side, 17 px or more apart
   const two = seat(five, spot, (p) => p.x >= 120 && p.x <= 154 && p.y === 102);
   assert.equal(two.seats.length, 2); apart(two.seats.map((x) => x.p), 'strip');
+});
+
+// the realism rule (lint V5): an apprentice's figure never covers a villager's. Their feet never shared ground, but a
+// villager standing a step below a seat (feet apart) had its figure drawn over the goblin. Now the scene hands field.free
+// the figures of whoever stands still (geom FIGURE) and of the parent at its bench (a parent with no spot: where it
+// stands), and no seat lands under one; V5 agrees
+test('Task 70: a seat never puts its figure over a standing villager or over its parent at the bench (lint V5)', () => {
+  const five = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id }));
+  const eight = Array.from({ length: 8 }, (_, i) => ({ id: `g${i}`, name: NAMES[i], color: PALETTE[i], building: BUILDINGS[i], order: i }));
+  const V5 = RULES.find((x) => x.id === 'V5');
+  for (const [w, L] of [['facu', town(TOWNS[0])], ['8x3', windowLayout(eight, Object.fromEntries(eight.map((g) => [g.id, 3])), BOX, 7)]]) {
+    const F = field(L, measure.size), spots = Object.values(L.walkAreas).flatMap((a) => a.spots);
+    // where the seats went with nobody about: a villager now stands a step below each (its feet clear of the goblin's)
+    const bare = [];
+    for (const s of spots) for (const { p } of seat(five, s, F.free, bare).seats) bare.push(p);
+    const people = bare.map((p) => ({ x: p.x, y: p.y + 12 }));
+    assert.ok(people.every((q, i) => !hit(boxAt(FEET, q.x, q.y), boxAt(FEET, bare[i].x, bare[i].y)) && hit(boxAt(FIGURE, q.x, q.y), boxAt(SPRITE, bare[i].x, bare[i].y))), `${w}: feet apart, figures over`);
+    const feet = people.map((q) => boxAt(FEET, q.x, q.y)), figs = people.map((q) => boxAt(FIGURE, q.x, q.y));
+    const taken = [];
+    let seated = 0;
+    for (const s of spots) {
+      const mine = [...figs, boxAt(FIGURE, s.x, s.y)];
+      for (const { p } of seat(five, s, (p, o) => F.free(p, [...o, ...feet], mine), taken).seats) { taken.push(p); seated++; }
+    }
+    assert.ok(seated >= 3, `${w}: ${seated} seated`);
+    for (const p of taken) for (const r of figs) assert.ok(!hit(boxAt(SPRITE, p.x, p.y), r), `${w}: ${p.x},${p.y} over a villager`);
+    // (these made-up villagers may stand over each other: only the apprentices' faults are this test's)
+    const mine = (crew) => V5.check({ ...L, crew, people }, measure, {}).filter((f) => f.msg.startsWith('the apprentice'));
+    assert.deepEqual(mine(taken), [], w);
+    assert.ok(mine(bare).length, `${w}: V5 sees the old seats`);
+  }
+  // a parent with no spot of its own works where it stands: its seats keep clear of its figure (the old ring started
+  // 12 px out, under its body)
+  const spot = { x: 100, y: 100, side: 'right' }, me = boxAt(FIGURE, spot.x, spot.y), open = () => true;
+  assert.ok(seat(five, spot, open).seats.some(({ p }) => hit(boxAt(SPRITE, p.x, p.y), me)), 'with no figures handed, the ring reaches under the parent');
+  const clear = seat(five, spot, (p) => !hit(boxAt(SPRITE, p.x, p.y), me)).seats;
+  assert.equal(clear.length, 3);
+  for (const { p } of clear) assert.ok(!hit(boxAt(SPRITE, p.x, p.y), me), `${p.x},${p.y} under its parent`);
+});
+
+// seats stay put: one an apprentice already has is kept while it is free (a villager wandering by moves nobody), and
+// given up only when someone now stands on it
+test('Task 70: an apprentice keeps its seat while it stays free; one taken moves it', () => {
+  const three = ['a', 'b', 'c'].map((id) => ({ id })), spot = { x: 100, y: 100, side: 'right' };
+  const first = seat(three, spot, () => true).seats, prev = new Map(first.map(({ a, p }) => [a.id, p]));
+  // b on a farther free place of the ring than slots() would pick now
+  prev.set('b', { x: 100 + 60, y: 100 + 24 });
+  const again = seat(three, spot, () => true, [], prev).seats;
+  assert.deepEqual(again.map(({ a, p }) => [a.id, p]), [['a', prev.get('a')], ['b', prev.get('b')], ['c', prev.get('c')]]);
+  // someone stands on a's seat now: a moves, b and c stay
+  const gone = prev.get('a'), next = seat(three, spot, (p) => !(p.x === gone.x && p.y === gone.y), [], prev).seats;
+  assert.notDeepEqual(next[0].p, gone);
+  assert.deepEqual([next[1].p, next[2].p], [prev.get('b'), prev.get('c')]);
+  // a place off this bench's ring (its parent moved) is not kept
+  const far = seat(three, spot, () => true, [], new Map([['a', { x: 400, y: 400 }]])).seats;
+  assert.notDeepEqual(far[0].p, { x: 400, y: 400 });
 });

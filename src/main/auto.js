@@ -52,8 +52,8 @@
 //   Task 30: capture-alpha (capturePage: the corner alpha 0, the open panel 255; flattened = KNOWN).
 //   Task 71: plates-on-ctrl (no plates; Ctrl held draws one per shown villager; up, blur and 3 s with no key hide them;
 //   the tooltip ends in "· Ctrl+n").
-//   Task 70: apprentices-5 (5 subagents: 3 walk in and stand, "+2", the hit on one is its parent, its own tooltip, a
-//   click switches to the parent), apprentices-leave (down to 1: the other 2 walk out and are gone).
+//   Task 70: apprentices-5 (5 subagents: 3 walk in and stand, "+2", none of their figures over another's or over a
+//   villager standing still, the hit on one is its parent, its own tooltip, a click switches to the parent), apprentices-leave (down to 1: the other 2 walk out and are gone).
 //   Task 25: hit-map (click-through's answer: a clear point false, island ground, a villager and the title bar true),
 //   drag-threshold (a 2 px press stays a click; 12 px starts main's drag, the mouse stays ours off our pixels, the drop
 //   over a villager doesn't switch to it, and with no fake cursor fed main stores nothing).
@@ -221,6 +221,7 @@ import * as menus from './menus.js';
 import * as win32 from './win32.js';
 import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0 } from './overlay.js';
 import { pickScale, floorScale } from '../shared/scale.js';
+import { boxAt, hit, FIGURE, MINI } from '../shared/village/geom.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
 
 // the terminals' folder: ALDEA_SANDBOX, else villagent-sandbox in the temp folder (not aldea-auto-*: every AUTO start deletes those)
@@ -1372,7 +1373,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await sleep(150);
       const walkingIn = mine(await crew()).filter((m) => m.walking).length;
       await waitFor(`__t.apprentices().crew.every((m) => !m.walking)`, 8000); await sleep(300);
-      const c5 = await crew(), m5 = mine(c5);
+      const c5 = await crew(), m5 = mine(c5), v5 = (await js('__t.villagers()')).filter((v) => v.home !== 'inside' && v.still);
       await sceneShot('apprentices-5');
       if ((await active()) === pid) await goto(2, ids[1]);
       const p = m5[0]?.at, h = p && (await js(`__t.hitAt(${p.x}, ${p.y})`));
@@ -1387,8 +1388,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       if (clear) await move(clear);
       // lint V4: no two of their 16x11 figures touch
       const overlap = c5.crew.filter((a, i) => c5.crew.slice(i + 1).some((b) => Math.abs(a.x - b.x) < 16 && Math.abs(a.y - b.y) < 11)).length;
-      check(walkingIn === 3 && c5.drawn === 3 && m5.length === 3 && c5.more[pid] === 2 && overlap === 0 && h?.kind === 'terminal' && h.id === pid && !!h.app && /^subagente: subagente \d$/.test(tipA ?? '') && clicked,
-        'apprentices-5', { walkingIn, drawn: c5.drawn, mine: m5.length, more: c5.more, overlap, hit: h, tip: tipA, clicked });
+      // lint V5: none of their figures over a villager's standing still (its parent at the bench included)
+      const overV = c5.crew.filter((m) => !m.leaving).flatMap((m) => v5.filter((v) => hit(boxAt(MINI, m.x, m.y), boxAt(FIGURE, v.x, v.y))).map((v) => `${m.id} over ${v.id}`));
+      check(walkingIn === 3 && c5.drawn === 3 && m5.length === 3 && c5.more[pid] === 2 && overlap === 0 && !overV.length && h?.kind === 'terminal' && h.id === pid && !!h.app && /^subagente: subagente \d$/.test(tipA ?? '') && clicked,
+        'apprentices-5', { walkingIn, drawn: c5.drawn, mine: m5.length, more: c5.more, overlap, overV, hit: h, tip: tipA, clicked });
       await js(`__t.fakeState(${q({ id: pid, kind: 'shell', state: 'working', tool: 'Agent', error: null, since: Date.now(), alive: true, apprentices: subs(1) })})`);
       await sleep(150);
       const c1 = await crew(), leaving = c1.crew.filter((m) => m.parent === pid && m.leaving).length;

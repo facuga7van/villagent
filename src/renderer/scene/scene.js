@@ -18,7 +18,7 @@ import STAMPS from '../../../assets/stamps.json' with { type: 'json' };
 import * as mask from '../../shared/mask.js';
 import * as B from '../../shared/villagers.js';
 import { markTitle, BANG_BUBBLE } from '../glyphs.js';
-import { BUBBLE, boxAt } from '../../shared/village/geom.js';
+import { BUBBLE, FEET, FIGURE, boxAt } from '../../shared/village/geom.js';
 import { label, numberOf } from '../../shared/order.js';
 import * as menu from '../menu.js';
 import * as sprites from './sprites.js';
@@ -443,19 +443,23 @@ function sync() {
 function planCrew(instant = false) {
   if (!M || !W) return;
   const { list, states } = M(), still = instant || frozenMotion(), t = now(), want = new Map(), taken = [];
-  // whoever stands now: an apprentice never takes a villager's feet (nor the other way: world.crew below)
-  const feet = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sx !== undefined).map((v) => ({ x: v.sx - 7, y: v.sy - 3, w: 14, h: 5 }));
-  const free = nav && ((p, others) => nav.free(p, [...others, ...feet]));
+  // whoever stands now: an apprentice never takes a villager's feet (nor the other way: world.crew below), and its figure
+  // never covers the figure of one standing still (its parent at the bench too); one walking by is the walk rules' job
+  const out = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sx !== undefined);
+  const feet = out.map((v) => boxAt(FEET, v.sx, v.sy)), figs = out.filter((v) => !v.path).map((v) => boxAt(FIGURE, v.sx, v.sy));
+  const prev = new Map([...crew.values()].filter((m) => !m.leaving && m.to).map((m) => [m.id, m.to]));
   more.clear();
   for (const x of list) {
     const a = states[x.id]?.apprentices, v = a?.length && world.V.get(x.id);
     if (!v || v.x === undefined) continue;
     const spot = world.zones.get(v.gid)?.spots[v.k] ?? { x: Math.round(v.x), y: Math.round(v.y), side: v.facing === 'left' ? 'left' : 'right' };
-    const { seats, more: n } = free ? crewOf.seat(a, spot, free, taken) : { seats: [], more: a.length };
+    // and where the parent works: its figure at its bench (a parent with no spot works where it stands)
+    const mine = [...figs, boxAt(FIGURE, spot.x, spot.y)], free = nav && ((p, others) => nav.free(p, [...others, ...feet], mine));
+    const { seats, more: n } = free ? crewOf.seat(a, spot, free, taken, prev) : { seats: [], more: a.length };
     for (const { a: s, p } of seats) { taken.push(p); want.set(s.id, { parent: x.id, desc: s.desc, to: p, bench: spot.x + (spot.side === 'left' ? -17 : 17), door: world.lots.get(v.gid)?.home ?? p }); }
     if (n) more.set(x.id, n); // no room beside its bench: fewer show, the "+N" grows
   }
-  world.crew = [...want.values()].map((w) => ({ x: w.to.x - 7, y: w.to.y - 3, w: 14, h: 5 })); // villagers.js: their feet block
+  world.crew = [...want.values()].map((w) => w.to); // villagers.js: their feet block, and nobody stops over their figures
   for (const m of crew.values()) if (!want.has(m.id) && !m.leaving) {
     if (still) crew.delete(m.id); else { m.leaving = true; walk(m, m.door); }
   }
@@ -864,7 +868,7 @@ export function sceneAt(cw, ch, d) {
     return url;
   } finally { snapping = false; }
 }
-export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking }));
+export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking, still: !v.path }));
 const town = () => (view && M ? view.town(M()) : null);
 export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), plates: platesDrawn,
   lanes: (L?.paths ?? []).filter((p) => p.id.startsWith('lane.')).length,   // the cross streets drawn (Facu's gate)
