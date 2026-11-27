@@ -1,0 +1,69 @@
+# Handoff: what Facu checks by hand
+
+AUTO never takes the real focus, never shows a real tray icon or notification and never covers the screen, so these checks need a person at the real desktop. Tick each one; anything that fails goes back as a task, anything accepted as a limit goes into the overlay spec §15.
+
+Run the installed build unless a line says otherwise.
+
+## Overlay on Facu's hardware (plan Task 31)
+
+- [ ] The vertical monitor at 125 %: the pixels of the island are sharp, and so is the terminal text.
+- [ ] Drag the island by its ground and by the title bar, fast and slow, across the main PC's three monitors (mixed DPI): the guide line shows within 24 px of a dock edge; a drop there docks and settles, elsewhere it stays loose; size and scale follow the new monitor on drop; clicks around the island reach the desktop.
+- [ ] Drag from the 100 % monitor to a 125 % one: the island is never cut mid-drag.
+- [ ] Start a drag and release the button outside the island (a fast flick): the drag ends there and the window doesn't stay glued to the cursor. Again with another app in the foreground.
+- [ ] Unplug a monitor, the island's one too: the island moves to one that is left, whole.
+- [ ] A real game in borderless fullscreen on the island's monitor hides the island within half a second; it comes back on Alt+Tab out and on quit, never taking the focus. Exclusive fullscreen (D3D) and an F11 browser video hide it too. The same game on ANOTHER monitor leaves it visible. A maximized window with the taskbar on auto-hide doesn't hide it.
+- [ ] FPS risk: PresentMon on that game, `PresentMode` with the island hidden over it vs. Villagent closed. "Composed: Flip" only with Villagent means the invisible topmost window costs. Note the in-game FPS both ways.
+- [ ] One hour of work reading one terminal on the island while typing in another app: no focus stolen, no click eaten.
+- [ ] Taskbar on auto-hide: the docked island still sits right and stays reachable.
+- [ ] Sleep and resume: the island, the panel and the terminals are back as they were.
+- [ ] Win+D, another virtual desktop and the Start menu over the island (overlay gate G14, never confirmed).
+- [ ] A terminal in `listo` turns `idle` when it is the active one AND the window gets the focus (spec §5 flow 3).
+
+## Shortcut, tray and notifications (Task 28)
+
+- [ ] Ctrl+Shift+Space from another app: with the panel closed it opens on the next terminal that needs you, with the keyboard in it; again while it's focused, it closes. A second launch does the same.
+- [ ] With another program holding Ctrl+Shift+Space, the island says "El atajo ... está en uso por otro programa" once at boot.
+- [ ] The tray icon at 100 / 125 / 150 %: crisp, no blur; the count and the muted x read. Its tooltip, and its right-click menu (Mostrar / Ocultar follows the island).
+- [ ] Ocultar from the island menu, then an attn: a toast (installed build) or the tray balloon (portable, or run from the code). Its click brings the island back on that terminal.
+
+## Settings (Task 33)
+
+- [ ] Window mode on a real GPU: the toggle in Opciones > General and in the tray turns the island into a normal opaque window (taskbar button, Alt+Tab, minimize) and back; nothing paints gray or black.
+- [ ] Hotkey capture with the real focus: Opciones > General > the shortcut row records a new combination, the new one works from another app, the old one no longer does. Ctrl+Alt+K (AltGr on a Spanish keyboard) is refused with its line, and AltGr itself never triggers anything while recording.
+- [ ] Focus rings: Tab and the arrow keys through every tab and row of Opciones show the 1 px ring on each control, and never on the title bar's ≡ and ×.
+- [ ] "Cerrar el panel al perder el foco" on: a click on another app closes the panel; opening and dismissing Villagent's own menus (island menu, tray menu) does not.
+- [ ] Opciones > Sonido, the volume slider: moving it with the keys plays the sample sound once, after the keys stop, not on every step.
+- [ ] Installed build: "Iniciar con Windows" on, sign out and back in: Villagent starts; off: it doesn't.
+- [ ] Installed build, Opciones > Acerca de: the update row goes through its states with a real release (looking, none, a new version, downloading with its %, ready, Reiniciar). Turning "Buscar actualizaciones" off stops the checks.
+- [ ] Portable build: no "Iniciar con Windows" (greyed with its note), no update toggle, and Acerca de shows "Ver versiones", which opens the releases page.
+
+## First run (Task 34)
+
+- [ ] On a machine or Windows account WITHOUT Claude Code: install Villagent; the panel opens by itself with the welcome card and "Falta Claude Code" in red.
+- [ ] "Guía de instalación" opens code.claude.com/docs/en/setup in the browser.
+- [ ] Install Claude Code (native installer) with Villagent still open: "Reintentar" turns it green with the version, no restart.
+- [ ] "Elegir carpeta" opens the first claude and the card is gone.
+- [ ] With only npm's `claude.cmd`: the orange "instalado con npm" state; run `claude install`, then "Reintentar" turns it green.
+- [ ] With 2+ monitors: a click on another one in the card's mini map moves the island there.
+- [ ] Each of the four tips shows once: the first terminal, the first "!", the first drag, and the first Ocultar from the island menu (its plate shows for 3 s BEFORE the island hides). A click ends a tip.
+- [ ] Opciones > Acerca de > "Volver a mostrarlos" brings the tips back.
+
+## Real work (Task 19)
+
+- [ ] Dead keys and accents on a Spanish keyboard (á, é, ñ, ü, ´ then a space, ^, `) reach the terminal as typed, in claude and in a shell.
+- [ ] IME: a Japanese or Chinese input method (Windows' own) composes and commits into the terminal; Win+. (emoji panel) and Win+H (dictation) type into it too.
+- [ ] Pasting an image into claude (Alt+V or Ctrl+V, whatever claude asks for) attaches it.
+- [ ] One hour of real work in Villagent as the daily terminal: nothing lost, no hang, the states always right.
+- [ ] 10 terminals at once (several groups, some claude, some shells): the island stays smooth, every state shows, Ctrl+1..9 and Ctrl+Shift+A (the next "!") work.
+- [ ] Both vertical-monitor sizes: 1080x1920 and 1440x2560, the island and the panel at each preset.
+- [ ] A clean-machine install (a fresh Windows account or VM): SmartScreen's "Más información" > "Ejecutar de todas formas", the welcome card, the first terminal, uninstall from Windows Settings > Apps.
+
+## Retiring Consomni
+
+Villagent and Consomni live side by side today: Villagent never touches `~/.claude/settings.json`, while Consomni's hooks there still start one `node` per event in every session. Once Villagent is the daily terminal:
+
+**Ask Facu first. Never run these steps on your own.**
+
+1. Open Consomni, Settings > HOOKS, and press "desinstalar hooks". It is Consomni's own uninstaller: it backs up `settings.json` to `~/.consomni/backups` first and removes only its own entries (and its status line, if it set one).
+2. Check that `~/.claude/settings.json` still has every other hook (godot-guard and the rest).
+3. Open a claude terminal in Villagent: the villager still follows it (Villagent's hooks come from its own `--settings` file).

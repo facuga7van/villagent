@@ -13,15 +13,20 @@
 - Each terminal is a real terminal (a Windows pseudo console) running `claude` or a shell. Villagent shows one at a time, in a panel that opens next to the island.
 - Each villager shows its terminal's state: working, needs you (a `!` when Claude asks for a permission or a question), done (`✓`), error, or asleep (exited, resumed when you open it).
 - Terminals are grouped by project; each group is a house in the village.
-- The island is transparent and lets clicks through around it. It hides by itself while another app is fullscreen on its monitor.
+- The island is transparent and lets clicks through around it. It hides by itself while another app is fullscreen on its monitor (Settings > Island can turn that off).
+- **Ctrl+Shift+Space** from any app opens the panel on the next terminal that needs you; press it again to close it. Change the combination in Settings > General.
+- The tray icon shows how many terminals need you, and a click on it does what the shortcut does. Its menu: Show or Hide the island, Mute, Settings, Window mode, Open the data folder and Quit, plus the update when there is one.
+- If the island shows up gray or black (some graphics drivers can't do transparency), turn on **Window mode (no transparency)** in Settings > General or in the tray menu: the island becomes a normal window.
 
-Windows 10 or 11 (64-bit) only. You need [Claude Code](https://docs.claude.com/en/docs/claude-code) installed, with `claude` on your `PATH`.
+Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/docs/en/overview) 2.1.78 or newer, the native build (`claude.exe` on your `PATH`). If you installed it with npm, run `claude install` once.
+
+The first time, the panel opens with a welcome card: it checks for Claude Code (when it's missing it links to the install guide, when it's npm-only or too old it says what to run, and Retry checks again without a restart), lets you pick the island's monitor when you have more than one and opens your first terminal.
 
 ## Install
 
 Download from [Releases](https://github.com/facuga7van/villagent/releases):
 
-- **Installer** (`Villagent-Setup-x.y.z.exe`): installs for your user only (no admin rights) and adds a Start-menu entry. It updates itself.
+- **Installer** (`Villagent-Setup-x.y.z.exe`): installs for your user only (no admin rights) and adds a Start-menu entry. It checks for new versions and offers them in the tray and in Settings > About; it can start with Windows (Settings > General).
 - **Portable** (`Villagent-x.y.z-portable.exe`): one file, nothing installed. It does not update itself and cannot start with Windows.
 
 **SmartScreen.** Villagent is not code-signed (a certificate costs money and this is a free project), so Windows shows *"Windows protected your PC"* the first times a new version is opened. Click **More info**, then **Run anyway**.
@@ -38,7 +43,7 @@ Uninstall it from Windows Settings > Apps. Your terminals and settings stay in `
 
 Villagent never edits your `~/.claude/settings.json`. For each Claude terminal it writes a small settings file in its own data folder and starts Claude with `claude --settings <that file>`. Claude Code adds those hooks to your own.
 
-- The hooks are Claude Code [`http` hooks](https://docs.claude.com/en/docs/claude-code/hooks) that post each event to a server Villagent runs on `127.0.0.1`, on a random port chosen at every launch. The events are `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `Notification`, `Stop` and `StopFailure`.
+- The hooks are Claude Code [`http` hooks](https://code.claude.com/docs/en/hooks) that post each event to a server Villagent runs on `127.0.0.1`, on a random port chosen at every launch. The events are `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `Notification`, `Stop`, `StopFailure`, `SubagentStart` and `SubagentStop` (subagents show up as apprentices next to their villager).
 - `SessionStart` only accepts command hooks, so that one is a `curl` call to the same local server (`curl` ships with Windows 10 and 11). It tells Villagent the session id, which is how a terminal resumes its conversation after a restart.
 - The server answers every hook at once with an empty reply: it never approves or denies anything and never slows Claude down. It only reads the event to move the villager. Requests from a web page are refused.
 
@@ -46,7 +51,7 @@ Nothing of this leaves your computer.
 
 ## Privacy
 
-The only network traffic Villagent makes is the update check: a read-only request to this repository's GitHub Releases, at start and every 4 hours. It sends no data about you or your work, and there is no telemetry. You can turn it off in Settings > About. The portable build never checks.
+The only network traffic Villagent makes is the update check: a read-only request to this repository's GitHub Releases, at start and every 4 hours. It sends no data about you or your work, and there is no telemetry. You can turn it off in Settings > About. The portable build never checks; its About tab has a See versions button that opens the releases page instead.
 
 ## The art is not in this repository
 
@@ -80,15 +85,20 @@ The source is public so the app can update itself from GitHub without a token. I
 - Cada terminal es una terminal real (una pseudoconsola de Windows) que corre `claude` o una shell. Villagent muestra una por vez, en un panel que se abre al lado de la isla.
 - Cada aldeano muestra el estado de su terminal: trabajando, necesita atención (un `!` cuando Claude pide un permiso o hace una pregunta), listo (`✓`), error o dormido (la terminal se cerró y se retoma al abrirla).
 - Las terminales se agrupan por proyecto; cada grupo es una casa de la aldea.
-- La isla es transparente y deja pasar los clics a su alrededor. Se oculta sola mientras otra aplicación está en pantalla completa en su monitor.
+- La isla es transparente y deja pasar los clics a su alrededor. Se oculta sola mientras otra aplicación está en pantalla completa en su monitor (se puede desactivar en Opciones > Isla).
+- **Ctrl+Shift+Space** desde cualquier aplicación abre el panel en la próxima terminal que necesita atención; otra vez lo cierra. La combinación se cambia en Opciones > General.
+- El ícono de la bandeja muestra cuántas terminales necesitan atención, y un clic en él hace lo mismo que el atajo. Su menú: Mostrar u Ocultar la isla, Silenciar, Opciones, Modo ventana, Abrir carpeta de datos y Salir, más la actualización cuando hay una.
+- Si la isla se ve gris o negra (algunos drivers de video no manejan la transparencia), activar **Modo ventana (sin transparencia)** en Opciones > General o en el menú de la bandeja: la isla pasa a ser una ventana normal.
 
-Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://docs.claude.com/en/docs/claude-code) instalado, con `claude` en el `PATH`.
+Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com/docs/en/overview) 2.1.78 o más nuevo, la versión nativa (`claude.exe` en el `PATH`). Si se instaló con npm, correr `claude install` una vez.
+
+La primera vez, el panel se abre con una tarjeta de bienvenida: busca Claude Code (si falta, enlaza la guía de instalación; si está instalado con npm o es viejo, dice qué correr; Reintentar vuelve a buscar sin reiniciar), permite elegir el monitor de la isla cuando hay más de uno y abre la primera terminal.
 
 ### Instalación
 
 Descarga desde [Releases](https://github.com/facuga7van/villagent/releases):
 
-- **Instalador** (`Villagent-Setup-x.y.z.exe`): se instala solo para el usuario actual (sin permisos de administrador) y agrega una entrada en el menú Inicio. Se actualiza solo.
+- **Instalador** (`Villagent-Setup-x.y.z.exe`): se instala solo para el usuario actual (sin permisos de administrador) y agrega una entrada en el menú Inicio. Busca versiones nuevas y las ofrece en la bandeja y en Opciones > Acerca de; puede iniciarse con Windows (Opciones > General).
 - **Portable** (`Villagent-x.y.z-portable.exe`): un solo archivo, no instala nada. No se actualiza solo ni puede iniciarse con Windows.
 
 **SmartScreen.** Villagent no está firmado (un certificado cuesta dinero y este es un proyecto gratuito), así que Windows muestra *"Windows protegió su PC"* las primeras veces que se abre una versión nueva. Para seguir: **Más información** y luego **Ejecutar de todas formas**.
@@ -105,7 +115,7 @@ Se desinstala desde Configuración de Windows > Aplicaciones. Las terminales y l
 
 Villagent nunca modifica `~/.claude/settings.json`. Para cada terminal de Claude escribe un pequeño archivo de configuración en su propia carpeta de datos e inicia Claude con `claude --settings <ese archivo>`. Claude Code suma esos hooks a los propios.
 
-- Son [hooks `http`](https://docs.claude.com/en/docs/claude-code/hooks) de Claude Code que envían cada evento a un servidor de Villagent en `127.0.0.1`, en un puerto al azar elegido en cada inicio. Los eventos son `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `Notification`, `Stop` y `StopFailure`.
+- Son [hooks `http`](https://code.claude.com/docs/en/hooks) de Claude Code que envían cada evento a un servidor de Villagent en `127.0.0.1`, en un puerto al azar elegido en cada inicio. Los eventos son `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `Notification`, `Stop`, `StopFailure`, `SubagentStart` y `SubagentStop` (los subagentes aparecen como aprendices junto a su aldeano).
 - `SessionStart` solo acepta hooks de comando, así que ese es una llamada a `curl` al mismo servidor local (`curl` viene con Windows 10 y 11). Le informa a Villagent el id de la sesión, que es lo que permite retomar la conversación después de reiniciar.
 - El servidor responde cada hook al instante con una respuesta vacía: nunca aprueba ni rechaza nada y nunca demora a Claude. Solo lee el evento para mover al aldeano. Los pedidos que vienen de una página web se rechazan.
 
@@ -113,7 +123,7 @@ Nada de esto sale de la computadora.
 
 ### Privacidad
 
-El único tráfico de red de Villagent es la búsqueda de actualizaciones: un pedido de solo lectura a las Releases de GitHub de este repositorio, al iniciar y cada 4 horas. No envía datos de la persona ni de su trabajo, y no hay telemetría. Se desactiva en Opciones > Acerca de. La versión portable nunca busca actualizaciones.
+El único tráfico de red de Villagent es la búsqueda de actualizaciones: un pedido de solo lectura a las Releases de GitHub de este repositorio, al iniciar y cada 4 horas. No envía datos de la persona ni de su trabajo, y no hay telemetría. Se desactiva en Opciones > Acerca de. La versión portable nunca busca actualizaciones; en su pestaña Acerca de, el botón Ver versiones abre la página de Releases.
 
 ### El arte no está en este repositorio
 
