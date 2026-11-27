@@ -17,9 +17,15 @@ const bottom = (r) => r.y + r.height, bottomX = (r) => r.x + r.width;
 
 export const key = (d) => String(d.id);
 
-// the smallest panel the town-fit rule (panelRect) may leave: 12 xterm rows (a cell is ~1.2 em of the font size) plus
-// the title bar, grip, strip and borders (32 art px, ~80 DIP at 125 %)
-export const termMin = (font = 14) => 12 * Math.ceil(font * 1.2) + 80;
+// the smallest panel the town-fit rule (panelRect) may leave: 12 whole xterm rows at font size `font` on a display at
+// scale `sf` (DIP = CSS px). xterm's row is the font's height (ascent + descent, whole CSS px; measured in Electron 45:
+// Cascadia Mono 12/14/18 -> 14/16/21, Consolas 14 -> 17; floor(1.171 f + 1) bounds both) rounded up to device px, and
+// its fit floors the box it gets. Around it: the frame, title bar, grip, strip and the terminal's two lines (34 --px,
+// layout.js) and the view's 4 px inset (app.css .term); +1 for layout rounding
+export function termMin(font = 14, sf = 1) {
+  const px = Math.max(1, Math.round(2 * sf)) / sf, row = Math.ceil(Math.floor(font * 1.171 + 1) * sf - 1e-9) / sf;
+  return Math.ceil(34 * px + 8 + Math.ceil(12 * row - 1e-9) - 1e-9) + 1;
+}
 
 // the taskbar side: top only when the top gap is the bigger one and more than 1 px; left, right or hidden -> bottom
 export function dock({ bounds: b, workArea: a }) {
@@ -27,7 +33,9 @@ export function dock({ bounds: b, workArea: a }) {
   return top > 1 && top > low ? 'top' : 'bottom';
 }
 
-export const defaultPlace = () => ({ docked: true, x: null, y: null, preset: 'normal', panel: { w: 1, h: 1 } });
+// panel = the panel's size beside or over a box preset, panelFull = over a full island (each kept apart: a resize in Normal
+// never turns off the full screen's town fit)
+export const defaultPlace = () => ({ docked: true, x: null, y: null, preset: 'normal', panel: { w: 1, h: 1 }, panelFull: { w: 1, h: 1 } });
 
 // where x null puts a box `width` wide, relative to the work area: the right corner on landscape, centered on vertical
 const nullX = (d, width) => (vertical(d) ? (d.workArea.width - width) / 2 : d.workArea.width - width);
@@ -89,7 +97,7 @@ export function reconcile(layout, displays, primaryId) {
   // found by id with no place of its own yet (a drop or "Mover a" onto it): the default
   const from = d && Object.hasOwn(places, layout.display) ? layout.display : Object.hasOwn(places, key(display)) ? key(display) : null;
   const def = defaultPlace(), got = from === null ? {} : places[from];
-  return { display, key: key(display), from, place: { ...def, ...got, panel: { ...def.panel, ...got.panel } } };
+  return { display, key: key(display), from, place: { ...def, ...got, panel: { ...def.panel, ...got.panel }, panelFull: { ...def.panelFull, ...got.panelFull } } };
 }
 
 // the panel: { rect, side, over }.

@@ -94,7 +94,7 @@ test('dock: the taskbar side; left, right or hidden -> bottom', () => {
 });
 
 test('defaultPlace: docked, centered, Normal, the biggest panel', () => {
-  assert.deepEqual(defaultPlace(L), { docked: true, x: null, y: null, preset: 'normal', panel: { w: 1, h: 1 } });
+  assert.deepEqual(defaultPlace(L), { docked: true, x: null, y: null, preset: 'normal', panel: { w: 1, h: 1 }, panelFull: { w: 1, h: 1 } });
   assert.equal(key(L), '2');
 });
 
@@ -216,9 +216,8 @@ test('panelRect: beside the island when a free side has 320, else over it (each 
 
 test('panelRect, full + vertical (Facu, 2026-11-27): the panel lowers so the town fits whole below it, never under termMin', () => {
   // the town's height in DIP at the floor scale S 2 on 125 % (overlay.geometry passes it)
-  const town = (minH, font) => ({ h: Math.ceil(minH * 2 / 1.25), min: termMin(font) });
+  const town = (minH, font = 14) => ({ h: Math.ceil(minH * 2 / 1.25), min: termMin(font, 1.25) });
   const full = at(V, 'full'), P = { w: 1, h: 1 };
-  assert.equal(termMin(14), 284); // 12 rows of 17 px + ~80 of title bar, grip and strip
   // Facu's 9 houses (cut need 421x432): 692 DIP of town, the panel 1488 - 692 = 796 (was the 70 %, 1042), at the top
   const nine = panelRect(V, full, P, town(432)).rect;
   assert.deepEqual(nine, { x: 0, y: 0, width: 864, height: 796 });
@@ -227,13 +226,38 @@ test('panelRect, full + vertical (Facu, 2026-11-27): the panel lowers so the tow
   // a small town leaves the 70 % as it was (never a bigger panel than before)
   assert.equal(panelRect(V, full, P, town(150)).rect.height, 1042);
   // a town too tall for even the smallest panel: the panel at its minimum (the town pans in what is left)
-  assert.equal(panelRect(V, full, P, town(900)).rect.height, 284);
-  assert.equal(panelRect(V, full, P, town(900, 20)).rect.height, termMin(20)); // the minimum follows the font
+  assert.equal(panelRect(V, full, P, town(900)).rect.height, termMin(14, 1.25));
+  assert.equal(panelRect(V, full, P, town(900, 20)).rect.height, termMin(20, 1.25)); // the minimum follows the font
   // a size the person chose (h < 1) stays theirs, the town or not
   assert.equal(panelRect(V, full, { w: 1, h: 0.5 }, town(432)).rect.height, panelRect(V, full, { w: 1, h: 0.5 }).rect.height);
   // top dock: mirrored, the lowered panel sits at the bottom and the town above it
   const VT = D(12, 864, 1536, 1.25, 'top'), vt = panelRect(VT, at(VT, 'full'), P, town(432));
   assert.deepEqual(vt, { rect: { x: 0, y: 48 + 1488 - 796, width: 864, height: 796 }, side: 'down', over: true });
+});
+
+test('termMin: 12 whole xterm rows at 100/125/150 % and fonts 12/14/18, Cascadia Mono or its Consolas fallback', () => {
+  // the font's height (ascent + descent, whole CSS px) as Chromium measures it in Electron 45 (xterm's CharSizeService:
+  // fontBoundingBoxAscent + fontBoundingBoxDescent): Cascadia Mono 8..32, Consolas 14 (Consolas' other sizes from its
+  // win metrics, ascent and descent each rounded: 1884 / 514 per 2048)
+  const cascadia = [9, 10, 11, 13, 14, 15, 16, 18, 19, 20, 21, 22, 24, 24, 25, 26, 28, 29, 30, 31, 33, 34, 35, 36, 38];
+  const consolas = (f) => Math.round(f * 1884 / 2048) + Math.round(f * 514 / 2048);
+  assert.equal(consolas(14), 17);
+  // xterm's math: a row is the font height rounded up to device px; the fit floors the .term box (the panel less the
+  // chrome: 34 --px and the 4 px inset) and divides
+  const rows = (panel, fontH, sf) => {
+    const px = Math.max(1, Math.round(2 * sf)) / sf, row = Math.ceil(fontH * sf) / sf;
+    return Math.floor(Math.floor(panel - 34 * px - 8) / row);
+  };
+  for (const sf of [1, 1.25, 1.5]) for (const font of [12, 14, 18]) {
+    const min = termMin(font, sf);
+    for (const [name, h] of [['cascadia', cascadia[font - 8]], ['consolas', consolas(font)]]) {
+      const n = rows(min, h, sf), msg = JSON.stringify({ sf, font, name, min, n });
+      assert.ok(n >= 12, msg); // never 11
+      assert.ok(n <= 13, msg); // and not a much bigger panel than needed
+    }
+  }
+  // every font size the settings allow (8..32), on Cascadia Mono's measured heights
+  for (const sf of [1, 1.25, 1.5]) for (let f = 8; f <= 32; f++) assert.ok(rows(termMin(f, sf), cascadia[f - 8], sf) >= 12, `${sf} ${f}`);
 });
 
 test('panelRect: the town-fit rule never touches landscape full or any non-full preset', () => {

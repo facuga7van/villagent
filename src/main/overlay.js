@@ -29,8 +29,8 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
   }
   // the town's height at the floor scale (DIP) and the smallest usable panel: a full vertical island's panel leaves it
   // room (panelRect); panelMax stays the 70 % (the grips size against it)
-  const town = { h: Math.ceil(need.minH * floorScale(d.scaleFactor, scale.figureH, scale.size) / d.scaleFactor), min: termMin(scale.font) };
-  const p = panelRect(d, island, r.place.panel, town), max = panelRect(d, island, { w: 1, h: 1 }).rect;
+  const town = { h: Math.ceil(need.minH * floorScale(d.scaleFactor, scale.figureH, scale.size) / d.scaleFactor), min: termMin(scale.font, d.scaleFactor) };
+  const p = panelRect(d, island, island.full ? r.place.panelFull : r.place.panel, town), max = panelRect(d, island, { w: 1, h: 1 }).rect;
   const want = framing ? { x: a.x, y: a.y, width: a.width, height: a.height } : windowRect(d, island, max).rect;
   const rel = (q) => ({ x: q.x - want.x, y: q.y - want.y, width: q.width, height: q.height });
   const presets = Object.fromEntries(SIZES.map((preset) => {
@@ -57,7 +57,7 @@ export const forRenderer = ({ r, want, ...g }) => g;
 // what setPlace stores: the whole place it was reconciled from, the change over it, and the display's bounds (so the
 // by-bounds fallback works). Never the bare partial: found by bounds, r.key has no place of its own yet
 export const placeFor = (r, partial) => ({
-  ...r.place, ...partial, panel: { ...r.place.panel, ...partial.panel }, bounds: { ...r.display.bounds },
+  ...r.place, ...partial, panel: { ...r.place.panel, ...partial.panel }, panelFull: { ...r.place.panelFull, ...partial.panelFull }, bounds: { ...r.display.bounds },
 });
 
 // a drag of the island (Task 25), at an absolute island rect: the display under it, THAT display's own place (or the

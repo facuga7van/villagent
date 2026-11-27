@@ -289,6 +289,17 @@ test('geometry: full vertical sends the lowered panel (the town fits below it), 
   assert.deepEqual(l(nine), l(NEED23));
 });
 
+test('geometry: the panel size per preset kind: a box resize never reaches full (auto-fit stays), a full one never the boxes', () => {
+  const ds = fakeDisplays(V2), nine = { minW: 421, minH: 432 };
+  const g = (place) => geometry(lay({ display: '1', places: { 1: place } }), ds, 1, nine, SC23).panel.height;
+  const auto = g({ preset: 'full' });
+  assert.equal(auto, 796);
+  assert.equal(g({ preset: 'full', panel: { w: 1, h: 0.5 } }), auto); // resized in Normal: full still fits the town
+  assert.equal(g({ preset: 'full', panelFull: { w: 1, h: 0.5 } }), 521); // resized in full: theirs (half the 70 %)
+  assert.equal(g({ preset: 'normal', panelFull: { w: 1, h: 0.5 } }), g({ preset: 'normal' }));
+  assert.ok(g({ preset: 'normal', panel: { w: 1, h: 0.5 } }) < g({ preset: 'normal' }));
+});
+
 test('geometry: the saved display wins over the primary; full = the work area, panel over it', () => {
   const ds = fakeDisplays(V2);
   const g = geometry(lay({ display: '2', places: { 2: { preset: 'full' } } }), ds, 1, NEED23, SC23);
@@ -333,7 +344,7 @@ test('dropPlace: the display under the island, that display\'s own place moved t
   const layout = lay({ display: '1', places: { 1: { docked: true, x: null, y: null, preset: 'grande', panel: { w: 1, h: 0.5 } } } });
   // past the bottom edge of 1: docked, its preset and panel kept, x where it was dropped
   assert.deepEqual(dropPlace(layout, ds, 1, isl(100, 1488 - 290)), {
-    key: '1', edge: 'bottom', place: { docked: true, x: 100, y: 1188, preset: 'grande', panel: { w: 1, h: 0.5 }, bounds: ds[0].bounds },
+    key: '1', edge: 'bottom', place: { docked: true, x: 100, y: 1188, preset: 'grande', panel: { w: 1, h: 0.5 }, panelFull: { w: 1, h: 1 }, bounds: ds[0].bounds },
   });
   // the middle of 2 (nothing saved there): the default place, loose, relative to 2's work area
   assert.deepEqual(dropPlace(layout, ds, 1, isl(864 + 500, 400)), {
@@ -344,9 +355,9 @@ test('dropPlace: the display under the island, that display\'s own place moved t
   assert.equal(top.edge, 'top'); assert.equal(top.place.docked, true); assert.equal(top.place.y, 0);
   // 2's own saved place comes along (each monitor keeps its own size)
   const both = lay({ display: '1', places: { ...layout.places, 2: { preset: 'chica', panel: { w: 0.4, h: 1 } } } });
-  assert.deepEqual(dropPlace(both, ds, 1, isl(864 + 10, 500)).place, { docked: false, x: 10, y: 452, preset: 'chica', panel: { w: 0.4, h: 1 }, bounds: ds[1].bounds });
+  assert.deepEqual(dropPlace(both, ds, 1, isl(864 + 10, 500)).place, { docked: false, x: 10, y: 452, preset: 'chica', panel: { w: 0.4, h: 1 }, panelFull: { w: 1, h: 1 }, bounds: ds[1].bounds });
   // a drop on no display: the nearest, clamped
-  assert.deepEqual(dropPlace(layout, ds, 1, isl(-900, -900)).place, { docked: false, x: 0, y: 0, preset: 'grande', panel: { w: 1, h: 0.5 }, bounds: ds[0].bounds });
+  assert.deepEqual(dropPlace(layout, ds, 1, isl(-900, -900)).place, { docked: false, x: 0, y: 0, preset: 'grande', panel: { w: 1, h: 0.5 }, panelFull: { w: 1, h: 1 }, bounds: ds[0].bounds });
 });
 
 test('shapeOf: the island grown by the tooltip margin on the side the tooltip and the settle draw (away from the dock), plus the panel while it is open; full = the window', () => {
@@ -391,9 +402,12 @@ test('placeFor: setPlace writes the whole place, never the bare partial, with th
   const r = reconcile(lay({ display: '99', places: { 99: saved } }), ds, 1);
   assert.equal(r.key, '2');
   assert.deepEqual(placeFor(r, { preset: 'chica', panel: { h: 0.4 }, bounds: { x: 1, y: 1, width: 1, height: 1 } }),
-    { docked: false, x: 10, y: 20, preset: 'chica', panel: { w: 0.5, h: 0.4 }, bounds: ds[1].bounds });
+    { docked: false, x: 10, y: 20, preset: 'chica', panel: { w: 0.5, h: 0.4 }, panelFull: { w: 1, h: 1 }, bounds: ds[1].bounds });
   const fresh = reconcile(lay(), ds, 1);
   assert.deepEqual(placeFor(fresh, {}), { ...defaultPlace(), bounds: ds[0].bounds });
+  // the full screen's slot merges apart from the boxes' one
+  assert.deepEqual(placeFor(r, { panelFull: { h: 0.6 } }).panelFull, { w: 1, h: 0.6 });
+  assert.deepEqual(placeFor(r, { panelFull: { h: 0.6 } }).panel, { w: 0.5, h: 0.7 });
 });
 
 test('setRect: setBounds read back, re-applied at most twice when Windows changes it; 1 px is the same', () => {

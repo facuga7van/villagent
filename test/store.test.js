@@ -87,6 +87,10 @@ test('setPlace merges a valid place into layout.places[key] and makes that displ
   assert.equal(d.layout.places['7'], p);
   setPlace(d, '2', { preset: 'full' });
   assert.equal(d.layout.display, '2'); assert.equal(d.layout.places['7'], p);
+  // the full screen's panel slot (panelFull) is validated and merged apart; a file from before it keeps panel as it was
+  assert.deepEqual(setPlace(d, '7', { panelFull: { h: 0.4, w: 'x' } }).panelFull, { h: 0.4 });
+  assert.deepEqual(d.layout.places['7'].panel, { w: 0.5, h: 1 });
+  assert.equal(setPlace(d, '3', { panelFull: 'big', panel: { h: 0.3 } }).panelFull, undefined);
 });
 
 test('setPlace drops every invalid field, never stores it', () => {

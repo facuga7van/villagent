@@ -1816,7 +1816,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const w3 = await lastWant(t0), e3 = await expected(need0), s3 = await fromMain();
     await sleep(200); // the 'geometry' event reaches the renderer
     const placed = s3.layout.places[String(ds[0].id)], rend3 = await js('__t.geometry()');
-    const want = { docked: true, x: null, y: null, preset: 'grande', panel: { w: 1, h: 0.5 }, bounds: ds[0].bounds };
+    const want = { docked: true, x: null, y: null, preset: 'grande', panel: { w: 1, h: 0.5 }, panelFull: { w: 1, h: 1 }, bounds: ds[0].bounds };
     // on the vertical the window already spans the work area: Grande changes the island and the panel, not the window
     check(isDeepStrictEqual(placed, want) && s3.layout.display === String(ds[0].id) && !!w3 && q(w3) === q(e3) && r?.island.height > island.height
       && q(r) === q(rend3) && q(r) === q(s3.geometry),
@@ -2261,7 +2261,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         await cap(`full-${o}-open`);
         // stream r (Facu, 2026-11-27): vertical, the panel lowers so the town fits whole below it (no pan), never under
         // the smallest usable panel; landscape keeps its column as it was (the biggest one, h 1)
-        const pmin = termMin((await fromMain()).ui.fontSize), inBox = open.town && open.box && near(clip(open.town, open.box), open.town);
+        const pmin = termMin((await fromMain()).ui.fontSize, gOpen.scaleFactor), inBox = open.town && open.box && near(clip(open.town, open.box), open.town);
         if (o === 'vertical') check(!open.pan && inBox && gOpen.panel.height >= pmin && gOpen.panel.height < gOpen.panelMax.height, 'full-fit-vertical', { panel: gOpen.panel, panelMax: gOpen.panelMax, pmin, open });
         else check(near(gOpen.panel, gOpen.panelMax), 'full-fit-landscape-same', { panel: gOpen.panel, panelMax: gOpen.panelMax });
         const seen = open.town && open.box && clip(open.town, open.box), bx = open.box;
@@ -2294,6 +2294,23 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         check(near(closed.box, island) && near(back.box, island) && back.S === closed.S && back.W === closed.W && back.H === closed.H && near(back.town, closed.town),
           `full-panel-back-${o}`, { island, closed, back });
         check(clicked && onPanel?.zone === 'panel' && sceneThere === null, `full-panel-click-${o}`, { target, clicked, onPanel, sceneThere });
+      }
+      // stream r: the panel's size per preset kind (vertical): a resize in Normal leaves full's town fit alone, a resize in
+      // full leaves Normal's size alone; both back to the biggest (h 1) after
+      if (vert) {
+        const ph = async () => (await js('__t.geometry()')).panel.height, size = (h) => js(`window.api.invoke('setPlace', { panel: { h: ${h} } })`);
+        await pick({ action: 'moveTo', value: vert.id });
+        await place({ preset: 'full' }); await js('__t.panel(true)'); await sleep(600);
+        const fullAuto = await ph();
+        await place({ preset: 'normal' }); const normal0 = await ph();
+        await size(0.5); await sleep(600); const normalHalf = await ph();
+        await place({ preset: 'full' }); const fullAfter = await ph();
+        await size(0.5); await sleep(600); const fullHalf = await ph();
+        await place({ preset: 'normal' }); const normalAfter = await ph();
+        await size(1); await place({ preset: 'full' }); await size(1); await sleep(600); const fullBack = await ph();
+        const r = { fullAuto, normal0, normalHalf, fullAfter, fullHalf, normalAfter, fullBack };
+        check(normalHalf < normal0 && fullAfter === fullAuto && fullHalf !== fullAuto && normalAfter === normalHalf && fullBack === fullAuto, 'panel-per-kind', r);
+        await js('__t.panel(false)'); await sleep(600);
       }
       await place({ docked: true, x: null, preset: 'normal' });
     }
@@ -2339,13 +2356,22 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await pick({ action: 'size', value: 'full' });
       await js('__t.panel(true)'); await sleep(1500);
       await cap('8x3-vertical-full-open');
-      const pmin = termMin((await fromMain()).ui.fontSize), g = await js('__t.geometry()'), f = await info();
+      const g = await js('__t.geometry()'), pmin = termMin((await fromMain()).ui.fontSize, g.scaleFactor), f = await info();
       facts['8x3-vertical-full'] = { ...f, panel: g.panel, panelMax: g.panelMax, pmin };
       check(g.panel.height >= pmin && g.panel.height <= g.panelMax.height, 'full-fit-8x3', facts['8x3-vertical-full']);
       await js(`window.api.send('need', { minW: ${f.need?.w ?? 600}, minH: 2000 })`); await sleep(1500);
       const gt = await js('__t.geometry()'), ft = await info(), rows = (await js('__t.fit()'))?.rows ?? 0;
       await cap('tall-vertical-full-open');
-      check(gt.panel.height === pmin && rows >= 12 && ft.pan, 'full-fit-tall-min', { panel: gt.panel, pmin, rows, pan: ft.pan });
+      // the minimum holds 12 whole rows at fonts 12 and 18 too (the real xterm on this screen's scale), then back to 14
+      const font0 = (await fromMain()).ui.fontSize, byFont = {};
+      for (const font of [12, 18, font0]) {
+        await js(`__t.setUi({ fontSize: ${font} })`); await sleep(1200);
+        const h = (await js('__t.geometry()')).panel.height;
+        byFont[font] = { h, min: termMin(font, gt.scaleFactor), rows: (await js('__t.fit()'))?.rows ?? 0 };
+      }
+      const dpr = await js('devicePixelRatio');
+      check(gt.panel.height === pmin && rows >= 12 && ft.pan && Object.values(byFont).every((x) => x.h === x.min && x.rows >= 12),
+        'full-fit-tall-min', { panel: gt.panel, pmin, rows, pan: ft.pan, byFont, dpr, sf: gt.scaleFactor });
     }
     const need24 = (await js('__t.scene()')).need;
     png('8x3-town', await js(`__t.sceneAt(${2 * need24.w}, ${2 * need24.h}, 1)`));

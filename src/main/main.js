@@ -184,7 +184,10 @@ function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => 
 // the renderer's only way to change a place (presets, custom size, panel size): the whole place goes to r.key
 function placeIpc(partial) {
   if (!partial || typeof partial !== 'object' || Array.isArray(partial)) return { error: tr('err.badPlace') };
-  const { r } = computeGeometry();
+  const { r, full } = computeGeometry();
+  // the renderer's panel size goes to the slot of the island it lands on: over a full one, panelFull
+  const toFull = Object.hasOwn(partial, 'preset') ? partial.preset === 'full' && !data.layout.collapsed : full;
+  if (toFull && partial.panel) { const { panel, ...rest } = partial; partial = { ...rest, panelFull: panel }; }
   setPlace(data, r.key, placeFor(r, partial));
   saveNow();
   applyGeometry();

@@ -87,10 +87,12 @@ export function setPlace(data, key, place) {
   for (const [k, v] of Object.entries(place)) {
     if (Object.hasOwn(PLACE, k) && PLACE[k](v)) out[k] = k === 'bounds' ? { x: v.x, y: v.y, width: v.width, height: v.height } : v;
   }
-  if (place.panel && typeof place.panel === 'object') {
-    const panel = { ...out.panel };
-    for (const k of ['w', 'h']) if (frac(place.panel[k])) panel[k] = place.panel[k];
-    if (Object.keys(panel).length) out.panel = panel;
+  // panel: beside or over a box preset (a file from before panelFull keeps its size there); panelFull: over a full island
+  for (const slot of ['panel', 'panelFull']) {
+    if (!place[slot] || typeof place[slot] !== 'object') continue;
+    const panel = { ...out[slot] };
+    for (const k of ['w', 'h']) if (frac(place[slot][k])) panel[k] = place[slot][k];
+    if (Object.keys(panel).length) out[slot] = panel;
   }
   places[key] = out;
   data.layout.display = key;
