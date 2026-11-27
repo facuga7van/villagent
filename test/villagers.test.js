@@ -401,3 +401,54 @@ test('shift: the same town moved in its box carries everyone with it, mid-walk t
     if (b.path) assert.deepEqual(v.path.map((p) => [p.x, p.y]), b.path.map((p) => [p.x + 16, p.y - 8]));
   }
 });
+
+// the gate's 12-house town (8 groups, Personal 12, the rest 3): every group's region shares the well's plaza, so its
+// villagers meet there. The feet alone let one stop in front of another's body; now no villager standing idle has its
+// figure (geom FIGURE, 17x22) over anyone standing still, or over an apprentice, for more than a passing step (moving),
+// and never with reduced motion (it is placed at once). Lint V5 agrees on the people standing still
+test('idle villagers keep their figures apart round the well plaza (12 houses + 8 groups, moving and reduced motion)', async () => {
+  const { NAMES } = await import('./village/village.js');
+  const { BUILDINGS, PALETTE } = await import('../src/shared/palette.js');
+  const { RULES } = await import('../src/shared/village/lint.js');
+  const { mulberry32 } = await import('../src/shared/wander.js');
+  const { FIGURE, MINI } = await import('../src/shared/village/geom.js');
+  const V5 = RULES.find((r) => r.id === 'V5');
+  const eight = Array.from({ length: 8 }, (_, i) => ({ id: `g${i}`, name: NAMES[i], color: PALETTE[i], building: BUILDINGS[i], order: i }));
+  const n = Object.fromEntries(eight.map((g, i) => [g.id, i === 0 ? 12 : 3]));
+  const all = eight.flatMap((g) => Array.from({ length: n[g.id] }, (_, k) => ({ id: `${g.id}.t${k}`, group: g.id })));
+  const STATES = ['idle', 'idle', 'idle', 'idle', 'working', 'attn', 'dormido'];
+  for (const seed of [7, 11]) {
+    const L = windowLayout(eight, n, BOX, seed), well = L.objects.find((o) => /^prop\.well/.test(o.name));
+    assert.ok(well, `seed ${seed}: a well`);
+    assert.ok(eight.every((g) => contains(L.walkAreas[g.id].rects, { x: well.x, y: well.y - 24 })), `seed ${seed}: the plaza is in every region`);
+    for (const frozen of [false, true]) {
+      const e = { ...env, frozen }, W = B.world(), rng = mulberry32(seed), states = Object.fromEntries(all.map((x) => [x.id, { state: 'idle' }]));
+      B.useLayout(W, L);
+      W.crew = [{ x: well.x - 40, y: well.y + 30 }]; // an apprentice seated on the plaza's edge
+      B.sync(W, all, states, 0, e);
+      const runs = new Map();
+      let longest = 0, worst = '';
+      for (let t = 0, k = 0; t < 240; t += 0.1, k++) {
+        if (rng() < 0.05) { const x = all[Math.floor(rng() * all.length)]; states[x.id] = { state: STATES[Math.floor(rng() * STATES.length)], tool: 'Edit' }; B.sync(W, all, states, t, e); }
+        B.update(W, 0.1, 0.1, t, e);
+        const S = [...W.V.values()].filter((v) => !v.home && !v.path), now = new Set();
+        for (const a of S.filter((v) => v.st === 'idle')) {
+          const f = boxAt(FIGURE, a.sx, a.sy);
+          for (const [key, r] of [...S.filter((b) => b !== a).map((b) => [`${a.id} over ${b.id} (${b.st})`, boxAt(FIGURE, b.sx, b.sy)]), [`${a.id} over the apprentice`, boxAt(MINI, W.crew[0].x, W.crew[0].y)]]) {
+            if (!hit(f, r)) continue;
+            now.add(key); runs.set(key, (runs.get(key) ?? 0) + 1);
+            if (runs.get(key) > longest) { longest = runs.get(key); worst = `${key} at ${t.toFixed(1)} s`; }
+          }
+        }
+        for (const key of [...runs.keys()]) if (!now.has(key)) runs.delete(key);
+        if (k % 100 === 0) {
+          const people = S.filter((v) => v.st === 'idle').map((v) => ({ x: Math.round(v.sx), y: Math.round(v.sy) }));
+          assert.deepEqual(V5.check({ ...L, people }, measure, {}), [], `seed ${seed} frozen ${frozen} at ${t.toFixed(1)} s`);
+        }
+      }
+      assert.ok(longest <= (frozen ? 0 : 5), `seed ${seed} frozen ${frozen}: ${worst}, ${(longest / 10).toFixed(1)} s`);
+      const near = [...W.V.values()].filter((v) => !v.home && Math.hypot(v.sx - well.x, v.sy - well.y) < 40);
+      assert.ok(near.length <= 5, `seed ${seed} frozen ${frozen}: ${near.length} round the well`);
+    }
+  }
+});

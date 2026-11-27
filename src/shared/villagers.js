@@ -10,7 +10,7 @@
 // straight when clear(), else it is routed too. Before each step, if the feet would touch another's, it waits that step;
 // the higher id gives up after 0.6 s and replans with the other as a blocker, the lower one keeps its route.
 import { nearest, mulberry32 } from './wander.js';
-import { boxAt, hit, BUBBLE, BODY, FEET, BENCH } from './village/geom.js';
+import { boxAt, hit, BUBBLE, BODY, FEET, BENCH, FIGURE, MINI } from './village/geom.js';
 import { contains } from './village/regions.js';
 import { inside as onIsland } from './village/island.js';
 import * as nav from './village/nav.js';
@@ -101,6 +101,8 @@ function cands(w, gid, k) {
 // ---- who stands where
 const talks = (st) => st === 'attn' || st === 'listo' || st === 'error';
 const feetAt = (p) => boxAt(FEET, p.x, p.y);
+export const figAt = (p) => boxAt(FIGURE, p.x, p.y);
+const crewFigs = (w) => (w.crew ?? []).map((p) => boxAt(MINI, p.x, p.y));   // Task 70: the apprentices the scene seated (w.crew: their feet points)
 // where o's feet are for the others: a sleeper on its sleep spot, nobody while inside its house
 function standing(w, o) {
   if (o.home === 'inside') return null;
@@ -118,7 +120,7 @@ function still(w, v) {
     if (p) out.push(zone(feetAt(p)));
     if (b) out.push(zone(b));
   }
-  for (const p of w.crew ?? []) out.push(zone(feetAt(p))); // Task 70: the apprentices' feet (the scene sets them: w.crew, their feet points)
+  for (const p of w.crew ?? []) out.push(zone(feetAt(p))); // Task 70: the apprentices' feet (the scene sets them)
   return out;
 }
 // is p free for v's feet: nobody's feet nor bench there
@@ -245,8 +247,8 @@ function arrive(w, v, t) {
 }
 
 // ---- where villagers appear and stop
-// a free cell of gid's region, near p when given (else drawn), its feet clear of everyone
-function snap(w, gid, rng, p) {
+// a free cell of gid's region, near p when given (else drawn), its figure clear of everyone but `self`
+function snap(w, gid, rng, p, self) {
   const z = w.zones.get(gid), lot = w.lots.get(gid), mid = (r) => ({ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) });
   let C = [];
   for (const q of [...(lot?.buildings?.length ? [lot.home] : []), ...z.spots, ...z.rects.map(mid)]) {   // the walkable part of its region
@@ -256,7 +258,10 @@ function snap(w, gid, rng, p) {
   // ponytail: a region with no free cell at all (squeezed between footprints): its plain points, where it can only stand
   if (!C.length) C = z.rects.flatMap((r) => Array.from({ length: Math.ceil((r.w - 2) / 4) * Math.ceil((r.h - 2) / 4) }, (_, i) => ({ x: r.x + 1 + 4 * (i % Math.ceil((r.w - 2) / 4)), y: r.y + 1 + 4 * Math.floor(i / Math.ceil((r.w - 2) / 4)) })));
   if (!C.length) { const q = nearest(z.rects, p ?? z.rects[0]); return { x: q.x, y: q.y }; }
-  const ok = (q) => [...w.V.values()].every((o) => { const s = standing(w, o); return !s || !hit(feetAt(q), feetAt(s)); });
+  // no figure over anyone standing (or about to: a walker's target), nor over an apprentice (geom FIGURE: feet alone let two
+  // figures stand one in front of the other)
+  const taken = [...[...w.V.values()].flatMap((o) => { const s = o !== self && standing(w, o); return s ? [figAt(s), ...(o.path ? [figAt({ x: o.tx, y: o.ty })] : [])] : []; }), ...crewFigs(w)];
+  const ok = (q) => { const f = figAt(q); return !taken.some((r) => hit(f, r)); };
   if (p) {
     let best = null, bd = Infinity;
     for (const q of C) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd && ok(q)) { bd = d; best = q; } }
@@ -271,7 +276,7 @@ function pickWander(w, v, avoid) {
   if (k < 0) return null;
   const C = cands(w, v.gid, k);
   if (!C.list.length) return null;
-  const ok = (p) => !avoid.some((a) => a.id !== v.id && Math.hypot(a.x - p.x, a.y - p.y) < (a.r ?? 18));
+  const ok = (p) => !crowds(avoid, v, p);
   for (let i = 0; i < 16; i++) {
     const ang = v.rng() * 2 * Math.PI, d = SPEED * (1 + v.rng()), c = nav.cellAt(w.g, v.x + Math.cos(ang) * d, v.y + Math.sin(ang) * d);
     const p = i < 8 ? (c >= 0 && C.mask[c] ? centerOf(w.g, c) : null) : centerOf(w.g, C.list[Math.floor(v.rng() * C.list.length)]);
@@ -279,18 +284,25 @@ function pickWander(w, v, avoid) {
   }
   return null;
 }
-// who a wanderer must not stop near: the busy ones (and their benches), the sleepers (28 px: a sleeper hidden from a
-// click), where the other wanderers are headed
+// what a wanderer's figure (geom FIGURE) must not stop over: the figures of the busy ones (where they stand and where
+// they are headed) and their benches, the sleepers (and 28 px round them: a sleeper hidden from a click), the other idle
+// ones (where they stand, or where they are headed), the apprentices. Entries: { id, box } or { id, x, y, r, box }
 function avoidList(w) {
   const a = [];
   for (const o of w.V.values()) {
     if (o.home) continue;
-    if (o.st === 'dormido') { const s = sleepAt(w, o); if (s) a.push({ x: s.x, y: s.y, id: o.id, r: 28 }); }
-    else if (o.st !== 'idle') { a.push({ x: o.x, y: o.y, id: o.id }); const b = benchOf(o); if (b) a.push({ x: b.x + (b.w >> 1), y: b.y + b.h - 2, id: o.id }); }
-    else a.push({ x: o.tx, y: o.ty, id: o.id });
+    if (o.st === 'dormido') { const s = sleepAt(w, o); if (s) a.push({ x: s.x, y: s.y, id: o.id, r: 28, box: figAt(s) }); }
+    else if (o.st !== 'idle') {
+      a.push({ id: o.id, box: figAt(o) });
+      if (o.path) a.push({ id: o.id, box: figAt({ x: o.tx, y: o.ty }) });
+      const b = benchOf(o); if (b) a.push({ id: o.id, box: b });
+    } else a.push({ id: o.id, box: figAt(o.path ? { x: o.tx, y: o.ty } : o) });
   }
+  for (const box of crewFigs(w)) a.push({ id: null, box });
   return a;
 }
+// would v's figure at p stand over (or a sleeper's 28 px round) any of `avoid` but its own?
+const crowds = (avoid, v, p) => { const f = figAt(p); return avoid.some((a) => a.id !== v.id && ((a.r && Math.hypot(a.x - p.x, a.y - p.y) < a.r) || hit(f, a.box))); };
 
 // Task 68: a closed terminal's villager walks into its house first (v.gone), then it is deleted (arrive); at once when
 // it is already inside, with reduced motion, with no house or no way there. GONE_S: one that never gets there goes anyway
@@ -347,7 +359,7 @@ export function sync(w, list, states, t, env) {
       w.ev++;
     }
     v.k = k; // its spot: the k-th of its group (a terminal that moves keeps its id; its order may change)
-    if (v.gid !== x.group) { v.gid = x.group; stop(v); const p = snap(w, x.group, v.rng, v); Object.assign(v, { x: p.x, y: p.y, tx: p.x, ty: p.y, home: null }); w.ev++; }
+    if (v.gid !== x.group) { v.gid = x.group; stop(v); const p = snap(w, x.group, v.rng, v, v); Object.assign(v, { x: p.x, y: p.y, tx: p.x, ty: p.y, home: null }); w.ev++; }
     const tool = st === 'working' ? s.tool ?? null : null;
     if (st !== v.st) transition(w, v, v.st, st, t, z, env);
     if (st === 'working' && tool !== v.tool) { v.propAt = t; v.bench = undefined; v.benchAsk = null; w.ev++; } // a new tool: its bench is asked for again
@@ -369,13 +381,14 @@ export function relocate(w, oldL, newL, env) {
     if (!z || !z.rects.length) continue;
     // off the new island, or boxed in with no way to its door (the town shifted under it): moved, the one jump allowed
     const standingUp = v.home !== 'inside' && !(v.st === 'dormido' && !v.home);
-    if (!onIsland(w.island, { x: Math.floor(v.x), y: Math.floor(v.y), w: 1, h: 1 }) || (standingUp && boxed(w, v))) { const p = snap(w, v.gid, v.rng, v); Object.assign(v, { x: p.x, y: p.y }); }
+    if (!onIsland(w.island, { x: Math.floor(v.x), y: Math.floor(v.y), w: 1, h: 1 }) || (standingUp && boxed(w, v))) { const p = snap(w, v.gid, v.rng, v, v); Object.assign(v, { x: p.x, y: p.y }); }
     const lot = w.lots.get(v.gid);
     if (v.home === 'going' && lot) { go(w, v, homeOf(w, v), 'home'); continue; }
     if (v.home || v.st === 'dormido') continue; // sleepers lie on their lot's spots (place() reads them every frame)
     const s = v.st !== 'idle' ? spotOf(w, v, z) : null, o = a.get(v.gid) ?? { x: 0, y: 0 }, n = b.get(v.gid) ?? o;
     let p = s ? { x: s.x, y: s.y } : { x: n.x + (v.x - o.x), y: n.y + (v.y - o.y) };
-    if (!s && v.st === 'idle' && !(contains(z.rects, p) && w.g.cost[nav.cellAt(w.g, p.x, p.y)] > 0)) p = snap(w, v.gid, v.rng, p);   // a cell it can stand and wander from
+    // a cell it can stand and wander from; reduced motion: also off everyone's figure (it never walks off to make room)
+    if (!s && v.st === 'idle' && (!(contains(z.rects, p) && w.g.cost[nav.cellAt(w.g, p.x, p.y)] > 0) || (env.frozen && over(w, v, p)))) p = snap(w, v.gid, v.rng, p, v);
     else if (!s && !contains(z.rects, p)) p = nearest(z.rects, p);
     if (!s && v.st !== 'idle') p = freeSpot(w, v, z) ?? p; // a stopped one without a spot looks for a free place again
     if (env.frozen) { stop(v); Object.assign(v, { x: p.x, y: p.y, tx: p.x, ty: p.y }); continue; }
@@ -386,6 +399,8 @@ export function relocate(w, oldL, newL, env) {
   place(w, env);
 }
 
+// would v's figure at p cover someone else's standing figure, or an apprentice?
+const over = (w, v, p) => { const f = figAt(p); return [...w.V.values()].some((o) => { if (o === v) return false; const s = standing(w, o); return s && hit(f, figAt(s)); }) || crewFigs(w).some((r) => hit(f, r)); };
 export function transition(w, v, from, to, t, z, env) {
   Object.assign(v, { st: to, stAt: t, vari: null, bench: undefined, benchAsk: null });
   w.ev++;
@@ -404,7 +419,7 @@ export function transition(w, v, from, to, t, z, env) {
     const was = v.home;
     stop(v);
     if (was === 'going') { v.home = null; if (to !== 'idle') settle(w, v, z, env); return; }   // not home yet: it turns round where it is
-    if (env.frozen) { const p = snap(w, v.gid, v.rng, (lot && homeOf(w, v)) ?? v); Object.assign(v, { x: p.x, y: p.y, tx: p.x, ty: p.y, home: null }); return; }
+    if (env.frozen) { const p = snap(w, v.gid, v.rng, (lot && homeOf(w, v)) ?? v, v); Object.assign(v, { x: p.x, y: p.y, tx: p.x, ty: p.y, home: null }); return; }
     Object.assign(v, { home: 'inside', insideUntil: t }, lot && { x: homeOf(w, v).x, y: homeOf(w, v).y });
     return;
   }
@@ -416,7 +431,9 @@ function comeOut(w, v, t, z, env) {
   if (p && !clearAt(w, v, p)) { nudge(w, v, p); v.insideUntil = t + 0.5; return; }
   v.home = null; w.ev++;
   if (v.st === 'dormido') return;
-  Object.assign(v, { x: p.x, y: p.y, tx: p.x, ty: p.y });
+  // reduced motion: an idle one never walks off its door, so it stands at once on the nearest free place
+  const q = env.frozen && v.st === 'idle' ? snap(w, v.gid, v.rng, p, v) : p;
+  Object.assign(v, { x: q.x, y: q.y, tx: q.x, ty: q.y });
   if (v.st === 'idle') v.wait = 0; else settle(w, v, z, env);
 }
 
@@ -544,10 +561,17 @@ export function update(w, dtMove, dtWait, t, env) {
       continue;
     }
     if (v.st === 'working' && !v.home && !v.want && v.bench === undefined) bench(w, v, z, t);
-    if (v.st !== 'idle' || v.home || v.want || env.frozen) continue;
+    if (v.st !== 'idle' || v.home || v.want) continue;
     avoid ??= avoidList(w);
-    // one standing where a sleeper just lay down moves on now
-    if (v.wait > 0 && avoid.some((p) => p.r && p.id !== v.id && Math.hypot(p.x - v.x, p.y - v.y) < p.r)) v.wait = 0;
+    // reduced motion: an idle one never walks, so one someone now stands over (a sleeper lay down by it, a worker
+    // stopped) is placed at once on the nearest free place
+    if (env.frozen) {
+      if (crowds(avoid, v, v)) { const p = snap(w, v.gid, v.rng, v, v); if (p.x !== v.x || p.y !== v.y) { Object.assign(v, { x: p.x, y: p.y, tx: p.x, ty: p.y }); avoid = null; w.ev++; } }
+      continue;
+    }
+    // one standing where a sleeper just lay down, or over anyone's figure (one stopped in front of it, a bench pulled out,
+    // an apprentice seated), moves on now
+    if (v.wait > 0 && crowds(avoid, v, v)) v.wait = 0;
     v.wait -= Math.max(0, dtWait);
     if (v.wait > 0) continue;
     const p = pickWander(w, v, avoid);
