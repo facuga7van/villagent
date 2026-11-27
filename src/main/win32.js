@@ -54,7 +54,7 @@ export const className = (hwnd) => text(u?.GetClassNameW, hwnd);
 export const title = (hwnd) => text(u?.GetWindowTextW, hwnd);
 const GWL_STYLE = -16, WS_CAPTION = 0x00c00000, MONITOR_NEAREST = 2, DWMWA_CLOAKED = 14;
 
-// what fullscreen.isFullscreen(p, p.ours) needs (Forgeline's IsFullscreen reads, in its order). Throws when the reads
+// what fullscreen.isFullscreen(p, p.ours) needs (the reference game's IsFullscreen reads, in its order). Throws when the reads
 // aren't there: the watcher stops for good on a throw
 export function probe(ourHwnd) {
   if (!probeOk) throw new Error(`fullscreen probe unavailable: ${available ? probeError : loadError}`);
@@ -98,7 +98,7 @@ export const leftButtonDown = () => !available || (u.GetAsyncKeyState(u.GetSyste
 export const setForeground = (hwnd) => available && !!hwnd && !!u.SetForegroundWindow(hwnd);
 export const exStyle = (hwnd) => (available ? u.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) : null);
 
-// TOOLWINDOW keeps a window out of Alt+Tab; APPWINDOW would force it back in (Forgeline's EnforceStyle)
+// TOOLWINDOW keeps a window out of Alt+Tab; APPWINDOW would force it back in (the reference game's EnforceStyle)
 export const toolStyle = (ex, on) => (on ? (ex | WS_EX_TOOLWINDOW) & ~WS_EX_APPWINDOW : (ex & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW);
 
 export function setToolWindow(hwnd, on) {

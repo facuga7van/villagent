@@ -1,4 +1,4 @@
-// Where the island and the panel go on a display (overlay spec §4, §5, §7). Port of Forgeline's ScreenPlacement +
+// Where the island and the panel go on a display (overlay spec §4, §5, §7). Port of the reference game's ScreenPlacement +
 // StripConfig.fit_preset. Pure: a display is { id, bounds, workArea, scaleFactor }, rects are { x, y, width, height }
 // in DIP. A place (saved per display, store.setPlace) = { docked, x, y, preset, w, h, panel: { w, h }, bounds }:
 // x, y = the island's top-left relative to the work area (null = centered / on the dock edge), w, h = fractions of the
@@ -7,7 +7,7 @@
 import { floorScale } from '../shared/scale.js';
 
 export const SIZES = ['chica', 'normal', 'grande', 'full'];
-// vertical: full-width bands; landscape: near-square boxes docked in a corner (Facu, 2026-11-27: a town needs height)
+// vertical: full-width bands; landscape: near-square boxes docked in a corner (the author, 2026-11-27: a town needs height)
 const PRESET = { chica: { v: [1, 0.30], l: [0.32, 0.60] }, normal: { v: [1, 0.48], l: [0.45, 0.85] }, grande: { v: [1, 0.55], l: [0.60, 1] } };
 const MAGNET = 24, GAP = 8, ROOM = 320, PANEL_MIN = 160, STRIP = 28;
 

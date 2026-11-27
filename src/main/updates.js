@@ -1,4 +1,4 @@
-// Updates from the project's PUBLIC GitHub Releases (plan Task 35; a port of Consomni's src/main/updates.ts).
+// Updates from the project's PUBLIC GitHub Releases (plan Task 35; a port of the reference terminal app's src/main/updates.ts).
 //
 // NETWORK RULE (the only network traffic Villagent makes; Task 36 puts it in the README):
 //   - read-only: one GET to api.github.com for the release list, then electron-updater fetches latest.yml and the
@@ -8,7 +8,7 @@
 //     can't replace itself: its Acerca de row links to the releases page instead).
 //
 // Why the release list and not GitHub's "Latest" pointer: GitHub dates that pointer by the release COMMIT, so after a
-// few releases in a row it can point at an older one and the app climbs one version at a time (Consomni's bug). We
+// few releases in a row it can point at an older one and the app climbs one version at a time (the reference terminal app's bug). We
 // pick the highest semver ourselves and pin electron-updater to that release with a generic provider. If the list
 // can't be read, nothing is pinned: the default github provider (app-update.yml) still works (fail open).
 // ALDEA_UPDATE_FEED=<url> replaces all of that with a fixed generic feed (a local test server).

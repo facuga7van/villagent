@@ -1,4 +1,4 @@
-// Ambient life (src/shared/village/ambient.js, plan Task 51): every ambient thing is a timer event on Facu's real town.
+// Ambient life (src/shared/village/ambient.js, plan Task 51): every ambient thing is a timer event on the author's real town.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, ambient, rectOf, FPS, SMOKE_FPS } from '../../src/shared/village/ambient.js';
@@ -22,7 +22,7 @@ function run(secs, e, fn = () => {}) {
 test('nothing is on for a group with nobody working; its chimney smokes and its forge burns while someone does', () => {
   const off = ambient(setup(L, measure, 7), 5, env()).state;
   assert.ok(off.actors.filter((a) => a.kind === 'smoke' || a.kind === 'fire').every((a) => !a.on));
-  assert.ok(off.actors.some((a) => a.kind === 'smoke') && off.actors.some((a) => a.kind === 'fire'), 'Facu has a chimney and a forge');
+  assert.ok(off.actors.some((a) => a.kind === 'smoke') && off.actors.some((a) => a.kind === 'fire'), 'the author has a chimney and a forge');
   const smokeGroup = off.actors.find((a) => a.kind === 'smoke').group;
   const on = ambient(setup(L, measure, 7), 5, env({ working: (g) => g === smokeGroup })).state;
   for (const a of on.actors.filter((q) => q.kind === 'smoke' || q.kind === 'fire')) assert.equal(a.on, a.group === smokeGroup, `${a.kind} ${a.group}`);

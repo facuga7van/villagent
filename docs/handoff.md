@@ -1,10 +1,10 @@
-# Handoff: what Facu checks by hand
+# Handoff: what the author checks by hand
 
 AUTO never takes the real focus, never shows a real tray icon or notification and never covers the screen, so these checks need a person at the real desktop. Tick each one; anything that fails goes back as a task, anything accepted as a limit goes into the overlay spec §15.
 
 Run the installed build unless a line says otherwise.
 
-## Overlay on Facu's hardware (plan Task 31)
+## Overlay on the author's hardware (plan Task 31)
 
 - [ ] The vertical monitor at 125 %: the pixels of the island are sharp, and so is the terminal text.
 - [ ] Drag the island by its ground and by the title bar, fast and slow, across the main PC's three monitors (mixed DPI): the guide line shows within 24 px of a dock edge; a drop there docks and settles, elsewhere it stays loose; size and scale follow the new monitor on drop; clicks around the island reach the desktop.
@@ -58,12 +58,12 @@ Run the installed build unless a line says otherwise.
 - [ ] Both vertical-monitor sizes: 1080x1920 and 1440x2560, the island and the panel at each preset.
 - [ ] A clean-machine install (a fresh Windows account or VM): SmartScreen's "Más información" > "Ejecutar de todas formas", the welcome card, the first terminal, uninstall from Windows Settings > Apps.
 
-## Retiring Consomni
+## Retiring the reference terminal app
 
-Villagent and Consomni live side by side today: Villagent never touches `~/.claude/settings.json`, while Consomni's hooks there still start one `node` per event in every session. Once Villagent is the daily terminal:
+Villagent and the reference terminal app live side by side today: Villagent never touches `~/.claude/settings.json`, while the reference terminal app's hooks there still start one `node` per event in every session. Once Villagent is the daily terminal:
 
-**Ask Facu first. Never run these steps on your own.**
+**Ask the author first. Never run these steps on your own.**
 
-1. Open Consomni, Settings > HOOKS, and press "desinstalar hooks". It is Consomni's own uninstaller: it backs up `settings.json` to `~/.consomni/backups` first and removes only its own entries (and its status line, if it set one).
-2. Check that `~/.claude/settings.json` still has every other hook (godot-guard and the rest).
+1. Open the reference terminal app, Settings > HOOKS, and press "desinstalar hooks". It is the reference terminal app's own uninstaller: it backs up `settings.json` to `~/.<other-app>/backups` first and removes only its own entries (and its status line, if it set one).
+2. Check that `~/.claude/settings.json` still has every other hook (global-guard and the rest).
 3. Open a claude terminal in Villagent: the villager still follows it (Villagent's hooks come from its own `--settings` file).

@@ -207,7 +207,7 @@ test('hull with a seed: some bottom steps become plateaus (more grass only, neve
   assert.deepEqual(hull(rs, 10, 7), ragged);
 });
 
-// Task 68 follow-up: one landmass. A V bitten into the bottom (the cut of Facu's town had 6 cells) is filled down to NOTCH,
+// Task 68 follow-up: one landmass. A V bitten into the bottom (the cut of the author's town had 6 cells) is filled down to NOTCH,
 // adding grass only; the ragged edge (1-2 cell steps and dips) stays
 test('fill: a deep notch is filled to NOTCH cells, grass only; a shallow dip and the slopes at the ends stay', () => {
   const v = [0, 0, 1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, 1, 1, 1], f = fill(v);

@@ -4,9 +4,9 @@ import { ordered, numberOf, label, nextNeedsYou, cycle } from '../src/shared/ord
 
 const groups = [{ id: 'g2', order: 1 }, { id: 'g1', order: 0 }];
 const terms = [
-  { id: 'a', group: 'g2', order: 0, cwd: 'D:\\code\\colmena' },
-  { id: 'b', group: 'g1', order: 1, cwd: 'D:\\code\\primatech\\' },
-  { id: 'c', group: 'g1', order: 0, cwd: 'D:/code/primatech' },
+  { id: 'a', group: 'g2', order: 0, cwd: 'C:\\work\\colmena' },
+  { id: 'b', group: 'g1', order: 1, cwd: 'C:\\work\\demo\\' },
+  { id: 'c', group: 'g1', order: 0, cwd: 'C:/work/demo' },
   { id: 'd', group: 'gone', order: 0, cwd: 'D:\\x', label: 'manual' },
 ];
 test('ordered by group order then terminal order, orphans last', () => {
@@ -20,8 +20,8 @@ test('numberOf 1-based, null after 9', () => {
 });
 test('label: manual, basename, dedupe suffix', () => {
   const list = ordered(groups, terms);
-  assert.equal(label(list[0], list), 'primatech');
-  assert.equal(label(list[1], list), 'primatech 2');
+  assert.equal(label(list[0], list), 'demo');
+  assert.equal(label(list[1], list), 'demo 2');
   assert.equal(label(list[2], list), 'colmena');
   assert.equal(label(list[3], list), 'manual');
 });
@@ -42,8 +42,8 @@ test('cycle skips dormido and wraps', () => {
   assert.equal(cycle([{ id: 'a' }], { a: { state: 'idle' } }, null, 1), 'a');
 });
 test('label: manual label equal to derived name takes the first slot', () => {
-  const l = [{ id: 'm', cwd: 'D:\\x', label: 'primatech' }, { id: 'p', cwd: 'D:\\code\\primatech' }];
-  assert.equal(label(l[1], l), 'primatech 2');
+  const l = [{ id: 'm', cwd: 'D:\\x', label: 'demo' }, { id: 'p', cwd: 'C:\\work\\demo' }];
+  assert.equal(label(l[1], l), 'demo 2');
 });
 test('label tolerates a missing cwd', () => {
   assert.equal(label({ id: 'z', cwd: null }, [{ id: 'z', cwd: null }]), '');

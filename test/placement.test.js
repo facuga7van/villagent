@@ -20,7 +20,7 @@ const logical = (d, b) => pickScale({ boxW: b.width, boxH: b.height, scaleFactor
 const inside = (r, a) => r.x >= a.x && r.y >= a.y && r.x + r.width <= a.x + a.width && r.y + r.height <= a.y + a.height;
 const rect = (r) => ({ x: r.x, y: r.y, width: r.width, height: r.height });
 
-test("Normal on the vertical 1080x1920 @125 % is 48 % tall: Facu's 9-house town fits whole at S 2", () => {
+test("Normal on the vertical 1080x1920 @125 % is 48 % tall: the author's 9-house town fits whole at S 2", () => {
   const b = at(V, 'normal');
   assert.deepEqual(rect(b), { x: 0, y: 774, width: 864, height: 714 });
   assert.deepEqual(logical(V, b), { S: 3, w: 360, h: 297 });
@@ -28,7 +28,7 @@ test("Normal on the vertical 1080x1920 @125 % is 48 % tall: Facu's 9-house town 
   assert.deepEqual(pickScale({ boxW: b.width, boxH: b.height, scaleFactor: 1.25, figureH: 18, size: 'normal', need: { minW: 421, minH: 432 } }), { S: 2, w: 540, h: 446 });
 });
 
-test("landscape presets are near-square boxes in the bottom-right corner; Facu's 9-house town fits Normal at S 2", () => {
+test("landscape presets are near-square boxes in the bottom-right corner; the author's 9-house town fits Normal at S 2", () => {
   // organic town decision (2026-11-27): Normal = 45 % x 85 % of the work area, against the right corner
   assert.deepEqual(rect(at(L, 'normal', NONE)), { x: 1056, y: 155, width: 864, height: 877 });
   assert.deepEqual(logical(L, at(L, 'normal')), { S: 2, w: 432, h: 438 });

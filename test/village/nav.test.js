@@ -23,7 +23,7 @@ test('grid: footprints, fences, trunks, soil, the well, a notch and off the hull
   const s = L.decals.find((d) => d.name.startsWith('decal.soil'));
   assert.equal(at(g, s.x + 8, s.y + 6), 0, 'soil');
   const sil = L.ground.island, n = sil.bottom.findIndex((b, c) => b > 0 && c > 0 && c < sil.cols - 1 && sil.bottom[c - 1] === 0);
-  assert.ok(n > 0, 'Facu has a notch');
+  assert.ok(n > 0, 'the author has a notch');
   assert.equal(at(g, sil.x0 + 16 * n + 8, sil.yb - 8), 0, 'notch');
   assert.equal(cellAt(g, sil.x0 - 20, sil.yb - 40), -1, 'off the grid');
   assert.equal(at(g, sil.x0 + 2, sil.yb - 40), 0, 'the edge, inside the grid');
@@ -128,7 +128,7 @@ test('smooth: every segment is clear; a route along an L-shaped road around a ho
   assert.equal(s.length, 3, JSON.stringify(s));
   assert.deepEqual(s[0], r[0]); assert.deepEqual(s.at(-1), r.at(-1));
   for (let i = 1; i < s.length; i++) assert.ok(clear(g, s[i - 1], s[i]));
-  // on Facu's village, smoothed routes stay clear and never get longer than the raw ones
+  // on the author's village, smoothed routes stay clear and never get longer than the raw ones
   const f = grid(facu), R = reachable(f, { x: 40, y: 150 }), cells = [...R.keys()].filter((i) => R[i]), rng = rngFor(1, 'smooth');
   for (let k = 0; k < 40; k++) {
     const a = center(f, cells[Math.floor(rng() * cells.length)]), b = center(f, cells[Math.floor(rng() * cells.length)]);
@@ -146,10 +146,10 @@ test('withBlockers: a copy with the dynamic layer, the base grid untouched', () 
   assert.equal(route(h, { x: 20, y: 62 }, { x: 120, y: 62 }).some((p) => hit({ x: p.x, y: p.y, w: 1, h: 1 }, grow({ x: 60, y: 60, w: 14, h: 5 }, FEET))), false);
 });
 
-// Task 67's golden of Facu's town doesn't exist yet: the benchmark runs on today's generator at its largest box
+// Task 67's golden of the author's town doesn't exist yet: the benchmark runs on today's generator at its largest box
 // (1024 x 640: 256 x 160 = 40960 cells, ~4x the ~11000 of the town the spec measures), so the budget holds with room.
 // ponytail: re-point it at Task 67's golden when it lands
-test('cost: route across Facu\'s village under 2 ms on average over 200 random pairs', () => {
+test('cost: route across the author\'s village under 2 ms on average over 200 random pairs', () => {
   for (const [w, h] of [[360, 326], [1024, 640]]) {
     const L = village(FACU.groups, FACU.counts, w, h, 7), g = grid(L), st = L.paths.find((p) => p.id === 'street.W');
     const R = reachable(g, { x: st.x + 30, y: st.y + 8 }), cells = [...R.keys()].filter((i) => R[i]), rng = rngFor(7, 'bench', w);

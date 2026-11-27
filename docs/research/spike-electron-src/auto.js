@@ -119,7 +119,7 @@ module.exports = (win, log, dir) => {
       fs.writeFileSync(path.join(dir, 'dump-06-resize.txt'), [small, '=====', big, '=====', back].join('\n'));
       res('resize-dups', { before: dBefore.length, small: dupLines(small), big: dupLines(big), back: dupLines(back), resizes: logSince(t0).filter((l) => / resize /.test(l)).length });
 
-      // 6/7. t2: permission prompt -> attn latency, global godot-guard hook, hidden terminal keeps receiving
+      // 6/7. t2: permission prompt -> attn latency, global global-guard hook, hidden terminal keeps receiving
       press('2', ['control']); await sleep(600);
       res('ctrl2-switch', (await js('__t.active()')) === 't2');
       t0 = Date.now(); await type('use the Bash tool to run exactly this command: echo hi > hi.txt'); press('Enter');
@@ -131,10 +131,10 @@ module.exports = (win, log, dir) => {
       res('attn-latency', { ptyPromptVisible: pp - t0, permissionRequest: pr - t0, attnState: at - t0, notification: nt ? nt - t0 : null, permReqMinusPrompt: pr - pp, notifMinusPrompt: nt ? nt - pp : null });
       t0 = Date.now(); press('Enter');
       res('after-approve', { postTool: !!(await waitLog(/hook t2 PostToolUse/, t0, 30000)), stop: !!(await waitLog(/hook t2 Stop/, t0, 90000)) });
-      t0 = Date.now(); await type('use the Bash tool to run exactly this command: echo godot_v4 --scenario x'); press('Enter');
+      t0 = Date.now(); await type('use the Bash tool to run exactly this command: echo guarded_word --scenario x'); press('Enter');
       await waitLog(/hook t2 Stop/, t0, 120000); await sleep(1000);
-      res('global-godot-guard', { blocked: /Bloqueado/.test(await dump('t2')), ourPreToolUse: logSince(t0).some((l) => /hook t2 PreToolUse Bash/.test(l)), ourPermissionRequest: logSince(t0).some((l) => /hook t2 PermissionRequest/.test(l)) });
-      await save('t2', '07-godot-guard'); await shot('06-godot-guard');
+      res('global-global-guard', { blocked: /Bloqueado/.test(await dump('t2')), ourPreToolUse: logSince(t0).some((l) => /hook t2 PreToolUse Bash/.test(l)), ourPermissionRequest: logSince(t0).some((l) => /hook t2 PermissionRequest/.test(l)) });
+      await save('t2', '07-global-guard'); await shot('06-global-guard');
 
       const t1Before = await dump('t1');
       t0 = Date.now(); await type('print the numbers 1 to 40, one per line, nothing else, no tools'); press('Enter');

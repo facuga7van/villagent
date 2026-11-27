@@ -8,7 +8,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 body { user-select: none; cursor: default; }
 
 /* ---- the panel (overlay spec §7): main's geometry.panel (layout.js sets the variables), opaque on the transparent page.
-   The title bar is ALWAYS the top row, whatever the dock (Facu's UX call, 26c review): only the strip moves to stay on
+   The title bar is ALWAYS the top row, whatever the dock (the author's UX call, 26c review): only the strip moves to stay on
    the island's side, and the grip is the far edge (the inner one over the island). side (data-side) = where it sits:
    'up' grip, title bar, terminal, strip; 'down' title bar, strip, terminal, grip; over: the grip on the island's inside.
    Closed = visibility: hidden, never display: none (xterm must measure; opening is no reflow) ---- */

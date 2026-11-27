@@ -1,14 +1,14 @@
 # Aldea: el pueblo orgánico (diseño, 2026-11-27)
 
-Estado: **aprobado por Facu (2026-11-27).** En apaisado, el Normal es una caja casi cuadrada contra una esquina de abajo (§7). Reemplaza el núcleo de ubicación de `2026-11-25-village-generator-design.md` (lotes en columnas sobre una calle, perfiles hondo y bajo, escalones de tamaño). Todo lo demás de ese documento sigue en pie: invariantes, edificios, marcadores, vida ambiente, hora y estaciones.
+Estado: **aprobado por el autor (2026-11-27).** En apaisado, el Normal es una caja casi cuadrada contra una esquina de abajo (§7). Reemplaza el núcleo de ubicación de `2026-11-25-village-generator-design.md` (lotes en columnas sobre una calle, perfiles hondo y bajo, escalones de tamaño). Todo lo demás de ese documento sigue en pie: invariantes, edificios, marcadores, vida ambiente, hora y estaciones.
 
-**Por qué.** Los tres layouts anteriores (hondo, bajo, zigzag) cuelgan los lotes de **una** calle horizontal: siempre se leen como un pasillo. Facu: "quiero que el pueblo se vaya agrandando y se vaya acomodando de manera procedural para encajar en la cantidad de terminales y grupos".
+**Por qué.** Los tres layouts anteriores (hondo, bajo, zigzag) cuelgan los lotes de **una** calle horizontal: siempre se leen como un pasillo. El autor: "quiero que el pueblo se vaya agrandando y se vaya acomodando de manera procedural para encajar en la cantidad de terminales y grupos".
 
 Mockups (`docs/research/village-mock/`, hechos por un **prototipo que genera**, no ubicados a mano; todos pasan los 9 invariantes):
 
 | Archivo | Qué es |
 |---|---|
-| `aldea-town-facu-square.png` | Los 4 grupos de Facu (5/1/2/1 = 9 casas) en una caja cuadrada de 1080 px. Isla de 384x460 lógicos, entra a 2x |
+| `aldea-town-facu-square.png` | Los 4 grupos del autor (5/1/2/1 = 9 casas) en una caja cuadrada de 1080 px. Isla de 384x460 lógicos, entra a 2x |
 | `aldea-town-facu-landscape.png` | El mismo pueblo en la caja del Normal apaisado (1611x546 px): solo entra a 1x. Ver §7 |
 | `aldea-town-growth.png` | La misma semilla con 1 grupo/2 terminales → 2/4 → 4/9 → 6/15 → 8/20. El script verifica que ninguna casa cambia de lugar |
 | `…-debug.png` | Huellas, umbrales, red de caminos, corrales |
@@ -65,7 +65,7 @@ En el prado que queda entre los barrios y en el borde, con las reglas de siempre
 
 **Parcelas reservadas**: en las próximas 2 parcelas libres de cada barrio solo caen huertas y flores (la casa que llega las saca); en el hueco de una transversal, huertas hasta que llega la calle. Una huerta al costado de cada casa, en la parcela que le sigue.
 
-**El bosque** (decidido 2026-11-28, opción 1): árboles mezclados en arboledas y sueltos, con arbustos, tocones y piedras en el borde de las arboledas, en todo el prado libre, también en el suelo donde un barrio va a crecer, salvo sus próximas 2 parcelas libres. Un árbol sale solo cuando una casa, una calle, un corral o una de esas parcelas reservadas cae donde está (test: todo árbol que se va queda debajo de algo nuevo; ninguna casa se mueve). Así el bosque enmarca el pueblo como en el mockup: con los 4 barrios de Facu, 16-26 árboles. Cada pieza está en su propia celda fija (20 x 18 px), así que ninguna depende de otra.
+**El bosque** (decidido 2026-11-28, opción 1): árboles mezclados en arboledas y sueltos, con arbustos, tocones y piedras en el borde de las arboledas, en todo el prado libre, también en el suelo donde un barrio va a crecer, salvo sus próximas 2 parcelas libres. Un árbol sale solo cuando una casa, una calle, un corral o una de esas parcelas reservadas cae donde está (test: todo árbol que se va queda debajo de algo nuevo; ninguna casa se mueve). Así el bosque enmarca el pueblo como en el mockup: con los 4 barrios del autor, 16-26 árboles. Cada pieza está en su propia celda fija (20 x 18 px), así que ninguna depende de otra.
 
 ## 6. Aldeanos
 
@@ -83,9 +83,9 @@ El orden es: **primero el pueblo, después la escala.**
 4. Si todavía no entra, **la caja crece** hasta lo que necesita (el `need` que el overlay ya respeta), con tope en el área de trabajo.
 5. Si ni así, la isla se muestra **recortada y centrada en el barrio de la terminal activa**, y se desplaza cuando cambia la activa. La tira sigue mostrando todo.
 
-Números de hoy: los 9 de Facu piden 384x460 lógicos: 768x920 px a 2x. En el monitor vertical entra. **En un 1080p apaisado no entra a 2x** (pide el 85 % del alto): cae en el paso 5 o en 1x. Con 8 grupos y 20 terminales, 544x540.
+Números de hoy: los 9 del autor piden 384x460 lógicos: 768x920 px a 2x. En el monitor vertical entra. **En un 1080p apaisado no entra a 2x** (pide el 85 % del alto): cae en el paso 5 o en 1x. Con 8 grupos y 20 terminales, 544x540.
 
-**Es el costo real de este diseño**: un pueblo con profundidad necesita alto. **Decidido:** en un monitor apaisado el preset Normal es una **caja casi cuadrada contra una esquina de abajo** (por defecto la derecha; 45 % del ancho x 85 % del alto del área de trabajo: en 1080p, 864x884 px, donde los 9 de Facu entran a 2x), no una franja a lo ancho. Chica y Grande siguen la misma forma. Los pueblos que la pasan caen en el paso 5.
+**Es el costo real de este diseño**: un pueblo con profundidad necesita alto. **Decidido:** en un monitor apaisado el preset Normal es una **caja casi cuadrada contra una esquina de abajo** (por defecto la derecha; 45 % del ancho x 85 % del alto del área de trabajo: en 1080p, 864x884 px, donde los 9 del autor entran a 2x), no una franja a lo ancho. Chica y Grande siguen la misma forma. Los pueblos que la pasan caen en el paso 5.
 
 ## 8. Invariantes
 
@@ -194,6 +194,6 @@ Hoy un aldeano camina en línea recta dentro de su región: puede cruzar una mes
 
 **Mesas que aparecen.** Cuando un aldeano empieza a trabajar, su mesa aparece solo si su huella no pisa a otro aldeano, una puerta, un portón ni la boca de un camino (V1). Si está ocupado, espera de pie hasta 2 s y prueba el lado contrario; si tampoco, trabaja sin mesa en ese puesto y lo reintenta al próximo cambio de herramienta.
 
-**Costo.** Se calcula un camino **solo en eventos**: destino nuevo, cambio de estado, cambio de layout, un bloqueo que aparece sobre un camino en curso. Nunca por frame. La grilla del pueblo de Facu son unas 11.000 celdas; un A\* ahí es bien menos de 1 ms. Por frame queda lo de hoy: avanzar por el tramo actual y el chequeo de separación contra los aldeanos del mismo barrio.
+**Costo.** Se calcula un camino **solo en eventos**: destino nuevo, cambio de estado, cambio de layout, un bloqueo que aparece sobre un camino en curso. Nunca por frame. La grilla del pueblo del autor son unas 11.000 celdas; un A\* ahí es bien menos de 1 ms. Por frame queda lo de hoy: avanzar por el tramo actual y el chequeo de separación contra los aldeanos del mismo barrio.
 
 **V3** (en el lint, §11): una simulación de semillas x tamaños de pueblo x 5.000 pasos a `dt = 0,1`, con los aldeanos cambiando de estado al azar, afirma en cada paso que ninguna caja de pies entra en una celda bloqueada, cruza una cerca, sale de la isla ni toca la de otro aldeano.

@@ -46,10 +46,10 @@ const SETTINGS2 = AUTO && process.env.ALDEA_AUTO_PHASE === 'settings2';
 const LANG_PIN = AUTO && !EN && !SETTINGS2 ? process.env.ALDEA_LANG || 'es' : null;
 // AUTO geometry phase: fixed fake displays unless ALDEA_FAKE_DISPLAY says otherwise (auto.js)
 const GEO = AUTO && process.env.ALDEA_AUTO_PHASE === 'geo';
-// AUTO shots phase (Task 27a's visual gate) and gate phase (Task 69's): the scene phase's town (Facu's 4 groups, 9 shells)
+// AUTO shots phase (Task 27a's visual gate) and gate phase (Task 69's): the scene phase's town (the author's 4 groups, 9 shells)
 // on the geo phase's displays
 const SHOTS = AUTO && ['shots', 'gate'].includes(process.env.ALDEA_AUTO_PHASE);
-// AUTO grow phase (Task 68): Facu's 4 groups with no terminal, the driver opens them one by one
+// AUTO grow phase (Task 68): the author's 4 groups with no terminal, the driver opens them one by one
 const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
 // AUTO first-run phase (Task 34): a fresh first run, the welcome card and the tips
 const FIRST = AUTO && process.env.ALDEA_AUTO_PHASE === 'first';
@@ -89,7 +89,7 @@ const LOG = path.join(LOGDIR, 'events.log');
 const log = AUTO || LOG_ON ? (s) => fs.appendFileSync(LOG, `${Date.now()} ${s}\n`) : () => {};
 const logErr = (s) => { log(s); console.error(s); };
 
-// AUTO never touches Facu's clipboard (the spike overwrote it 3 times)
+// AUTO never touches the author's clipboard (the spike overwrote it 3 times)
 let fakeClip = '';
 const clip = AUTO
   ? { readText: async () => fakeClip, writeText: async (s) => { fakeClip = s; } }
@@ -107,7 +107,7 @@ let nudge = null;
 // the renderer's panel (Task 26a), cached: main can't ask it. Tasks 23b and 28a read it
 let panelState = { open: false, active: null, focused: false };
 // another app fullscreen on the island's monitor (Task 29). AUTO never probes the real screen (a real fullscreen app on
-// the test monitor broke Forgeline's self-test): the value is ALDEA_FS at boot, then the driver's __t.fs()
+// the test monitor broke the reference game's self-test): the value is ALDEA_FS at boot, then the driver's __t.fs()
 let fsWatch = null, fsInjected = process.env.ALDEA_FS === '1';
 let gripping = false; // a panel grip drag in progress (renderer's gripDrag): the clip makes room for the biggest panel
 let framing = false; // the island's size frame is on screen (Task 27b): the window spans the work area

@@ -14,7 +14,7 @@ from scene4 import WX, door
 
 def compose(scale, out, seed=7):
     rnd = random.Random(seed); W = 360
-    lots = {'Personal': (0, 132), 'Westock': (132, 204), 'dardo': (204, 288), 'whatsnap': (288, 360)}
+    lots = {'Personal': (0, 132), 'Colmena': (132, 204), 'horno': (204, 288), 'campanas': (288, 360)}
     yb = 160; ys = 98; n = 9                                    # grass 16..160 (144 px), street 98..114, front 114..160
     w = WX(W, yb + 18, lots); w.cliff = 1; c = w.c
     prof = [0] * 22; bprof = [1] + [0] * 20 + [1]
@@ -26,16 +26,16 @@ def compose(scale, out, seed=7):
     # ---------------- buildings: the same ones as the deep profile, all brought to the back row
     hutp = w.building('hut.personal', door(hut_door('orange'), 'Personal'), 54, B, ('front', 16), 'Personal')
     farm = w.building('farmhouse', door(house('orange', 'dww', ('flatB', 'tiles'), xmark=(2,)), 'Personal'), 102, A, ('front', 16), 'Personal')
-    ware = w.building('warehouse', door(swap(house('blue', 'dw', ('flatB', 'tiles'), xmark=(1,)), COOL), 'Westock'), 176, A, ('front', 16), 'Westock')
-    dhut = w.building('hut.dardo', door(hut_door('green'), 'dardo'), 221, B, ('front', 16), 'dardo')
-    shop = w.building('workshop', door(house('green', 'wd', ('flatB', 'tiles'), xmark=(0,)), 'dardo'), 262, A, ('front', 32), 'dardo')
-    yhut = w.building('hut.whatsnap', door(swap(hut_door('orange'), YELLOW), 'whatsnap'), 312, A, ('front', 16), 'whatsnap')
+    ware = w.building('warehouse', door(swap(house('blue', 'dw', ('flatB', 'tiles'), xmark=(1,)), COOL), 'Colmena'), 176, A, ('front', 16), 'Colmena')
+    dhut = w.building('hut.horno', door(hut_door('green'), 'horno'), 221, B, ('front', 16), 'horno')
+    shop = w.building('workshop', door(house('green', 'wd', ('flatB', 'tiles'), xmark=(0,)), 'horno'), 262, A, ('front', 32), 'horno')
+    yhut = w.building('hut.campanas', door(swap(hut_door('orange'), YELLOW), 'campanas'), 312, A, ('front', 16), 'campanas')
     # ---------------- pens: 2 rows in the shallow front
     py = 122
     w.enclosure('corral', 'pen', 40, py, 3, 2, ('top', 2)); w.enclosure('sheep', 'pen', 152, py, 3, 2, ('top', 1)); w.enclosure('ducks', 'pen', 288, py, 3, 2, ('top', 1))
     # ---------------- paths
     w.path('street', 4, ys, 352, 16, None, None)
-    for name, x, foot, b in (('to.hut', 46, B, 'hut.personal'), ('to.farm', 78, A, 'farmhouse'), ('to.ware', 160, A, 'warehouse'), ('to.dhut', 213, B, 'hut.dardo'), ('to.shop', 262, A, 'workshop'), ('to.yhut', 304, A, 'hut.whatsnap')):
+    for name, x, foot, b in (('to.hut', 46, B, 'hut.personal'), ('to.farm', 78, A, 'farmhouse'), ('to.ware', 160, A, 'warehouse'), ('to.dhut', 213, B, 'hut.horno'), ('to.shop', 262, A, 'workshop'), ('to.yhut', 304, A, 'hut.campanas')):
         w.path(name, x, foot, 16, ys - foot, ('door', b), 'top')
     for name, x, pen in (('to.corral', 72, 'corral'), ('to.sheep', 168, 'sheep'), ('to.ducks', 304, 'ducks')):
         w.path(name, x, ys + 16, 16, py - ys - 16 + 8, ('gate', pen), 'bottom')
@@ -55,8 +55,8 @@ def compose(scale, out, seed=7):
         if w.on((x - 8, y - 12, 16, 13)): w.add('flat', nm, sp(nm), x, y, z=0, fp=None)
     # ---------------- villagers: back yard, street and front
     V = [(1, 122, 142, 'bashL8', 'spikeyhair', 0, 'Personal'), (2, 62, 111, 'walk', 'longhair', 1, 'Personal'), (3, 22, 94, 'attn', 'bowlhair', 0, 'Personal'),
-         (4, 112, 110, 'walkL', 'curlyhair', 2, 'Personal'), (5, 104, A + 2, 'sleepL', 'mophair', 0, 'Personal'), (6, 142, 146, 'listo', 'shorthair', 1, 'Westock'),
-         (7, 236, 144, 'bash2', 'mophair', 2, 'dardo'), (8, 252, A + 2, 'sleep', 'bowlhair', 1, 'dardo'), (9, 346, 112, 'walkL', 'longhair', 0, 'whatsnap')]
+         (4, 112, 110, 'walkL', 'curlyhair', 2, 'Personal'), (5, 104, A + 2, 'sleepL', 'mophair', 0, 'Personal'), (6, 142, 146, 'listo', 'shorthair', 1, 'Colmena'),
+         (7, 236, 144, 'bash2', 'mophair', 2, 'horno'), (8, 252, A + 2, 'sleep', 'bowlhair', 1, 'horno'), (9, 346, 112, 'walkL', 'longhair', 0, 'campanas')]
     ovl = []
     for nn, x, y, st, hair, skin, lot in V:
         left = 'L' in st
@@ -71,7 +71,7 @@ def compose(scale, out, seed=7):
         if st.startswith('sleep'): ovl.append(('z', x + (-7 if left else 4), y - 27))
         ovl.append(('n', x, y, nn, nn == 1))
         if nn == 1: ovl.append(('ptr', x, y - 23))
-    for b, name, col in ((farm, 'Personal', '#E69F00'), (ware, 'Westock', '#56B4E9'), (shop, 'dardo', '#009E73'), (yhut, 'whatsnap', '#F0E442')): w.label(b['x'], b['top'], name, col, name)
+    for b, name, col in ((farm, 'Personal', '#E69F00'), (ware, 'Colmena', '#56B4E9'), (shop, 'horno', '#009E73'), (yhut, 'campanas', '#F0E442')): w.label(b['x'], b['top'], name, col, name)
     # ---------------- forest: no room behind the houses, so it lives in the gaps of the back edge
     for x in range(10, W - 6, 13):
         if 124 < x < 160: continue

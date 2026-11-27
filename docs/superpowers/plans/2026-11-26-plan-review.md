@@ -26,9 +26,9 @@ The reviewer checked against `src/` and against Electron's `native_window_views.
     - Neighbor houses by terminal count (§4: 0-1 none, 2-3 one, 4-6 two, 7+ three) are never placed. Add them to Task 46, including the removal order.
     - "Villagers don't jump" after a resize (§5.9) goes in Task 48.
     - Mushrooms (§7), the blue roof step `#32dce8 → #12a2d5` (§3) and `door.color: "kit"` go in Tasks 49 and 51.
-    - The 4 door ramps are unspecified. List them in Task 39, or mark them "pick and show Facu at Task 54".
+    - The 4 door ramps are unspecified. List them in Task 39, or mark them "pick and show the author at Task 54".
 14. **MAJOR: night only darkens the back row (Task 52 Step 4).** Front-row houses live in the middle layer. Fix: apply the moment's map to every static sprite (memoized per moment in `sprites.js`), never to villagers, benches, labels, numbers or bubbles.
-15. **MINOR: Chunk 4 spec vs Facu's decisions.**
+15. **MINOR: Chunk 4 spec vs the author's decisions.**
     - Spec §14.6 says MIT and §17 asks for the author's OK. Add "plan beats spec §14.6/§17" to the Chunk 4 rules.
     - Task 36 Step 6: delete the author OK.
     - Task 36 Step 4 writes `CONTRIBUTING.md` while Files says none. Drop Step 4.
@@ -60,18 +60,18 @@ The reviewer checked against `src/` and against Electron's `native_window_views.
     - Use `npx @electron/asar list`.
 28. **MINOR: koffi in tests.** Lazy-load it with `await import('koffi')` inside `probe()`.
 
-## AUTO mode and Facu's machine
+## AUTO mode and the author's machine
 
-29. **BLOCKER: the AUTO protections arrive too late.** Today they're in Task 30, but Tasks 20-29 already run AUTO with a topmost window, and injected mousemoves would call `setIgnoreMouseEvents(false)` for real and eat Facu's cursor. Fix, in Task 20 Step 1, when AUTO:
+29. **BLOCKER: the AUTO protections arrive too late.** Today they're in Task 30, but Tasks 20-29 already run AUTO with a topmost window, and injected mousemoves would call `setIgnoreMouseEvents(false)` for real and eat the author's cursor. Fix, in Task 20 Step 1, when AUTO:
     - `alwaysOnTop: false`
     - never call `setIgnoreMouseEvents(false)`, `setFocusable(true)`, `setSkipTaskbar(false)` or `setAlwaysOnTop`; only log `ignore 0|1` and `mode …`
     - Task 27's `full-is-window-mode` asserts on the log
 30. **MAJOR: `ALDEA_DEBUG` opens detached DevTools, which steals focus.** Fix: split it into `ALDEA_LOG=1` (event log only), `ALDEA_DEVTOOLS=1` and `ALDEA_VILLAGE_DEBUG=1` (Task 53). Task 20's notebook gate uses `ALDEA_LOG=1`.
 31. **BLOCKER: the notebook flow isn't documented in the repo.** Add a plan section covering:
-    - `ssh facu-@100.70.251.60`
+    - `ssh <user>@<notebook-ip>`
     - a clone outside Syncthing (`C:\aldea-gate`) built with `git bundle` + `npm ci` (the notebook is the passive Syncthing side)
     - copying the gitignored `assets/sunnyside` over with scp
-    - the exact `schtasks /create /it /tn AldeaGate /tr <cmd> /sc once /st 00:00 /ru morapc\facu- /f` plus `schtasks /run` (`/change` asks for a password; recreate with `/create /f` instead)
+    - the exact `schtasks /create /it /tn AldeaGate /tr <cmd> /sc once /st 00:00 /ru <notebook>\<user> /f` plus `schtasks /run` (`/change` asks for a password; recreate with `/create /f` instead)
     - the session must be logged on and unlocked
     - copying evidence back with scp into `docs/`
     - cleanup
@@ -89,15 +89,15 @@ The reviewer checked against `src/` and against Electron's `native_window_views.
 35. **MAJOR: the renderer can't write places.** Add an `invoke('setPlace')` to the preload in Task 23, and `setPlace(data, key, place)` to `store.js` (Task 22).
 36. **MINOR: other gaps.**
     - Worktree command: `git worktree add -b feat/village-generator ../aldea-village mvp`.
-    - Task 41 Step 4: read the pack from `D:\code\aldea\assets\sunnyside`.
+    - Task 41 Step 4: read the pack from `<repo>\assets\sunnyside`.
     - Task 38: compute `measure.js` from the manifest at import; move "every catalog name resolves" to Task 41.
     - Task 42 touches `layout-scene.js` (hard-coded `max(2, count)`, no compact tier): list it as a shared file.
-    - "Facu's 4 groups" means `sceneSeed()` in `auto.js` (5/1/2/1); the stamp type is `group.building`.
+    - "the author's 4 groups" means `sceneSeed()` in `auto.js` (5/1/2/1); the stamp type is `group.building`.
     - Task 24's mask and Task 25's `decide()` go in modules with no DOM at import.
     - Task 26 Step 8: add `placement.js` and its test to the files.
     - Task 52: add `ui.hemisphere` and `ui.ambience` to store, patch and Settings; the hemisphere defaults from the timezone.
-    - Copy `D:\tmp\aldea-mock\scene3.py`, `scene4.py` and the mockups into `docs/research/village-mock/`.
-    - Task 36 Step 5: audit `src/` for fixed paths (`auto.js` `SANDBOX` defaults to `D:\tmp\…`).
+    - Copy `<tmp>\aldea-mock\scene3.py`, `scene4.py` and the mockups into `docs/research/village-mock/`.
+    - Task 36 Step 5: audit `src/` for fixed paths (`auto.js` `SANDBOX` defaults to `<tmp>\…`).
 
 ## Ordering and parallelism
 

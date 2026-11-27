@@ -74,7 +74,7 @@ test('labels: one per neighborhood on its hall\'s roof, inside the island, never
   }
 });
 
-test('anti-corridor: Facu\'s 9 villagers stand at 5+ different heights over more than 150 px', () => {
+test('anti-corridor: the author\'s 9 villagers stand at 5+ different heights over more than 150 px', () => {
   for (const seed of SEEDS) {
     const L = townWorld(seed, [5, 1, 2, 1]), ys = Object.values(L.walkAreas).flatMap((w) => w.spots.map((s) => s.y));
     assert.ok(new Set(ys).size >= 5 && Math.max(...ys) - Math.min(...ys) > 150, `${seed}: ${ys}`);

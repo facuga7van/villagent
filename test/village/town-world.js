@@ -1,5 +1,5 @@
 // The town in its steps for the tests of Tasks 62-66: generate.js compose (before the fill) and the fill on top, with
-// Facu's names and a group per site (id 's<site>', building and color by site).
+// the author's names and a group per site (id 's<site>', building and color by site).
 import fs from 'node:fs';
 import { measure } from './measure.js';
 import { load } from '../../src/shared/village/stamps.js';

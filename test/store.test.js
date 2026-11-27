@@ -27,8 +27,8 @@ test('corrupted file -> defaults and a .bad- file', () => {
 });
 test('pushRecent dedupes case-insensitively, max 8, newest first', () => {
   let d = load(tmp());
-  d = pushRecent(d, 'D:\\code\\x'); d = pushRecent(d, 'd:\\CODE\\x');
-  assert.deepEqual(d.ui.recentCwds, ['d:\\CODE\\x']);
+  d = pushRecent(d, 'C:\\work\\x'); d = pushRecent(d, 'c:\\WORK\\x');
+  assert.deepEqual(d.ui.recentCwds, ['c:\\WORK\\x']);
   for (let i = 0; i < 10; i++) d = pushRecent(d, 'D:\\p' + i);
   assert.equal(d.ui.recentCwds.length, 8); assert.equal(d.ui.recentCwds[0], 'D:\\p9');
 });

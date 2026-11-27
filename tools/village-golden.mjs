@@ -1,5 +1,5 @@
 // Writes the village goldens (Task 67): the organic town for the fixed cases below (the 5 growth stages of the mock and
-// Facu's 4 groups), trimmed to what defines it, one JSON each in test/village/golden/. Run by hand after a deliberate
+// the author's 4 groups), trimmed to what defines it, one JSON each in test/village/golden/. Run by hand after a deliberate
 // change (node tools/village-golden.mjs); review the diff like code.
 import fs from 'node:fs';
 import path from 'node:path';

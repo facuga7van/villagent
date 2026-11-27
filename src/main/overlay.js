@@ -129,7 +129,7 @@ export function fakeDisplays(s) {
   });
 }
 
-// AUTO never makes a call that could cover Facu's screen, eat his mouse or take his focus: it logs it and skips it.
+// AUTO never makes a call that could cover the author's screen, eat his mouse or take his focus: it logs it and skips it.
 // setFocusable both ways: false ends in Electron's HWNDMessageHandler::Deactivate(), SetForegroundWindow on the next visible
 // window in z-order (Task 30: it made another non-focusable window the foreground on the notebook, the geo never-foreground
 // flake). The AUTO window is born unfocusable and never made focusable, so false is only that side effect
@@ -137,7 +137,7 @@ const unsafe = (name, on) => name === 'alwaysOnTop' || name === 'focusable' || (
 
 export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   // AUTO never forwards the REAL mouse to the renderer: the driver's input is sendInputEvent, and the person using the
-  // PC would steer its captured drags and hover waits (seen: the size frame's guide following Facu's cursor)
+  // PC would steer its captured drags and hover waits (seen: the size frame's guide following the author's cursor)
   const fwd = { forward: !auto };
   const dead = () => !!win.isDestroyed?.(); // timers outlive the window at quit: no setter may touch a destroyed one
   const set = {
@@ -305,7 +305,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   }
 
   // the window clipped to its rects (gate G13: input and drawing outside them reach the desktop). Made only when they
-  // change: SetWindowRgn flickers when changed often (Forgeline). Whole DIP: Electron's Rectangle rejects fractions
+  // change: SetWindowRgn flickers when changed often (the reference game). Whole DIP: Electron's Rectangle rejects fractions
   // scale: the display's scale factor (Windows keeps the region in physical px: a scale change must make it again).
   // [] = no clip at all (Chromium's SetShape: an empty list is SetRegion(nullptr), the plain rectangle)
   let shaped = '';

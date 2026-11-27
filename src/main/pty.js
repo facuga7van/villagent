@@ -5,7 +5,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import pty from 'node-pty';
 import { t as tr } from '../shared/i18n.js';
 
-// Consomni terminals.ts:27-67: fresh PATH from the registry (the inherited one can be stale).
+// the reference terminal app terminals.ts:27-67: fresh PATH from the registry (the inherited one can be stale).
 function regPath(key) {
   try {
     const out = execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'),
@@ -101,7 +101,7 @@ export function createPtyManager({ send, onExit, onInput, log }) {
       if (c.status !== 'ok') return { error: tr(c.status === 'cmd' ? 'err.claudeCmd' : 'err.noClaude') };
       file = c.path;
       args = ['--settings', settingsPath, ...(resumeId ? ['--resume', resumeId] : [])];
-      // test-only extra args; {id} -> terminal id. Unset = --permission-mode default: Facu's global defaultMode is
+      // test-only extra args; {id} -> terminal id. Unset = --permission-mode default: the author's global defaultMode is
       // auto, which never asks, so the driver could never raise attn
       if (process.env.ALDEA_AUTO === '1') args.push(...(process.env.ALDEA_CLAUDE_ARGS ?? '--permission-mode default').replace(/\{id\}/g, id).split(' ').filter(Boolean));
     } else {

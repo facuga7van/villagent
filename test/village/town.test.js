@@ -141,7 +141,7 @@ test('a closing is the type\'s pen with its gate on the street, or a yard; it mo
   }
 });
 
-test('compact: Facu\'s 9 houses fit a core of at most 410 x 410 (the approved mock: 384 x 460 with its meadow)', () => {
+test('compact: the author\'s 9 houses fit a core of at most 410 x 410 (the approved mock: 384 x 460 with its meadow)', () => {
   for (const seed of SEEDS) {
     const T = town(seed, [5, 1, 2, 1].map((n, site) => ({ site, type: typeOf(site), plots: all(n) })), catalog, measure);
     const rs = T.groups.flatMap((g) => [...g.plots.map((p) => p.reserve), ...(g.closing.kind === 'pen' ? [g.closing.reserve] : [])]);   // a yard shapes nothing

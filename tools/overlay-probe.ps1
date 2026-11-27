@@ -1,5 +1,5 @@
 # Task 20b: the live gate of the transparent overlay window (plan Chunk 5, "Notebook flow").
-# Runs in the interactive session of the notebook (schtasks /it), never over ssh alone and never on Facu's PC.
+# Runs in the interactive session of the notebook (schtasks /it), never over ssh alone and never on the author's PC.
 # Opens a maximized text window of its own as the window below (Notepad in the plan, see the setup comment), seeds %APPDATA%\aldea with two shells, starts the app with
 # ALDEA_LOG=1 ALDEA_GATE=1 (never ALDEA_AUTO, never DevTools) and drives it with real input: SetCursorPos + mouse_event,
 # keybd_event / SendKeys, GetForegroundWindow, GetWindowLongPtr and CopyFromScreen. Everything lands in -Out:
@@ -14,7 +14,7 @@ param(
   [string]$Repo = 'C:\aldea-gate',
   [string]$Out = 'C:\aldea-gate\out',
   [string[]]$Gates = @('all'),
-  # where on the window's width the gap / strip / outside clicks land (MORAPC has stuck Docker frames over the left 80%)
+  # where on the window's width the gap / strip / outside clicks land (the notebook has stuck Docker frames over the left 80%)
   [double]$XFrac = 0.86
 )
 $ErrorActionPreference = 'Stop'
@@ -204,7 +204,7 @@ try {
   if ($mem -lt 1.5) { throw "free RAM $([math]::Round($mem,2)) GB < 1.5" }
 
   # ---- the window below: a maximized text window of our own, full of numbered rows ----
-  # ponytail: the plan says Notepad; Windows 11 Notepad restores session tabs and unsaved buffers (it polluted Facu's
+  # ponytail: the plan says Notepad; Windows 11 Notepad restores session tabs and unsaved buffers (it polluted the author's
   # Notepad and fooled the caret checks on the first runs), so the probe owns this one. Same role: a normal, focusable
   # window whose caret shows where a click landed; its text is mirrored to below-live.txt every 200 ms
   $below = "$Out\below-live.txt"
@@ -448,7 +448,7 @@ $f.Add_Shown({ $t.SelectionStart = 0; $t.SelectionLength = 0; $tm.Start() })
   # 300 ms watcher, the real Win32 probe), and closing it brings the island back without taking the foreground. The
   # maximized window below (it has a caption) must never count as fullscreen
   if (On 'FS') {
-    # captures on MORAPC miss the probe's own windows (the gate doc's ghost surfaces), so the evidence of "hidden" is the
+    # captures on the notebook miss the probe's own windows (the gate doc's ghost surfaces), so the evidence of "hidden" is the
     # island window's layered alpha (setOpacity) plus the log; the shots are for a person
     $m = [ordered]@{ belowCounted = @(LogHas $t0 '^fullscreen 1').Count; alphaBefore = [W]::Alpha($h) }
     Set-Content "$Out\fs.ps1" @'
@@ -551,7 +551,7 @@ let gl = 'webgl'; try { term.loadAddon(new WebglAddon.WebglAddon()); } catch (e)
 term.write('The quick brown fox jumps over the lazy dog 0123456789\r\n{}[]()<>|/\\~!@#$%^&*_-+=;:\'",.? ilI1 O0o rn m\r\n\x1b[32mgreen \x1b[33myellow \x1b[36mcyan \x1b[31mred \x1b[1;37mbold\x1b[0m\r\nPS C:\\aldea-gate> dir C:\\Windows\\System32\r\n', () => setTimeout(() => console.log('drawn ' + gl), 1000));
 </script></body></html>
 '@
-    # low on the screen: MORAPC has stuck topmost Docker frames over the top-left of the desktop
+    # low on the screen: the notebook has stuck topmost Docker frames over the top-left of the desktop
     $crops = @{}
     foreach ($name in 'ref-transparent', 'ref-opaque') {
       Remove-Item "$rd\ready.txt" -ErrorAction SilentlyContinue

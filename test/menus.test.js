@@ -5,7 +5,7 @@ import { PALETTE } from '../src/shared/palette.js';
 
 const D = (o = {}) => ({
   groups: [{ id: 'g1', name: 'Personal', color: PALETTE[0], order: 0 }, { id: 'g2', name: 'A&B', color: PALETTE[1], order: 1 }],
-  terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'D:/code/x' }, { id: 't2', group: 'g1', order: 1, cwd: 'D:/code/y' }],
+  terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'C:/work/x' }, { id: 't2', group: 'g1', order: 1, cwd: 'C:/work/y' }],
   layout: {}, ui: { muted: false, recentCwds: [] }, ...o,
 });
 const labels = (items) => items.map((i) => i.label ?? '-');
@@ -14,7 +14,7 @@ test('group menu: items, recents disabled when empty, shell in the last cwd, del
   const m = build('group', 'g1', D(), 'C:/Users/me');
   assert.deepEqual(labels(m), ['Nuevo claude acá…', 'Recientes', 'Nueva shell', '-', 'Renombrar', 'Color', '-', 'Eliminar grupo']);
   assert.equal(m[1].enabled, false);
-  assert.equal(m[2].value, 'D:/code/y');
+  assert.equal(m[2].value, 'C:/work/y');
   assert.deepEqual(labels(m[5].submenu), ['Naranja', 'Celeste', 'Verde', 'Amarillo', 'Azul', 'Bermellón', 'Rosa', 'Gris']);
   assert.equal(m[5].submenu[0].checked, true);
   assert.equal(m[7].enabled, false);

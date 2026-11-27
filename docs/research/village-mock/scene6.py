@@ -19,9 +19,9 @@ UP, UP2, DOWN = 72, 76, 154        # feet: main building above, a second one abo
 def compose(W, out, scale=3, size=None, seed=7):
     rnd = random.Random(seed); cols = (W - 8) // 16; x0 = (W - 16 * cols) // 2
     narrow, wide = W < 320, W > 400
-    if narrow: lots = {'Personal': (0, 100), 'Westock': (100, 162), 'dardo': (162, 226), 'whatsnap': (226, 288)}; OX = {'Personal': 0, 'Westock': 100, 'dardo': 162, 'whatsnap': 228}
-    elif wide: lots = {'Personal': (0, 202), 'Westock': (202, 302), 'dardo': (302, 428), 'whatsnap': (428, 528)}; OX = {'Personal': 40, 'Westock': 216, 'dardo': 322, 'whatsnap': 424}
-    else: lots = {'Personal': (0, 132), 'Westock': (132, 204), 'dardo': (204, 288), 'whatsnap': (288, 360)}; OX = {'Personal': 0, 'Westock': 132, 'dardo': 204, 'whatsnap': 284}
+    if narrow: lots = {'Personal': (0, 100), 'Colmena': (100, 162), 'horno': (162, 226), 'campanas': (226, 288)}; OX = {'Personal': 0, 'Colmena': 100, 'horno': 162, 'campanas': 228}
+    elif wide: lots = {'Personal': (0, 202), 'Colmena': (202, 302), 'horno': (302, 428), 'campanas': (428, 528)}; OX = {'Personal': 40, 'Colmena': 216, 'horno': 322, 'campanas': 424}
+    else: lots = {'Personal': (0, 132), 'Colmena': (132, 204), 'horno': (204, 288), 'campanas': (288, 360)}; OX = {'Personal': 0, 'Colmena': 132, 'horno': 204, 'campanas': 284}
     w = WX(W, YB + 18, lots); w.cliff = 1; c = w.c
     prof = [0] * cols; bprof = [0] * cols
     if wide: prof[:2] = [2, 1]; prof[-2:] = [1, 2]; bprof[:2] = [2, 1]; bprof[-2:] = [1, 2]; bprof[11:13] = [1, 1]
@@ -46,34 +46,34 @@ def compose(W, out, scale=3, size=None, seed=7):
         for x in range(cx + 60 + r * 3, cx + (132 if wide else 92), 11):
             if w.free((x + w.ox - 8, 112 + r * 12 - 9, 16, 12)): w.decal(elem('Crops/soil_00.png'), x - 8, 112 + r * 12 - 9); w.add('crop', f'crop.{r}.{x}', elem(f'Crops/{kind}.png'), x, 112 + r * 12)
     V += [(1, cx + (96 if not narrow else 54), 142, 'bashL8' if not narrow else 'bash8', 'spikeyhair', 0), (2, 49 if not narrow else 64, 90, 'walk', 'longhair', 1), (3, fx + (38 if not narrow else 34), 75, 'attn', 'bowlhair', 0), (4, 16 if not narrow else 18, 124, 'walk', 'curlyhair', 2), (5, fx - 16 + 18, UP + 2, 'sleepL', 'mophair', 0)]
-    # ---------------- Westock: builds BELOW (seen from behind). Above: the sheep pen and the road out of the village
-    at('Westock')
+    # ---------------- Colmena: builds BELOW (seen from behind). Above: the sheep pen and the road out of the village
+    at('Colmena')
     wx = 38 if not narrow else 34
-    B['Westock'] = w.building('warehouse', swap(house('blue', 'ww', ('flatB', 'tiles'), xmark=(1,)), COOL), wx, DOWN, ('back', 24), 'Westock')
+    B['Colmena'] = w.building('warehouse', swap(house('blue', 'ww', ('flatB', 'tiles'), xmark=(1,)), COOL), wx, DOWN, ('back', 24), 'Colmena')
     w.enclosure('sheep', 'pen', wx - 22, 38, 3, 2, ('bottom', 1)); w.animal('sheep', 'sheep.a', ani('sheep_01'), wx + 2, 59, 7)
     w.path('to.sheep', wx - 6, 70, 16, YS - 70, ('gate', 'sheep'), 'top')
     if not narrow: w.path('north', -2, TOP, 16, YS - TOP, ('edge', 'top'), 'top'); w.add('prop', 'crates.w', sp('crates1'), 70 if wide else 68, DOWN - 2)
     V += [(6, 8 if not narrow else 6, 72 if not narrow else 74, 'listo', 'shorthair', 1)]
-    # ---------------- dardo: builds ABOVE. Below: its second house (from behind) and the smithy yard
-    at('dardo')
+    # ---------------- horno: builds ABOVE. Below: its second house (from behind) and the smithy yard
+    at('horno')
     sx = 56 if not narrow else 34
-    B['dardo'] = w.building('workshop', door(house('green', 'wd', ('flatB', 'tiles'), xmark=(0,)), 'dardo'), sx, UP, ('front', 32), 'dardo')
+    B['horno'] = w.building('workshop', door(house('green', 'wd', ('flatB', 'tiles'), xmark=(0,)), 'horno'), sx, UP, ('front', 32), 'horno')
     w.path('to.shop', sx, UP, 16, YS - UP + 4, ('door', 'workshop'), 'top')
-    w.add('part', 'chimney.shop', sp('chim3'), sx - 14, UP, sink=-14, z=B['dardo']['z'] + .5, fp=None, grp='workshop'); w.fx.append((sx - 19 + w.ox, UP - 30 - 30, 10, 30))
-    if not narrow: w.building('hut.dardo', hut('green'), 20, DOWN, ('back', 16), 'dardo'); w.add('tree', 'pine.d', sp('tree.pineS'), 14, 62)
+    w.add('part', 'chimney.shop', sp('chim3'), sx - 14, UP, sink=-14, z=B['horno']['z'] + .5, fp=None, grp='workshop'); w.fx.append((sx - 19 + w.ox, UP - 30 - 30, 10, 30))
+    if not narrow: w.building('hut.horno', hut('green'), 20, DOWN, ('back', 16), 'horno'); w.add('tree', 'pine.d', sp('tree.pineS'), 14, 62)
     fgx = 72 if not narrow else 50
     w.add('prop', 'forge', trim(T(627, 273, 21, 29)), fgx, 126)
     V += [(7, fgx - 24, 142, 'bash2', 'mophair', 2), (8, sx + 8 - 18, UP + 2, 'sleep', 'bowlhair', 1)]
-    # ---------------- whatsnap: builds BELOW (seen from behind). Above: the duck pen and the garden
-    at('whatsnap')
+    # ---------------- campanas: builds BELOW (seen from behind). Above: the duck pen and the garden
+    at('campanas')
     hx = 38 if not narrow else 18
-    B['whatsnap'] = w.building('hut.whatsnap', swap(hut('orange'), YELLOW), hx, DOWN, ('back', 16), 'whatsnap')
+    B['campanas'] = w.building('hut.campanas', swap(hut('orange'), YELLOW), hx, DOWN, ('back', 16), 'campanas')
     w.enclosure('ducks', 'pen', hx - 28, 38, 3, 2, ('bottom', 1)); w.animal('ducks', 'duck.a', ani('duck_01'), hx - 4, 59, 1)
     w.path('to.ducks', hx - 12, 70, 16, YS - 70, ('gate', 'ducks'), 'top')
     for i, kind in enumerate(['sunflower_05', 'cabbage_04']):
         if w.free((hx - 26 + i * 12 + w.ox - 3, 120 - 3, 6, 3)): w.decal(elem('Crops/soil_01.png'), hx - 34 + i * 12, 111); w.add('crop', f'garden.{i}', elem(f'Crops/{kind}.png'), hx - 26 + i * 12, 120)
     V += [(9, hx - 22 if not narrow else hx + 22, 142, 'walk', 'longhair', 0)]
-    V = [(n, x + OX[l], y, st, h, sk, l) for (n, x, y, st, h, sk), l in zip(V, ['Personal'] * 5 + ['Westock'] + ['dardo'] * 2 + ['whatsnap'])]
+    V = [(n, x + OX[l], y, st, h, sk, l) for (n, x, y, st, h, sk), l in zip(V, ['Personal'] * 5 + ['Colmena'] + ['horno'] * 2 + ['campanas'])]
     w.ox = 0; w.dirt()
     # ---------------- villagers
     ovl = []
@@ -90,7 +90,7 @@ def compose(W, out, scale=3, size=None, seed=7):
         if st.startswith('sleep'): ovl.append(('z', x + (-7 if left else 4), y - 27))
         ovl.append(('n', x, y, nn, nn == 1))
         if nn == 1: ovl.append(('ptr', x, y - 23))
-    for name, col in (('Personal', '#E69F00'), ('Westock', '#56B4E9'), ('dardo', '#009E73'), ('whatsnap', '#F0E442')): w.label(B[name]['x'], B[name]['top'] + (6 if B[name]['y'] < YS else 10), name, col, name)
+    for name, col in (('Personal', '#E69F00'), ('Colmena', '#56B4E9'), ('horno', '#009E73'), ('campanas', '#F0E442')): w.label(B[name]['x'], B[name]['top'] + (6 if B[name]['y'] < YS else 10), name, col, name)
     # ---------------- trees: the back edge above the yards, the margins, the corners. Never a crown over a label, a door, a bubble or a villager
     keep = [L['r'] for L in w.labels] + [r for _, r in w.bubbles] + [(x - 12, y - 30, 24, 46) for _, x, y in w.vill] + [d['rect'] for d in w.doors] + [grow(d['apron'], 2) for d in w.doors]
     def plant(kind, name, x, y, im=None):

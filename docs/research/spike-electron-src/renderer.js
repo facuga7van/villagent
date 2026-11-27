@@ -12,7 +12,7 @@ function make(id, i) {
   const term = new Terminal({
     fontFamily: "'Cascadia Mono', Consolas, 'Segoe UI Emoji', monospace", fontSize: 14,
     cursorBlink: false, scrollback: 5000, allowProposedApi: true, theme: { background: '#1b1b22' },
-    ...(build ? { windowsPty: { backend: 'conpty', buildNumber: build } } : {}), // Consomni f9c2cb6
+    ...(build ? { windowsPty: { backend: 'conpty', buildNumber: build } } : {}), // the reference terminal app f9c2cb6
   });
   const fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
@@ -22,14 +22,14 @@ function make(id, i) {
   term.onData((d) => api.write(id, d));
   term.onBinary((d) => api.write(id, d));
   term.onSelectionChange(() => { const s = term.getSelection(); if (s) { v.lastSel = s; v.lastSelTs = Date.now(); } });
-  // Claude emits OSC 52 when a drag-select is released (it owns the mouse): honor it (Consomni 90cbfd4).
+  // Claude emits OSC 52 when a drag-select is released (it owns the mouse): honor it (the reference terminal app 90cbfd4).
   term.parser.registerOscHandler(52, (data) => {
     const b64 = data.slice(data.indexOf(';') + 1);
     if (b64 && b64 !== '?') api.clipWrite(new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))));
     return true;
   });
   term.attachCustomKeyEventHandler((ev) => onKey(v, ev));
-  // xterm's own paste handler would send the clipboard a second time (Consomni 797abe2)
+  // xterm's own paste handler would send the clipboard a second time (the reference terminal app 797abe2)
   el.addEventListener('paste', (ev) => { if (Date.now() - v.pasteGuard < 400) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
   return v;
 }
@@ -41,20 +41,20 @@ function onKey(v, ev) {
     if (ev.type === 'keydown') show(IDS[+ev.code.slice(5) - 1]);
     return false;
   }
-  // Shift+Enter: swallow keydown/keypress/keyup, write one '\n' (Consomni fcf639b, a049c3b, 0a8dbed)
+  // Shift+Enter: swallow keydown/keypress/keyup, write one '\n' (the reference terminal app fcf639b, a049c3b, 0a8dbed)
   if ((ev.code === 'Enter' || ev.code === 'NumpadEnter') && ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.isComposing) {
     ev.preventDefault();
     if (ev.type === 'keydown') api.write(v.id, '\n');
     return false;
   }
-  // Ctrl+C: copy (and consume) a selection, else let xterm send \x03 (Consomni 6bcafbc)
+  // Ctrl+C: copy (and consume) a selection, else let xterm send \x03 (the reference terminal app 6bcafbc)
   if (ev.ctrlKey && plain && ev.code === 'KeyC') {
     if (ev.type !== 'keydown') return true;
     const s = v.term.hasSelection() ? v.term.getSelection() : (Date.now() - v.lastSelTs < 5000 ? v.lastSel : '');
     if (s) { api.clipWrite(s); v.term.clearSelection(); v.lastSel = null; api.mark(`copy ${v.id} ${JSON.stringify(s.slice(0, 60))}`); return false; }
     return true;
   }
-  // Ctrl+V: explicit bracketed paste, trailing newline stripped, so a paste never submits (Consomni 4e88a58)
+  // Ctrl+V: explicit bracketed paste, trailing newline stripped, so a paste never submits (the reference terminal app 4e88a58)
   if (ev.ctrlKey && ev.code === 'KeyV') {
     ev.preventDefault();
     if (ev.type === 'keydown') {
@@ -67,7 +67,7 @@ function onKey(v, ev) {
   return true;
 }
 
-// fit + push real dims to the PTY, deduped and debounced (Consomni 26bf545, syncTerm/pushPty)
+// fit + push real dims to the PTY, deduped and debounced (the reference terminal app 26bf545, syncTerm/pushPty)
 function sync(v) {
   if (!v || v.el.style.display === 'none') return;
   v.fit.fit();

@@ -52,7 +52,7 @@ function plot(x, y, cols, rows, kinds, measure, extra) {
 //   field  a crop plot within 16 px of a road (lint C4), one in a 72 x 56 cell
 //   tree   a tree in a 20 x 18 cell: dense in grove blocks (4 x 4 cells), sparse elsewhere, never in a cross street's gap;
 //          it frames the town at its edge and between its arms. Its crown never rises above the island's highest edge: the
-//          box is sized to what the town draws (generate.js boundsOf), and a crown up there would make it taller (Facu's 9
+//          box is sized to what the town draws (generate.js boundsOf), and a crown up there would make it taller (the author's 9
 //          at the landscape Normal preset must stay whole). A crown over a lower column's edge, or past a side, may hang
 //   bush   a bush, a stump or a rock in a grove's cell that got no tree: the grove's edge
 //   bed    a garden in the next slot after each house in use (it yields to everything above)

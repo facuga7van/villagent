@@ -1,4 +1,4 @@
-// Task 69 Step 2: the self-check of the visual gate, on the towns the gate shows (Facu's 9 on three seeds, the 5 growth
+// Task 69 Step 2: the self-check of the visual gate, on the towns the gate shows (the author's 9 on three seeds, the 5 growth
 // stages, 8 groups x 3) plus a deep group (12 houses on one street). Each bullet of the plan as a test:
 //   rows    it reads as a town from any side: no row of more than 4 houses without a gap a street wide (a cross street,
 //           a turn or the break cell)

@@ -12,8 +12,8 @@ for (const [name, spec] of Object.entries(CASES)) {
   });
 }
 
-// a regenerated golden can hide a big loss of fill: Facu's town keeps a forest that frames it (Task 66: 18+ trees on average)
-test('golden: Facu\'s town keeps its forest and its gardens (coarse counts)', () => {
+// a regenerated golden can hide a big loss of fill: the author's town keeps a forest that frames it (Task 66: 18+ trees on average)
+test('golden: the author\'s town keeps its forest and its gardens (coarse counts)', () => {
   const G = town(CASES.facu), trees = G.objects.filter((o) => o.kind === 'forest').length, crops = G.objects.filter((o) => o.kind === 'crop').length;
   assert.ok(trees >= 15 && crops >= 4, `${trees} trees, ${crops} crops`);
 });

@@ -8,7 +8,7 @@ import { CELL } from '../src/shared/village/nav.js';
 import { boxAt, hit, BODY, BENCH, FEET } from '../src/shared/village/geom.js';
 import { FACU, BOX, windowLayout, sceneMeasure as measure } from './village/village.js';
 
-// the scene's towns: Facu's 4 groups (5 terminals in Personal) in a few boxes and seeds, as village.js places them
+// the scene's towns: the author's 4 groups (5 terminals in Personal) in a few boxes and seeds, as village.js places them
 const COUNTS = { g1: 5, g2: 1, g3: 2, g4: 1 };
 const TOWNS = [[BOX, 7], [{ ...BOX, boxW: 1075, boxH: 361 }, 7], [{ ...BOX, boxW: 720, boxH: 500 }, 42], [BOX, 3]];
 const town = ([box, seed]) => windowLayout(FACU.groups, COUNTS, box, seed);
@@ -22,7 +22,7 @@ test('Task 70: at most 3 show; the rest is the +N counter', () => {
   assert.deepEqual(crowd(undefined), { shown: [], more: 0 });
 });
 
-// Facu's 4 groups at the sizes the scene draws: apprentices stand on free cells beside the bench, none in a doorway, an
+// the author's 4 groups at the sizes the scene draws: apprentices stand on free cells beside the bench, none in a doorway, an
 // apron or a gate (lint V1's ways), on a bench or a villager's place, under a name, or on another. A yard boxed in by
 // houses, fences and the island's edge seats fewer (its "+N" grows), but most seat at least one
 for (const tw of TOWNS) {

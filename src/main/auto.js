@@ -42,7 +42,7 @@
 //   sessionId null until SessionStart, notice in the title bar, no error), notice-fades, dormido-active (/exit:
 //   title bar "dormido", z mark). chunk2-error.png and chunk2-notice.png in the log dir.
 //
-// Scene phase (ALDEA_AUTO_PHASE=scene, Tasks 15-17, 24; main boots on sceneSeed(): Facu's 4 groups, 9 shells, on the real
+// Scene phase (ALDEA_AUTO_PHASE=scene, Tasks 15-17, 24; main boots on sceneSeed(): the author's 4 groups, 9 shells, on the real
 // screen's geometry; ALDEA_DSF=1.25 for 125%). Task 24: scene-island-box (the scene fills geometry.island at pickScale's
 //   scale), scene-transparent (a canvas corner has alpha 0 on the canvas itself and no hit; #scene is transparent, opaque
 //   --bg with a full geometry), scene-hit-mask (null where nothing is drawn, island on the ground, terminal on a villager;
@@ -126,8 +126,8 @@
 //   full-panel-back-<o> (closed: the box is the island, the same fit and town rect as before it opened), full-panel-click-<o>
 //   (a villager's pixel switches the open panel to it; the panel's middle is the panel's zone, the scene hits nothing there).
 //
-// Grow phase (ALDEA_AUTO_PHASE=grow, Task 68; main boots on growSeed(): Facu's 4 groups and no terminal, on the real
-// screen's geometry): Facu's 9 shells opened one by one (Personal, Colmena, horno, campanas, Personal, horno, Personal x3).
+// Grow phase (ALDEA_AUTO_PHASE=grow, Task 68; main boots on growSeed(): the author's 4 groups and no terminal, on the real
+// screen's geometry): the author's 9 shells opened one by one (Personal, Colmena, horno, campanas, Personal, horno, Personal x3).
 //   growth-houses-stay (each open: a change animates, after the box grew when the town needed it; from the build's start
 //   every earlier house stays on its screen pixel (1 DIP of rounding) and the island is never cut at the box's edge (a
 //   town that still wouldn't fit slides once before the build: its own slide, reported), and after it
@@ -138,10 +138,10 @@
 //   growth-add (3 more and a new group: no earlier house moved), growth-box-first (a change whose town needs a bigger box
 //   asks main first and animates in the grown box, every house on its screen pixel; KNOWN when no change needed one), growth-close-one (a closed terminal's villager walks in
 //   first, then only its house goes), growth-reopen (the next one in that group comes back on the same plot).
-//   Shots in the log dir: grow-seed-<1|7|42>.png (Facu's 9 on three village seeds), grow-stage-<n>.png (the 5 stages of the strip: after opens 1, 2, 4, 6 and 9) and
+//   Shots in the log dir: grow-seed-<1|7|42>.png (the author's 9 on three village seeds), grow-stage-<n>.png (the 5 stages of the strip: after opens 1, 2, 4, 6 and 9) and
 //   grow-build-<which>-<k>.png (every stage of one change: a new neighborhood, a house in an old one).
 //
-// Life phase (ALDEA_AUTO_PHASE=life, Tasks 50-53; main boots on sceneSeed()): the review renders of village life, Facu's town
+// Life phase (ALDEA_AUTO_PHASE=life, Tasks 50-53; main boots on sceneSeed()): the review renders of village life, the author's town
 //   at 3x with every state (life-town.png). Task 50: life-markers.png ("!" and ✓ at 400 %). Task 51: ambient-working (smoke
 //   and fire only while their group works), ambient-bird; life-anim-*, life-anim-crop-*, life-gust-*, life-bird shots.
 //   Task 52: life-ambience-<season>-<moment>.png (4 x 4, the clock fixed through __t.clock), ambience-markers (the "!" and
@@ -180,7 +180,7 @@
 //
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
 //
-// Manual checks for Facu (they need the real window focus, which AUTO never takes):
+// Manual checks for the author (they need the real window focus, which AUTO never takes):
 //   - spec §5 flow 3: a terminal in `listo` turns `idle` when it is active AND the window gets focus.
 //   - Task 25, on the main PC (three monitors, mixed DPI): drag the island by its ground and by the title bar, fast and
 //     slow, across monitors; the guide line shows within 24 px of a dock edge; a drop there docks and settles, elsewhere
@@ -242,7 +242,7 @@ const SETTINGS = process.env.ALDEA_AUTO_PHASE === 'settings';
 const SETTINGS2 = process.env.ALDEA_AUTO_PHASE === 'settings2';
 const FIRST = process.env.ALDEA_AUTO_PHASE === 'first';
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
-// the geometry phase's displays: Facu's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
+// the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
 // the primary's place phase 1 saves and phase 2 must get back (place-restored): x, y are work-area offsets
@@ -256,7 +256,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
   const AUTO_LOG = path.join(logDir, 'auto.log');
-  const realClip = clipboard.readText(); // a Promise in Electron 45. Read-only: proof the run never wrote Facu's clipboard
+  const realClip = clipboard.readText(); // a Promise in Electron 45. Read-only: proof the run never wrote the author's clipboard
   let fails = 0, completed = false;
   const check = (verdict, name, detail = '') => {
     const v = verdict === true ? 'PASS' : verdict === false ? 'FAIL' : verdict;
@@ -1223,7 +1223,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(near(box.scene, geo0.island) && i0.S === p0.S && i0.W === p0.w && i0.H === p0.h && i0.crop === p0.crop && i0.pan === p0.pan && Math.abs(box.canvas.x - box.scene.x) < 1 && Math.abs(box.canvas.y - box.scene.y) < 1
       && box.canvas.width <= box.scene.width + 0.5 && box.canvas.height <= box.scene.height + 0.5,
       'scene-island-box', { island: geo0.island, box, scene: i0, pickScale: p0 });
-    // Task 27a's presets: Facu's 4-group town sits whole (no crop, no pan) at the default preset, the panel beside it
+    // Task 27a's presets: the author's 4-group town sits whole (no crop, no pan) at the default preset, the panel beside it
     // (landscape: next to the corner box; vertical: above the band), never over it
     {
       const i = geo0.island, p = geo0.panelMax, apart = i.x >= p.x + p.width || p.x >= i.x + i.width || i.y >= p.y + p.height || p.y >= i.y + i.height;
@@ -1754,7 +1754,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await series('1440', js, atShot);
     }
     // Task 67: the town drawn (scene canvas with alpha, same renderer, last states = every state): at 3x in a box its own
-    // size like the mockups, then the default island of a landscape 1080p (Normal) and of Facu's vertical 1080x1920 @125 %
+    // size like the mockups, then the default island of a landscape 1080p (Normal) and of the author's vertical 1080x1920 @125 %
     const villageShot = async (name, w, h, d) => {
       const url = await js(`__t.sceneAt(${w}, ${h}, ${d})`);
       if (url) fs.writeFileSync(path.join(SCREENS ?? logDir, `village-${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
@@ -2030,7 +2030,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const w2 = await presetNow();
       check(w0 === 'normal' && w1 !== w0 && ['chica', 'grande'].includes(w1) && w2 === w0, 'size-wheel', { before: w0, afterTwoNotches: w1, back: w2, at: [p0, p1] });
 
-      // the four presets on both orientations, for the visual gate (shown to Facu); on each, the two longest tips as a
+      // the four presets on both orientations, for the visual gate (shown to the author); on each, the two longest tips as a
       // plate (tips.place's path): tip-fit-presets = clear of the town, inside the box, at most 2 lines (plateFit). Not on
       // Full: window mode, the scene paints the whole window
       const fitAt = {};
@@ -2183,7 +2183,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
-  // ---- shots phase (ALDEA_AUTO_PHASE=shots, Task 27a's visual gate): Facu's town (sceneSeed) at each preset on the
+  // ---- shots phase (ALDEA_AUTO_PHASE=shots, Task 27a's visual gate): the author's town (sceneSeed) at each preset on the
   // vertical and the landscape fake display, the panel open; shots-<orientation>-<preset>.png in the log dir. Plus
   // shots-town-whole: at Normal the town is whole (no crop, no pan) and the panel beside it on both ----
   async function phaseShots() {
@@ -2224,7 +2224,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const info = async () => { const i = await js('__t.scene()'); return { S: i.S, W: i.W, H: i.H, crop: i.crop, pan: i.pan, need: i.need }; };
     const facts = {};
     const land = ds.find((d) => orient(d) === 'landscape'), vert = ds.find((d) => orient(d) === 'vertical');
-    // Step 3, the landscape question: Facu's 9 at Normal on the landscape display, then box shapes (fractions of the work
+    // Step 3, the landscape question: the author's 9 at Normal on the landscape display, then box shapes (fractions of the work
     // area): the corner on the other side, the box centered, a full-width band
     if (land) {
       await pick({ action: 'moveTo', value: land.id });
@@ -2300,7 +2300,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       for (const i of [0, 3, 5, 6, 8]) await js(`__t.fakeState(${q(rec(ids[i], 'dormido'))})`);
       await sleep(1500);
     }
-    // item a: Facu's 9 at 3x, whole (the pan option crops it to a box)
+    // item a: the author's 9 at 3x, whole (the pan option crops it to a box)
     const need9 = (await js('__t.scene()')).need;
     png('facu-3x', await js(`__t.sceneAt(${3 * need9.w}, ${3 * need9.h}, 1)`));
     png('facu-2x', await js(`__t.sceneAt(${2 * need9.w}, ${2 * need9.h}, 1)`));
@@ -2419,7 +2419,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       if (c.frames) c.frames.forEach((f, k) => png(`grow-build-${rec}-${String(k).padStart(2, '0')}-${f.t}ms`, f.url));
       if (stages.has(n)) png(`grow-stage-${[...stages].indexOf(n) + 1}`, await js('__t.shot()'));
     }
-    // Facu's town (4 groups, 9 terminals) on village seeds 1, 7 and 42 (grow-seed-<n>.png), then back to 7
+    // the author's town (4 groups, 9 terminals) on village seeds 1, 7 and 42 (grow-seed-<n>.png), then back to 7
     for (const sd of [1, 42, 7]) { await js(`__t.seed(${sd})`); await sleep(2500); png(`grow-seed-${sd}`, await js('__t.shot()')); }
     // Step 4: 3 more terminals and a group -> no earlier house moved
     const base = town(await info());
@@ -2588,7 +2588,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
-  // ---- the first run for someone who isn't Facu (ALDEA_AUTO_PHASE=first, Task 34): see the header ----
+  // ---- the first run for someone who isn't the author (ALDEA_AUTO_PHASE=first, Task 34): see the header ----
   async function phaseFirst() {
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
@@ -2802,10 +2802,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   });
 }
 
-// the grow phase's village: Facu's 4 groups, no terminal yet (the phase opens them one by one)
+// the grow phase's village: the author's 4 groups, no terminal yet (the phase opens them one by one)
 export const growSeed = () => ({ ...sceneSeed(), terminals: [] });
 
-// the scene phase's village (main writes it as aldea.json before boot): Facu's 4 groups and 9 shells
+// the scene phase's village (main writes it as aldea.json before boot): the author's 4 groups and 9 shells
 export function sceneSeed() {
   const g = [['g1', 'Personal', '#E69F00', 'granja'], ['g2', 'Colmena', '#56B4E9', 'deposito'], ['g3', 'horno', '#009E73', 'forja'], ['g4', 'campanas', '#F0E442', 'correo']];
   const t = [['g1', 'primatech'], ['g1', 'aldea'], ['g1', 'facturador'], ['g1', 'notas'], ['g1', 'dotfiles'], ['g2', 'colmena'], ['g3', 'horno'], ['g3', 'horno-api'], ['g4', 'campanas']];

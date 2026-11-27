@@ -1,5 +1,5 @@
 // Hide the overlay while another app is fullscreen ON THE ISLAND'S MONITOR (overlay spec §10, Task 29). A line-by-line
-// port of IsFullscreen() in Forgeline's native/forgeline_helper.cs, split in two: the pure predicate here, the reads in
+// port of IsFullscreen() in the reference game's native/the reference helper.cs, split in two: the pure predicate here, the reads in
 // win32.probe(). Nothing native is imported: node --test runs without koffi.
 
 // the desktop, the taskbars and the shell's own views: in front, they never mean fullscreen

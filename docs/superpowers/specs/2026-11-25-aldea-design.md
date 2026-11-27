@@ -1,9 +1,9 @@
 # Aldea: diseño (v1, 2026-11-25)
 
-App de escritorio para Windows que **hospeda** las terminales de Claude Code de Facu y las muestra como una aldea pixel-art estilo Stardew Valley: cada terminal es un aldeano, cada grupo es un edificio. Objetivo: ver de un vistazo quién te necesita y saltar ahí, en un monitor vertical, sin lag.
+App de escritorio para Windows que **hospeda** las terminales de Claude Code del autor y las muestra como una aldea pixel-art estilo Stardew Valley: cada terminal es un aldeano, cada grupo es un edificio. Objetivo: ver de un vistazo quién te necesita y saltar ahí, en un monitor vertical, sin lag.
 
 Investigación previa (leer para el detalle):
-- `docs/research/2026-11-25-scope-v0.md`: scope inicial, lecciones de Consomni (sección 7), Warp y Terax (8b), riesgos.
+- `docs/research/2026-11-25-scope-v0.md`: scope inicial, lecciones de la app de referencia (sección 7), Warp y Terax (8b), riesgos.
 - `docs/research/2026-11-25-spike-electron.md`: spike ganador (9/9).
 - `docs/research/2026-11-25-spike-gpui.md`: spike descartado (6/9 + 3 parciales).
 
@@ -11,13 +11,13 @@ Investigación previa (leer para el detalle):
 
 | Tema | Decisión | Por qué |
 |---|---|---|
-| Hospedar vs. monitorear | **Hospeda** las terminales (PTY real). Facu trabaja adentro | Pedido explícito |
+| Hospedar vs. monitorear | **Hospeda** las terminales (PTY real). El autor trabaja adentro | Pedido explícito |
 | Stack | **Electron + xterm.js + node-pty + canvas 2D** | Spike 9/9 con 364 líneas; xterm.js resuelve los bordes de terminal. GPUI: 3× código, API inestable. La RAM del host es ruido al lado de cada `claude` |
 | Estilo visual | **Cenital 3/4 tipo Stardew** (2D, orden por Y) | Profundidad sin 3D; arte barato; no ata el stack |
 | Arte | **Asset pack de itch.io** (cozy farm), reemplazable por arte propio después | Aldea linda en días |
 | Layout | Una ventana. **Escena de aldea + terminal activa grande**, divisor arrastrable. Aldea **abajo por defecto**, movible arriba, colapsable a tira | Monitor vertical: el alto sobra, el ancho no |
 | Aldeanos | **Deambulan** en la zona de su edificio; al tener estado **se frenan y sacan su propia mesa de trabajo** | Sin estaciones fijas que se amontonan o quedan vacías |
-| Consomni | Conviven al principio; **Aldea lo reemplaza** y se desinstalan sus hooks (hoy suman ~2.4 s por tool call) | Un solo orquestador |
+| la app de referencia | Conviven al principio; **Aldea lo reemplaza** y se desinstalan sus hooks (hoy suman ~2.4 s por tool call) | Un solo orquestador |
 | Restore | **Perezoso**: aldeanos dormidos, `claude --resume` recién al hacer click | RAM (con 16 `claude` la PC quedó con 2.4 GB libres) |
 | Permisos | Nunca `--dangerously-skip-permissions` por defecto. Se respeta el `defaultMode` global (hoy `auto`) | Seguridad |
 
@@ -30,7 +30,7 @@ Investigación previa (leer para el detalle):
 5. Grupos y terminales: crear, renombrar, color, mover, cerrar. Todo por **menú contextual nativo** (sección 4.4), sin pantalla de configuración.
 6. Persistencia de grupos, terminales y layout; restore perezoso.
 7. Aldea movible arriba/abajo, alto ajustable, colapsable a tira.
-8. Lo ya resuelto en Consomni y validado en el spike: copiar/pegar, Shift+Enter, Ctrl+C con/sin selección, OSC 52, resize con debounce, PATH fresco, env `CLAUDE*` limpio.
+8. Lo ya resuelto en la app de referencia y validado en el spike: copiar/pegar, Shift+Enter, Ctrl+C con/sin selección, OSC 52, resize con debounce, PATH fresco, env `CLAUDE*` limpio.
 9. Avisos fuera de la escena (sección 4.3): sonido, flash y contador en la barra de tareas, barra de título de la terminal activa.
 
 ## 3. MVP: afuera (v2+)
@@ -62,7 +62,7 @@ Legibilidad con aldeanos en movimiento: solo se mueven los que no te necesitan; 
 
 - **Saltar es 1 atajo o 1 click, y el teclado queda SIEMPRE en la terminal.** Después de cualquier cambio de terminal, click en la escena, menú contextual, arrastre del divisor, colapsar o volver a la ventana: `term.focus()` sobre la activa. El canvas y el divisor no son enfocables (`mousedown` con `preventDefault`).
 - **Cambiar no mueve el scroll.** Cada terminal conserva su posición; nunca `scrollToBottom` al mostrarla.
-- **Cambiar no dispara resize.** Todas las terminales vivas comparten cols×filas: al cambiar el tamaño se aplica el mismo a todas (visibles u ocultas), con debounce y el guard no-op de Consomni. Cambiar de terminal es solo mostrar/ocultar + mover el WebGL, en el mismo frame (sin frame en blanco). Meta: < 50 ms.
+- **Cambiar no dispara resize.** Todas las terminales vivas comparten cols×filas: al cambiar el tamaño se aplica el mismo a todas (visibles u ocultas), con debounce y el guard no-op de la app de referencia. Cambiar de terminal es solo mostrar/ocultar + mover el WebGL, en el mismo frame (sin frame en blanco). Meta: < 50 ms.
 - **Divisor**: al arrastrar se mueve solo una línea guía; el tamaño se aplica **al soltar** (un solo resize de PTY, sin tormenta de repintados de ConPTY). Doble click = colapsar/expandir. Colapsar, expandir y mover arriba/abajo son instantáneos (un reflow), sin transición.
 - **Quién es la activa**: marcador bajo los pies del aldeano activo + su etiqueta siempre visible. Barra de título de 24 px sobre la terminal: `grupo · etiqueta · cwd · estado`. Hover sobre cualquier aldeano: cursor de mano y tooltip con lo mismo.
 - **Números**: cada aldeano lleva su número `1..9` (orden estable: grupo, después terminal). Es el de `Ctrl+n`.
@@ -96,7 +96,7 @@ Aldea solo toma `Ctrl+dígito`, `Ctrl+Tab` y `Ctrl+Shift+letra`. **Todo lo demá
 - **Click derecho en un aldeano**: Renombrar, Mover a ▸ (grupos), Reiniciar, Cerrar.
 - **Click derecho en el pasto**: Nuevo grupo, Aldea arriba/abajo, Silenciar.
 - Renombrar = un `<input>` sobre el nombre; Enter confirma, Esc cancela, y el foco vuelve a la terminal.
-- **Etiqueta** de una terminal: la manual, o si no el nombre de la carpeta del cwd (`primatech`, `primatech 2`).
+- **Etiqueta** de una terminal: la manual, o si no el nombre de la carpeta del cwd (`demo`, `demo 2`).
 - **Cerrar** (`Ctrl+Shift+W` o menú) mata el PTY y saca al aldeano de la aldea. Si `claude` sale solo (`/exit`), el aldeano entra a su casa y queda `dormido`: un click lo retoma con `--resume`.
 - **Primer arranque** (`aldea.json` no existe): se crea el grupo "Personal" vacío y el área de terminal muestra una sola línea: "Ctrl+Shift+O: nueva terminal · click derecho en la aldea: grupos". Un grupo vacío muestra su edificio igual.
 - **Arranque**: la ventana se muestra recién con la escena pintada (`ready-to-show`, mismo color de fondo: sin flash blanco), en la posición y tamaño guardados. Todos dormidos salvo la última terminal activa, que se despierta sola (pregunta abierta 2).
@@ -155,7 +155,7 @@ SessionEnd **no** cambia el estado: también se dispara con `/clear`, y ahí el 
 - `ui`: terminal activa, `muted`, `motion`, `fontSize`, `recentCwds[]` (8).
 - Escritura atómica (temporal + rename). **Nunca se toca `~/.claude/settings.json`.**
 
-### Reglas de rendimiento (lecciones de Consomni)
+### Reglas de rendimiento (lecciones de la app de referencia)
 - No leer `.jsonl`. No pollers (git ni nada). Un solo contexto WebGL. Sin `innerHTML` de listas enteras.
 - Animación pausada con la ventana minimizada o la aldea colapsada.
 - El resize de PTY nunca corre durante un arrastre: solo al soltar.
@@ -171,8 +171,8 @@ SessionEnd **no** cambia el estado: también se dispara con `/clear`, y ahí el 
 - Driver automático de input (patrón `ALDEA_AUTO=1` del spike) para smoke de terminal: Enter, Shift+Enter, paste, Ctrl+C, resize, cambio de terminal.
 - **Chequeos de UX en el driver**: tras cada cambio de terminal (atajo, click en aldeano, menú, soltar el divisor) `document.activeElement` es el textarea de xterm; el scroll de una terminal no cambia al ir y volver; cambiar de terminal no emite ningún resize de PTY; Ctrl+R y Ctrl+W llegan al PTY.
 - **Nuevo chequeo**: scrollback tras achicar y agrandar (el spike GPUI perdía 3 líneas; el de Electron solo midió duplicados).
-- El driver nunca usa el portapapeles real de Facu (el spike lo pisó 3 veces).
-- Sin probar aún, a validar a mano por Facu: teclas muertas del teclado español, IME, pegar imágenes, una hora de uso real, 10 terminales.
+- El driver nunca usa el portapapeles real del autor (el spike lo pisó 3 veces).
+- Sin probar aún, a validar a mano por el autor: teclas muertas del teclado español, IME, pegar imágenes, una hora de uso real, 10 terminales.
 
 ## 7. Riesgos abiertos
 1. Scrollback perdido tras resize: ¿de Claude o del stack? Chequeo en el plan.
@@ -200,12 +200,12 @@ SessionEnd **no** cambia el estado: también se dispara con `/clear`, y ahí el 
 | `session_id` se actualiza en cada SessionStart; fallback si `--resume` falla | `/clear` cambia el id |
 | Persistencia: orden, ventana, activa, `muted`, `motion`, `fontSize`, `recentCwds` | Lo necesitan los puntos de arriba |
 
-### Preguntas abiertas para Facu (ya aplicado el default)
+### Preguntas abiertas para el autor (ya aplicado el default)
 
 | # | Pregunta | Default aplicado |
 |---|---|---|
 | 1 | ¿Sonido al terminar (`listo, sin ver`)? Con 9 terminales puede sonar seguido | Sí, suave y distinto de la campana; `Ctrl+Shift+M` silencia todo |
 | 2 | Al abrir, ¿despertar sola la última terminal activa? | Sí, solo esa (1 `claude`); el resto dormidos |
 | 3 | `Ctrl+Tab`: ¿orden de aldea o uso reciente (tipo Alt+Tab)? | Orden de aldea; reciente a v2 |
-| 4 | ¿Importar los grupos de Consomni (`~/.consomni/dock.json`) una vez? | No: se recrean con `Ctrl+Shift+O` (9 veces) o editando `aldea.json` |
+| 4 | ¿Importar los grupos de la app de referencia (`~/.<other-app>/dock.json`) una vez? | No: se recrean con `Ctrl+Shift+O` (9 veces) o editando `aldea.json` |
 | 5 | ¿Atajo global para traer Aldea al frente desde otra app? | v2; hoy alcanza el flash + contador en la barra de tareas |

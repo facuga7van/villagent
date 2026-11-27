@@ -1,6 +1,6 @@
 # Aldea: generador procedural de la aldea (diseño, 2026-11-25)
 
-Estado: **isla aprobada por Facu.** Esta vuelta agrega tamaño libre, borde recortado, puertas del color del grupo y las mejoras de §13. No hay código de producto todavía.
+Estado: **isla aprobada por el autor.** Esta vuelta agrega tamaño libre, borde recortado, puertas del color del grupo y las mejoras de §13. No hay código de producto todavía.
 
 Mockups (sprites reales del pack, ubicados a mano con las reglas de este documento; los tres pasan los 8 invariantes de §6):
 
@@ -17,7 +17,7 @@ Mockups (sprites reales del pack, ubicados a mano con las reglas de este documen
 
 Scripts, en la misma carpeta: `scene4.py` (perfil hondo; `--all` rehace los cuatro) , `scene6.py` (perfil bajo vigente) y `scene5.py` (el reemplazado). PIL, vecino más cercano; leen el pack de `assets/sunnyside/` (fuera del repo). Arma la escena, corre los invariantes y sale con error si alguno falla. Es referencia de reglas y coordenadas, no código de producto.
 
-Decisiones de Facu ya incorporadas: aldeanos de costado; recolor de techos OK; **variedad de casas**; Bash = MINING + yunque; la tira va arriba de la escena; carteles sobre el techo; el `!` es el marcador más grande; números en placa oscura; molino = aspas sobre una casita; la casa grande a dos aguas queda para v2; todos los animales, en corrales; techo de Westock más apagado; **la aldea es una isla flotante** sobre el escritorio; **profundidad real**, no un pasillo.
+Decisiones del autor ya incorporadas: aldeanos de costado; recolor de techos OK; **variedad de casas**; Bash = MINING + yunque; la tira va arriba de la escena; carteles sobre el techo; el `!` es el marcador más grande; números en placa oscura; molino = aspas sobre una casita; la casa grande a dos aguas queda para v2; todos los animales, en corrales; techo de Colmena más apagado; **la aldea es una isla flotante** sobre el escritorio; **profundidad real**, no un pasillo.
 
 ## 1. Idea
 
@@ -66,11 +66,11 @@ El manifest gana `buildings`: cada uno es una receta de rects del tileset que `s
 | `hut-door` | La casita + la puerta del kit encima de la ventana | 32x56 | `front` |
 | `flat-NxR` | Casa de techo plano del kit: N columnas (1-4), R filas de techo (2-3). Pared por columna: `w` ventana, `d` puerta, `p` lisa | de 32x56 a 80x72 | `front` |
 | `mill` | `hut-door` + aspas de 96x96 (9 frames) | 96x102 | `front`. Solo si hay 96x96 de isla libre alrededor del eje: si no, queda como casita |
-| `gable` | Casa grande a dos aguas del kit | 128x64 | **Fuera, por ahora.** Se intentó armarla (`D:\tmp\aldea-mock\gable.png`) y no queda limpia: el kit mezcla piezas alternativas en el frontón, al naranja le falta la franja de tejas del centro y sobra un resto de puerta en la pared. Necesita una pasada a mano sobre el Aseprite, pieza por pieza, y mostrarla antes de usarla |
+| `gable` | Casa grande a dos aguas del kit | 128x64 | **Fuera, por ahora.** Se intentó armarla (`<tmp>\aldea-mock\gable.png`) y no queda limpia: el kit mezcla piezas alternativas en el frontón, al naranja le falta la franja de tejas del centro y sobra un resto de puerta en la pared. Necesita una pasada a mano sobre el Aseprite, pieza por pieza, y mostrarla antes de usarla |
 
 El techo sale del color del grupo (tabla `roofs`: 5 nativos, 3 por palette swap). El plano celeste del techo azul baja un paso en su propia rampa (`#32dce8` → `#12a2d5`): era el color más chillón de la escena.
 
-**Puertas del color del grupo.** La puerta del kit es roja (`#f6757a` / `#e43b44` / `#a22633`). Se pasa por palette swap a una rampa de 3 tonos del color del grupo, dentro de EDG32 (naranja `#fee761/#feae34/#f77622`, celeste `#2ce8f5/#0099db/#124e89`, verde `#63c74d/#3e8948/#265c42`, amarillo `#ffffff/#fee761/#feae34`; las cuatro que no están en los mockups, a confirmar con Facu: azul `#0099db/#124e89/#262b44`, bermellón `#f77622/#be4a2f/#a22633`, rosa `#f6757a/#b55088/#68386c`, gris `#ffffff/#c0cbdc/#8b9bb4`). El manifest gana `doors: { [colorDeGrupo]: [claro, medio, oscuro] }`. Refuerza la identidad del barrio sin sumar ruido: es el mismo color que ya está en el techo y en el cartel.
+**Puertas del color del grupo.** La puerta del kit es roja (`#f6757a` / `#e43b44` / `#a22633`). Se pasa por palette swap a una rampa de 3 tonos del color del grupo, dentro de EDG32 (naranja `#fee761/#feae34/#f77622`, celeste `#2ce8f5/#0099db/#124e89`, verde `#63c74d/#3e8948/#265c42`, amarillo `#ffffff/#fee761/#feae34`; las cuatro que no están en los mockups, a confirmar con el autor: azul `#0099db/#124e89/#262b44`, bermellón `#f77622/#be4a2f/#a22633`, rosa `#f6757a/#b55088/#68386c`, gris `#ffffff/#c0cbdc/#8b9bb4`). El manifest gana `doors: { [colorDeGrupo]: [claro, medio, oscuro] }`. Refuerza la identidad del barrio sin sumar ruido: es el mismo color que ya está en el techo y en el cartel.
 
 **Casa de espaldas.** Una casa puesta adelante de la calle puede mostrar la espalda (`door.side: 'back'`). No se ve la puerta, pero **el camino llega hasta donde estaría** y se pierde detrás del techo. El umbral es la celda que queda justo detrás, y tiene que verse. El pack no trae vistas de costado: `left` y `right` quedan en el formato, sin uso por ahora.
 
@@ -286,7 +286,7 @@ Cada uno es una función pura sobre la salida de `layout()`; el script del mocku
 
 Además: cada aldeano está parado dentro de la región de su lote, y ningún globo tapa a otro aldeano.
 
-Tests: los 8 invariantes en un loop de 1-8 grupos x anchos `minWidth`-1024 x altos 176-640, en los dos perfiles y con `full` (una semilla por caso en `npm test`; el barrido completo en `npm run test:village`); **estabilidad** (§5.9): mismo escalón de tamaño → `deepEqual`, y al cambiar de escalón cada lote conserva edificios, orden y posición relativa; golden de los 4 grupos de Facu a 360x251 y 360x326; estabilidad al agregar un grupo.
+Tests: los 8 invariantes en un loop de 1-8 grupos x anchos `minWidth`-1024 x altos 176-640, en los dos perfiles y con `full` (una semilla por caso en `npm test`; el barrido completo en `npm run test:village`); **estabilidad** (§5.9): mismo escalón de tamaño → `deepEqual`, y al cambiar de escalón cada lote conserva edificios, orden y posición relativa; golden de los 4 grupos del autor a 360x251 y 360x326; estabilidad al agregar un grupo.
 
 ## 7. Vida ambiente
 
@@ -372,7 +372,7 @@ Rects `x, y, w, h` medidos sobre `Tileset/spr_tileset_sunnysideworld_16px.png` (
 
 ## 12. Decisiones de UX (tomadas, con el porqué)
 
-Facu dejó las decisiones visuales y de UX a criterio del diseño. Quedan así:
+El autor dejó las decisiones visuales y de UX a criterio del diseño. Quedan así:
 
 | Decisión | Por qué |
 |---|---|
@@ -414,11 +414,11 @@ Los goldens `test/village/golden/facu-360x251.json` y `facu-360x176.json` contra
 
 | Barrio | Igual | Distinto, y por qué |
 |---|---|---|
-| Westock | galpón adelante (pie +76), corral de ovejas (-50), camino del norte, bajada y L a la puerta | nada |
-| dardo | taller (pie -14), casita de espaldas (+92), sus dos caminos | nada |
+| Colmena | galpón adelante (pie +76), corral de ovejas (-50), camino del norte, bajada y L a la puerta | nada |
+| horno | taller (pie -14), casita de espaldas (+92), sus dos caminos | nada |
 | Personal | casita, casona, corral 3x3 (+50), huerta | todo 2 px a la izquierda (los lotes cubren la isla, la casona pasó a 128 px); la casita a -14 y no a -18 (las profundidades alternan con el vecino, §5.2); el camino del corral alineado con el de la puerta de la casona (x 76 y no 72: el cruce de §5.4) |
-| whatsnap | casita, huerta, aljibe, corral de patos (+52), cartel | todo 4 px a la izquierda (su lote empieza en 284) |
-| Perfil bajo | profundidades 14/18, corrales de 2 filas al frente, caminos | la casita de whatsnap conserva la x del perfil hondo (324; la maqueta baja la movía a 312): el barrio no cambia de forma entre perfiles (§5.9) |
+| campanas | casita, huerta, aljibe, corral de patos (+52), cartel | todo 4 px a la izquierda (su lote empieza en 284) |
+| Perfil bajo | profundidades 14/18, corrales de 2 filas al frente, caminos | la casita de campanas conserva la x del perfil hondo (324; la maqueta baja la movía a 312): el barrio no cambia de forma entre perfiles (§5.9) |
 
 La isla: 360x251 se genera a 360x240 (escalones de 16 px, §5.9), la calle queda 12 px más arriba en absoluto; todo lo demás, relativo a la calle, coincide.
 

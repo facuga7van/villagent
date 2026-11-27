@@ -9,7 +9,7 @@ const art = { text: () => {}, textWidth: (s) => 6 * s.length };
 const recorder = () => { const calls = []; return { calls, set fillStyle(c) { calls.push(['color', c]); }, fillRect: (...a) => calls.push(['rect', ...a]) }; };
 const EDG32 = new Set(['#e43b44', '#fee761', '#0099db', '#193c3e', '#b55088', '#ffffff', '#f77622', '#181425']);
 
-test("Facu's town bakes clean: no check() fault, no lint failure, density on the plate", () => {
+test("the author's town bakes clean: no check() fault, no lint failure, density on the plate", () => {
   const d = create({ art, measure }), L = windowLayout(FACU.groups, FACU.counts);
   d.bake(L, { W: L.width, H: L.height, S: 2, seed: 7, fit: 'whole' });
   const t = d.tally();

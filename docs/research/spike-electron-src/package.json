@@ -18,7 +18,7 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "ar.primatech.aldea.spike",
+    "appId": "ar.demo.aldea.spike",
     "productName": "AldeaSpike",
     "npmRebuild": false,
     "asar": true,

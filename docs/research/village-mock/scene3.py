@@ -11,7 +11,7 @@ from chars import villager
 from scene import box, number, dim, YELLOW, INK
 
 ORANGE = (254, 174, 52); WHITE = (255, 255, 255)
-COOL = {'#32dce8': '#12a2d5', '#6de0e9': '#2ad0dd', '#12a2d5': '#028ac6', '#21d4ee': '#12a2d5'}  # Westock: flat roof one step down its own ramp
+COOL = {'#32dce8': '#12a2d5', '#6de0e9': '#2ad0dd', '#12a2d5': '#028ac6', '#21d4ee': '#12a2d5'}  # Colmena: flat roof one step down its own ramp
 
 
 def hut_door(color):  # kitbash: the kit's red door on the complete hut (the hut alone only has a window)
@@ -269,7 +269,7 @@ def desktop(im, scale, path):
 
 def compose(W, H, scale, out, tall=False, seed=7):
     rnd = random.Random(seed)
-    lots = {'Personal': (0, 132), 'Westock': (132, 204), 'dardo': (204, 288), 'whatsnap': (288, 360)}
+    lots = {'Personal': (0, 132), 'Colmena': (132, 204), 'horno': (204, 288), 'campanas': (288, 360)}
     up = 62 if tall else 30; ys = 84 + up; k = 1.5 if tall else 1.0; yb = int(ys + 16 + 87 * k)
     w = World(W, yb + 34, lots); c = w.c
     U = lambda y: y + up                                    # a y of the back half (behind the street)
@@ -286,10 +286,10 @@ def compose(W, H, scale, out, tall=False, seed=7):
     # ---------------- buildings (name, sprite, center x, foot y, door, lot). Feet at different depths on purpose
     mill = w.building('hut.personal', hut_door('orange'), 54, U(66), ('front', 16), 'Personal')
     farm = w.building('farmhouse', house('orange', 'dww', ('flatB', 'tiles'), xmark=(2,)), 102, U(72), ('front', 16), 'Personal')
-    ware = w.building('warehouse', swap(house('blue', 'dw', ('flatB', 'tiles'), xmark=(1,)), COOL), 176, D(160), ('front', 16), 'Westock')
-    shop = w.building('workshop', house('green', 'wd', ('flatB', 'tiles'), xmark=(0,)), 260, U(70), ('front', 32), 'dardo')
-    dhut = w.building('hut.dardo', hut('green'), 224, D(176), ('back', 16), 'dardo')          # seen from behind: its door is on the far side
-    yhut = w.building('hut.whatsnap', swap(hut_door('orange'), YELLOW), 328, U(66), ('front', 16), 'whatsnap')
+    ware = w.building('warehouse', swap(house('blue', 'dw', ('flatB', 'tiles'), xmark=(1,)), COOL), 176, D(160), ('front', 16), 'Colmena')
+    shop = w.building('workshop', house('green', 'wd', ('flatB', 'tiles'), xmark=(0,)), 260, U(70), ('front', 32), 'horno')
+    dhut = w.building('hut.horno', hut('green'), 224, D(176), ('back', 16), 'horno')          # seen from behind: its door is on the far side
+    yhut = w.building('hut.campanas', swap(hut_door('orange'), YELLOW), 328, U(66), ('front', 16), 'campanas')
     if tall:  # 96x96 of island around the hub: the hut becomes the windmill
         w.add('part', 'mill.blades', strip(E + 'Other/spr_deco_windmill_strip9.png', 3, 9), 54, mill['top'] + 10 + 56, z=mill['z'] + .1, fp=None, grp='hut.personal')
     # ---------------- enclosures: closed, one gate, the gate on a path
@@ -305,8 +305,8 @@ def compose(W, H, scale, out, tall=False, seed=7):
     w.path('wh.down', 134, ys + 16, 16, D(160) - ys, ('path', None), 'bottom')
     w.path('wh.door', 150, D(160), 26, 16, ('door', 'warehouse'), 'right')
     w.path('to.shop', 260, U(70), 16, ys - U(70), ('door', 'workshop'), 'top')
-    w.path('to.dhut', 216, ys + 16, 16, dhut['top'] - ys - 16, ('door', 'hut.dardo'), 'bottom')
-    w.path('to.yhut', 320, U(66), 16, ys - U(66), ('door', 'hut.whatsnap'), 'top')
+    w.path('to.dhut', 216, ys + 16, 16, dhut['top'] - ys - 16, ('door', 'hut.horno'), 'bottom')
+    w.path('to.yhut', 320, U(66), 16, ys - U(66), ('door', 'hut.campanas'), 'top')
     w.path('to.ducks', 304, ys + 16, 16, dy - ys - 16 + 8, ('gate', 'ducks'), 'bottom')
     w.dirt()
     # ---------------- Personal = granja
@@ -318,14 +318,14 @@ def compose(W, H, scale, out, tall=False, seed=7):
     w.animal('corral', 'cow', ani('cow'), 60, cy + 37, 6); w.animal('corral', 'chicken', ani('chicken_01'), 69, cy + 22, 8)
     if tall: w.animal('corral', 'pig', flip(ani('pig_01', 1)), 68, cy + 52, 7)
     w.add('prop', 'bush.p', sp('bush.s'), 30, yb - 12)
-    # ---------------- Westock = deposito
+    # ---------------- Colmena = deposito
     w.animal('sheep', 'sheep.a', ani('sheep_01'), 171, U(56), 7); w.animal('sheep', 'sheep.b', flip(ani('sheep_01', 2)), 181, U(70), 7)
     w.add('prop', 'crates.w', sp('crates1'), 193, D(160) + 22)
-    # ---------------- dardo = forja
+    # ---------------- horno = forja
     w.add('part', 'chimney.shop', sp('chim3'), 274, U(70), sink=-14, z=shop['z'] + .5, fp=None, grp='workshop'); w.fx.append((264, U(70) - 30 - 32, 20, 32))
     w.add('tree', 'pine.d', sp('tree.pineL'), 216, U(60)); w.add('prop', 'stump.d', sp('stump'), 226, U(78)); w.add('prop', 'log.d', elem('Crops/wood.png'), 213, U(80))
     w.add('prop', 'forge', trim(T(627, 273, 21, 29)), 276, D(130)); w.add('prop', 'trough', trim(T(595, 272, 29, 14)), 268, D(182)); w.add('prop', 'ore', sp('ore.s'), 250, D(124))
-    # ---------------- whatsnap = correo
+    # ---------------- campanas = correo
     for i, crop in enumerate(['sunflower_05', 'cabbage_04', 'pumpkin_05', 'carrot_04']):
         cx, cyy = 294 + (i % 2) * 12, U(60) + (i // 2) * 12
         c.put(elem('Crops/soil_01.png'), cx - 8, cyy - 9); w.add('crop', f'garden.{i}', elem(f'Crops/{crop}.png'), cx, cyy)
@@ -342,10 +342,10 @@ def compose(W, H, scale, out, tall=False, seed=7):
          (3, 22, U(82), 'attn', 'bowlhair', 0, 'Personal'),                # front yard of the hut
          (4, 24, y - 12 + 9, 'walk', 'curlyhair', 2, 'Personal'),           # down at the end of the field
          (5, 106, U(74), 'sleepL', 'mophair', 0, 'Personal'),              # beside the farmhouse door, never in front of it
-         (6, 142, U(56), 'listo', 'shorthair', 1, 'Westock'),              # far back, on the north road
-         (7, 248, D(152), 'bash2', 'mophair', 2, 'dardo'),                 # smithy yard, at the front
-         (8, 250, U(72), 'sleep', 'bowlhair', 1, 'dardo'),
-         (9, 327, D(136) - 4, 'walk', 'longhair', 0, 'whatsnap')]             # half behind the well
+         (6, 142, U(56), 'listo', 'shorthair', 1, 'Colmena'),              # far back, on the north road
+         (7, 248, D(152), 'bash2', 'mophair', 2, 'horno'),                 # smithy yard, at the front
+         (8, 250, U(72), 'sleep', 'bowlhair', 1, 'horno'),
+         (9, 327, D(136) - 4, 'walk', 'longhair', 0, 'campanas')]             # half behind the well
     ovl = []
     for nn, x, y, st, hair, skin, lot in V:
         left = 'L' in st
@@ -369,7 +369,7 @@ def compose(W, H, scale, out, tall=False, seed=7):
             if rnd.random() < .85 and w.free((tx - 5, ty - 6, 10, 5)) and not any(hit((tx - 14, ty - 34, 28, 34), grow(e['r'], 2)) for e in w.encl) and not any(o['kind'] == 'building' and hit((tx - 5, ty - 6, 10, 5), o['rect']) for o in w.objs):
                 w.add('forest', f'tree.{row}.{x}', tree(rnd.randrange(4)), tx, ty)
     # ---------------- labels: on the roof of each group's main building
-    for b, name, col, lot in ((farm, 'Personal', '#E69F00', 'Personal'), (ware, 'Westock', '#56B4E9', 'Westock'), (shop, 'dardo', '#009E73', 'dardo'), (yhut, 'whatsnap', '#F0E442', 'whatsnap')):
+    for b, name, col, lot in ((farm, 'Personal', '#E69F00', 'Personal'), (ware, 'Colmena', '#56B4E9', 'Colmena'), (shop, 'horno', '#009E73', 'horno'), (yhut, 'campanas', '#F0E442', 'campanas')):
         w.label(b['x'], b['top'], name, col, lot)
     c.flush()
     for x, y, _, _ in w.fx: c.put(smoke3, x, y)

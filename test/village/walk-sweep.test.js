@@ -10,7 +10,7 @@ import { FACU, windowLayout } from './village.js';
 
 const FULL = process.env.npm_lifecycle_event === 'test:village' || process.env.VILLAGE_SWEEP === 'full';
 const measure = { ...m, catalog: JSON.parse(fs.readFileSync(new URL('../../assets/stamps.json', import.meta.url), 'utf8')) };
-// the town growing with Facu's work, on today's generator (Task 67 moves these to the town's own 5 stages)
+// the town growing with the author's work, on today's generator (Task 67 moves these to the town's own 5 stages)
 const STAGES = [{ g1: 1 }, { g1: 2, g2: 1 }, { g1: 3, g2: 1, g3: 2 }, FACU.counts, { g1: 6, g2: 3, g3: 4, g4: 3 }];
 
 test(`walk sweep (V3): clean ${FULL ? 'for seeds 1-10 x 5 stages x 5000 steps' : 'for 1 seed x 2 stages x 1000 steps'}`, () => {

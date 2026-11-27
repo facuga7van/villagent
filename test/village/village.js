@@ -1,4 +1,4 @@
-// Shared fixtures for the village tests: the stamp catalog, Facu's 4 groups (sceneSeed() in src/main/auto.js, which imports
+// Shared fixtures for the village tests: the stamp catalog, the author's 4 groups (sceneSeed() in src/main/auto.js, which imports
 // electron and can't load here), and village() = generate() with the test measure and the real catalog.
 import fs from 'node:fs';
 import { load } from '../../src/shared/village/stamps.js';
@@ -23,7 +23,7 @@ export const terminalsOf = (groups, counts) => groups.flatMap((g) => Array.from(
 export const village = (groups, counts, w, h, seed = 7) => generate(groups.map((g, i) => ({ site: i, ...g })), terminalsOf(groups, counts), seed, measure, catalog);
 export const checkAll = (L) => check(L, measure);
 
-// the scene's layout (village.js: the town fitted to a box, in window space). BOX: Facu's town fits it at 2x
+// the scene's layout (village.js: the town fitted to a box, in window space). BOX: the author's town fits it at 2x
 export const BOX = { boxW: 1080, boxH: 1000, scaleFactor: 1, figureH: 18, size: 'normal' };
 export const sceneMeasure = { ...measure, catalog: JSON.parse(fs.readFileSync(new URL('../../assets/stamps.json', import.meta.url), 'utf8')) };
 export const windowLayout = (groups, counts, box = BOX, seed = 7, opts = {}) =>

@@ -7,7 +7,7 @@ const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
 
-const CWD = process.env.ALDEA_CWD || 'D:\\tmp\\aldea-spikes\\sandbox';
+const CWD = process.env.ALDEA_CWD || 'C:\\tmp\\aldea-spikes\\sandbox';
 const LOGDIR = process.env.ALDEA_LOGDIR || app.getPath('userData');
 fs.mkdirSync(LOGDIR, { recursive: true });
 const LOG = path.join(LOGDIR, 'events.log');
@@ -20,7 +20,7 @@ if (process.env.ALDEA_AUTO) {
   app.commandLine.appendSwitch('disable-renderer-backgrounding');
 }
 
-// Consomni terminals.ts:27-67: fresh PATH from the registry (inherited one can be stale).
+// the reference terminal app terminals.ts:27-67: fresh PATH from the registry (inherited one can be stale).
 function regPath(key) {
   try {
     const out = execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe'),
@@ -99,7 +99,7 @@ function hookSettings(id) {
   return f;
 }
 
-// ---- PTY (Consomni terminals.ts:119-150 batching + flow control) ----
+// ---- PTY (the reference terminal app terminals.ts:119-150 batching + flow control) ----
 const FLOW_HIGH = 512 * 1024, FLOW_LOW = 128 * 1024, FLUSH_MS = 8, FLUSH_MAX = 64 * 1024;
 const strip = (s) => s.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b./g, '');
 function flush(id) {

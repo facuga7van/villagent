@@ -101,13 +101,13 @@ def compose(W, H, scale, out, seed=7):
     c.obj(sp('chim1'), 114, yb - 50, z=yb + .5); ov.append((smoke(17), 105, yb - 62 - 31))
     for i, (dx, dy) in enumerate([(0, 0), (7, 1), (3, -5)]): c.obj(elem('Crops/wood.png'), 122 + dx, yb + dy - 1, z=yb + i)
     c.obj(sp('barrelC'), 129, yb - 10)
-    # ---------------- Westock (1) = deposito: one tall warehouse, crates
+    # ---------------- Colmena (1) = deposito: one tall warehouse, crates
     lw = build(house('blue', 'dw', ('flatB', 'tiles', 'tiles'), xmark=(0,)), 146, yb, door=16)
     c.obj(sp('crates1'), 139, yb + 1); c.obj(sp('barrelA'), 201, yb)
-    # ---------------- dardo (2) = forja: workshop (landmark) + one neighbor hut
+    # ---------------- horno (2) = forja: workshop (landmark) + one neighbor hut
     c.obj(hut('green'), 270, yb - 7)
     ld = build(house('green', 'wd', ('flatB', 'tiles'), xmark=(1,)), 208, yb, door=8 + 16 + 8)
-    # ---------------- whatsnap (1) = correo: a small hut with a fenced garden
+    # ---------------- campanas (1) = correo: a small hut with a fenced garden
     c.obj(swap(hut('orange'), YELLOW), 340, yb); doors.append((340, yb)); lwn = (336, yb - 56)
     for i, crop in enumerate(['sunflower_05', 'cabbage_04', 'pumpkin_05', 'carrot_04']):
         cx, cy = 304 + (i % 2) * 13, yb - 16 + (i // 2) * 10
@@ -137,9 +137,9 @@ def compose(W, H, scale, out, seed=7):
             c.put(elem('Crops/soil_00.png'), x - 8, y - 9); c.obj(elem(f'Crops/{crops[r % len(crops)]}.png'), x, y)
         r += 1; y += 12
     for x, y, i in ([(90, 76, 0), (133, 80, 2)] if extra else [(100, 31, 0), (118, 24, 2)]): c.obj(flip(chick(i)) if i == 2 else chick(i), x, fy + y, sink=8)
-    c.obj(sp('crates3'), 158, fy + 30); c.obj(sp('barrelA'), 182, fy + 26); c.obj(sp('barrelB'), 191, fy + 33)   # Westock: storage yard
-    c.obj(trim(T(627, 273, 21, 29)), 226, fy + 30); ov.append((smoke(2, 1), 222, fy + 2 - 36)); c.obj(trim(T(595, 272, 29, 14)), 250, fy + 30); c.obj(sp('ore.s'), 274, fy + 32)  # dardo: smithy yard
-    c.obj(sp('wellRoof'), 322, fy + 36); c.obj(sp('pail'), 338, fy + 34)                                           # whatsnap: well and flowers
+    c.obj(sp('crates3'), 158, fy + 30); c.obj(sp('barrelA'), 182, fy + 26); c.obj(sp('barrelB'), 191, fy + 33)   # Colmena: storage yard
+    c.obj(trim(T(627, 273, 21, 29)), 226, fy + 30); ov.append((smoke(2, 1), 222, fy + 2 - 36)); c.obj(trim(T(595, 272, 29, 14)), 250, fy + 30); c.obj(sp('ore.s'), 274, fy + 32)  # horno: smithy yard
+    c.obj(sp('wellRoof'), 322, fy + 36); c.obj(sp('pail'), 338, fy + 34)                                           # campanas: well and flowers
     for x, y, n in [(300, fy + 22, 'fl.daisyL'), (306, fy + 33, 'fl.redL'), (348, fy + 20, 'fl.blueL'), (352, fy + 32, 'fl.daisy')]: c.obj(sp(n), x, y)
     for x, n in [(134, 'bush'), (207, 'bush.orange'), (290, 'bush')]: c.obj(sp(n), x, fy + 30)
     if extra:                                  # taller: the yards get a second row and Personal's third building shows up in front
@@ -170,7 +170,7 @@ def compose(W, H, scale, out, seed=7):
     # ---------------- overlays, always last: smoke, plates, numbers, z, then the bubbles
     for o in ov:
         if not isinstance(o[0], str): c.put(o[0], o[1], o[2])
-    for (cx, top), name, col in zip((lp, lw, ld, lwn), ('Personal', 'Westock', 'dardo', 'whatsnap'), ('#E69F00', '#56B4E9', '#009E73', '#F0E442')):
+    for (cx, top), name, col in zip((lp, lw, ld, lwn), ('Personal', 'Colmena', 'horno', 'campanas'), ('#E69F00', '#56B4E9', '#009E73', '#F0E442')):
         plate(c, cx, max(1, top - 8), name, col, left=name == 'Personal')
     for o in ov:
         if o[0] == 'n': number(c, o[1], o[2], o[3], o[4])

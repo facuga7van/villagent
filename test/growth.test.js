@@ -1,4 +1,4 @@
-// Growth on screen (src/renderer/scene/growth.js, Task 68): the timeline between two real layouts of Facu's town placed
+// Growth on screen (src/renderer/scene/growth.js, Task 68): the timeline between two real layouts of the author's town placed
 // at the same offset, the refit decision and the pan steps. No DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

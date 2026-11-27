@@ -55,7 +55,7 @@ test('place: what the town draws rests on the bottom of the box, centered; windo
   assert.deepEqual(layout(groups, terminals, BOX, 22, measure).objects, L.objects);
 });
 
-test("Facu's 9 at the landscape Normal preset (864x877 DIP at 100 %): whole at 2x, crowns and all, no crop", () => {
+test("the author's 9 at the landscape Normal preset (864x877 DIP at 100 %): whole at 2x, crowns and all, no crop", () => {
   for (const seed of [1, 7, 42]) {
     const T2 = prepare(groups, terminals, seed, measure), f = ladder({ ...BOX, boxW: 864, boxH: 877 }, T2);
     assert.deepEqual([f.S, f.crop, f.pan], [2, false, false], `seed ${seed}: need ${JSON.stringify(T2.need)}`);

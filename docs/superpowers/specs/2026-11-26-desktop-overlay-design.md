@@ -1,18 +1,18 @@
 # Aldea: overlay de escritorio (diseño, 2026-11-26)
 
-Cambio aprobado por Facu: Aldea deja de ser una ventana con marco y pasa a ser un **juego de escritorio** como Forgeline: una isla flotante pegada a la barra de tareas, transparente alrededor, con un panel de terminal opaco que crece desde la isla. El tamaño de la isla lo elige el usuario (hasta pantalla completa) y la aldea se genera para llenarlo. Además se distribuye en público (sección 14).
+Cambio aprobado por el autor: Aldea deja de ser una ventana con marco y pasa a ser un **juego de escritorio** como el juego de referencia: una isla flotante pegada a la barra de tareas, transparente alrededor, con un panel de terminal opaco que crece desde la isla. El tamaño de la isla lo elige el usuario (hasta pantalla completa) y la aldea se genera para llenarlo. Además se distribuye en público (sección 14).
 
 Reemplaza de `2026-11-25-aldea-design.md`: la fila "Layout" de §1, el divisor y "arriba/abajo" de §4.1, "Barra de tareas" de §4.3, "Arranque" de §4.4 y `layout` de §5. Todo lo demás sigue igual (estados, reducer, atajos dentro del panel, PTY, hooks).
 
-Fuente de las lecciones de Windows: `D:\code\godot\forgeline\CLAUDE.md` ("Requisitos técnicos", "Helper nativo", "Regla de ubicación de la ventana") y su `docs/native-helper.md`.
+Fuente de las lecciones de Windows: `el CLAUDE.md del juego de referencia` ("Requisitos técnicos", "Helper nativo", "Regla de ubicación de la ventana") y su `docs/native-helper.md`.
 
-**Nombre del producto (Facu, 2026-11-26): Villagent.** `appId` `ar.facu.villagent`, repo futuro `facuga7van/villagent`. Todo lo que ve el usuario dice "Villagent"; "Aldea" queda como nombre interno del código y de este documento (donde acá dice "Aldea" como producto, es Villagent).
+**Nombre del producto (el autor, 2026-11-26): Villagent.** `appId` `ar.facu.villagent`, repo futuro `facuga7van/villagent`. Todo lo que ve el usuario dice "Villagent"; "Aldea" queda como nombre interno del código y de este documento (donde acá dice "Aldea" como producto, es Villagent).
 
-Facu delegó las decisiones de UX: están tomadas acá, cada una con su porqué (resumen en §16). Solo quedan abiertas las que no son de UX (§17).
+El autor delegó las decisiones de UX: están tomadas acá, cada una con su porqué (resumen en §16). Solo quedan abiertas las que no son de UX (§17).
 
 ## 1. Boceto
 
-Monitor vertical (el de Facu), barra abajo, isla "Normal":
+Monitor vertical (el del autor), barra abajo, isla "Normal":
 
 ```
 ┌────────────────┐
@@ -64,7 +64,7 @@ Barra arriba: isla pegada arriba, panel hacia abajo, agarre en el borde de abajo
 
 ## 2. Modelo de ventana
 
-**UNA ventana transparente de tamaño fijo** (isla + panel máximo, por monitor), como Forgeline. No cambia de tamaño al abrir o cerrar el panel: cambia qué zona toma el mouse. Solo se re-arma cuando el usuario cambia el tamaño de la isla, la mueve de monitor o cambian los monitores.
+**UNA ventana transparente de tamaño fijo** (isla + panel máximo, por monitor), como el juego de referencia. No cambia de tamaño al abrir o cerrar el panel: cambia qué zona toma el mouse. Solo se re-arma cuando el usuario cambia el tamaño de la isla, la mueve de monitor o cambian los monitores.
 
 | | Una ventana (elegida) | Dos ventanas (isla + panel) |
 |---|---|---|
@@ -90,7 +90,7 @@ Opciones base: `transparent`, `frame: false`, `backgroundColor: '#00000000'`, `r
 
 **La Tarea 20b es una compuerta.** Valida en vivo: transparencia, click-through, nitidez del texto de xterm WebGL, el alternado de foco y el cambio de modo ida y vuelta. Si falla el texto o el foco, el plan B es dos ventanas (panel opaco y enfocable aparte) y se decide ahí, antes de construir encima.
 
-Protección contra la zona muerta: main arranca en "ignorar mouse" y vuelve a eso ante `unresponsive`, `render-process-gone` y cada recarga. Si `setShape` anda bien con transparencia (se prueba en la Tarea 20b), además se recorta la ventana a isla + panel abierto, actualizando solo al abrir/cerrar (lección de Forgeline: `SetWindowRgn` parpadea si se actualiza seguido).
+Protección contra la zona muerta: main arranca en "ignorar mouse" y vuelve a eso ante `unresponsive`, `render-process-gone` y cada recarga. Si `setShape` anda bien con transparencia (se prueba en la Tarea 20b), además se recorta la ventana a isla + panel abierto, actualizando solo al abrir/cerrar (lección del juego de referencia: `SetWindowRgn` parpadea si se actualiza seguido).
 
 ## 3. Click-through (modo overlay)
 
@@ -119,17 +119,17 @@ Nunca `-webkit-app-region: drag`: en Windows se come el click, el click derecho 
 
 ## 4. Ubicación
 
-Módulo puro `placement.js` (port de `ScreenPlacement` de Forgeline), todo en DIP:
+Módulo puro `placement.js` (port de `ScreenPlacement` del juego de referencia), todo en DIP:
 
 - **Lado de la barra**: `display.bounds` contra `display.workArea`. Abajo → imán abajo. Arriba → imán arriba. Costados u oculta (área útil = monitor) → borde inferior.
 - **Por defecto**: monitor principal, pegada a la barra, centrada, tamaño Normal. Sin supuestos sobre los monitores de nadie.
 - **Arrastrar**: desde cualquier punto libre del suelo de la isla o desde la barra de título del panel (umbral de 4 px para distinguirlo de un click); isla y panel se mueven juntos. Mientras el borde está a ≤ 24 px del borde imán de ese monitor aparece una línea guía: "acá se pega". Al soltar ahí se pega (`docked`); si no, queda donde se soltó, acotada al área útil.
 - **Sin arrastrar**: menú de la isla "Mover a ▸" con la lista de monitores (sirve también en pantalla completa) y "Volver al lugar por defecto" (por si quedó en un lugar incómodo).
 - Durante el arrastre la ventana solo cambia de posición (`setPosition`); el rect completo, con su tamaño para el monitor nuevo, se aplica al soltar. Redimensionar en cada paso pelea con el ajuste de DPI de Windows al cruzar de monitor.
-- **Regla de la ventana** (`window_offset` de Forgeline): la isla se ubica sola; después la ventana se arma alrededor sin moverla y entera dentro del área útil.
+- **Regla de la ventana** (`window_offset` del juego de referencia): la isla se ubica sola; después la ventana se arma alrededor sin moverla y entera dentro del área útil.
 - **Se guarda por monitor** (solo ante acciones del usuario): posición relativa al área útil, `docked`, tamaño de la isla y alto del panel. Cada monitor recuerda lo suyo: llevar la isla al apaisado no pisa lo del vertical. Clave = `id` del display, con sus `bounds` como respaldo.
-- **Reconciliar** en `display-added`, `display-removed` y `display-metrics-changed` (Electron sí avisa; Forgeline tenía que sondear cada 2 s): pegada → sigue pegada al borde nuevo; suelta → se acota; su monitor ya no existe → al principal con lo guardado para ese, o el defecto. Reconciliar no guarda: si el monitor vuelve, la isla vuelve.
-- **DPI**: Electron ya es per-monitor v2, no hace falta el override de AppCompat de Forgeline. Riesgo conocido: `setBounds` entre monitores con distinto escalado puede cambiar el tamaño; siempre se pasa el rect completo, se lee `getBounds()` y se re-aplica si difiere (máx. 2 veces).
+- **Reconciliar** en `display-added`, `display-removed` y `display-metrics-changed` (Electron sí avisa; el juego de referencia tenía que sondear cada 2 s): pegada → sigue pegada al borde nuevo; suelta → se acota; su monitor ya no existe → al principal con lo guardado para ese, o el defecto. Reconciliar no guarda: si el monitor vuelve, la isla vuelve.
+- **DPI**: Electron ya es per-monitor v2, no hace falta el override de AppCompat del juego de referencia. Riesgo conocido: `setBounds` entre monitores con distinto escalado puede cambiar el tamaño; siempre se pasa el rect completo, se lee `getBounds()` y se re-aplica si difiere (máx. 2 veces).
 
 ## 5. Tamaño de la isla
 
@@ -153,7 +153,7 @@ Un preajuste nunca queda por debajo de lo que la aldea necesita a la escala mín
 - **Directa**: con el mouse quieto 150 ms sobre un borde libre de la caja de la isla (franja de 6 px) aparece el agarre de píxeles y el cursor de redimensionar. La espera es para que un click que pasa por ahí hacia el escritorio no se lo coma la isla.
 - **Por menú**: "Ajustar tamaño" deja a la vista el marco entero con sus agarres hasta Enter, Esc o un click afuera. Es el camino que se descubre solo.
 
-En las dos se mueve solo una línea guía y el tamaño se aplica **al soltar** (como el divisor de hoy). La guía se imanta a los preajustes y a los bordes del área útil (12 px) y una placa de píxeles dice qué se va a aplicar ("Normal", "Pantalla completa", "62 %"). `Ctrl+rueda` sobre la isla pasa al preajuste siguiente o anterior (como Forgeline).
+En las dos se mueve solo una línea guía y el tamaño se aplica **al soltar** (como el divisor de hoy). La guía se imanta a los preajustes y a los bordes del área útil (12 px) y una placa de píxeles dice qué se va a aplicar ("Normal", "Pantalla completa", "62 %"). `Ctrl+rueda` sobre la isla pasa al preajuste siguiente o anterior (como el juego de referencia).
 
 **Escala** (`pickScale`, pura): entero `S` de píxeles físicos por píxel de arte, elegido para que los aldeanos se lean, no para llenar.
 
@@ -259,10 +259,10 @@ Solo en modo overlay. Electron no tiene API para esto. Comparación:
 | Opción | Dependencia | Peso | Notas |
 |---|---|---|---|
 | **`koffi` (elegida; se instala en la Tarea 20a porque también hace falta para devolver el foco)** | 1 paquete npm, MIT, N-API con binario precompilado | 2.9 MB instalado (1.1 MB el de win32-x64) | En proceso, sin hijos ni pipes. **Verificado**: `koffi` 3.3.8 carga sin recompilar en Electron 45.5.0 (Node 24.22.3) y un sondeo completo cuesta 0.13 ms |
-| Helper C# de Forgeline (`csc` de Windows) | Ninguna de npm | exe de 9 KB, 15 MB de RAM | Ya escrito, pero suma paso de build, proceso hijo, pipes, reinicios y un exe sin firmar más en el instalador |
+| Helper C# del juego de referencia (`csc` de Windows) | Ninguna de npm | exe de 9 KB, 15 MB de RAM | Ya escrito, pero suma paso de build, proceso hijo, pipes, reinicios y un exe sin firmar más en el instalador |
 | PowerShell con `Add-Type` | Ninguna | 40-90 MB de RAM, ~1 s de arranque | Mal visto por antivirus |
 
-Se porta el algoritmo de `forgeline_helper.cs` tal cual, como predicado puro + sondeo cada 300 ms:
+Se porta el algoritmo de `helper.cs` tal cual, como predicado puro + sondeo cada 300 ms:
 
 - Hay pantalla completa si `SHQueryUserNotificationState` dice modo presentación, o si la ventana en primer plano (no la nuestra, ni del shell: `Progman`, `WorkerW`, `Shell_TrayWnd`…, ni oculta, minimizada o cloaked) está **en el monitor de la isla** y (estado BUSY/D3D, o su rect cubre todo el monitor y no es una ventana normal maximizada: con barra auto-ocultable esas también lo cubren).
 - En otro monitor: la isla sigue a la vista. Sin histéresis.
@@ -317,13 +317,13 @@ Archivos: `main/main.js` (ventana, señales, cierre), `main/bounds.js` + test (s
 
 ### Tests
 
-**El driver AUTO nunca roba el foco ni tapa la pantalla**: en AUTO la ventana no es siempre-arriba, nunca se hace enfocable, no registra el atajo global, no crea ícono de bandeja y no sondea la pantalla completa real (se inyecta, como el `fs=` de Forgeline). Un chequeo nuevo falla si Aldea llega a ser la ventana en primer plano durante la corrida.
+**El driver AUTO nunca roba el foco ni tapa la pantalla**: en AUTO la ventana no es siempre-arriba, nunca se hace enfocable, no registra el atajo global, no crea ícono de bandeja y no sondea la pantalla completa real (se inyecta, como el `fs=` del juego de referencia). Un chequeo nuevo falla si Aldea llega a ser la ventana en primer plano durante la corrida.
 
-| Automático | Manual (Facu, o la notebook con `schtasks /it` y captura) |
+| Automático | Manual (el autor, o la notebook con `schtasks /it` y captura) |
 |---|---|
 | `placement`: lado de la barra, defecto, imán, acotar, reconciliar, rect de ventana, preajustes, lado del panel (unit) | Click real que atraviesa lo transparente y llega a la ventana de abajo |
 | `pickScale` con las tablas de §5 (unit) | Arrastrar entre monitores con distinto escalado; imán |
-| Predicado de pantalla completa con los casos de Forgeline (unit) | Foco real: click en aldeano → escribir; atajo desde otra app; cerrar → vuelve a la app anterior |
+| Predicado de pantalla completa con los casos del juego de referencia (unit) | Foco real: click en aldeano → escribir; atajo desde otra app; cerrar → vuelve a la app anterior |
 | Decisión de hit-test por punto (transparente, aldeano, panel, panel cerrado) y que main la sigue | Alt+Tab, Win+D, escritorios virtuales, menú inicio |
 | Abrir/cerrar el panel: 0 resizes de PTY, < 50 ms, `activeElement` = xterm | Juego o video en pantalla completa: se oculta y vuelve |
 | Soltar el agarre o el marco de ajuste = un resize | Nitidez al 125 % en el vertical; texto de la terminal |
@@ -339,7 +339,7 @@ Chequeos del driver que se reescriben: `focus-divider-release`, los de bounds de
 
 Aldea se publica como proyecto abierto. Windows 10/11 x64.
 
-### 14.1 Usuarios que no son Facu
+### 14.1 Usuarios que no son el autor
 
 - Sin supuestos: ni monitores (§4), ni rutas (los datos van a `app.getPath('userData')`; no hay rutas fijas en `src/`), ni idioma, ni configuración de Claude (nunca se toca `~/.claude/settings.json`).
 - **Detección de Claude Code** al arrancar y con "Reintentar" (se reusa `which` + `freshPath` de `pty.js`, que relee el PATH del registro: instalarlo no exige reiniciar Aldea): `ok` (`claude.exe`) · `cmd` (solo el `claude.cmd` de npm: hace falta `claude install`) · `missing`.
@@ -353,7 +353,7 @@ Aldea se publica como proyecto abierto. Windows 10/11 x64.
 
 ### 14.2 Opciones (UI mínima, estilo HUD pixel)
 
-Se abre desde la bandeja, el menú de la isla, el botón ≡ o `Ctrl+Shift+,`, y ocupa el lugar de la terminal dentro del panel (como los paneles de Forgeline). Fuente m5x7, variables de `theme.css`, íconos en la grilla de píxeles.
+Se abre desde la bandeja, el menú de la isla, el botón ≡ o `Ctrl+Shift+,`, y ocupa el lugar de la terminal dentro del panel (como los paneles del juego de referencia). Fuente m5x7, variables de `theme.css`, íconos en la grilla de píxeles.
 
 - Cuatro pestañas: **General** (idioma, atajo global, iniciar con Windows, cerrar al perder el foco, notificaciones) · **Isla** (tamaño, tamaño de los aldeanos, ocultar en pantalla completa, reducir movimiento) · **Sonido** (silenciar, volumen, silenciar en pantalla completa) · **Acerca de** (versión, buscar actualizaciones y novedades, créditos y licencias, el aviso de no afiliación, abrir carpeta de datos, volver a mostrar los tips).
 - Todo se aplica en el momento, sin botón "Guardar". El volumen suena al soltarlo; el idioma cambia sin reiniciar; el tamaño se ve en la isla mientras se elige.
@@ -382,7 +382,7 @@ Se abre desde la bandeja, el menú de la isla, el botón ≡ o `Ctrl+Shift+,`, y
 | `layout.places[clave]` | `{ bounds, x, y, docked, preset: 'chica' \| 'normal' \| 'grande' \| 'full' \| null, w, h, panel: { w, h } }` (`w`, `h` solo a medida; `panel` = fracciones 0-1 del máximo) | defecto de §4 | Tamaño de la isla (el del monitor actual) |
 | `layout.village`, `villageHeight`, `window` | | | se descartan |
 
-"Iniciar con Windows" también va en Opciones, apagado por defecto. No se guarda: se lee y escribe con `app.getLoginItemSettings` / `setLoginItemSettings`, así el check refleja lo que Windows tiene (lección de Forgeline).
+"Iniciar con Windows" también va en Opciones, apagado por defecto. No se guarda: se lee y escribe con `app.getLoginItemSettings` / `setLoginItemSettings`, así el check refleja lo que Windows tiene (lección del juego de referencia).
 
 ### 14.3 Idiomas
 
@@ -395,10 +395,10 @@ Trampa: `RESUME_FAILED` hoy es un texto y se compara por igualdad. Pasa a ser un
 ### 14.4 Empaquetado
 
 - **Instalador**: electron-builder NSIS de un click, por usuario (sin admin, sin preguntas), acceso en el menú Inicio (lo necesitan las notificaciones), sin ícono en el escritorio, abre Aldea al terminar. Desinstalar conserva los datos salvo que se marque lo contrario. Además un `.exe` portable para quien no quiera instalar: ese no se actualiza solo ni ofrece "Iniciar con Windows" (lo dice el README). El `appId` (`ar.facu.villagent`) queda congelado antes del primer build publicado.
-- **Actualización**: `electron-updater` (MIT) contra GitHub Releases del repo público, el mismo modelo que Consomni. Es la **única salida a la red**: solo lectura, sin datos del usuario, sin telemetría, se apaga desde Opciones. Chequea al arrancar y cada 4 h; no baja nada solo (bajar y reiniciar corta las terminales: lo decide el usuario). La bandeja y "Acerca de" muestran "Actualizar a vX.Y.Z" con las novedades de esa versión → baja con progreso → "Reiniciar para actualizar" (confirma si hay terminales trabajando). Al volver, una placa dice "Villagent se actualizó a vX.Y.Z" y las terminales quedan dormidas, listas para retomar. Publicar: el mantenedor corre el build con `GH_TOKEN` local; nunca un token en el repo. Se porta desde el primer día el arreglo de Consomni: la versión a ofrecer es la más alta por semver según la API, no el puntero "Latest" de GitHub (que puede quedar atrasado y actualizar de a una versión).
+- **Actualización**: `electron-updater` (MIT) contra GitHub Releases del repo público, el mismo modelo que la app de referencia. Es la **única salida a la red**: solo lectura, sin datos del usuario, sin telemetría, se apaga desde Opciones. Chequea al arrancar y cada 4 h; no baja nada solo (bajar y reiniciar corta las terminales: lo decide el usuario). La bandeja y "Acerca de" muestran "Actualizar a vX.Y.Z" con las novedades de esa versión → baja con progreso → "Reiniciar para actualizar" (confirma si hay terminales trabajando). Al volver, una placa dice "Villagent se actualizó a vX.Y.Z" y las terminales quedan dormidas, listas para retomar. Publicar: el mantenedor corre el build con `GH_TOKEN` local; nunca un token en el repo. Se porta desde el primer día el arreglo de la app de referencia: la versión a ofrecer es la más alta por semver según la API, no el puntero "Latest" de GitHub (que puede quedar atrasado y actualizar de a una versión).
 - **Sin firmar** (firmar cuesta plata, presupuesto cero). El README explica el aviso de SmartScreen: "Windows protegió su PC" → "Más información" → "Ejecutar de todas formas", y cómo verificar el hash publicado en la release.
 - **El pack de arte no va en el repo.** Sunnyside World se puede usar en proyectos pero no redistribuir suelto. `assets/sunnyside/` ya está en `.gitignore` y nunca se commiteó (verificado en el historial).
-  - Paso de build `tools/stage-pack.js`: lee `assets/manifest.json`, toma las hojas de `ALDEA_PACK_DIR` (por defecto `assets/sunnyside/`, que Syncthing ya lleva entre las máquinas de Facu), copia **solo las que el manifest usa** a `build/pack/` y electron-builder las mete en el paquete. Si falta una, el release **falla** (nunca se publica con arte de reemplazo).
+  - Paso de build `tools/stage-pack.js`: lee `assets/manifest.json`, toma las hojas de `ALDEA_PACK_DIR` (por defecto `assets/sunnyside/`, que Syncthing ya lleva entre las máquinas del autor), copia **solo las que el manifest usa** a `build/pack/` y electron-builder las mete en el paquete. Si falta una, el release **falla** (nunca se publica con arte de reemplazo).
   - Los releases se arman en la máquina del mantenedor, no en CI (CI no tiene el pack).
   - **Quien colabora sin el pack**: `npm start` anda igual con los sprites procedurales que ya existen (un aviso en consola por clave). El README dice de dónde bajar el pack gratis para ver el arte real.
 - Antes de hacer público el repo: revisar `docs/` (rutas y datos personales) y buscar secretos en el historial.
@@ -412,7 +412,7 @@ Trampa: `RESUME_FAILED` hoy es un texto y se compara por igualdad. Pasa a ser un
 
 ### 14.6 Licencia del código
 
-**Sin licencia por ahora** (Facu, 2026-11-26): no se crea `LICENSE`; el código queda con todos los derechos reservados. El repo es público solo para que la actualización funcione sin token, y el README lo dice. Las dependencias no lo impiden: Electron, xterm.js y sus addons, node-pty, koffi, electron-updater y electron-builder son MIT; m5x7 es CC0. `CREDITS.md` lista esas licencias y la del pack.
+**Sin licencia por ahora** (el autor, 2026-11-26): no se crea `LICENSE`; el código queda con todos los derechos reservados. El repo es público solo para que la actualización funcione sin token, y el README lo dice. Las dependencias no lo impiden: Electron, xterm.js y sus addons, node-pty, koffi, electron-updater y electron-builder son MIT; m5x7 es CC0. `CREDITS.md` lista esas licencias y la del pack.
 
 ## 15. Riesgos
 
@@ -420,12 +420,12 @@ Trampa: `RESUME_FAILED` hoy es un texto y se compara por igualdad. Pasa a ser un
 2. Click-through trabado = zona muerta del tamaño de la ventana. Mitigado en §2; se prueba matando el renderer.
 3. `setBounds` entre monitores con distinto DPI.
 4. Menú nativo desde una ventana no enfocable (puede no cerrarse al hacer click afuera): pasa por el ayudante de foco.
-5. Una isla Normal es mucho más alta que la franja de Forgeline: tapa el pie de las ventanas maximizadas. Para eso están Chica y la isla mini.
+5. Una isla Normal es mucho más alta que la franja del juego de referencia: tapa el pie de las ventanas maximizadas. Para eso están Chica y la isla mini.
 6. Escritorios virtuales: la ventana vive en uno solo (Electron no ofrece "en todos" en Windows).
-7. El pack va dentro de una app pública y gratuita: es el uso que su licencia permite, pero un asar se abre fácil. Aceptado por Facu.
+7. El pack va dentro de una app pública y gratuita: es el uso que su licencia permite, pero un asar se abre fácil. Aceptado por el autor.
 8. Sin firma: SmartScreen y algún antivirus van a desconfiar (más con `koffi` y `node-pty` nativos).
 
-## 16. Decisiones de UX tomadas (delegadas por Facu)
+## 16. Decisiones de UX tomadas (delegadas por el autor)
 
 | Tema | Decisión | Por qué |
 |---|---|---|
@@ -443,7 +443,7 @@ Trampa: `RESUME_FAILED` hoy es un texto y se compara por igualdad. Pasa a ser un
 | Notificación de Windows | Solo `attn`, solo si la isla no se ve | Sin isla a la vista hace falta otro canal; con isla sería ruido |
 | Cerrar al perder el foco, silenciar en pantalla completa | Opciones, apagadas por defecto | Hay dos tipos de usuario; el defecto es el que no pierde nada |
 | Tips de primera vez | 4, una vez cada uno, re-activables | Enseñan en el momento, sin manual |
-| Escala | Automática por legibilidad (32-56 px lógicos de aldeano), con una perilla de 3 pasos | La distancia al monitor y la vista varían; Forgeline cambió sus escalas dos veces por playtest |
+| Escala | Automática por legibilidad (32-56 px lógicos de aldeano), con una perilla de 3 pasos | La distancia al monitor y la vista varían; el juego de referencia cambió sus escalas dos veces por playtest |
 | La tira | Sigue: dentro del panel y como isla mini | Es el resumen exacto y cubre a los aldeanos que el panel tapa |
 | Colapsar | Isla mini | La isla tapa parte del escritorio; hace falta una salida de un atajo |
 | Sonido mientras está oculta | Suena | Es el único canal que queda |
@@ -454,6 +454,6 @@ Trampa: `RESUME_FAILED` hoy es un texto y se compara por igualdad. Pasa a ser un
 | Iniciar con Windows | En Opciones, apagado por defecto | Es lo esperado de un juego de escritorio, sin imponerlo |
 | Primer arranque | El panel se abre solo con la tarjeta | Una isla vacía sin explicación no dice qué hacer |
 
-## 17. Preguntas para Facu
+## 17. Preguntas para el autor
 
 Ninguna abierta. Resueltas el 2026-11-26: nombre **Villagent** y repo `facuga7van/villagent`; sin licencia de código por ahora; no hace falta el OK escrito del autor del pack (se usa dentro de la app, que es lo que su licencia permite, y el pack crudo nunca se publica).

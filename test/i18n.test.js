@@ -50,7 +50,7 @@ test('every key used in src/ exists in both languages', () => {
 test('every menus.build label is a table key in both languages (data labels aside)', () => {
   const data = (o = {}) => ({
     groups: [{ id: 'g1', name: 'Personal', color: PALETTE[0], order: 0 }, { id: 'g2', name: 'A&B', color: PALETTE[1], order: 1 }],
-    terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'D:/code/x' }],
+    terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'C:/work/x' }],
     layout: { village: 'bottom' }, ui: { muted: false, recentCwds: ['D:/r&d'] }, ...o,
   });
   const DATA = new Set(['A&&B', 'Personal', 'D:/r&&d']); // group names and cwds: data, never translated
@@ -74,7 +74,7 @@ test('every menus.build label is a table key in both languages (data labels asid
   setLang('es');
 });
 
-// the first-time tips fit ONE line of the default island (Facu's vertical 1080 px at 125 %: about 56 m5x7 characters
+// the first-time tips fit ONE line of the default island (the author's vertical 1080 px at 125 %: about 56 m5x7 characters
 // across the plate, ~6 px each), so they clear the town there; with the default hotkey, in both languages. The first
 // phase's tips-fit measures the real plates
 test('tips: one line of 56 characters with Ctrl+Shift+Space', () => {

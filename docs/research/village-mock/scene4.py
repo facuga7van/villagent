@@ -11,7 +11,7 @@ from scene import number, dim, YELLOW
 from scene3 import World, hut_door, glyph_attn, desktop, hit, grow, COOL, ORANGE, WHITE
 
 # the kit's door is red (#f6757a / #e43b44 / #a22633): palette swap to a ramp of the group's color, inside EDG32
-DOOR = {'Personal': ('#fee761', '#feae34', '#f77622'), 'Westock': ('#2ce8f5', '#0099db', '#124e89'), 'dardo': ('#63c74d', '#3e8948', '#265c42'), 'whatsnap': ('#ffffff', '#fee761', '#feae34')}
+DOOR = {'Personal': ('#fee761', '#feae34', '#f77622'), 'Colmena': ('#2ce8f5', '#0099db', '#124e89'), 'horno': ('#63c74d', '#3e8948', '#265c42'), 'campanas': ('#ffffff', '#fee761', '#feae34')}
 def door(im, group): hl, mid, sh = DOOR[group]; return swap(im, {'#f6757a': hl, '#e43b44': mid, '#a22633': sh})
 
 
@@ -27,8 +27,8 @@ class WX(World):
 
 def compose(scale, out, tall=False, wide=False, seed=7):
     rnd = random.Random(seed); W = 640 if wide else 360; tall = tall or wide
-    lots = {'Personal': (8, 250), 'Westock': (250, 372), 'dardo': (372, 518), 'whatsnap': (518, 632)} if wide else {'Personal': (0, 132), 'Westock': (132, 204), 'dardo': (204, 288), 'whatsnap': (288, 360)}
-    OX = {'Personal': 58, 'Westock': 143, 'dardo': 199, 'whatsnap': 236} if wide else dict.fromkeys(lots, 0)   # where each lot's own origin lands
+    lots = {'Personal': (8, 250), 'Colmena': (250, 372), 'horno': (372, 518), 'campanas': (518, 632)} if wide else {'Personal': (0, 132), 'Colmena': (132, 204), 'horno': (204, 288), 'campanas': (288, 360)}
+    OX = {'Personal': 58, 'Colmena': 143, 'horno': 199, 'campanas': 236} if wide else dict.fromkeys(lots, 0)   # where each lot's own origin lands
     up = 62 if tall else 30; ys = 84 + up; k = 1.5 if tall else 1.0; yb = int(ys + 16 + 87 * k)
     w = WX(W, yb + 34, lots); c = w.c
     U = lambda y: y + up
@@ -57,21 +57,21 @@ def compose(scale, out, tall=False, wide=False, seed=7):
     w.path('to.corral', 72, ys + 16, 16, cy - ys - 16 + 8, ('gate', 'corral'), 'bottom')
     if wide:  # more area: a second pen with its own branch
         w.enclosure('coop', 'pen', 136, cy + 6, 3, 3, ('top', 1)); w.path('to.coop', 152, ys + 16, 16, cy + 6 - ys - 16 + 8, ('gate', 'coop'), 'bottom')
-    at('Westock')
-    ware = w.building('warehouse', door(swap(house('blue', 'dw', ('flatB', 'tiles'), xmark=(1,)), COOL), 'Westock'), 176, D(160), ('front', 16), 'Westock')
+    at('Colmena')
+    ware = w.building('warehouse', door(swap(house('blue', 'dw', ('flatB', 'tiles'), xmark=(1,)), COOL), 'Colmena'), 176, D(160), ('front', 16), 'Colmena')
     w.enclosure('sheep', 'pen', 152, U(34), 3, 3, ('bottom', 1))
     w.path('north', 134, w.top(140 + w.ox), 16, ys - w.top(140 + w.ox), ('edge', 'top'), 'top')
     w.path('wh.down', 134, ys + 16, 16, D(160) - ys, ('path', None), 'bottom')
     w.path('wh.door', 150, D(160), 26, 16, ('door', 'warehouse'), 'right')
-    at('dardo')
-    shop = w.building('workshop', door(house('green', 'wd', ('flatB', 'tiles'), xmark=(0,)), 'dardo'), 260, U(70), ('front', 32), 'dardo')
-    dhut = w.building('hut.dardo', hut('green'), 224, D(176), ('back', 16), 'dardo')          # seen from behind
+    at('horno')
+    shop = w.building('workshop', door(house('green', 'wd', ('flatB', 'tiles'), xmark=(0,)), 'horno'), 260, U(70), ('front', 32), 'horno')
+    dhut = w.building('hut.horno', hut('green'), 224, D(176), ('back', 16), 'horno')          # seen from behind
     w.path('to.shop', 260, U(70), 16, ys - U(70), ('door', 'workshop'), 'top')
-    w.path('to.dhut', 216, ys + 16, 16, dhut['top'] - ys - 16, ('door', 'hut.dardo'), 'bottom')
-    at('whatsnap')
-    yhut = w.building('hut.whatsnap', door(swap(hut_door('orange'), YELLOW), 'whatsnap'), 328, U(66), ('front', 16), 'whatsnap')
+    w.path('to.dhut', 216, ys + 16, 16, dhut['top'] - ys - 16, ('door', 'hut.horno'), 'bottom')
+    at('campanas')
+    yhut = w.building('hut.campanas', door(swap(hut_door('orange'), YELLOW), 'campanas'), 328, U(66), ('front', 16), 'campanas')
     dy = D(136); w.enclosure('ducks', 'pen', 288, dy, 3, 3, ('top', 1))
-    w.path('to.yhut', 320, U(66), 16, ys - U(66), ('door', 'hut.whatsnap'), 'top')
+    w.path('to.yhut', 320, U(66), 16, ys - U(66), ('door', 'hut.campanas'), 'top')
     w.path('to.ducks', 304, ys + 16, 16, dy - ys - 16 + 8, ('gate', 'ducks'), 'bottom')
     w.ox = 0
     sx0 = x0 + 16 * next(i for i, (p, b) in enumerate(zip(prof, bprof)) if yb - 16 * (n - p) <= ys - 16 and yb - 16 * b >= ys + 32)       # the street spans the island where it is tall enough
@@ -91,19 +91,19 @@ def compose(scale, out, tall=False, wide=False, seed=7):
     if tall: w.animal('corral', 'pig', flip(ani('pig_01', 1)), 68, cy + 52, 7)
     if wide: w.animal('coop', 'hen.a', ani('chicken_01', 1), 157, cy + 6 + 24, 8); w.animal('coop', 'hen.b', flip(ani('chicken_01', 3)), 164, cy + 6 + 36, 8)
     w.add('prop', 'bush.p', sp('bush.s'), 110 if wide else 30, yb - 12)
-    # ---------------- Westock = deposito
-    at('Westock')
+    # ---------------- Colmena = deposito
+    at('Colmena')
     w.animal('sheep', 'sheep.a', ani('sheep_01'), 171, U(56), 7); w.animal('sheep', 'sheep.b', flip(ani('sheep_01', 2)), 181, U(70), 7)
     w.add('prop', 'crates.w', sp('crates1'), 193, D(160) + 22)
     if wide: w.add('prop', 'crates.w2', sp('crates3'), 218, U(70)); w.add('prop', 'barrel.w', sp('barrelA'), 226, U(82))
-    # ---------------- dardo = forja
-    at('dardo')
+    # ---------------- horno = forja
+    at('horno')
     w.add('part', 'chimney.shop', sp('chim3'), 274, U(70), sink=-14, z=shop['z'] + .5, fp=None, grp='workshop'); w.fx.append((264 + w.ox, U(70) - 30 - 32, 20, 32))
     w.add('tree', 'pine.d', sp('tree.pineL'), 216, U(60)); w.add('prop', 'stump.d', sp('stump'), 226, U(78)); w.add('prop', 'log.d', elem('Crops/wood.png'), 213, U(80))
     w.add('prop', 'forge', trim(T(627, 273, 21, 29)), 276, D(130)); w.add('prop', 'trough', trim(T(595, 272, 29, 14)), 268, D(182)); w.add('prop', 'ore', sp('ore.s'), 250, D(124))
     if wide: w.add('prop', 'ore.big', sp('ore.gold'), 300, D(160)); w.add('prop', 'campfire', sp('campfire'), 197, D(150))
-    # ---------------- whatsnap = correo
-    at('whatsnap')
+    # ---------------- campanas = correo
+    at('campanas')
     for i, crop in enumerate(['sunflower_05', 'cabbage_04', 'pumpkin_05', 'carrot_04']):
         cx, cyy = 294 + (i % 2) * 12, U(60) + (i // 2) * 12
         w.decal(elem('Crops/soil_01.png'), cx - 8, cyy - 9); w.add('crop', f'garden.{i}', elem(f'Crops/{crop}.png'), cx, cyy)
@@ -111,7 +111,7 @@ def compose(scale, out, tall=False, wide=False, seed=7):
     w.add('prop', 'well', sp('wellRoof'), 345, D(142)); w.add('prop', 'pail', sp('pail'), 349, D(142) + 13)
     w.animal('ducks', 'duck.a', ani('duck_01'), 308, dy + 24, 1); w.animal('ducks', 'duck.b', flip(ani('duck_01', 2)), 317, dy + 35, 1)
     # ---------------- flat ground bits (no footprint), by lot
-    old = {'Personal': (0, 132), 'Westock': (132, 204), 'dardo': (204, 288), 'whatsnap': (288, 360)}
+    old = {'Personal': (0, 132), 'Colmena': (132, 204), 'horno': (204, 288), 'campanas': (288, 360)}
     for x, y, nm in [(112, D(150), 'fl.daisyL'), (126, D(176), 'fl.redL'), (208, D(110), 'tuft2'), (242, D(112), 'clover1'), (198, U(100) + 2, 'fl.white2'), (12, U(100) + 4, 'fl.daisy'), (344, D(150), 'fl.daisyL'),
                      (348, D(166), 'fl.redL'), (342, D(180), 'fl.blueL'), (286, D(140), 'tuft4'), (118, D(108), 'grassS2'), (236, U(82), 'fl.blue2'), (300, U(82), 'fl.red2'), (206, D(170), 'fl.white1'), (20, D(160), 'tuft1')]:
         w.ox = OX[next(l for l, (a, b) in old.items() if a <= x < b)]
@@ -119,8 +119,8 @@ def compose(scale, out, tall=False, wide=False, seed=7):
     w.ox = 0
     # ---------------- villagers: each one at a different depth of its own lot
     V = [(1, 124, D(120), 'bashL8', 'spikeyhair', 0, 'Personal'), (2, 98, D(168), 'edit', 'longhair', 1, 'Personal'), (3, 22, U(82), 'attn', 'bowlhair', 0, 'Personal'),
-         (4, 24, y - 12 + 9, 'walk', 'curlyhair', 2, 'Personal'), (5, 106, U(74), 'sleepL', 'mophair', 0, 'Personal'), (6, 142, U(56), 'listo', 'shorthair', 1, 'Westock'),
-         (7, 248, D(152), 'bash2', 'mophair', 2, 'dardo'), (8, 250, U(72), 'sleep', 'bowlhair', 1, 'dardo'), (9, 327, D(136) - 4, 'walk', 'longhair', 0, 'whatsnap')]
+         (4, 24, y - 12 + 9, 'walk', 'curlyhair', 2, 'Personal'), (5, 106, U(74), 'sleepL', 'mophair', 0, 'Personal'), (6, 142, U(56), 'listo', 'shorthair', 1, 'Colmena'),
+         (7, 248, D(152), 'bash2', 'mophair', 2, 'horno'), (8, 250, U(72), 'sleep', 'bowlhair', 1, 'horno'), (9, 327, D(136) - 4, 'walk', 'longhair', 0, 'campanas')]
     ovl = []
     for nn, x, y, st, hair, skin, lot in V:
         x += OX[lot]; left = 'L' in st
@@ -137,7 +137,7 @@ def compose(scale, out, tall=False, wide=False, seed=7):
         ovl.append(('n', x, y, nn, nn == 1))
         if nn == 1: ovl.append(('ptr', x, y - 23))
     # ---------------- labels first (trees must not hide them), then the backfill
-    for b, name, col, lot in ((farm, 'Personal', '#E69F00', 'Personal'), (ware, 'Westock', '#56B4E9', 'Westock'), (shop, 'dardo', '#009E73', 'dardo'), (yhut, 'whatsnap', '#F0E442', 'whatsnap')):
+    for b, name, col, lot in ((farm, 'Personal', '#E69F00', 'Personal'), (ware, 'Colmena', '#56B4E9', 'Colmena'), (shop, 'horno', '#009E73', 'horno'), (yhut, 'campanas', '#F0E442', 'campanas')):
         w.label(b['x'], b['top'], name, col, lot)
     keep = [L['r'] for L in w.labels] + [r for _, r in w.bubbles] + [(x - 12, y - 30, 24, 46) for _, x, y in w.vill] + [d['rect'] for d in w.doors] + [grow(d['apron'], 2) for d in w.doors]
     def plant(kind, name, x, y):   # a tree goes in only where its footprint is free and its crown hides nothing that matters
@@ -147,7 +147,7 @@ def compose(scale, out, tall=False, wide=False, seed=7):
         if ok: w.add(kind, name, im, x, y)
     for row in range(3 if wide else 2 if tall else 1):       # the forest: a band rooted along the back edge, never a wall
         for x in range(x0 + 6 + row * 9, W - 6, 19):
-            lo, hi = OX['Westock'] + 124, OX['Westock'] + 160
+            lo, hi = OX['Colmena'] + 124, OX['Colmena'] + 160
             if lo < x < hi or rnd.random() > .85: continue   # the north road stays open
             tx = x + rnd.randint(-3, 3); plant('forest', f'tree.{row}.{x}', tx, w.top(tx) + 15 + row * 13 + rnd.randint(0, 5))
     if wide:                                                # more area: loose trees in the margins between lots and along the front

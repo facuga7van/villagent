@@ -6,7 +6,7 @@ Cómo leer las marcas: **[V]** verificado hoy en la página del pack o midiendo 
 
 ## 1. Resumen
 
-**Restricción de Facu: cero pesos.** Solo califican assets y fuentes gratis (tier gratis, CC0, CC-BY o "gratis con crédito"). Todo lo pago quedó afuera, también como segunda opción.
+**Restricción del autor: cero pesos.** Solo califican assets y fuentes gratis (tier gratis, CC0, CC-BY o "gratis con crédito"). Todo lo pago quedó afuera, también como segunda opción.
 
 | | Pack | Precio | Por qué |
 |---|---|---|---|
@@ -16,7 +16,7 @@ Cómo leer las marcas: **[V]** verificado hoy en la página del pack o midiendo 
 
 Tiers gratis que **no alcanzan**: Cute Fantasy gratis (53 kB) y Sprout Lands básico (299 kB). Detalle en 2.4.
 
-**Compromiso a decidir por Facu:** Sunnyside tiene el mundo en 3/4 pero los personajes **solo miran a izquierda/derecha** (estilo Forager) [V]. Las 4 direcciones existen en un archivo BETA solo para idle/walk/run [V, vía búsqueda]. Gratis no hay ningún pack con 4 direcciones **y** animaciones de oficio.
+**Compromiso a decidir por el autor:** Sunnyside tiene el mundo en 3/4 pero los personajes **solo miran a izquierda/derecha** (estilo Forager) [V]. Las 4 direcciones existen en un archivo BETA solo para idle/walk/run [V, vía búsqueda]. Gratis no hay ningún pack con 4 direcciones **y** animaciones de oficio.
 
 ### Licencias de lo gratis (repo privado y crédito)
 
@@ -214,14 +214,14 @@ Orden de preferencia, siempre: **1)** un sprite que ya esté en el zip gratis de
 | 4 direcciones | No se usan (regla 2) | No hace falta |
 | Fuente | m5x7, CC0 (otro autor, pero es tipografía, no ilustración) | No hace falta |
 
-Reglas para una edición propia: máximo 16x16, solo colores de EDG32 ya presentes en el pack, contorno `#181425` de 1 px, luz igual que el resto, y **se la mostramos a Facu al lado de un prop original** antes de usarla. Si no pasa por original, se vuelve al paso 2. Nunca frames de animación de personajes: ahí se nota siempre.
+Reglas para una edición propia: máximo 16x16, solo colores de EDG32 ya presentes en el pack, contorno `#181425` de 1 px, luz igual que el resto, y **se la mostramos al autor al lado de un prop original** antes de usarla. Si no pasa por original, se vuelve al paso 2. Nunca frames de animación de personajes: ahí se nota siempre.
 
 ## 5. Antes de Task 17 (checklist de verificación)
 
 1. Descargar gratis el zip V2.1 (y el ARCHIVED) fuera del repo y confirmar todos los [NV]: tamaño de frame, frames por animación, nombres de las tiras, ave, cartel, banderas, medidas de las casas.
 2. Medir la paleta sobre los PNG originales y corregir 4.1 si hace falta.
 3. Probar m5x7 con `ñ á é í ó ú ¿ ¡` a 16 px sin antialias.
-4. Decisión de Facu: aceptar personajes laterales (Sunnyside). Gratis no hay alternativa con 4 direcciones y oficios.
+4. Decisión del autor: aceptar personajes laterales (Sunnyside). Gratis no hay alternativa con 4 direcciones y oficios.
 5. Crédito en `README.md`: "Art: Sunnyside World by danieldiggle" y "Font: m5x7 by Daniel Linssen" (no obligatorio, se pone igual).
 
 ## 6. Verificación sobre el pack real y mapeo (Tasks 15 + 17, 2026-11-25)
@@ -235,7 +235,7 @@ Pack local, gitignored: `assets/sunnyside/pack/Sunnyside_World_ASSET_PACK_V2.1/S
 | 1 | Confirmado. Personajes: tiras de **96x64 por frame**, figura de ~14x19 con los pies en (48, 39) (ancla) y hitbox (40, 18, 17, 22). 3 capas: `base`, 6 peinados (`shorthair`, `bowlhair`, `curlyhair`, `longhair`, `mophair`, `spikeyhair`), `tools`. Frames: idle 9, walk 8, waiting 9, doing 8, hammering 23, mining 10, axe 10, dig 13, carry 8, hurt 8, run 8, jump 9, roll 10, attack 10, casting 15, caught 10, reeling 13, swimming 12, watering 5, death 13. Goblin: mismas animaciones (ojo: `spr_idle_strip9` y `spr_waiting_strip9` tienen 8 frames reales, y `spr_hammering_strip23` mide 960x192: otra grilla). Esqueleto aparte. Ave: `spr_deco_bird_01_strip4` 16x16 (paloma/gaviota blanca, sí es sprite separado). Cartel: `UI/label_left/middle/right` (13 px de alto). **No hay banderas.** Casas: casitas completas de 32x56 (+ remate de 32x11) en 5 techos: azul, verde, naranja, rojo, violeta. |
 | 2 | La UI es 97 % ENDESGA 32 exacto. Tileset: 32 % exacto + tonos propios del autor (`#c58a63`, `#b27760`, `#d1b392`, `#5a3737`: maderas y tierra). Personajes: 30 % exacto + 27 % a ±1 de un color EDG32 (gemelos tipo `#e8ad7d`/`#e8ac7d`): el swap de paleta tolera ±3 por canal. 4.1 queda válido. |
 | 3 | m5x7 (CC0, bajado de managore.itch.io, `assets/fonts/m5x7.ttf`) trae ñ, Ñ, á é í ó ú, ¿ ¡. Se usa a 16 px = 1 píxel de fuente por píxel lógico, rasterizado y umbralizado (alfa ≥ 50 %): sin bordes antialias (verificado en capturas: cada bloque de 3x3 / 4x4 es de un solo color, también a 125 %). |
-| 4 | Sigue pendiente de Facu: personajes de perfil (solo izquierda/derecha, espejados). |
+| 4 | Sigue pendiente del autor: personajes de perfil (solo izquierda/derecha, espejados). |
 | 5 | Hecho en `README.md`. |
 
 ### 6.2 Estados → arte del pack
@@ -298,4 +298,4 @@ Tileset `Tileset/spr_tileset_sunnysideworld_16px.png` (1024x1024, grilla 16) sal
 
 ### 6.5 Composición: provisoria
 
-Facu vio las capturas: el mapa queda vacío (mitad de abajo de pasto plano, casas solas sin terreno, aldeanos amontonados en la calle). La composición se reemplaza por un generador procedural de lotes (casa + cerca + huerta + props por grupo, con RNG sembrado, bordes densos y un claro para los aldeanos). La interfaz ya está: `src/shared/village.js` `layout(groups, counts, w, h, seed, measure) -> { width, ground, objects, walkAreas, lots, labels }` (`measure.size(name)` da los tamaños del arte; `objects` por punto de pie, mezclados con los aldeanos en el orden por y; `walkAreas[g]` puede ser un rect o una lista de rects) y `minHeight(measure)`, con la que la escena elige su escala. La versión actual es la primera implementación. El comportamiento de los aldeanos vive en `src/shared/villagers.js` (puro, tiempo inyectado, con tests).
+El autor vio las capturas: el mapa queda vacío (mitad de abajo de pasto plano, casas solas sin terreno, aldeanos amontonados en la calle). La composición se reemplaza por un generador procedural de lotes (casa + cerca + huerta + props por grupo, con RNG sembrado, bordes densos y un claro para los aldeanos). La interfaz ya está: `src/shared/village.js` `layout(groups, counts, w, h, seed, measure) -> { width, ground, objects, walkAreas, lots, labels }` (`measure.size(name)` da los tamaños del arte; `objects` por punto de pie, mezclados con los aldeanos en el orden por y; `walkAreas[g]` puede ser un rect o una lista de rects) y `minHeight(measure)`, con la que la escena elige su escala. La versión actual es la primera implementación. El comportamiento de los aldeanos vive en `src/shared/villagers.js` (puro, tiempo inyectado, con tests).

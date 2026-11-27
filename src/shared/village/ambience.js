@@ -10,7 +10,7 @@ export const MOMENTS = ['morning', 'day', 'dusk', 'night'];
 const STARTS = [[6, 'morning'], [10, 'day'], [18, 'dusk'], [21, 'night']];
 const SOUTH = ['summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter', 'winter', 'winter', 'spring', 'spring', 'spring', 'summer'];
 const FLIP = { summer: 'winter', winter: 'summer', autumn: 'spring', spring: 'autumn' };
-// the plan's list, plus the legacy Argentine names Windows and Node still report (America/Buenos_Aires on Facu's PC) and Uruguay
+// the plan's list, plus the legacy Argentine names Windows and Node still report (America/Buenos_Aires on the author's PC) and Uruguay
 const SOUTHERN = ['America/Argentina', 'America/Buenos_Aires', 'America/Cordoba', 'America/Mendoza', 'America/Catamarca', 'America/Jujuy', 'America/Rosario',
   'America/Montevideo', 'America/Sao_Paulo', 'Australia/', 'Pacific/Auckland', 'Africa/Johannesburg'];
 
