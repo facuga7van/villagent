@@ -168,6 +168,11 @@ function entry(w, v, g, p) {
   }
   return null;
 }
+// v stands where no walk reaches its door: no way onto the grid, or only into a pocket cut off from the door's cells
+function boxed(w, v) {
+  const a = entry(w, v, w.g, v), b = entry(w, v, w.g, homeOf(w, v) ?? v);
+  return !a || !b || compOf(w, a) !== compOf(w, b);
+}
 function plan(w, v, to, kind, extra = []) {
   const g = nav.withBlockers(w.g, [...still(w, v), ...extra]);
   if (kind === 'wander' && nav.clear(g, v, to)) return [{ x: v.x, y: v.y }, { x: to.x, y: to.y }];
@@ -325,13 +330,16 @@ export function relocate(w, oldL, newL, env) {
   for (const v of w.V.values()) {
     const z = w.zones.get(v.gid);
     if (!z || !z.rects.length) continue;
-    if (!onIsland(w.island, { x: Math.floor(v.x), y: Math.floor(v.y), w: 1, h: 1 })) { const p = snap(w, v.gid, v.rng, v); Object.assign(v, { x: p.x, y: p.y }); }
+    // off the new island, or boxed in with no way to its door (the town shifted under it): moved, the one jump allowed
+    const standingUp = v.home !== 'inside' && !(v.st === 'dormido' && !v.home);
+    if (!onIsland(w.island, { x: Math.floor(v.x), y: Math.floor(v.y), w: 1, h: 1 }) || (standingUp && boxed(w, v))) { const p = snap(w, v.gid, v.rng, v); Object.assign(v, { x: p.x, y: p.y }); }
     const lot = w.lots.get(v.gid);
-    if (v.home === 'going' && lot) { go(w, v, lot.home, 'home'); continue; }
+    if (v.home === 'going' && lot) { go(w, v, homeOf(w, v), 'home'); continue; }
     if (v.home || v.st === 'dormido') continue; // sleepers lie on their lot's spots (place() reads them every frame)
     const s = v.st !== 'idle' ? spotOf(w, v, z) : null, o = a.get(v.gid) ?? { x: 0, y: 0 }, n = b.get(v.gid) ?? o;
     let p = s ? { x: s.x, y: s.y } : { x: n.x + (v.x - o.x), y: n.y + (v.y - o.y) };
-    if (!s && !contains(z.rects, p)) p = nearest(z.rects, p);
+    if (!s && v.st === 'idle' && !(contains(z.rects, p) && w.g.cost[nav.cellAt(w.g, p.x, p.y)] > 0)) p = snap(w, v.gid, v.rng, p);   // a cell it can stand and wander from
+    else if (!s && !contains(z.rects, p)) p = nearest(z.rects, p);
     if (!s && v.st !== 'idle') p = freeSpot(w, v, z) ?? p; // a stopped one without a spot looks for a free place again
     if (env.frozen) { stop(v); Object.assign(v, { x: p.x, y: p.y, tx: p.x, ty: p.y }); continue; }
     if (p.x === v.x && p.y === v.y) { stop(v); continue; }

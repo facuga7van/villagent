@@ -175,6 +175,30 @@ test('360 -> 640: nobody jumps in that frame, and each walks to the same point o
   assert.deepEqual([W.V.get('t1').x, W.V.get('t1').y], [L2.walkAreas.g1.spots[0].x, L2.walkAreas.g1.spots[0].y]);
 });
 
+// the AUTO scene's scene-exit-home (864x877 island): a 10th terminal in g1 shifts the town 16 px; t9's relocate walk
+// ended on a region edge, and when the 10th closed the town shifted back under it: a pocket between trunks and the
+// island's edge where no route starts, so /exit left it 'going' forever. (238,80): a pocket with a free cell but no
+// way to the door, so a route starts and never ends
+test('a re-layout never strands a villager: idle ones walk to a walkable cell, one the shift boxed in is moved; /exit still gets home', () => {
+  const box = { ...BOX, boxW: 864, boxH: 877 }, l10 = [...list.slice(0, 5), { id: 't10', group: 'g1' }, ...list.slice(5)];
+  const L9 = windowLayout(groups, counts, box), L10 = windowLayout(groups, { ...counts, g1: 6 }, box);
+  const st10 = (o = {}) => Object.fromEntries(l10.map((x) => [x.id, { state: o[x.id] ?? 'idle' }]));
+  for (const [x, y] of [[402, 80], [238, 80]]) {
+    const W = B.world();
+    B.useLayout(W, L9);
+    B.sync(W, list, st({}), 0, env);
+    B.relocate(W, L9, L10, env); B.sync(W, l10, st10(), 0, env);
+    for (const v of W.V.values()) if (v.path) assert.ok(W.g.cost[nav.cellAt(W.g, v.tx, v.ty)] > 0, `${v.id} walks to a blocked cell (${v.tx},${v.ty})`);
+    const v = W.V.get('t9');
+    Object.assign(v, { x, y, tx: x, ty: y, path: null, want: null, walking: false, wait: 1e9 });   // where AUTO left it
+    B.relocate(W, L10, L9, env); B.sync(W, list, st({}), 1, env);
+    B.sync(W, list, st({ t9: 'dormido' }), 1, env);
+    let t = 1;
+    while (v.home === 'going' && t < 13) { t += 0.05; B.update(W, 0.05, 0.05, t, env); }
+    assert.equal(v.home, 'inside', `from (${x},${y}): stuck at (${v.x.toFixed(1)},${v.y.toFixed(1)})`);
+  }
+});
+
 test('relocate: one left outside the new island is moved at once into its region; reduced motion places everyone', () => {
   const a = setup(1024, 640), W = a.W;
   B.sync(W, list, st({}), 0, env);
