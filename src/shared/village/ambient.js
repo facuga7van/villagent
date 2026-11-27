@@ -8,7 +8,7 @@
 //   rectOf(actor, measure) -> its sprite's rect
 //
 // The actors ({ id, kind, name, x, y (foot), f (frame), lift, on?, z (draw order) }):
-//   smoke    over each chimney, one of the pack's 5 strips fixed per chimney; on while someone of its group works
+//   smoke    over each chimney, one of the pack's 5 strips fixed per chimney, at SMOKE_FPS; on while someone of its group works
 //   fire     on a forge or a campfire, on while someone of its group works
 //   animal   its 4-frame idle at FPS, a phase each; per pen, every 10-30 s one hops 4-10 px (0.3 s) inside its pen
 //            (pens.js hop: off the rails, its body off the other animals')
@@ -25,6 +25,9 @@ import { hop, body } from './pens.js';
 import { hash } from '../villagers.js';
 
 export const FPS = 4;
+// chimney smoke plays its 30-frame strip at the villagers' 8 fps (Task 69: at 4 it stuttered beside them; a working
+// villager already wakes the scene at 8 fps, so it costs no extra frame); with motion off, at 4
+export const SMOKE_FPS = 8;
 const HOP = 0.1, HOPS = 3;          // a hop: 3 steps of 0.1 s, lifted 2 px in the air
 const GUST = 2;                     // a gust's sweep, s
 const SMOKES = ['smoke', 'smoke.2', 'smoke.3', 'smoke.4', 'smoke.5'];
@@ -135,8 +138,9 @@ export function ambient(state, t, env) {
       const on = !!env.working(a.group);
       if (on && !a.on) a.t0 = t;
       a.on = on;
-      a.f = on && (motion || a.kind === 'smoke') ? Math.floor((t - a.t0) * FPS + 1e-6) % (a.kind === 'smoke' ? 30 : 4) : 0;
-      if (on && (motion || a.kind === 'smoke')) times.push(a.t0 + (Math.floor((t - a.t0) * FPS + 1e-6) + 1) / FPS);
+      const fps = a.kind === 'smoke' && motion ? SMOKE_FPS : FPS;
+      a.f = on && (motion || a.kind === 'smoke') ? Math.floor((t - a.t0) * fps + 1e-6) % (a.kind === 'smoke' ? 30 : 4) : 0;
+      if (on && (motion || a.kind === 'smoke')) times.push(a.t0 + (Math.floor((t - a.t0) * fps + 1e-6) + 1) / fps);
     } else if (a.kind === 'animal') {
       a.f = motion ? Math.floor(t * FPS + a.ph + 1e-6) % 4 : 0;
       if (motion) times.push(tickAfter(t, a.ph));
@@ -168,6 +172,7 @@ export function ambient(state, t, env) {
   }
   const hopping = actors.some((a) => a.hop);
   let next = Math.min(...times.filter((x) => x > t + 1e-9));
-  if (!hopping) next = Math.max(next, t + 1 / FPS);
+  const smoking = motion && actors.some((a) => a.kind === 'smoke' && a.on);
+  if (!hopping) next = Math.max(next, t + 1 / (smoking ? SMOKE_FPS : FPS));
   return { state: { ...state, actors, sched: { ...state.sched, pens, gust, bird, glints } }, dirty, next };
 }

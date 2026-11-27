@@ -1,7 +1,7 @@
 // Ambient life (src/shared/village/ambient.js, plan Task 51): every ambient thing is a timer event on Facu's real town.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, ambient, rectOf, FPS } from '../../src/shared/village/ambient.js';
+import { setup, ambient, rectOf, FPS, SMOKE_FPS } from '../../src/shared/village/ambient.js';
 import { hit, boxAt, BUBBLE, grow } from '../../src/shared/village/geom.js';
 import { body } from '../../src/shared/village/pens.js';
 import { FACU, sceneMeasure as measure, windowLayout } from './village.js';
@@ -73,11 +73,23 @@ test('with motion off only smoke (and a fire, still) changes: no idle, no hop, n
   });
 });
 
-test('next is never in the past and, with no hop under way, never under 250 ms away', () => {
-  run(1200, env(), (r, t) => {
+test('next is never in the past and, with no hop under way, never under 250 ms away (125 ms while a chimney smokes)', () => {
+  for (const working of [() => false, () => true]) run(1200, env({ working }), (r, t) => {
     assert.ok(r.next > t, `${r.next} <= ${t}`);
-    if (!r.state.actors.some((a) => a.hop)) assert.ok(r.next - t >= 1 / FPS - 1e-9, `${r.next - t} at ${t}`);
+    const smoke = r.state.actors.some((a) => a.kind === 'smoke' && a.on);
+    if (!r.state.actors.some((a) => a.hop)) assert.ok(r.next - t >= 1 / (smoke ? SMOKE_FPS : FPS) - 1e-9, `${r.next - t} at ${t}`);
   });
+});
+
+test('chimney smoke plays at the villagers\' 8 fps (4 with motion off): one frame per 1/8 s, its 30 frames in 3.75 s', () => {
+  const g = setup(L, measure, 7).actors.find((a) => a.kind === 'smoke').group, at = (t, motion) => {
+    let s = setup(L, measure, 7);
+    for (const u of [0, t]) s = ambient(s, u, env({ motion, working: (x) => x === g })).state;
+    return s.actors.find((a) => a.kind === 'smoke' && a.group === g).f;
+  };
+  assert.equal(SMOKE_FPS, 8);
+  assert.deepEqual([0.1, 0.13, 0.26, 1, 3.75].map((t) => at(t, true)), [0, 1, 2, 8, 0]);
+  assert.deepEqual([0.13, 0.26, 1].map((t) => at(t, false)), [0, 1, 4]);
 });
 
 test('a bird lands every 1-3 min for 10-20 s on a roof ridge, never on a label nor within 24 px of a bubble shown', () => {
