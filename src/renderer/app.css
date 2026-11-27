@@ -45,10 +45,11 @@ body.hside:not(.over)[data-side='right'] #panel { --clip: inset(0 var(--c) 0 0);
 body.unroll #panel { animation: unroll var(--unroll-ms, 120ms) steps(4, jump-start); clip-path: var(--clip); }
 @keyframes unroll { from { --cut: var(--unroll-len); } to { --cut: 0px; } }
 
-/* ---- title bar: grupo · etiqueta · cwd · estado. 12 rows (24 px at 100 %): the caps and the 7x7 glyphs on rows 2..8,
-   the descenders in 9..10 (the text boxes keep them: label and cwd clip at their box) ---- */
+/* ---- title bar: grupo · etiqueta · cwd · estado. 13 rows (26 px at 100 %): the caps and the 7x7 glyphs centered on
+   rows 3..9, the descenders in 10..11, 1 px clear over the line under the bar (the text boxes keep them: label and cwd
+   clip at their box) ---- */
 #titlebar {
-  flex: none; height: calc(12 * var(--px)); box-sizing: border-box; padding: calc(2 * var(--px)) calc(6 * var(--px)) 0;
+  flex: none; height: calc(13 * var(--px)); box-sizing: border-box; padding: calc(3 * var(--px)) calc(6 * var(--px)) 0;
   display: flex; align-items: flex-start; gap: calc(4 * var(--px)); white-space: nowrap;
 }
 #titlebar > * { flex: none; }
@@ -61,8 +62,8 @@ body.unroll #panel { animation: unroll var(--unroll-ms, 120ms) steps(4, jump-sta
 #titlebar > .tb-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .tb-mute[hidden], .tb-note[hidden], .tb-none { display: none; }
 #titlebar.empty > :not(.tb-none, .tb-fill, .tb-mute, .tb-btn) { display: none; }
-/* ≡ and ×: pixel glyphs on the 7x7 grid, flat hover (no focus ring: they never take the keyboard); 11 px squares from
-   the bar's top row, so the glyph sits on rows 2..8 like the text */
+/* ≡ and ×: pixel glyphs on the 7x7 grid, flat hover (no focus ring: they never take the keyboard); 11 px squares on
+   rows 1..11, so the glyph sits on rows 3..9 like the text */
 #titlebar { padding-right: var(--px); }
 .tb-btn { display: flex; align-items: center; justify-content: center; width: calc(11 * var(--px)); height: calc(11 * var(--px));
   margin: calc(-2 * var(--px)) 0 0; padding: 0; border: 0;
@@ -159,11 +160,18 @@ body.framedrag #frame-guide, body.framedrag #frame-plate { display: block; }
 #strip { --strip-top: calc(3 * var(--px)); flex: none; height: calc(14 * var(--px)); box-sizing: border-box; padding: 0 calc(2 * var(--px)) 0 calc(6 * var(--px));
   display: flex; align-items: stretch; gap: calc(8 * var(--px)); background: var(--bg); }
 body.collapsed #strip { --strip-top: calc(2 * var(--px)); }
-#strip .groups { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: calc(10 * var(--px)); overflow-x: auto; scrollbar-width: none; }
-.grp { flex: none; display: flex; align-items: stretch; gap: var(--px); }
-.gname { align-self: flex-start; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+/* too narrow (the isla mini, many terminals): the names give way first, each down to 5 characters with its "..." (the
+   marks never shrink); past that the row scrolls, snapped to a name or a mark: never a name cut mid-letter at the left.
+   .grp is only a DOM group (menus, AUTO): its name and marks are the row's own items, the 10 px between groups a margin */
+#strip .groups { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: var(--px); overflow-x: auto; scrollbar-width: none;
+  scroll-snap-type: x mandatory; }
+.grp { display: contents; }
+.grp + .grp .gname { margin-left: calc(9 * var(--px)); }
+.gname, .mark { scroll-snap-align: start; }
+.gname { flex: 0 1 auto; min-width: calc-size(max-content, min(size, 5ch));
+  align-self: flex-start; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding: var(--strip-top) calc(3 * var(--px)) calc(2 * var(--px)) 0; text-box: trim-both cap alphabetic; }
-.mark { position: relative; display: flex; align-items: flex-start; gap: calc(2 * var(--px)); padding: var(--strip-top) calc(3 * var(--px)) 0; cursor: pointer; }
+.mark { flex: none; position: relative; display: flex; align-items: flex-start; gap: calc(2 * var(--px)); padding: var(--strip-top) calc(3 * var(--px)) 0; cursor: pointer; }
 .mark .n, .pend b, .pend .w { text-box: trim-both cap alphabetic; }
 .mark:hover { background: var(--surface); }
 .mark.on .n { color: var(--text-strong); }
@@ -200,11 +208,14 @@ body.still .mark.s-attn .px { animation: none; }
 
 .term { position: absolute; inset: 4px; }
 
-/* ---- rename: an input laid over the label (menu.js). HUD look: flat surface, one --px line, square, chrome font ---- */
+/* ---- rename: an input laid over the label (menu.js). HUD look: flat surface, one --px line, square, chrome font.
+   13 rows like the title bar: the frame on rows 0 and 12, the caps on rows 3..9 over the label's own caps, the
+   descenders 1 px off the frame. An input's text can't be trimmed to its caps: menu.js measures where this font puts
+   them in a 9 px line and sets padding-top (a fraction of a pixel) and padding-bottom so they land on row 3 ---- */
 .rename {
-  --rename-inset: calc(4px + var(--px)); /* padding + border: the text starts where the label's did */
-  position: fixed; z-index: 30; height: calc(11 * var(--px)); box-sizing: border-box; margin: 0; padding: 0 4px;
-  font: inherit; color: var(--text-strong); caret-color: var(--text-strong);
+  --rename-inset: calc(3 * var(--px)); /* padding + border: the text starts where the label's did */
+  position: fixed; z-index: 30; height: calc(13 * var(--px)); box-sizing: border-box; margin: 0; padding: 0 calc(2 * var(--px));
+  font: inherit; line-height: calc(9 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
   background: var(--surface); border: var(--px) solid var(--muted); border-radius: 0; outline: none; box-shadow: none;
   user-select: text; cursor: text;
 }

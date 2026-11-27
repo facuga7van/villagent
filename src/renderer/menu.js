@@ -29,6 +29,20 @@ function anchor(target, id) {
   return id === M().active ? q('#titlebar .tb-label') : q(`.mark[data-id="${CSS.escape(id)}"]`);
 }
 
+// where this font's caps start in a line box `lh` CSS px tall (Chromium rounds the ascent and the half-leading per size:
+// measured, never assumed)
+function capsTop(lh) {
+  const d = document.createElement('div'), s = document.createElement('span');
+  d.style.cssText = `position: fixed; visibility: hidden; line-height: ${lh}px`;
+  s.style.cssText = 'display: inline-block; text-box: trim-both cap alphabetic';
+  s.textContent = 'H';
+  d.append(s);
+  document.body.append(d);
+  const top = s.getBoundingClientRect().top - d.getBoundingClientRect().top;
+  d.remove();
+  return top;
+}
+
 // an <input> laid over the label: Enter -> the trimmed text, Esc -> null. Clicks on the chrome keep it open (app.js's
 // mousedown guard); only a click that moves the keyboard (a .term, or a strip mark's switch) blurs it -> null.
 // Aldea keys never fire inside it (app.js skips inputs) and none of its keys reach a PTY (xterm isn't focused)
@@ -43,8 +57,14 @@ export function rename(target, id, value) {
     input.maxLength = 60; // = patch.js's limit
     input.spellcheck = false;
     input.style.left = `calc(${r.left}px - var(--rename-inset))`; // the text sits where the label's text was
-    input.style.top = `calc(${r.top}px - 2 * var(--px))`; // the label's box starts at its caps (app.css): the box's text on them
-    input.style.width = `${Math.min(Math.max(r.width + 16, 160), innerWidth - r.left - 8)}px`;
+    // the label's text box is trimmed to its caps (app.css), under its padding: the box's top 3 rows over them, its caps
+    // on them (app.css .rename)
+    const px = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')), lh = 9 * px;
+    const caps = r.top + parseFloat(getComputedStyle(a).paddingTop), pt = Math.max(0, 2 * px - capsTop(lh)); // frame + pt + the caps' place in the line = 3 rows
+    input.style.top = `${caps - 3 * px}px`;
+    input.style.paddingTop = `${pt}px`;
+    input.style.paddingBottom = `${11 * px - lh - pt}px`; // the line box fills the rest: Chromium centers it in a taller one
+    input.style.width = `${Math.floor(Math.min(Math.max(r.width + 16, 160), innerWidth - r.left - 8) / px) * px}px`; // whole rows: the right edge on the grid
     input.style.fontWeight = getComputedStyle(a).fontWeight;
     const bar = a.closest('#titlebar');
     bar?.classList.add('renaming'); // only the group name stays next to the box: no cut-off cwd behind it

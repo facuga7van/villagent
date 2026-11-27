@@ -9,10 +9,11 @@
 #settings :focus { outline: none; }
 #settings :focus-visible { outline: var(--px) solid var(--text-strong); outline-offset: var(--px); }
 
-/* the tab bar: the chosen one in the strong color with a --px line under it (the strip's .mark.on), the rest muted */
-.st-tabs { flex: none; display: flex; align-items: stretch; gap: calc(2 * var(--px)); height: calc(14 * var(--px)); padding: 0 calc(4 * var(--px));
+/* the tab bar: the chosen one in the strong color with a --px line under it (the strip's .mark.on), the rest muted.
+   15 rows, the caps trimmed and centered on rows 4..10, the line on row 12 */
+.st-tabs { flex: none; display: flex; align-items: stretch; gap: calc(2 * var(--px)); height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px));
   border-bottom: var(--px) solid var(--border); }
-#settings .st-tab { position: relative; padding: 0 calc(4 * var(--px)); color: var(--muted); }
+#settings .st-tab { position: relative; padding: 0 calc(4 * var(--px)); color: var(--muted); text-box: trim-both cap alphabetic; }
 #settings .st-tab:hover { color: var(--text-strong); background: var(--surface); }
 #settings .st-tab[aria-selected='true'] { color: var(--text-strong); }
 .st-tab[aria-selected='true']::after { content: ''; position: absolute; left: calc(2 * var(--px)); right: calc(2 * var(--px)); bottom: calc(2 * var(--px));
@@ -22,11 +23,17 @@
 .st-esc { align-self: center; color: var(--muted); }
 
 /* the rows: the label (and its note) on the left, the control on the right; they wrap when the panel is narrow.
-   Scrolls when the panel is short; no scrollbar shows (the focused row scrolls into view) */
+   Scrolls when the panel is short; no scrollbar shows (the focused row scrolls into view). Every text box in a row is
+   trimmed to the caps (7 px) and every control is odd (15, 11, 7): centered in the label's odd height (15, or 25 with a
+   note), the label's caps and the button's land on the same rows at every DPR (an untrimmed 9 px line sat ~1 px low) */
 .st-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: calc(4 * var(--px)) calc(8 * var(--px)); }
 .st-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: calc(8 * var(--px));
-  row-gap: calc(2 * var(--px)); max-width: calc(380 * var(--px)); min-height: calc(14 * var(--px)); padding: calc(2 * var(--px)) 0; }
-.st-label { display: flex; flex-direction: column; gap: var(--px); min-width: 0; }
+  row-gap: calc(2 * var(--px)); max-width: calc(380 * var(--px)); min-height: calc(15 * var(--px)); padding: calc(2 * var(--px)) 0; }
+/* name and note 10 px apart (caps to caps), as two untrimmed lines were: the name's descenders keep 1 px clear. 4 px
+   over and under the label (15 tall with one line, the controls' height): every row keeps the same 12 px from its last
+   baseline to the next row's caps, a note or not */
+.st-label { display: flex; flex-direction: column; gap: calc(3 * var(--px)); min-width: 0; padding: calc(4 * var(--px)) 0; }
+.st-name, .st-note, .st-num, .st-esc { text-box: trim-both cap alphabetic; }
 .st-note { color: var(--muted); }
 .st-note.warn { color: var(--error); }
 .st-row.off .st-name { color: var(--muted); }
@@ -39,7 +46,7 @@
 
 /* a choice: segments in one --px frame, the chosen one filled */
 .st-choice { display: flex; border: var(--px) solid var(--border); }
-#settings .st-opt { padding: 0 calc(4 * var(--px)); height: calc(11 * var(--px)); color: var(--muted); text-box: trim-both cap alphabetic; }
+#settings .st-opt { padding: 0 calc(4 * var(--px)); height: calc(13 * var(--px)); color: var(--muted); text-box: trim-both cap alphabetic; }
 #settings .st-opt + .st-opt { border-left: var(--px) solid var(--border); }
 #settings .st-opt:hover { background: var(--surface); color: var(--text-strong); }
 #settings .st-opt[aria-checked='true'] { background: var(--border); color: var(--text-strong); }
@@ -57,9 +64,9 @@
 .st-num { min-width: calc(15 * var(--px)); text-align: right; color: var(--text-strong); }
 
 /* the hotkey (Task 33b): the combination in a --px frame; listening = the frame and the word strong */
-/* 11 px with its frame: the text box trimmed to the caps (7 px), so the button centers them, 1 px clear over and under at
-   every DPR (the font's rounded ascent put them half a pixel low, a whole one at 125 %); descenders reach the frame */
-#settings .st-key, #settings .st-btn { height: calc(11 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); color: var(--text-strong);
+/* 15 px with its frame (a choice: 13 inside its own): the text box trimmed to the caps (7 px), so the button centers
+   them, 3 px clear over and under at every DPR, and the descenders (2 px) keep 1 px off the frame */
+#settings .st-key, #settings .st-btn { height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); color: var(--text-strong);
   text-box: trim-both cap alphabetic; }
 #settings .st-key:hover, #settings .st-btn:hover:not(:disabled) { background: var(--surface); }
 #settings .st-key.rec { border-color: var(--text-strong); background: var(--surface); }
