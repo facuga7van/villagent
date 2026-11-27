@@ -76,10 +76,14 @@
     ]
   },
   "goblin": {
+    "about": "Task 70's apprentice: the small goblin tools/mini-goblin.mjs draws from tools/mini-goblin.json (a derivative of the pack: gitignored, next to it, under its own root)",
+    "root": "sunnyside/derived/mini-goblin/",
     "frame": { "w": 96, "h": 64 },
     "anchor": { "x": 48, "y": 39 },
     "anims": {
-      "doing": { "path": "Characters/Goblin/PNG/spr_doing_strip8.png", "frames": 8 }
+      "idle": { "path": "spr_idle_strip9.png", "frames": 9 },
+      "walk": { "path": "spr_walk_strip8.png", "frames": 8 },
+      "doing": { "path": "spr_doing_strip8.png", "frames": 8 }
     }
   },
   "sprites": {
@@ -265,8 +269,8 @@
     "Glob": { "anim": "look", "prop": "prop.shelf", "dx": 11 },
     "WebFetch": { "anim": "look", "prop": "bird", "dx": 12 },
     "WebSearch": { "anim": "look", "prop": "bird", "dx": 12 },
-    "Agent": { "anim": "doing", "prop": "apprentice", "dx": 14 },
-    "Task": { "anim": "doing", "prop": "apprentice", "dx": 14 },
+    "Agent": { "anim": "doing", "prop": "prop.table", "dx": 12 },
+    "Task": { "anim": "doing", "prop": "prop.table", "dx": 12 },
     "*": { "anim": "doing", "prop": "prop.barrel", "dx": 11 }
   },
   "island": {

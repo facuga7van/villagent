@@ -51,6 +51,8 @@
 //   Task 30: capture-alpha (capturePage: the corner alpha 0, the open panel 255; flattened = KNOWN).
 //   Task 71: plates-on-ctrl (no plates; Ctrl held draws one per shown villager; up, blur and 3 s with no key hide them;
 //   the tooltip ends in "· Ctrl+n").
+//   Task 70: apprentices-5 (5 subagents: 3 walk in and stand, "+2", the hit on one is its parent, its own tooltip, a
+//   click switches to the parent), apprentices-leave (down to 1: the other 2 walk out and are gone).
 //   Task 25: hit-map (click-through's answer: a clear point false, island ground, a villager and the title bar true),
 //   drag-threshold (a 2 px press stays a click; 12 px starts main's drag, the mouse stays ours off our pixels, the drop
 //   over a villager doesn't switch to it, and with no fake cursor fed main stores nothing).
@@ -1006,6 +1008,40 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       if (clear) await move(clear);
       check(p0 === 0 && held > 0 && held === shown && up === 0 && again === held && blurred === 0 && timedOut === 0 && / · Ctrl\+6$/.test(tip6 ?? ''),
         'plates-on-ctrl', { before: p0, held, shown, released: up, again, blurred, timedOut, tip: tip6 });
+    }
+
+    // ---- Task 70: apprentices. 5 subagents on villager 1: 3 walk in from its door and stand by its bench, "+2" beside
+    // it; the hit on one is its parent (a click switches to the parent), its tooltip is its own; 4 ending walk out ----
+    {
+      const pid = ids[0], subs = (n) => Array.from({ length: n }, (_, i) => ({ id: `toolu_${i}`, agent: `a${i}`, desc: `subagente ${i + 1}`, since: Date.now(), bg: true }));
+      const crew = () => js('__t.apprentices()'), mine = (c) => c.crew.filter((m) => m.parent === pid && !m.leaving);
+      await js(`__t.fakeState(${q({ id: pid, kind: 'shell', state: 'working', tool: 'Agent', error: null, since: Date.now(), alive: true, apprentices: subs(5) })})`);
+      await sleep(150);
+      const walkingIn = mine(await crew()).filter((m) => m.walking).length;
+      await waitFor(`__t.apprentices().crew.every((m) => !m.walking)`, 8000); await sleep(300);
+      const c5 = await crew(), m5 = mine(c5);
+      await sceneShot('apprentices-5');
+      if ((await active()) === pid) await goto(2, ids[1]);
+      const p = m5[0]?.at, h = p && (await js(`__t.hitAt(${p.x}, ${p.y})`));
+      let tipA = null;
+      if (p) {
+        await move(p);
+        tipA = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`);
+        ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+        ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      }
+      const clicked = await waitFor(`__t.active() === ${q(pid)}`, 5000);
+      if (clear) await move(clear);
+      check(walkingIn === 3 && c5.drawn === 3 && m5.length === 3 && c5.more[pid] === 2 && h?.kind === 'terminal' && h.id === pid && !!h.app && /^subagente: subagente \d$/.test(tipA ?? '') && clicked,
+        'apprentices-5', { walkingIn, drawn: c5.drawn, mine: m5.length, more: c5.more, hit: h, tip: tipA, clicked });
+      await js(`__t.fakeState(${q({ id: pid, kind: 'shell', state: 'working', tool: 'Agent', error: null, since: Date.now(), alive: true, apprentices: subs(1) })})`);
+      await sleep(150);
+      const c1 = await crew(), leaving = c1.crew.filter((m) => m.parent === pid && m.leaving).length;
+      await waitFor(`__t.apprentices().crew.length === 1`, 8000);
+      const c1b = await crew();
+      check(leaving === 2 && c1.more[pid] === undefined && c1b.crew.length === 1 && c1b.drawn === 1, 'apprentices-leave', { leaving, more: c1.more, after: c1b });
+      await js(`__t.fakeState(${q({ id: pid, kind: 'shell', state: 'idle', tool: null, error: null, since: Date.now(), alive: true })})`);
+      await waitFor(`__t.apprentices().crew.length === 0`, 8000);
     }
 
     // hover = a 1 px light outline, pressed = 1 px down (looked at in the shots)

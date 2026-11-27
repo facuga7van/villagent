@@ -19,7 +19,7 @@ test('every tool maps to a known animation and prop, with a fallback', () => {
   assert.ok(M.tools['*']);
   for (const [tool, t] of Object.entries(M.tools)) {
     assert.ok(M.human.anims[t.anim], `${tool}: no anim ${t.anim}`);
-    assert.ok(t.prop === 'apprentice' || M.sprites[t.prop] || M.strips[t.prop], `${tool}: no prop ${t.prop}`);
+    assert.ok(M.sprites[t.prop] || M.strips[t.prop], `${tool}: no prop ${t.prop}`); // Agent/Task: the table; its subagents are apprentices (Task 70)
   }
 });
 

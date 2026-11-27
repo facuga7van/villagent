@@ -308,6 +308,7 @@ window.__t = {
   at: (x, y) => scene.clientOf(x, y), // a logical scene point (as villagers() reports it) as a client point
   house: (gid) => scene.housePoint(gid),
   frames: () => scene.frameCount(),
+  apprentices: () => scene.apprentices(), // Task 70: drawn, each parent's +N, each apprentice with a client point
   geometry: () => snap?.geometry ?? null, // main's last geometry (Task 23a)
   mode: () => (snap?.geometry?.full ? 'window' : 'overlay'), // a full island is window mode (spec §2, §6)
   fs: (v) => window.api.send('fs', !!v), // another app fullscreen or not: main's injected value (AUTO never probes, Task 29)

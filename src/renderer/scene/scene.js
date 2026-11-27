@@ -17,6 +17,8 @@ import { label, numberOf } from '../../shared/order.js';
 import * as menu from '../menu.js';
 import * as sprites from './sprites.js';
 import { createHold } from '../plates.js';
+import * as crewOf from '../../shared/apprentices.js';
+import { t as tr } from '../../shared/i18n.js';
 
 // both from ENDESGA 32, the pack's palette (visual-direction §4.1): the outline ink and its lightest grey (--text-strong)
 const INK = '#181425', HOVER = '#ffffff';
@@ -41,6 +43,10 @@ let moved = null; // hit.js: decide again under a still pointer when something m
 // Task 71: the 1..9 plates only while Ctrl is held (plates.js); platesDrawn = how many the last frame drew (the driver)
 const hold = createHold();
 let holdTimer = 0, platesDrawn = 0;
+// Task 70: apprentices (apprentices.js). crew: id -> { id, parent, desc, x, y, path, leg, face, bench, leaving, t0 };
+// more: parent id -> its "+N"; nav = the layout's grid and free(); hoverApp = the apprentice under the pointer
+const crew = new Map(), more = new Map();
+let nav = null, hoverApp = null, crewDrawn = 0;
 
 const now = () => performance.now() / 1000;
 const frozenMotion = () => reduce.matches || M().ui.motion === false;
@@ -174,6 +180,9 @@ function layout() {
   // click-through's silhouette: the back layer (the island, and the forest that reaches past it); buildings, villagers
   // and signs are hit by their rects and boxes
   solidMask = mask.build(back.getContext('2d').getImageData(0, 0, scrollW, H).data, scrollW, H);
+  nav = world.g && crewOf.field(L, measure.size, world.g); // the town's own grid (B.useLayout built it)
+  crew.clear(); // a new layout: they stand at their new places at once (no walk across a changed town)
+  planCrew(true);
 }
 // a strip in objects[].anim (Task 51 sets them) or the mill's blades: never baked
 const animated = (o) => !!o.anim || o.kind === 'blades';
@@ -192,12 +201,56 @@ function sync() {
   if (sig !== layoutSig && W) { layoutSig = sig; if (!fit(cssW, cssH, dpr)) return; }
   if (!W) return;
   B.sync(world, list, states, now(), env());
+  planCrew();
   const fresh = [...world.V.values()].filter((v) => !warmed.has(v.id));
   if (fresh.length) {
     for (const v of fresh) warmed.add(v.id);
     // the palette swaps get built when the renderer is idle (boot never waits on them; a frame that needs one first builds it)
     requestIdleCallback(() => art.prewarm(fresh.map((v) => v.look)), { timeout: 2000 });
   }
+}
+
+// Task 70: who stands where. Each parent's first 3 apprentices on free cells beside its bench (its spot's; with no spot,
+// where it stands now), the rest counted in its "+N"; a new one walks in from its lot's door, a gone one walks back out.
+// instant (a new layout) or reduced motion: placed and removed at once
+function planCrew(instant = false) {
+  if (!M || !W) return;
+  const { list, states } = M(), still = instant || frozenMotion(), t = now(), want = new Map(), taken = [];
+  // whoever stands now: an apprentice never takes a villager's feet (nor the other way: world.crew below)
+  const feet = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sx !== undefined).map((v) => ({ x: v.sx - 7, y: v.sy - 3, w: 14, h: 5 }));
+  const free = nav && ((p, others) => nav.free(p, [...others, ...feet]));
+  more.clear();
+  for (const x of list) {
+    const a = states[x.id]?.apprentices, v = a?.length && world.V.get(x.id);
+    if (!v || v.x === undefined) continue;
+    const spot = world.zones.get(v.gid)?.spots[v.k] ?? { x: Math.round(v.x), y: Math.round(v.y), side: v.facing === 'left' ? 'left' : 'right' };
+    const { seats, more: n } = free ? crewOf.seat(a, spot, free, taken) : { seats: [], more: a.length };
+    for (const { a: s, p } of seats) { taken.push(p); want.set(s.id, { parent: x.id, desc: s.desc, to: p, bench: spot.x + (spot.side === 'left' ? -17 : 17), door: world.lots.get(v.gid)?.home ?? p }); }
+    if (n) more.set(x.id, n); // no room beside its bench: fewer show, the "+N" grows
+  }
+  world.crew = [...want.values()].map((w) => ({ x: w.to.x - 7, y: w.to.y - 3, w: 14, h: 5 })); // villagers.js: their feet block
+  for (const m of crew.values()) if (!want.has(m.id) && !m.leaving) {
+    if (still) crew.delete(m.id); else { m.leaving = true; walk(m, m.door); }
+  }
+  for (const [id, w] of want) {
+    let m = crew.get(id);
+    const moves = !m || m.leaving || m.to.x !== w.to.x || m.to.y !== w.to.y;
+    if (!m) crew.set(id, m = { id, x: w.door.x, y: w.door.y, path: null, leg: 0, face: 1, t0: t });
+    if (moves && still) Object.assign(m, { x: w.to.x, y: w.to.y, path: null });
+    else if (moves) walk(m, w.to);
+    Object.assign(m, w, { leaving: false });
+  }
+}
+function walk(m, to) { m.path = crewOf.path(nav?.g, { x: Math.round(m.x), y: Math.round(m.y) }, to).slice(1); m.leg = 0; }
+// one movement step of every walking apprentice -> true while one walks; one that walked out is gone
+function stepCrew(dt) {
+  let walking = false;
+  for (const m of crew.values()) {
+    if (!m.path) continue;
+    if (crewOf.step(m, dt, B.SPEED)) walking = true;
+    else if (m.leaving) crew.delete(m.id);
+  }
+  return walking;
 }
 
 // main sizes the window from this (Task 23a), deduped: the generator's real minimums for these groups and counts
@@ -228,7 +281,7 @@ function tick(ms) {
   if (paused()) { stop(); return; }
   const t = ms / 1000, dtMove = last ? t - last : 0, dtWait = lastWait ? t - lastWait : 0;
   last = lastWait = t;
-  const walking = B.update(world, dtMove, dtWait, t, env());
+  const walking = B.update(world, dtMove, dtWait, t, env()) | stepCrew(dtMove);
   draw(t);
   if (walking) { raf = requestAnimationFrame(tick); moved?.(); return; } // a villager may walk under a still pointer
   // asleep until the next thing that changes on screen
@@ -272,6 +325,13 @@ function draw(t) {
     items.push({ y: Y, draw: () => art.char(bx, v.look, anim, f, X, Y, flip, dimmed, ring) });
     overlays.push({ v, x, X, Y, flip });
   }
+  crewDrawn = 0;
+  for (const m of crew.values()) {
+    // no plate, no bubble, no ring: a helper at the bench, facing it; walking in or out with the pack's walk
+    const X = Math.round(m.x) - sx, Y = Math.round(m.y), moving = !!m.path, flip = moving ? m.face < 0 : m.x > m.bench, f = still ? 0 : fr(t, m.t0, 8);
+    if (!m.leaving) crewDrawn++;
+    items.push({ y: Y, draw: () => art.apprentice(bx, f, X, Y, flip, moving ? 'walk' : 'doing') });
+  }
   items.sort((a, b) => a.y - b.y);
   // merge the villagers into the statics (both sorted by foot): ties go to the static (a villager on a house's line
   // stands in front of it)
@@ -284,6 +344,7 @@ function draw(t) {
   platesDrawn = 0;
   if (hold.shown(performance.now())) for (const o of overlays) platesDrawn += number(o, numberOf(list, o.x.id), o.x.id === active);
   for (const o of overlays) if (o.x.id === active) art.pointer(bx, o.X, o.Y - 21);
+  for (const o of overlays) if (more.get(o.x.id)) extra(o, more.get(o.x.id));
   for (const o of overlays) if (o.v.st === 'dormido' && !o.v.home) zzz(o, t, still);
   for (const o of overlays) if (o.v.st === 'error' && clearOfNames(o.X - 16, o.Y - 49, 15, 37)) art.smoke(bx, fr(t, o.v.stAt, 8), o.X - 8, o.Y - 12);
   for (const o of overlays) if (o.v.st === 'error') bubble(o, 'error', t, still, false, o.x.id === active);
@@ -321,11 +382,10 @@ function plate(g, l, sx) {
 
 // the prop "pulls out" of the ground: 2 px showing, then 2 px sunk, then in place (3 frames at 8 fps)
 function prop(name, x, y, flip, pf, t, v) {
-  const sink = [art.size(name === 'apprentice' ? 'prop.barrel' : name).h - 3, 2][pf] ?? 0;
+  const sink = [art.size(name).h - 3, 2][pf] ?? 0;
   bx.save();
   if (sink) { bx.beginPath(); bx.rect(x - 40, 0, 80, y + 1); bx.clip(); }
-  if (name === 'apprentice') art.apprentice(bx, fr(t, v.stAt, 8), x, y + sink, !flip);
-  else if (name === 'bird') art.prop(bx, 'bird', x, y + sink, !flip, fr(t, v.stAt, 4));
+  if (name === 'bird') art.prop(bx, 'bird', x, y + sink, !flip, fr(t, v.stAt, 4));
   else art.prop(bx, name, x, y + sink, flip);
   bx.restore();
 }
@@ -339,6 +399,17 @@ function number(o, n, on) {
   bx.fillStyle = on ? '#ffffff' : '#262b44'; bx.fillRect(x + 1, y + 1, w - 2, 9); // dark plate; the active one white
   art.text(bx, s, x + 3, y + 9, on ? INK : '#c0cbdc');
   return 1;
+}
+
+// Task 70: "+N", the apprentices that don't show: tiny digits in the palette's dark slate, no plate (quieter than the
+// 1..9 plates and the bubbles), at the parent's waist away from its bench, else on the bench's side, else under its feet:
+// the first place with nothing solid or a name under it
+function extra(o, n) {
+  const s = `+${n}`, w = art.textWidth(s), d = world.zones.get(o.v.gid)?.spots[o.v.k]?.side === 'left' ? -1 : 1, sx = Math.round(scrollX);
+  const figs = [...crew.values()].map((m) => ({ x: m.x + crewOf.SPRITE.dx, y: m.y + crewOf.SPRITE.dy, w: crewOf.SPRITE.w, h: crewOf.SPRITE.h }));
+  const at = [[d > 0 ? o.X - 8 - w : o.X + 8, o.Y - 6], [d > 0 ? o.X + 8 : o.X - 8 - w, o.Y - 6], [o.X - (w >> 1), o.Y + 22]]
+    .find(([x, y]) => !nav || nav.bare({ x: x + sx, y: y - 7, w, h: 8 }, figs)) ?? [o.X - (w >> 1), o.Y + 22]; // under the feet: below where the Ctrl plate goes
+  art.text(bx, s, at[0], at[1], '#3a4466');
 }
 
 // "z z z", looping while it sleeps: a 5 px Z, a 4 px z and a 3 px z rise over the head one after another, each stepping
@@ -388,6 +459,8 @@ export function hit(cx, cy) {
     ...(L?.lots ?? []).flatMap((l) => l.buildings.map((b) => ({ y: b.y, k: 0, rect: b.rect, out: { kind: 'group', id: l.group } }))),
     ...(L?.labels ?? []).map((l) => ({ y: Infinity, k: 0, rect: l, out: { kind: 'group', id: l.group } })),
     ...vs.map((v) => ({ y: Math.round(v.sy), k: 1, rect: box(v, 0.5), out: { kind: 'terminal', id: v.id } })),
+    // Task 70: an apprentice is never its own target: it answers with its parent (app = which one, for the tooltip)
+    ...[...crew.values()].filter((m) => !m.leaving).map((m) => ({ y: Math.round(m.y), k: 1, rect: { x: m.x + crewOf.SPRITE.dx, y: m.y + crewOf.SPRITE.dy, w: crewOf.SPRITE.w, h: crewOf.SPRITE.h }, out: { kind: 'terminal', id: m.parent, app: m.id } })),
   ].sort((p, q) => q.y - p.y || q.k - p.k);
   for (const o of order) if (inside(o.rect)) return o.out;
   for (const v of [...vs].sort((p, q) => q.sy - p.sy)) if (inside(box(v, 1))) return { kind: 'terminal', id: v.id };
@@ -401,6 +474,7 @@ function hitMenu(cx, cy) { const h = hit(cx, cy); return h && { target: h.kind, 
 export function hover(h) {
   if (!M) return;
   const id = h?.kind === 'terminal' ? h.id : null;
+  hoverApp = (id && h.app) || null;
   if (id !== hoverId) { hoverId = id; redraw(); }
   wrap.style.cursor = hoverId ? 'pointer' : '';
   refreshTip();
@@ -422,12 +496,13 @@ function redraw() { if (!raf && !paused()) draw(now()); }
 function refreshTip() {
   const v = hoverId && world.V.get(hoverId), { groups, list, states } = M(), t = v && list.find((x) => x.id === hoverId);
   if (!v || !t || v.home === 'inside' || tiny) { tip.hidden = true; return; }
-  const n = numberOf(list, hoverId); // Task 71: the shortcut, since the plate only shows with Ctrl held
-  tip.textContent = markTitle(groups.find((g) => g.id === t.group)?.name ?? '?', label(t, list), states[hoverId]) + (n ? ` · Ctrl+${n}` : '');
+  const n = numberOf(list, hoverId), m = hoverApp && crew.get(hoverApp); // Task 71: the shortcut (the plate needs Ctrl)
+  // Task 70: over an apprentice, its own words, at it (a click still goes to its parent)
+  tip.textContent = m ? tr('apprentice.tip', m.desc || '?') : markTitle(groups.find((g) => g.id === t.group)?.name ?? '?', label(t, list), states[hoverId]) + (n ? ` · Ctrl+${n}` : '');
   tip.hidden = false;
-  const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight;
-  const x = r.left + ((v.sx - scrollX) * S) / dpr, below = M().geometry?.dock === 'top';
-  const y = below ? r.top + ((v.sy + 14) * S) / dpr + 4 : r.top + ((v.sy - 24) * S) / dpr - hh - 4;
+  const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight, ax = m ? m.x : v.sx, ay = m ? m.y : v.sy;
+  const x = r.left + ((ax - scrollX) * S) / dpr, below = M().geometry?.dock === 'top';
+  const y = below ? r.top + ((ay + 14) * S) / dpr + 4 : r.top + ((ay - (m ? 18 : 24)) * S) / dpr - hh - 4;
   const clamp = (n, hi) => Math.round(Math.max(4, Math.min(n, hi - 4)));
   tip.style.left = `${clamp(x - w / 2, innerWidth - w)}px`;
   tip.style.top = `${clamp(y, innerHeight - hh)}px`;
@@ -483,6 +558,8 @@ export function groundAt(lx, ly) {
   return { canvas: [...ctx.getImageData(x, y, 1, 1).data], ground: back ? [...back.getContext('2d').getImageData(Math.floor(lx), Math.floor(ly), 1, 1).data] : null, covered };
 }
 export const frameCount = () => frames;
+// Task 70: the apprentices: how many stand (not leaving), each parent's "+N", and each one with a client point on its body
+export const apprentices = () => ({ drawn: crewDrawn, more: Object.fromEntries(more), crew: [...crew.values()].map((m) => ({ id: m.id, parent: m.parent, walking: !!m.path, leaving: !!m.leaving, x: Math.round(m.x), y: Math.round(m.y), at: clientOf(m.x, m.y - 8) })) });
 // the review gate: the scene as a scene of cssW x cssH at dpr would draw it (a PNG data URL), then back to the real
 // size. A window can't be taller than the screen; this canvas can
 export function sceneAt(cw, ch, d) {

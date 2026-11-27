@@ -1,0 +1,210 @@
+{
+ "about": "Task 70's apprentice: a small goblin hand-drawn on the pack's grid, a reinterpretation of Sunnyside's goblin at 11 px (the villager is 18). Pixel map only: tools/mini-goblin.mjs paints it with colors it takes from the pack's goblin sheets and writes the strips next to the pack (gitignored).",
+ "palette": {
+  "o": "#171424",
+  "g": "#3e8948",
+  "l": "#63c74d",
+  "d": "#265c42",
+  "D": "#193c3e",
+  "p": "#f6757a",
+  "w": "#ffffff",
+  "c": "#c0cbdc",
+  "b": "#743f39",
+  "B": "#3f2832"
+ },
+ "frame": {
+  "w": 96,
+  "h": 64
+ },
+ "anchor": {
+  "x": 48,
+  "y": 39
+ },
+ "at": {
+  "x": 40,
+  "y": 28
+ },
+ "head": [
+  ".....oooooo.....",
+  "....ogglllgo....",
+  "ooooggggglldoooo",
+  "olppgggggggdddgo",
+  ".oodgggogogddoo.",
+  "..ooggggggddoo..",
+  "...odggwDwgdo..."
+ ],
+ "body": {
+  "idle": [
+   "...ogoddddogo...",
+   "..ogdobbbbodgo..",
+   "...oooBbbBooo...",
+   ".....oo..oo....."
+  ],
+  "stride": [
+   "...ogoddddogo...",
+   "..ogdobbbbodgo..",
+   "...oooBbbBooo...",
+   "....oo....oo...."
+  ],
+  "pass": [
+   "...ogoddddogo...",
+   "..ogdobbbbodgo..",
+   "...oooBbbBooo...",
+   "......oooo......"
+  ],
+  "stride2": [
+   "...ogoddddogo...",
+   "...odobbbbodgo..",
+   "...oooBbbBooo...",
+   ".....oo....oo..."
+  ],
+  "up": [
+   "...ogoddddogdo..",
+   "..ogdobbbbooo...",
+   "...oooBbbBooo...",
+   ".....oo..oo....."
+  ],
+  "down": [
+   "...ogoddddogo...",
+   "..ogdobbbbodgo..",
+   "...oooBbbBooo.w.",
+   ".....oo..oo..c.."
+  ]
+ },
+ "anims": {
+  "idle": [
+   [
+    "idle",
+    0,
+    0
+   ],
+   [
+    "idle",
+    0,
+    0
+   ],
+   [
+    "idle",
+    0,
+    0
+   ],
+   [
+    "idle",
+    1,
+    0
+   ],
+   [
+    "idle",
+    1,
+    0
+   ],
+   [
+    "idle",
+    1,
+    0
+   ],
+   [
+    "idle",
+    1,
+    0
+   ],
+   [
+    "idle",
+    0,
+    0
+   ],
+   [
+    "idle",
+    0,
+    0
+   ]
+  ],
+  "walk": [
+   [
+    "stride",
+    0,
+    0
+   ],
+   [
+    "stride",
+    0,
+    0
+   ],
+   [
+    "pass",
+    0,
+    -1
+   ],
+   [
+    "pass",
+    0,
+    -1
+   ],
+   [
+    "stride2",
+    0,
+    0
+   ],
+   [
+    "stride2",
+    0,
+    0
+   ],
+   [
+    "pass",
+    0,
+    -1
+   ],
+   [
+    "pass",
+    0,
+    -1
+   ]
+  ],
+  "doing": [
+   [
+    "up",
+    0,
+    0
+   ],
+   [
+    "up",
+    0,
+    0
+   ],
+   [
+    "down",
+    1,
+    0
+   ],
+   [
+    "down",
+    1,
+    0
+   ],
+   [
+    "up",
+    0,
+    0
+   ],
+   [
+    "up",
+    0,
+    0
+   ],
+   [
+    "down",
+    1,
+    0
+   ],
+   [
+    "down",
+    1,
+    0
+   ]
+  ]
+ },
+ "frames": {
+  "_": "each frame: [body, head dy (1 = the head bobs down onto the shoulders), whole figure dy]"
+ }
+}

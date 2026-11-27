@@ -5,18 +5,19 @@ import { sheetsOf, filesOf, packPath } from '../src/shared/sheets.js';
 
 const M = JSON.parse(fs.readFileSync(new URL('../assets/manifest.json', import.meta.url), 'utf8'));
 
-test('sheetsOf: every file the manifest loads, templated paths expanded, under M.root', () => {
+test('sheetsOf: every file the manifest loads, templated paths expanded, under M.root (the apprentice under its own root)', () => {
   const all = sheetsOf(M);
-  // 52 named sheets + 5 human anims x (base, tools, 6 hairs) + the goblin's strip, counted by hand on 2026-11-26
-  assert.equal(all.length, 52 + 5 * 8 + 1);
+  // 52 named sheets + 5 human anims x (base, tools, 6 hairs), counted by hand on 2026-11-26, + the apprentice's 3 strips
+  // (idle, walk, doing: Task 70's mini goblin, derived next to the pack)
+  assert.equal(all.length, 52 + 5 * 8 + 3);
   assert.equal(new Set(all).size, all.length, 'no duplicates');
   for (const p of all) {
     assert.ok(!p.includes('{'), p);
-    assert.ok(p.startsWith(M.root), p);
+    assert.ok(p.startsWith(M.root) || p.startsWith(M.goblin.root), p);
   }
   assert.ok(all.includes(`${M.root}Characters/Human/WALKING/spikeyhair_walk_strip8.png`));
   assert.ok(all.includes(`${M.root}Characters/Human/WAITING/tools_waiting_strip9.png`)); // noTools only skips drawing it
-  assert.ok(all.includes(`${M.root}${M.goblin.anims.doing.path}`));
+  assert.ok(all.includes(`${M.goblin.root}${M.goblin.anims.doing.path}`));
 });
 
 test('sheetsOf: a small manifest, by hand', () => {

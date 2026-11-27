@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 
 // SessionEnd is NOT registered: it fires on /clear too and never changes state (spec).
-const HTTP_EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure'];
+const HTTP_EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'SubagentStart', 'SubagentStop'];
 const MAX_BODY = 1024 * 1024;
 
 // nonce = this spawn's generation ([a-z0-9]+): hooks from a killed process (restart) carry an old one and are ignored

@@ -261,10 +261,12 @@ function art(sheets, layers, missing) {
       if (outline) frameAt(ctx, ring(v, anim, dimmed, outline), i % a.frames, F.w, F.h, A.x, A.y, x, y, flip);
       frameAt(ctx, strip(v, anim, dimmed), i % a.frames, F.w, F.h, A.x, A.y, x, y, flip);
     },
-    apprentice(ctx, i, x, y, flip) {
-      const g = M.goblin, a = g.anims.doing, src = layers.get(a.path);
+    // Task 70: a subagent's helper, the small goblin of tools/mini-goblin.mjs (anim: doing at the bench, walk in and
+    // out), one shade down its ENDESGA ramps (dim): it stays behind the villagers it works for
+    apprentice(ctx, i, x, y, flip, anim = 'doing') {
+      const g = M.goblin, a = g.anims[anim], src = layers.get(a.path);
       if (!src) warn(a.path);
-      frameAt(ctx, src ?? memo('gob-fb', () => figureStrip(a.frames, g.frame, g.anchor)), i % a.frames, g.frame.w, g.frame.h, g.anchor.x, g.anchor.y, x, y, flip);
+      frameAt(ctx, src ? memo(`gob:${anim}`, () => dim(copy(src))) : memo('gob-fb', () => figureStrip(a.frames, g.frame, g.anchor)), i % a.frames, g.frame.w, g.frame.h, g.anchor.x, g.anchor.y, x, y, flip);
     },
     // a prop or decoration with its foot line at y, centered on x
     size: sizeOf,
