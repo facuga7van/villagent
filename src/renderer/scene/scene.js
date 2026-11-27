@@ -54,6 +54,8 @@ let nav = null, hoverApp = null, crewDrawn = 0;
 // needT = the one main sizes the box for (the new town only once it stands); pan = { from, to, t0 } while a panned
 // view scrolls to the active neighborhood (panFocus), offSig = the villagers it doesn't show (the strip marks them)
 let grow = null, deferred = false, laidT = null, needT = null, pan = null, panFocus = null, offSig = '';
+// waitBox = { geo, timer }: a change waits for main to grow the box first (the town keeps its pixels in the bigger one)
+let waitBox = null;
 
 const now = () => performance.now() / 1000;
 const frozenMotion = () => reduce.matches || M().ui.motion === false;
@@ -112,6 +114,7 @@ function resize() {
     watchedDpr = dpr;
     matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', resize, { once: true });
   }
+  if (waitBox) { boxed(); return; } // the box a waiting change asked for
   cssW = wrap.clientWidth; cssH = wrap.clientHeight;
   if (!cssW || !cssH) return;
   const was = W && `${W}x${H}x${S}`;
@@ -123,15 +126,13 @@ function resize() {
   moved?.(); // a new size, scale or mask under a still pointer
 }
 // the scale, the canvas and the layout for a scene of cssW x cssH at dpr. false = too short: strip only
+const boxOf = (cw, ch, d) => ({ boxW: cw, boxH: ch, scaleFactor: d, figureH: art.figureH, size: M().ui.villagerSize });
 function fit(cw, ch, d) {
-  const before = F, p = F = view.fit(M(), { boxW: cw, boxH: ch, scaleFactor: d, figureH: art.figureH, size: M().ui.villagerSize }) ?? { S: 2, w: Math.floor(cw * d / 2), h: Math.floor(ch * d / 2) };
+  const before = F, p = F = view.fit(M(), boxOf(cw, ch, d)) ?? { S: 2, w: Math.floor(cw * d / 2), h: Math.floor(ch * d / 2) };
   tiny = p.S === 0;
   wrap.classList.toggle('tiny', tiny);
   if (tiny) { stop(); tip.hidden = true; grow = null; return false; }
-  S = p.S; W = p.w; H = p.h;
-  cv.width = W * S; cv.height = H * S; // this clears the canvas: the caller redraws it, paused or not
-  cv.style.width = `${(W * S) / d}px`; cv.style.height = `${(H * S) / d}px`;
-  buf.width = W; buf.height = H;
+  sizeCanvas(p, d);
   layout(before);
   sync();
   return true;
@@ -168,6 +169,7 @@ function layout(before) {
   bakes++;
   layoutSig = sigOf(); // a resize's fit() then sync() must not lay it out again
   grow = null;
+  if (waitBox) { clearTimeout(waitBox.timer); waitBox = null; } // laid out at once (a shot, a resize of its own)
   // the town (generated again only when its groups or terminals change: the box only re-runs the ladder), placed in the
   // box; full: grass under the whole window (spec §6)
   const prev = L, T = view.town(M());
@@ -240,11 +242,56 @@ function startGrow() {
   const P = G.plan(L, v.L, measure.size);
   if (!P.end) return false;
   layoutSig = sigOf(); bakes++;
-  const prev = L, t = now();
-  grow = { t0: t, P, stage: P.stage(0) };
-  install(v, prev, P); // the cores didn't move: nobody walks but a changed neighborhood's
-  laidT = view.town(M()); // needT stays: main grows the box only once the town stands
+  // the grown town doesn't fit whole where it is and needs more room: main grows the box first, then it animates there
+  // (boxed); a shrink waits for the end (endGrow)
+  const T1 = view.town(M()), n0 = needT?.cut().need, n1 = T1.cut().need;
+  if (!F.pan && !full() && n0 && (n1.w > n0.w || n1.h > n0.h) && !G.keepPlace(F, F, v.L)) {
+    clearTimeout(waitBox?.timer);
+    waitBox = { geo: waitBox?.geo ?? M().geometry, timer: setTimeout(boxed, 400) };
+    needT = T1; reportNeed();
+    return true;
+  }
+  run(L, v, P);
   return true;
+}
+function run(prev, v, P) {
+  grow = { t0: now(), P, stage: P.stage(0) };
+  install(v, prev, P); // the cores didn't move: nobody walks but a changed neighborhood's
+  laidT = view.town(M()); // needT stays (unless the box grew first): main sizes the box for the new town once it stands
+  houseNew();
+}
+// main answered (a new geometry, or nothing in 400 ms: the box is at its preset or the screen's limit): the town keeps its
+// pixels on screen in the new box (the box's move, in logical px, comes off the offset) at the same scale, and the change
+// animates there; the ladder re-fits after it (endGrow: maybe another scale, with the pop). A box that didn't grow: the
+// change animates in the old one, as before
+function boxed() {
+  const w = waitBox;
+  if (!w) return;
+  waitBox = null; clearTimeout(w.timer);
+  const g = M().geometry, at = (q) => (q?.island && q.area ? { x: q.island.x - q.area.x, y: q.island.y - q.area.y } : null);
+  const a = at(w.geo), b = at(g), cw = g?.island?.width || cssW, ch = g?.island?.height || cssH;
+  cssW = cw; cssH = ch;
+  if (!a || !b || !laidT || !L?.offset || !F) { layoutSig = ''; if (fit(cw, ch, dpr)) { align(); B.place(world, env()); redraw(); } return; }
+  const dx = Math.round(((b.x - a.x) * dpr) / S), dy = Math.round(((b.y - a.y) * dpr) / S), off = { x: L.offset.x - dx, y: L.offset.y - dy };
+  F = { ...F, w: Math.floor((cw * dpr) / S), h: Math.floor((ch * dpr) / S) };
+  sizeCanvas(F, dpr);
+  if (dx || dy) B.shift(world, -dx, -dy);
+  const L0 = view.layout(M(), F, W, H, full(), off, laidT), v = view.layout(M(), F, W, H, full(), off);
+  run(L0.L, v, G.plan(L0.L, v.L, measure.size));
+  align(); B.place(world, env()); redraw(); wake(); moved?.();
+}
+function sizeCanvas(p, d) {
+  S = p.S; W = p.w; H = p.h;
+  cv.width = W * S; cv.height = H * S; // this clears the canvas: the caller redraws it, paused or not
+  cv.style.width = `${(W * S) / d}px`; cv.style.height = `${(H * S) / d}px`;
+  buf.width = W; buf.height = H;
+}
+// a new house's villager waits inside it until it stands, then walks out of its door (whoever's home just rose)
+function houseNew() {
+  const until = grow && grow.t0 + grow.P.built;
+  if (!grow || now() >= until) return;
+  const door = (d) => `${d.x},${d.y}`, doors = new Set(grow.P.born.filter((o) => o.kind === 'building').map((o) => door(B.homeDoor({ buildings: [o] }))));
+  for (const v of world.V.values()) { const h = world.lots.get(v.gid)?.homes?.[v.k]; if (h && !v.gone && doors.has(door(h))) B.house(world, v.id, until); }
 }
 // a change's frame at t: its stage's layers baked again when they change (never per frame), what moves drawn in draw()
 function growAt(t) {
@@ -276,6 +323,7 @@ function follow(instant) {
 
 function sync() {
   if (!art || !M) return;
+  if (waitBox && M().geometry !== waitBox.geo) boxed(); // main's answer for a waiting change
   reportNeed(); // before the W check: a scene too short to draw must still ask for room
   const { list, states } = M();
   const sig = sigOf(), t = now();
@@ -286,10 +334,8 @@ function sync() {
     if (!deferred && !startGrow()) { layoutSig = sig; if (!fit(cssW, cssH, dpr)) return; }
   }
   if (!W) return;
-  const had = new Set(world.V.keys());
   B.sync(world, list, states, t, env());
-  // a new house's villager waits inside it until it stands, then walks out of its door
-  if (grow) for (const id of world.V.keys()) if (!had.has(id)) B.house(world, id, grow.t0 + grow.P.end);
+  houseNew();
   if (F?.pan && !grow) follow(false);
   planCrew();
   const fresh = [...world.V.values()].filter((v) => !warmed.has(v.id));
@@ -688,9 +734,14 @@ const town = () => (view && M ? view.town(M()) : null);
 export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), plates: platesDrawn,
   // Task 68: every house in layout coordinates (offset = where the town's origin is: minus it, town coordinates), the
   // view's scroll, a change animating (its phases) or waiting for a villager to walk in, the strip's off-view marks
-  offset: L?.offset ?? null, scroll: { x: Math.round(scrollX), y: Math.round(scrollY) }, houses: (L?.lots ?? []).flatMap((l) => l.buildings.map((b) => ({ id: b.id, group: l.group, x: b.x, y: b.y }))),
-  growing: grow ? { ms: Math.round(grow.P.end * 1000), phases: grow.P.phases, born: grow.P.born.filter((o) => o.kind === 'building').map((o) => o.id), gone: grow.P.gone.filter((o) => o.kind === 'building').map((o) => o.id) } : null,
+  offset: L?.offset ?? null, scroll: { x: Math.round(scrollX), y: Math.round(scrollY) }, houses: (L?.lots ?? []).flatMap((l) => l.buildings.map((b) => ({ id: b.id, group: l.group, x: b.x, y: b.y, screen: screenOf(b.x, b.y) }))),
+  boxWait: !!waitBox, growing: grow ? { ms: Math.round(grow.P.end * 1000), built: Math.round(grow.P.built * 1000), frames: grow.P.frames, phases: grow.P.phases, born: grow.P.born.filter((o) => o.kind === 'building').map((o) => o.id), gone: grow.P.gone.filter((o) => o.kind === 'building').map((o) => o.id) } : null,
   deferred, off: offSig ? offSig.split(',') : [] });
+// a layout point on the work area (DIP, from main's geometry): where it is on screen, whatever the box did
+function screenOf(x, y) {
+  const g = M().geometry, ax = g?.island && g.area ? g.island.x - g.area.x : 0, ay = g?.island && g.area ? g.island.y - g.area.y : 0, r = (v) => Math.round(v * 100) / 100;
+  return { x: r(ax + ((x - scrollX) * S) / dpr), y: r(ay + ((y - scrollY) * S) / dpr) };
+}
 // AUTO: the canvas at each stage of the next change (on), then the frames recorded (off)
 let rec = null;
 export const record = (on) => { const out = rec; rec = on ? [] : null; return out; };

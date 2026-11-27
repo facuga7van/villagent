@@ -20,7 +20,7 @@ export function legal(top) {
 }
 
 // make a profile legal by adding ground only (values go down, never up): steps first, then widen one-column peaks
-function legalize(p) {
+export function legalize(p) {
   const n = p.length;
   for (let changed = true; changed;) {
     changed = false;
@@ -188,8 +188,8 @@ export function cells(sil) {
       else if (j === rows - top[c] - 1) name = `island.${topTile(sil, c)}`;
       else if (j === b) name = `island.${side === 'm' ? 'b' : side === 'l' ? 'bl' : 'br'}`;
       else name = c === 0 ? 'island.l' : c === cols - 1 ? 'island.r' : 'island.grass';
-      const cell = { name, x, y }, h = hash(`${c}:${j}`);
-      if (name === 'island.grass' && h % 5 === 0) cell.over = `island.grass${1 + (h % 3)}`;   // a few textured patches, by place
+      const cell = { name, x, y }, h = hash(`${x}:${y}`);
+      if (name === 'island.grass' && h % 5 === 0) cell.over = `island.grass${1 + (h % 3)}`;   // a few textured patches, by place (town coordinates: a bigger island keeps them)
       grassCells.push(cell);
     }
   }

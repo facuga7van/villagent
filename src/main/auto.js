@@ -116,9 +116,11 @@
 //
 // Grow phase (ALDEA_AUTO_PHASE=grow, Task 68; main boots on growSeed(): Facu's 4 groups and no terminal, on the real
 // screen's geometry): Facu's 9 shells opened one by one (Personal, Westock, dardo, whatsnap, Personal, dardo, Personal x3).
-//   growth-houses-stay (each open: a change animates; while it runs every earlier house stays on its pixel, and after it
+//   growth-houses-stay (each open: a change animates, after the box grew when the town needed it; while it runs every
+//   earlier house stays on its screen pixel (1 DIP of rounding), and after it
 //   every earlier house is on the same town point; the new one rose; its villager out of its door at the end),
-//   growth-add (3 more and a new group: no earlier house moved), growth-close-one (a closed terminal's villager walks in
+//   growth-add (3 more and a new group: no earlier house moved), growth-box-first (a change whose town needs a bigger box
+//   asks main first and animates in the grown box, every house on its screen pixel; KNOWN when no change needed one), growth-close-one (a closed terminal's villager walks in
 //   first, then only its house goes), growth-reopen (the next one in that group comes back on the same plot).
 //   Shots in the log dir: grow-stage-<n>.png (the 5 stages of the strip: after opens 1, 2, 4, 6 and 9) and
 //   grow-build-<which>-<k>.png (every stage of one change: a new neighborhood, a house in an old one).
@@ -1861,23 +1863,26 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const png = (name, url) => { try { fs.writeFileSync(path.join(logDir, `${name}.png`), Buffer.from(url.split(',')[1], 'base64')); } catch (e) { log(`auto shot-error ${name} ${e.message}`); } };
     // town coordinates: a house's layout point minus where the town's origin is
     const town = (i) => Object.fromEntries(i.houses.map((h) => [h.id, `${h.x - i.offset.x},${h.y - i.offset.y}`]));
-    const win = (i) => Object.fromEntries(i.houses.map((h) => [h.id, `${h.x - i.scroll.x},${h.y - i.scroll.y}`]));
+    // on screen (DIP on the work area): the box may grow first, the town keeps its pixels; 1 DIP of rounding allowed
+    // (a box that moved an odd number of DIP at 2x moves the town half a logical px)
+    const win = (i) => Object.fromEntries(i.houses.map((h) => [h.id, h.screen]));
     const kept = (a, b) => Object.entries(a).filter(([id, p]) => b[id] !== p).map(([id, p]) => `${id} ${p} -> ${b[id] ?? 'gone'}`);
+    const stays = (a, b) => Object.entries(a).filter(([id, p]) => !b[id] || Math.abs(b[id].x - p.x) > 1 || Math.abs(b[id].y - p.y) > 1).map(([id, p]) => `${id} ${p.x},${p.y} -> ${b[id] ? `${b[id].x},${b[id].y}` : 'gone'}`);
     // one change: from the call until it stands, sampling every house on screen while it animates
     async function change(fn, rec) {
       const i0 = await info();
       if (rec) await js('__t.growFrames(true)');
       const r = await fn();
-      let ran = null, moved = [], waited = false;
+      let ran = null, moved = [], waited = false, grew = false;
       for (const end = Date.now() + 15000; Date.now() < end; await sleep(40)) {
         const i = await info();
         if (i.deferred) waited = true;
-        if (i.growing) { ran ??= i.growing; moved.push(...kept(win(i0), win(i))); }
+        if (i.growing) { ran ??= i.growing; moved.push(...stays(win(i0), win(i))); if (i.W !== i0.W || i.H !== i0.H) grew = true; }
         if (ran && !i.growing && !i.deferred) break;
       }
       await sleep(1500); // its villager walks out of its door
       const i1 = await info(), frames = rec ? await js('__t.growFrames(false)') : null;
-      return { r, i0, i1, ran, waited, moved: [...new Set(moved)], frames };
+      return { r, i0, i1, ran, waited, grew, moved: [...new Set(moved)], frames };
     }
     const open = (group) => change(async () => (await js(`__t.create({ group: ${q(group)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id);
     const order = ['g1', 'g2', 'g3', 'g4', 'g1', 'g3', 'g1', 'g1', 'g1'], stages = new Set([1, 2, 4, 6, 9]), ids = [];
@@ -1888,9 +1893,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       ids.push(c.r);
       const before = town(c.i0), after = town(c.i1), born = Object.keys(after).filter((id) => !(id in before));
       const v = (await js('__t.villagers()')).find((x) => x.id === c.r);
-      report.push({ n, id: c.r, ms: c.ran?.ms, born, moved: c.moved, refit: c.i0.S !== c.i1.S || c.i0.offset?.x !== c.i1.offset?.x || c.i0.offset?.y !== c.i1.offset?.y, villager: v && { home: v.home, x: v.x, y: v.y } });
+      report.push({ n, id: c.r, ms: c.ran?.ms, boxFirst: c.grew, born, moved: c.moved, refit: c.i0.S !== c.i1.S || c.i0.offset?.x !== c.i1.offset?.x || c.i0.offset?.y !== c.i1.offset?.y, villager: v && { home: v.home, x: v.x, y: v.y } });
       check(!!c.r && !!c.ran && !c.moved.length && !kept(before, after).length && born.length === 1 && v && v.home !== 'inside', 'growth-houses-stay',
-        { n, group: order[n - 1], ran: c.ran, moved: c.moved, kept: kept(before, after), born, villager: v });
+        { n, group: order[n - 1], ran: c.ran, boxFirst: c.grew, box: [`${c.i0.W}x${c.i0.H}`, `${c.i1.W}x${c.i1.H}`], moved: c.moved, kept: kept(before, after), born, villager: v });
       if (c.frames) c.frames.forEach((f, k) => png(`grow-build-${rec}-${String(k).padStart(2, '0')}-${f.t}ms`, f.url));
       if (stages.has(n)) png(`grow-stage-${[...stages].indexOf(n) + 1}`, await js('__t.shot()'));
     }
@@ -1899,10 +1904,15 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     menuQueue.push({ action: 'newGroup' }); await js(`__t.menu('island', null)`); await sleep(600);
     const ng = (await fromMain()).groups.find((g) => !['g1', 'g2', 'g3', 'g4'].includes(g.id));
     const adds = [];
-    for (const g of ['g2', 'g4', ng?.id]) if (g) adds.push(await open(g));
+    for (const g of ['g2', 'g4', ng?.id]) if (g) adds.push(await change(async () => (await js(`__t.create({ group: ${q(g)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id, true));
     const now = town(await info());
     check(!!ng && adds.length === 3 && adds.every((c) => c.ran && !c.moved.length) && !kept(base, now).length && Object.keys(now).length === Object.keys(base).length + 3, 'growth-add',
-      { group: ng?.id, moved: adds.flatMap((c) => c.moved), kept: kept(base, now), houses: Object.keys(now).length });
+      { group: ng?.id, moved: adds.flatMap((c) => c.moved), kept: kept(base, now), houses: Object.keys(now).length, boxFirst: adds.map((c) => c.grew) });
+    adds.forEach((c, i) => c.frames?.forEach((f, k) => png(`grow-build-add${i + 1}-${String(k).padStart(2, '0')}-${f.t}ms`, f.url)));
+    // the box grew first for a change that needed it: the town kept its screen pixels in the bigger box (KNOWN: this
+    // screen's box already had room for every change)
+    const first = [...report.filter((x) => x.boxFirst), ...adds.filter((c) => c.grew).map((c) => ({ box: [`${c.i0.W}x${c.i0.H}`, `${c.i1.W}x${c.i1.H}`], moved: c.moved }))];
+    check(first.length ? first.every((x) => !x.moved.length) : 'KNOWN', 'growth-box-first', first.length ? first : 'no change needed a bigger box here');
     // close one (Personal's last): its villager walks in first, then only its house goes
     const last = ids[ids.length - 1], before = town(await info());
     const cl = await change(() => js(`__t.close(${q(last)})`));

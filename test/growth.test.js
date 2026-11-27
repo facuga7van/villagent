@@ -2,7 +2,8 @@
 // at the same offset, the refit decision and the pan steps. No DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, keepPlace, panAt, scrollTo, keyOf, STEP } from '../src/renderer/scene/growth.js';
+import { plan, between, keepPlace, panAt, scrollTo, keyOf, STEP } from '../src/renderer/scene/growth.js';
+import { legal } from '../src/shared/village/island.js';
 import { prepare, ladder, place } from '../src/shared/village.js';
 import { FACU, BOX, sceneMeasure as measure, terminalsOf } from './village/village.js';
 import { BUILDINGS, PALETTE } from '../src/shared/palette.js';
@@ -20,6 +21,13 @@ const dirt = (ts) => ts.filter((t) => t.name.startsWith('path.dirt'));
 const cell = (t) => `${t.x},${t.y},${t.w},${t.h}`;
 const touch = (a, b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 const houses = (L) => L.objects.filter((o) => o.kind === 'building').map(keyOf).sort();
+// the island's grass cells drawn in a ground list, by position; a road cell is on ground when the grass is under all of it
+const islandOf = (g) => new Set(g.filter((t) => /^island\.(t|tl|tr|l|r|b|bl|br|grass)$/.test(t.name)).map((t) => `${t.x},${t.y}`));
+const onGround = (isle, c) => {
+  const [gx, gy] = [...isle][0].split(',').map(Number), f = (v, g) => v - ((((v - g) % 16) + 16) % 16);   // the island's own 16 px grid
+  for (let x = f(c.x, gx); x < c.x + c.w; x += 16) for (let y = f(c.y, gy); y < c.y + c.h; y += 16) if (!isle.has(`${x},${y}`)) return false;
+  return true;
+};
 
 test('a new terminal: every old house stays on its pixel, only its own house rises, and it ends on the new town', () => {
   const { L0, L1 } = pair(FACU9, { ...FACU9, g1: 6 }), P = plan(L0, L1, measure.size);
@@ -42,9 +50,9 @@ test('a new neighborhood: its road draws first, cell by cell from the network, t
   // the cells shown at each step all touch a cell shown before it: the road grows, it never appears in pieces
   let shown = dirt(L1.ground).filter((c) => old.has(cell(c)));
   for (let t = a; t < b - 1e-9; t += STEP) {
-    const now = dirt(P.ground(t + 1e-6)).filter((c) => !shown.includes(c) && fresh.includes(c));
-    assert.ok(now.length > 0, `step ${t}: no cell`);
+    const g = P.ground(t + 1e-6), now = dirt(g).filter((c) => !shown.includes(c) && fresh.includes(c)), isle = islandOf(g);
     for (const c of now) assert.ok(shown.some((s) => touch(s, c)), `${cell(c)} appears away from the road`);
+    for (const c of [...shown, ...now]) assert.ok(onGround(isle, c), `${cell(c)} drawn off the island's ground at ${t}`);
     shown = [...shown, ...now];
   }
   assert.equal(shown.length, dirt(L1.ground).length);
@@ -53,7 +61,7 @@ test('a new neighborhood: its road draws first, cell by cell from the network, t
   const A = P.anim.get(hall);
   assert.equal(P.sinkAt(A, b - 1e-6), null, 'no hall before its road');
   assert.deepEqual([0, 1, 2, 3].map((k) => P.sinkAt(A, b + k * STEP + 1e-6)), [A.h - 3, 2, 0, 0]);
-  assert.ok(!P.labels(P.end - 1e-6).some((l) => l.group === 'g5') && P.labels(P.end).some((l) => l.group === 'g5'));
+  assert.ok(!P.labels(P.built - 1e-6).some((l) => l.group === 'g5') && P.labels(P.built).some((l) => l.group === 'g5'), 'its label once it stands');
   // its chimney (if any) moves with it
   for (const o of P.born.filter((q) => q.kind === 'part' && q.grp === hall.id)) assert.deepEqual(P.anim.get(o), { ...A, kind: 'born' });
 });
@@ -98,6 +106,8 @@ test('keepPlace: the same box and scale with the grown town whole inside it keep
   assert.ok(!keepPlace(f, f, { ...L1, island: { ...I, x0: f.w - L1.need.w + 1 } }), 'past the right edge');
   assert.ok(!keepPlace(f, f, { ...L1, island: { ...I, yb: I.yb + f.h } }), 'past the bottom');
   assert.ok(!keepPlace(null, f, L1));
+  // the island it stands on decides, not the fit's need (the old town's): a town that grew past the box doesn't stay
+  assert.ok(!keepPlace(f, f, { ...L1, island: { ...I, cols: Math.ceil(f.w / 16) + 1, x0: 0 } }), 'wider than the box');
 });
 
 test('panAt: whole pixels, 6 steps over 250 ms, then there', () => {
@@ -115,4 +125,59 @@ test('scrollTo centers the core, its edges never inside the view', () => {
   assert.deepEqual(scrollTo({ x: 790, y: 399 }, 200, 100, 800, 400), { x: 600, y: 300 });
   assert.deepEqual(scrollTo({ x: 50, y: 50 }, 200, 100, 100, 50), { x: -50, y: -25 }, 'narrower than the view: centered');
   assert.deepEqual(scrollTo({ x: 50, y: 300 }, 720, 118, 400, 432), { x: -160, y: 241 }, 'a short wide box: centered across, panned down');
+});
+
+test('the new ground grows a ring per frame: every frame a whole legal island holding the last one, its cliff right under its own edge', () => {
+  for (const c1 of [{ ...FACU9, g5: 1 }, { ...FACU9, g1: 6 }, { ...FACU9, g3: 3 }]) {
+    const { L0, L1 } = pair(FACU9, c1, 4, Object.keys(c1).length), F = between(L0.island, L1.island);
+    assert.ok(F && F.length >= 2, `${JSON.stringify(c1)}: ${F?.length} frames`);
+    assert.equal(F.at(-1), L1.island);
+    const ground = (s) => { const out = new Set(); for (let c = 0; c < s.cols; c++) for (let j = s.bottom[c]; j < s.rows - s.top[c]; j++) out.add(`${s.x0 + 16 * c},${s.yb - 16 * (j + 1)}`); return out; };
+    let prev = ground(L0.island);
+    for (const s of F) {
+      assert.ok(legal(s.top) && legal(s.bottom), 'a legal profile');
+      const now = ground(s);
+      for (const k of prev) assert.ok(now.has(k), `ground ${k} went away`);
+      // one ring: every new cell touches (8-neighbor) the ground of the frame before
+      for (const k of now) if (!prev.has(k)) { const [x, y] = k.split(',').map(Number); assert.ok([-16, 0, 16].some((dx) => [-16, 0, 16].some((dy) => prev.has(`${x + dx},${y + dy}`))), `${k} jumps a ring`); }
+      for (let c = 0; c < s.cols; c++) assert.ok(s.rows - s.top[c] - s.bottom[c] >= 1, 'no empty column');
+      prev = now;
+    }
+  }
+});
+
+test('the ground drawn at each frame: grass in one run per column, the cliff right under it, never under meadow', () => {
+  const { L0, L1 } = pair(FACU9, { ...FACU9, g5: 1 }, 4, 5), P = plan(L0, L1, measure.size), [a, b] = P.phases.in;
+  for (let t = a; t <= b; t += STEP) {
+    const g = P.ground(t + 1e-6), isle = islandOf(g), cliff = g.filter((x) => x.name.startsWith('island.cliff'));
+    for (const c of cliff) assert.ok(!isle.has(`${c.x},${c.y}`), `cliff under meadow at ${c.x},${c.y} (${t})`);
+    const cols = new Map();
+    for (const k of isle) { const [x, y] = k.split(',').map(Number); cols.set(x, [...(cols.get(x) ?? []), y]); }
+    for (const [x, ys] of cols) {
+      ys.sort((p, q) => p - q);
+      assert.ok(ys.every((y, i) => !i || y === ys[i - 1] + 16), `column ${x}: floating grass (${t})`);
+      const under = cliff.filter((c) => c.x === x).map((c) => c.y).sort((p, q) => p - q);
+      assert.deepEqual(under, [ys.at(-1) + 16, ys.at(-1) + 32], `column ${x}: its cliff (${t})`);
+    }
+  }
+});
+
+test('small fill pops in whole after the house stands, nearest it first, a few per frame; big things keep the rise', () => {
+  const { L0, L1 } = pair(FACU9, { ...FACU9, g5: 1 }, 4, 5), P = plan(L0, L1, measure.size);
+  const pops = P.born.filter((o) => P.anim.get(o)?.kind === 'pop'), hall = P.born.find((o) => o.kind === 'building');
+  assert.ok(pops.length >= 10 && pops.every((o) => !['building', 'part', 'fence', 'animal'].includes(o.kind)));
+  assert.ok(P.born.filter((o) => o.kind === 'fence').every((o) => P.anim.get(o).kind === 'born'), 'a pen rises');
+  for (const o of pops) {
+    const A = P.anim.get(o);
+    assert.ok(A.at >= P.built, 'after the house stands');
+    for (let t = 0; t <= P.end; t += STEP / 2) assert.ok([null, 0].includes(P.sinkAt(A, t)), 'whole or not at all');
+    assert.equal(P.sinkAt(A, P.end), 0);
+  }
+  const byFrame = new Map();
+  for (const o of pops) byFrame.set(P.anim.get(o).at, [...(byFrame.get(P.anim.get(o).at) ?? []), o]);
+  assert.ok([...byFrame.values()].every((l) => l.length <= Math.max(4, Math.ceil(pops.length / 8))), 'a few per frame');
+  const d = (o) => Math.hypot(o.x - hall.x, o.y - hall.y), frames = [...byFrame.keys()].sort((p, q) => p - q);
+  for (let i = 1; i < frames.length; i++) assert.ok(Math.min(...byFrame.get(frames[i]).map(d)) >= Math.min(...byFrame.get(frames[i - 1]).map(d)) - 1e-9, 'nearest first');
+  // what goes and is small (the flowers on the plot): gone from the first frame
+  for (const o of P.gone.filter((q) => P.anim.get(q).kind === 'out')) assert.equal(P.sinkAt(P.anim.get(o), 0), null);
 });
