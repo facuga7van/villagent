@@ -77,14 +77,18 @@ export function walkRegions(L, measure) {
   return { ...L, walkAreas, lots };
 }
 
-// what the town draws, in town coordinates: the island with its cliff, and every sprite and label EDGE px clear (a crown
-// or a chimney hangs past the island's edge). need = its size: the box never cuts a crown, nor lets one touch its edge
+// what the town draws, in town coordinates: the island with its cliff, and every sprite or label that hangs past it (a
+// crown at a side, a chimney), plus EDGE px only on a side where something does hang past (the overhang that exists, per
+// edge). need = its size: the box never cuts a crown, nor lets one touch its edge
 export const EDGE = 4;
 function boundsOf(sil, objects, labels, measure) {
-  const rs = [{ x: sil.x0, y: sil.yb - CELL * sil.rows, w: CELL * sil.cols, h: CELL * (sil.rows + sil.cliffRows) },
-    ...[...objects.map((o) => sprite(o, measure)), ...labels].map((r) => ({ x: r.x - EDGE, y: r.y - EDGE, w: r.w + 2 * EDGE, h: r.h + 2 * EDGE }))];
-  const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y));
-  return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y };
+  const I = { x0: sil.x0, y0: sil.yb - CELL * sil.rows, x1: sil.x0 + CELL * sil.cols, y1: sil.yb + CELL * sil.cliffRows };
+  const rs = [...objects.map((o) => sprite(o, measure)), ...labels];
+  const x0 = Math.min(I.x0, ...rs.map((r) => r.x)), y0 = Math.min(I.y0, ...rs.map((r) => r.y));
+  const x1 = Math.max(I.x1, ...rs.map((r) => r.x + r.w)), y1 = Math.max(I.y1, ...rs.map((r) => r.y + r.h));
+  const pad = (v, edge, d) => (v === edge ? v : v + d);
+  const x = pad(x0, I.x0, -EDGE), y = pad(y0, I.y0, -EDGE);
+  return { x, y, w: pad(x1, I.x1, EDGE) - x, h: pad(y1, I.y1, EDGE) - y };
 }
 const needOf = (b) => ({ w: b.w, h: b.h });
 

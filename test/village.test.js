@@ -44,10 +44,20 @@ test('place: what the town draws rests on the bottom of the box, centered; windo
   assert.equal(B.y + B.h, f.h);
   // nothing drawn touches the box's edge: every sprite (a tree's crown above the island) is inside it, EDGE px clear
   const sprite = (o) => { const z = measure.size(o.name); return { x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h }; };
-  for (const r of L.objects.map(sprite)) assert.ok(r.x >= EDGE && r.y >= EDGE && r.x + r.w <= f.w - EDGE && r.y + r.h <= f.h - EDGE, `${JSON.stringify(r)} in ${f.w}x${f.h}`);
+  for (const r of L.objects.map(sprite)) assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= f.w && r.y + r.h <= f.h, `${JSON.stringify(r)} in ${f.w}x${f.h}`);
+  // a sprite past the island's side keeps EDGE px from the box's edge
+  const I = L.island, past = L.objects.map(sprite).filter((r) => r.x < I.x0 || r.x + r.w > I.x0 + 16 * I.cols);
+  for (const r of past) assert.ok(r.x >= EDGE && r.x + r.w <= f.w - EDGE, JSON.stringify(r));
   const all = [...L.objects.map((o) => [o.x, o.y]), ...L.paths.map((p) => [p.x, p.y])];
   for (const [x, y] of all) assert.ok(x >= 0 && x < f.w && y >= 0 && y <= f.h, `${x},${y}`);
   const full = place(T, f, { measure, full: true });
   assert.equal(full.ground.filter((t) => t.name === 'island.grass').length >= Math.ceil(f.w / 16) * Math.ceil(f.h / 16), true);
   assert.deepEqual(layout(groups, terminals, BOX, 42, measure).objects, L.objects);
+});
+
+test("Facu's 9 at the landscape Normal preset (864x877 DIP at 100 %): whole at 2x, crowns and all, no crop", () => {
+  for (const seed of [1, 7, 42]) {
+    const T2 = prepare(groups, terminals, seed, measure), f = ladder({ ...BOX, boxW: 864, boxH: 877 }, T2);
+    assert.deepEqual([f.S, f.crop, f.pan], [2, false, false], `seed ${seed}: need ${JSON.stringify(T2.need)}`);
+  }
 });

@@ -1,7 +1,7 @@
 {
  "need": {
   "w": 304,
-  "h": 295
+  "h": 272
  },
  "island": {
   "x0": -192,
@@ -131,24 +131,16 @@
   "fence.side 72,48 g1",
   "animal.sheep 57,49 g1",
   "animal.sheep 57,45 g1",
-  "tree.oak -168,-96",
-  "tree.oak -149,-96",
-  "tree.pineL -48,-93",
   "prop.rockA -9,-99",
-  "tree.pine -13,-81",
   "prop.bushS -10,-61",
   "tree.pineL -9,-42",
   "tree.pine -11,66",
   "tree.pine -9,83",
   "prop.bushS -10,103",
-  "tree.pine 10,-95",
   "tree.pineL 12,-78",
   "prop.bushS 11,-61",
   "tree.pineL 12,-41",
   "tree.pine 13,82",
-  "tree.pineL 48,-98",
-  "tree.pineL 70,-95",
-  "tree.oak 89,-97",
   "tree.pine 90,30",
   "tree.pineL 91,87",
   "flat.redL -153,-104",

@@ -91,7 +91,9 @@ test('growing a neighborhood never moves a house, and every tree it removes is u
 test("the forest frames the town like the mock: 18+ trees on average around Facu's 9 houses, mixed, with bushes at the groves' edges", () => {
   const counts = SEEDS.map((seed) => {
     const L = withFill(townWorld(seed, [5, 1, 2, 1]), seed), trees = L.objects.filter((o) => o.kind === 'forest');
-    assert.ok(trees.length >= 15, `${seed}: ${trees.length} trees`);   // a tight island (seed 1) has room for ~16
+    // a tight island (seed 1) has room for ~14 since no crown may rise above the island's top edge (it would make the box
+    // taller: Facu's 9 must stay whole at the landscape Normal preset)
+    assert.ok(trees.length >= 14, `${seed}: ${trees.length} trees`);
     assert.ok(new Set(trees.map((t) => t.name)).size >= 3, `${seed}: one kind of tree`);
     assert.ok(L.objects.some((o) => o.slot?.startsWith('bush:')), `${seed}: no bush`);
     return trees.length;

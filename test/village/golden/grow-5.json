@@ -1,7 +1,7 @@
 {
  "need": {
   "w": 639,
-  "h": 590
+  "h": 560
  },
  "island": {
   "x0": -336,
@@ -358,8 +358,6 @@
   "prop.stump -252,122",
   "prop.rockA -127,123",
   "tree.fir -109,-205",
-  "tree.fir -51,-242",
-  "tree.oak -31,-241",
   "prop.bushS 11,-61",
   "tree.pineL 12,-41",
   "tree.pine 13,82",

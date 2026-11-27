@@ -51,7 +51,9 @@ function plot(x, y, cols, rows, kinds, measure, extra) {
 //          rows, each column its own piece), until that street is built
 //   field  a crop plot within 16 px of a road (lint C4), one in a 72 x 56 cell
 //   tree   a tree in a 20 x 18 cell: dense in grove blocks (4 x 4 cells), sparse elsewhere, never in a cross street's gap;
-//          it frames the town at its edge and between its arms
+//          it frames the town at its edge and between its arms. Its crown never rises above the island's highest edge: the
+//          box is sized to what the town draws (generate.js boundsOf), and a crown up there would make it taller (Facu's 9
+//          at the landscape Normal preset must stay whole). A crown over a lower column's edge, or past a side, may hang
 //   bush   a bush, a stump or a rock in a grove's cell that got no tree: the grove's edge
 //   bed    a garden in the next slot after each house in use (it yields to everything above)
 //   flat   a flower or a tuft in a 16 px cell
@@ -127,7 +129,7 @@ export function townFill(L, blocked, seed, measure, soft = [], season = null) {
     const o = place(name, i * 20 + 7 + Math.floor(rng() * 7), j * 18 + 9 + Math.floor(rng() * 7), measure, bush ? { slot: `bush:${i}:${j}` } : { kind: 'forest', slot: `tree:${i}:${j}` });
     const s = sprite(o, measure);
     if (bush) { if (inside(sil, s) && clear(s) && !gaps.some((a) => hit(a, s)) && !onCrops(s)) objects.push(o); continue; }
-    if (inside(sil, o.footprint) && clear(s) && !gaps.some((a) => hit(a, s)) && !onCrops(s)) objects.push(o);
+    if (inside(sil, o.footprint) && s.y >= Y0 && clear(s) && !gaps.some((a) => hit(a, s)) && !onCrops(s)) objects.push(o);
   }
   // a garden beside each house: 2x2 crops in the next slot along its street, when that slot is one of its next free plots
   // (it goes when the next house comes), against the street (lint C4). It yields to anything already there

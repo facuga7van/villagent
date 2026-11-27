@@ -1,7 +1,7 @@
 {
  "need": {
-  "w": 211,
-  "h": 290
+  "w": 208,
+  "h": 272
  },
  "island": {
   "x0": -160,
@@ -87,8 +87,6 @@
   "fence.side -108,48 g0",
   "animal.cow -119,44 g0",
   "animal.chicken -130,51 g0",
-  "tree.pineL -48,-93",
-  "tree.pine -13,-81",
   "prop.bushS -10,-61",
   "tree.pineL -9,-42",
   "tree.pine -11,66",

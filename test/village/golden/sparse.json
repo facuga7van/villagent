@@ -1,7 +1,7 @@
 {
  "need": {
-  "w": 402,
-  "h": 622
+  "w": 399,
+  "h": 592
  },
  "island": {
   "x0": -336,
@@ -219,19 +219,15 @@
   "tree.fir -109,-205",
   "tree.oak -111,-185",
   "tree.pineL -107,-167",
-  "tree.fir -92,-219",
   "tree.fir -90,-165",
   "tree.pineL -87,138",
   "tree.pineL -89,154",
   "tree.oak -88,195",
   "tree.oak -87,209",
-  "tree.fir -72,-238",
   "tree.pineL -72,139",
   "tree.fir -69,156",
   "tree.pineL -70,176",
-  "tree.fir -51,-242",
   "tree.pine -48,140",
-  "tree.oak -31,-241",
   "tree.pine -11,66",
   "tree.pine -9,83",
   "prop.bushS -10,103",

@@ -20,22 +20,21 @@ test('clean (check, lint, reach): 1-8 groups x 0-12 terminals, and sparse sites 
   }
 });
 
-test('the same input gives the same town; need is what it draws: the island, its cliff and every sprite hanging past them, plus a margin', () => {
+test('the same input gives the same town; need is what it draws: the island, its cliff and every sprite hanging past them, plus a margin on that side only', () => {
   const { groups, terminals } = input([[0, [0, 1, 2, 3, 4]], [1, [0]], [2, [0, 1]], [3, [0]]]);
   const a = generate(groups, terminals, 7, measure, catalog), b = generate(groups, terminals, 7, measure, catalog);
   assert.deepEqual(a, b);
-  for (const T of [a, cropped(a, measure, 0)]) {
-    const s = T.ground.island, B = T.bounds, isle = { x: s.x0, y: s.yb - 16 * s.rows, w: 16 * s.cols, h: 16 * (s.rows + s.cliffRows) };
+  const sprite = (o) => { const z = measure.size(o.name); return { x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h }; };
+  for (const T of [a, cropped(a, measure, 0), ...[[[0, [0, 1, 2]], [1, [0]]], [[0, [0, 1, 2, 3, 4, 5]], [1, [0, 1]], [2, [0, 1, 2]], [3, [0, 1]], [4, [0]], [5, [0]]]].map((sp) => { const q = input(sp); return generate(q.groups, q.terminals, 7, measure, catalog); })]) {
+    const s = T.ground.island, B = T.bounds, I = { x0: s.x0, y0: s.yb - 16 * s.rows, x1: s.x0 + 16 * s.cols, y1: s.yb + 16 * s.cliffRows };
     assert.deepEqual(T.need, { w: B.w, h: B.h });
-    const sprite = (o) => { const z = measure.size(o.name); return { x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h }; };
-    // the island inside, every sprite and label EDGE px clear of the edge; tight: no more than that
-    const grown = [...T.objects.map(sprite), ...T.labels].map((r) => ({ x: r.x - EDGE, y: r.y - EDGE, w: r.w + 2 * EDGE, h: r.h + 2 * EDGE })), all = [isle, ...grown];
-    for (const r of all) assert.ok(r.x >= B.x && r.y >= B.y && r.x + r.w <= B.x + B.w && r.y + r.h <= B.y + B.h, `${JSON.stringify(r)} in ${JSON.stringify(B)}`);
-    assert.deepEqual([B.x, B.y, B.x + B.w, B.y + B.h], [Math.min(...all.map((r) => r.x)), Math.min(...all.map((r) => r.y)), Math.max(...all.map((r) => r.x + r.w)), Math.max(...all.map((r) => r.y + r.h))]);
+    const rs = [...T.objects.map(sprite), ...T.labels];
+    // per edge: the island's own edge when nothing hangs past it, else the farthest sprite plus EDGE
+    const lo = (v, e) => (v < e ? v - EDGE : e), hi = (v, e) => (v > e ? v + EDGE : e);
+    assert.deepEqual([B.x, B.y, B.x + B.w, B.y + B.h], [lo(Math.min(...rs.map((r) => r.x)), I.x0), lo(Math.min(...rs.map((r) => r.y)), I.y0), hi(Math.max(...rs.map((r) => r.x + r.w)), I.x1), hi(Math.max(...rs.map((r) => r.y + r.h)), I.y1)]);
+    // no crown rises above the island's highest edge: the top of the box is the island's
+    assert.ok(T.objects.filter((o) => o.kind === 'forest').every((o) => sprite(o).y >= I.y0), 'a crown above the island');
   }
-  // Facu's town: some crown hangs above the island's top (what used to touch the box's edge)
-  const s = a.ground.island;
-  assert.ok(a.bounds.y < s.yb - 16 * s.rows, 'a crown hangs above the island');
 });
 
 test('a missing or repeated site or plot takes the lowest free one; a 9th group is not drawn', () => {
