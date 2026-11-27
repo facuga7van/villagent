@@ -41,6 +41,10 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr h, out uint key, out byte alpha, out uint flags);
+  // the layered alpha Electron's setOpacity sets (LWA_ALPHA = 2); 255 without one; -1 before the first setOpacity
+  // (a transparent Electron window isn't alpha-layered until then: the call fails)
+  public static int Alpha(IntPtr h) { uint k, f; byte a; if (!GetLayeredWindowAttributes(h, out k, out a, out f)) return -1; return (f & 2) != 0 ? a : 255; }
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int s);
   public delegate bool EnumProc(IntPtr h, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc p, IntPtr l);
@@ -444,41 +448,43 @@ $f.Add_Shown({ $t.SelectionStart = 0; $t.SelectionLength = 0; $tm.Start() })
   # 300 ms watcher, the real Win32 probe), and closing it brings the island back without taking the foreground. The
   # maximized window below (it has a caption) must never count as fullscreen
   if (On 'FS') {
-    $m = [ordered]@{ belowCounted = @(LogHas $t0 '^fullscreen 1').Count }
-    $FSC = 0x2080C0
+    # captures on MORAPC miss the probe's own windows (the gate doc's ghost surfaces), so the evidence of "hidden" is the
+    # island window's layered alpha (setOpacity) plus the log; the shots are for a person
+    $m = [ordered]@{ belowCounted = @(LogHas $t0 '^fullscreen 1').Count; alphaBefore = [W]::Alpha($h) }
     Set-Content "$Out\fs.ps1" @'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $f = New-Object Windows.Forms.Form -Property @{ Text = 'aldea-gate-fs'; FormBorderStyle = 'None'; StartPosition = 'Manual'; Bounds = $s; BackColor = [Drawing.Color]::FromArgb(0x20, 0x80, 0xC0) }
 [Windows.Forms.Application]::Run($f)
 '@
+    $ts = Now
     $fp = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$Out\fs.ps1`"" -PassThru
     $myNotepad += $fp.Id
-    $fh = $null
-    for ($i = 0; $i -lt 75 -and !$fh; $i++) { Ms 200; $fh = [W]::Wins($fp.Id, $null) | Where-Object { [W]::Title($_) -eq 'aldea-gate-fs' } | Select-Object -First 1 }
-    if (!$fh) { throw 'no fullscreen window' }
-    # a task process may not SetForegroundWindow: a click activates it (top-left, far from the island); else Alt + SetForegroundWindow
-    Click (Pt 20 20) 200
-    $tf = $null; for ($i = 0; $i -lt 50 -and !$tf; $i++) { if ((Fg).pid -eq $fp.Id) { $tf = Now } else { Ms 20 } }
-    if (!$tf) { Vk 0x12; [W]::SetForegroundWindow($fh) | Out-Null; for ($i = 0; $i -lt 50 -and !$tf; $i++) { if ((Fg).pid -eq $fp.Id) { $tf = Now } else { Ms 20 } } }
+    # the moment it is visible and in front (it usually takes the foreground by itself; else a click, else Alt + SetForegroundWindow)
+    $fh = $null; $tf = $null
+    for ($i = 0; $i -lt 750 -and !$tf; $i++) {
+      if (!$fh) { $fh = [W]::Wins($fp.Id, $null) | Where-Object { [W]::Title($_) -eq 'aldea-gate-fs' } | Select-Object -First 1 }
+      if ($fh -and (Fg).pid -eq $fp.Id) { $tf = Now } else { Ms 10 }
+      if ($fh -and !$tf -and $i -eq 400) { Click (Pt 20 20) 100 }
+      if ($fh -and !$tf -and $i -eq 600) { Vk 0x12; [W]::SetForegroundWindow($fh) | Out-Null }
+    }
     $m.fgIsFullscreen = [bool]$tf
-    $hid = if ($tf) { @(WaitLog $tf '^hide fullscreen$' 3000) } else { @() }
-    $m.hideMs = if ($hid.Count) { $hid[0].t - $tf } else { $null }
+    $hid = @(WaitLog $ts '^hide fullscreen$' 3000)
+    $m.hideMs = if ($tf -and $hid.Count) { $hid[0].t - $tf } else { $null } # negative: the 300 ms poll saw it before this loop did
     Ms 400
-    $on = Snap 'fs-on' $Full
-    $win = Crop $on (Box $L $Top $Wd $Ht)
-    $m.windowFsColorDuring = R2 ([W]::Near($win, $FSC, 12)) # 1 = nothing of the island drawn over it
+    $m.alphaDuring = [W]::Alpha($h)
+    Snap 'fs-on' $Full | Out-Null
     $tc = Now
     Stop-Process -Id $fp.Id -Force
     $sh = @(WaitLog $tc '^show fullscreen$' 3000)
     $m.showMs = if ($sh.Count) { $sh[0].t - $tc } else { $null }
     Ms 600
-    $off = Snap 'fs-off' $Full
-    $m.windowFsColorAfter = R2 ([W]::Near((Crop $off (Box $L $Top $Wd $Ht)), $FSC, 12))
-    $m.windowDistinctAfter = [W]::Distinct((Crop $off (Box $L $Top $Wd $Ht)))
+    $m.alphaAfter = [W]::Alpha($h)
+    Snap 'fs-off' $Full | Out-Null
     $m.fgAfter = (Fg).who
-    $m.log = @(LogHas $t0 '^(fullscreen|hide|show|focusable|restore|rearm shown|alwaysOnTop)' | ForEach-Object { "$($_.t) $($_.s)" })
-    $ok = $m.belowCounted -eq 0 -and $m.fgIsFullscreen -and $null -ne $m.hideMs -and $m.hideMs -lt 500 -and $m.windowFsColorDuring -ge 0.99 -and $null -ne $m.showMs -and $m.showMs -lt 500 -and $m.fgAfter -ne 'ours' -and $m.windowDistinctAfter -gt 20
+    $m.log = @(LogHas $t0 '^(fullscreen|hide|show|focusable|restore|rearm shown|alwaysOnTop)' | ForEach-Object { "$($_.t - $ts) $($_.s)" })
+    $ok = $m.belowCounted -eq 0 -and $m.fgIsFullscreen -and $null -ne $m.hideMs -and $m.hideMs -lt 500 -and $m.alphaBefore -in -1, 255 -and $m.alphaDuring -eq 0 `
+      -and $null -ne $m.showMs -and $m.showMs -lt 500 -and $m.alphaAfter -eq 255 -and $m.fgAfter -ne 'ours'
     Rec 'FS' $(if ($ok) { 'PASS' } else { 'FAIL' }) $m
   }
 

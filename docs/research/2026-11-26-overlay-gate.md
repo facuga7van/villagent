@@ -80,3 +80,16 @@ Capturas: `docs/screens/overlay-gate-g12-retest-opacity-hidden.png` (oculta: no 
 **G15: PASA** con el `withFocus` de la 23b (menú del grupo con foco tomado, "Nuevo claude", diálogo de carpeta 10 s, Esc): después el click en el hueco pasa y el de la franja no. Log: `rearm withFocus` después del menú y del diálogo. Captura: `docs/screens/overlay-gate-g15-retest-dialog.png`.
 
 Desde la Tarea 23b la app ya no tiene `ALDEA_GATE` ni sus teclas F6-F10: los ítems del probe que las usan (G8 F9, G10, G12, G13) necesitan un build que todavía las tenga, o un disparador nuevo (la bandeja de la Tarea 28b, para G12).
+
+## Pantalla completa ajena (Tarea 29, 2026-11-26)
+
+Notebook `MORAPC` (2560x1440 al 150 %), clon `C:\aldea-gate-c`, `tools/overlay-probe.ps1 -Gates FS`, la app sin `ALDEA_AUTO` (sondeo real con `koffi`). El probe abre su propia ventana sin borde que cubre el monitor (`FormBorderStyle None`, bounds = la pantalla) y después la mata. Resultados crudos: `2026-11-26-overlay-gate-results-fs.json`.
+
+| Corrida | Ventana de abajo maximizada (con título) | Ocultar (desde que la de pantalla completa está al frente) | Alpha de la isla oculta / al volver | Mostrar (desde que se cierra) | Primer plano después |
+|---|---|---|---|---|---|
+| 1 | no cuenta | 252 ms | 0 / 255 | 296 ms | la de abajo |
+| 2 | no cuenta | 168 ms | 0 / 255 | 39 ms | la de abajo |
+
+**FS: PASA** (< 500 ms en las dos direcciones, nunca toma el foco). La evidencia de "oculta" es el alpha de la ventana (`GetLayeredWindowAttributes`, lo que pone `setOpacity`) y el log (`fullscreen 1`, `hide fullscreen`), no los píxeles: en esta notebook las capturas no muestran las ventanas del probe (las superficies fantasma de arriba). Aun así se ve: `docs/screens/overlay-fs-on.png` (sin isla y sin barra de tareas) y `overlay-fs-off.png` (la isla de vuelta). Sondeo: 0.17 ms en Node en la PC.
+
+**Riesgo abierto: FPS de un juego bajo la ventana invisible.** Sigue sin medir. Una ventana siempre-arriba con `setOpacity(0)` encima de un juego en pantalla completa sin borde puede impedir que DWM le dé al juego "independent flip" (pasa a "composed"): un frame más de latencia y a veces sin VRR. Con la ventana sintética del probe no se mide (no presenta con flip model). Hace falta un juego real y PresentMon (columna `PresentMode`) en la PC de Facu: está en la lista de chequeos manuales. Si sale "Composed: Flip" con Villagent oculto y "Hardware: Independent Flip" sin él, el siguiente paso es el ya decidido: sacar la ventana del monitor mientras está oculta, nunca `hide()`.

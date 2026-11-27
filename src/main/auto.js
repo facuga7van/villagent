@@ -103,6 +103,13 @@
 //   - Task 25: drag from the 100 % monitor to a 125 % one: the island is never cut mid-drag (no clip while moving).
 //   - Task 25 failsafe: start a drag, then release the button with the pointer outside the island (fast flick): the
 //     drag ends there, the window doesn't stay glued to the cursor. Also with another app in the foreground.
+//   - Task 29, on the main PC (the notebook's FS gate already passed with a synthetic borderless window): a real game in
+//     borderless fullscreen on the island's monitor hides the island within half a second and it comes back on Alt+Tab
+//     out and on quit, never taking the focus; exclusive fullscreen (D3D) and an F11 browser video hide it too; the same
+//     game on ANOTHER monitor leaves the island visible; a maximized window with the taskbar on auto-hide doesn't hide it.
+//   - Task 29 FPS risk (gate doc): PresentMon on that game, `PresentMode` with the island hidden over it vs. Villagent
+//     closed. "Composed: Flip" only with Villagent = the invisible topmost window costs; then move it off the monitor
+//     while hidden (never hide()). Also note the in-game FPS both ways.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';

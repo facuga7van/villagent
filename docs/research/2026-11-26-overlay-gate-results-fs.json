@@ -1,0 +1,68 @@
+{
+    "layout":  {
+                   "window":  "561,0 1440x1368",
+                   "scale":  1.5,
+                   "clusters":  [
+                                    "21-629"
+                                ],
+                   "marksEstimated":  true,
+                   "points":  {
+                                  "outside":  {
+                                                  "y":  -180,
+                                                  "x":  1799
+                                              },
+                                  "strip":  {
+                                                "y":  979,
+                                                "x":  1353
+                                            },
+                                  "gname":  {
+                                                "y":  979,
+                                                "x":  585
+                                            },
+                                  "gap":  {
+                                              "y":  855,
+                                              "x":  1799
+                                          },
+                                  "divider":  {
+                                                  "y":  748,
+                                                  "x":  1799
+                                              },
+                                  "terms":  {
+                                                "y":  390,
+                                                "x":  1799
+                                            },
+                                  "mark1":  {
+                                                "y":  979,
+                                                "x":  624
+                                            },
+                                  "mark2":  {
+                                                "y":  979,
+                                                "x":  675
+                                            }
+                              },
+                   "ex":  "0x8280028 TOPMOST|TRANSPARENT|NOREDIRECTIONBITMAP|LAYERED|NOACTIVATE"
+               },
+    "gates":  {
+                  "FS":  {
+                             "result":  "PASS",
+                             "evidence":  {
+                                              "belowCounted":  0,
+                                              "alphaBefore":  -1,
+                                              "fgIsFullscreen":  true,
+                                              "hideMs":  168,
+                                              "alphaDuring":  0,
+                                              "showMs":  39,
+                                              "alphaAfter":  255,
+                                              "fgAfter":  "below",
+                                              "log":  [
+                                                          "648 fullscreen 1",
+                                                          "648 hide fullscreen",
+                                                          "1266 fullscreen 0",
+                                                          "1266 show fullscreen",
+                                                          "1267 alwaysOnTop 1 again",
+                                                          "1268 rearm shown"
+                                                      ]
+                                          }
+                         }
+              }
+}
