@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { sheetsOf, packPath } from '../src/shared/sheets.js';
+import { sheetsOf, filesOf, packPath } from '../src/shared/sheets.js';
 
 const M = JSON.parse(fs.readFileSync(new URL('../assets/manifest.json', import.meta.url), 'utf8'));
 
@@ -27,4 +27,15 @@ test('sheetsOf: a small manifest, by hand', () => {
 test('packPath: an assets/-relative file as a path inside the pack folder (assets/sunnyside)', () => {
   assert.equal(packPath('sunnyside/pack/A/b.png'), 'pack/A/b.png');
   assert.throws(() => packPath('fonts/m5x7.ttf'));
+});
+
+test('an entry with its own root loads from there, keyed by its manifest path (stream D: the derived mini goblin)', () => {
+  const m = { root: 'sunnyside/x/', sheets: { a: 'a.png' }, human: { hairs: [], anims: { idle: { path: 'I/{layer}.png' } } },
+    goblin: { root: 'sunnyside/derived/mini-goblin/', anims: { d: { path: 'g.png' } } } };
+  assert.deepEqual(filesOf(m), [
+    { key: 'a.png', file: 'sunnyside/x/a.png' }, { key: 'I/base.png', file: 'sunnyside/x/I/base.png' },
+    { key: 'I/tools.png', file: 'sunnyside/x/I/tools.png' }, { key: 'g.png', file: 'sunnyside/derived/mini-goblin/g.png' },
+  ]);
+  assert.deepEqual(sheetsOf(m).at(-1), 'sunnyside/derived/mini-goblin/g.png');
+  assert.equal(packPath(sheetsOf(m).at(-1)), 'derived/mini-goblin/g.png'); // staged next to the pack, shipped as assets/sunnyside/derived
 });
