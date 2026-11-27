@@ -248,7 +248,7 @@ function startGrow() {
   if (!F.pan && !full() && n0 && (n1.w > n0.w || n1.h > n0.h) && !G.keepPlace(F, F, v.L)) {
     clearTimeout(waitBox?.timer);
     waitBox = { geo: waitBox?.geo ?? M().geometry, timer: setTimeout(boxed, 400) };
-    needT = T1; reportNeed(G.leanOf(v.L.island, W, H));
+    needT = T1; reportNeed(G.leanOf(v.L.bounds, W, H));
     return true;
   }
   settle(L.offset, null);
@@ -262,7 +262,7 @@ function startGrow() {
 function settle(keep, moved) {
   const v = view.layout(M(), F, W, H, full(), keep);
   if (F.pan || G.keepPlace(F, F, v.L)) return start(keep, v, null, moved);
-  const d = G.fitShift(v.L.island, W, H), off = { x: keep.x + d.x, y: keep.y + d.y };
+  const d = G.fitShift(v.L.bounds, W, H), off = { x: keep.x + d.x, y: keep.y + d.y };
   const v2 = (d.x || d.y) && view.layout(M(), F, W, H, full(), off);
   if (v2 && G.keepPlace(F, F, v2.L)) return start(off, v2, d, moved);
   const p = view.fit(M(), boxOf(cssW, cssH, dpr));
@@ -775,12 +775,12 @@ export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, min
   deferred, off: offSig ? offSig.split(',') : [] });
 // the box on the work area (DIP)
 const boxAbs = (g) => (g?.island && g.area ? { x: g.island.x - g.area.x, y: g.island.y - g.area.y, w: g.island.width, h: g.island.height } : null);
-// the island on screen whole (nothing cut at the box's edge) at the view's scroll now
+// the town on screen whole (the island and every sprite past it: nothing cut at the box's edge) at the view's scroll now
 function inView() {
-  const I = L?.island;
-  if (!I) return true;
-  const x = I.x0 - Math.round(scrollX), y = I.yb - 16 * I.rows - Math.round(scrollY);
-  return x >= 0 && y >= 0 && x + 16 * I.cols <= W && y + 16 * (I.rows + I.cliffRows) <= H;
+  const b = L?.bounds;
+  if (!b) return true;
+  const x = b.x - Math.round(scrollX), y = b.y - Math.round(scrollY);
+  return x >= 0 && y >= 0 && x + b.w <= W && y + b.h <= H;
 }
 // a layout point on the work area (DIP, from main's geometry): where it is on screen, whatever the box did
 function screenOf(x, y) {

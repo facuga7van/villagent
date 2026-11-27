@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { prepare, ladder, place, layout } from '../src/shared/village.js';
 import { inside } from '../src/shared/village/island.js';
+import { EDGE } from '../src/shared/village/generate.js';
 import { FACU, BOX, sceneMeasure as measure, terminalsOf } from './village/village.js';
 
 const groups = FACU.groups.map((g, i) => ({ ...g, site: i })), terminals = terminalsOf(FACU.groups, FACU.counts);
@@ -31,16 +32,19 @@ test('ladder 3-4: else the floor scale, the cut island\'s need reported, and it 
   assert.deepEqual(f.need, T.cut().need);
   const L = place(T, f, { focus: 'g4', measure }), core = L.lots.find((l) => l.group === 'g4').core;
   // centered on it, unless that would bring an island edge inside the box
-  const I = L.island, left = I.x0, right = I.x0 + 16 * I.cols;
-  assert.ok(Math.abs(core.x - 150) <= 1 || left === 0 || right === 300, `x: ${core.x}, island ${left}..${right}`);
+  const left = L.bounds.x, right = L.bounds.x + L.bounds.w;
+  assert.ok(Math.abs(core.x - 150) <= 1 || left === 0 || right === 300, `x: ${core.x}, town ${left}..${right}`);
   assert.ok(core.x >= 0 && core.x < 300 && core.y >= 0 && core.y < 200, `the focus is on screen: ${JSON.stringify(core)}`);
   assert.equal(ladder(box(100, 90), T).S, 0, 'too small for anything: strip only');
 });
 
-test('place: the island rests on the bottom of the box, centered; window mode puts grass under all of it', () => {
-  const f = ladder(BOX, T), L = place(T, f, { measure }), I = L.island;
-  assert.equal(I.x0 - 0, Math.round((f.w - T.need.w) / 2));
-  assert.equal(I.yb + 32, f.h);
+test('place: what the town draws rests on the bottom of the box, centered; window mode puts grass under all of it', () => {
+  const f = ladder(BOX, T), L = place(T, f, { measure }), B = L.bounds;
+  assert.equal(B.x, Math.round((f.w - T.need.w) / 2));
+  assert.equal(B.y + B.h, f.h);
+  // nothing drawn touches the box's edge: every sprite (a tree's crown above the island) is inside it, EDGE px clear
+  const sprite = (o) => { const z = measure.size(o.name); return { x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h }; };
+  for (const r of L.objects.map(sprite)) assert.ok(r.x >= EDGE && r.y >= EDGE && r.x + r.w <= f.w - EDGE && r.y + r.h <= f.h - EDGE, `${JSON.stringify(r)} in ${f.w}x${f.h}`);
   const all = [...L.objects.map((o) => [o.x, o.y]), ...L.paths.map((p) => [p.x, p.y])];
   for (const [x, y] of all) assert.ok(x >= 0 && x < f.w && y >= 0 && y <= f.h, `${x},${y}`);
   const full = place(T, f, { measure, full: true });

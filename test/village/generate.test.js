@@ -2,7 +2,7 @@
 // the reach rule (every spot and sleep spot walkable from the plaza) hold over sparse sites and plots.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generate } from '../../src/shared/village/generate.js';
+import { generate, cropped, EDGE } from '../../src/shared/village/generate.js';
 import { rngFor } from '../../src/shared/village/geom.js';
 import { measure } from './measure.js';
 import { catalog, input, faults } from './village.js';
@@ -19,11 +19,22 @@ test('clean (check, lint, reach): 1-8 groups x 0-12 terminals, and sparse sites 
   }
 });
 
-test('the same input gives the same town; need is the island and its cliff', () => {
+test('the same input gives the same town; need is what it draws: the island, its cliff and every sprite hanging past them, plus a margin', () => {
   const { groups, terminals } = input([[0, [0, 1, 2, 3, 4]], [1, [0]], [2, [0, 1]], [3, [0]]]);
-  const a = generate(groups, terminals, 7, measure, catalog), b = generate(groups, terminals, 7, measure, catalog), s = a.ground.island;
+  const a = generate(groups, terminals, 7, measure, catalog), b = generate(groups, terminals, 7, measure, catalog);
   assert.deepEqual(a, b);
-  assert.deepEqual(a.need, { w: 16 * s.cols, h: 16 * (s.rows + s.cliffRows) });
+  for (const T of [a, cropped(a, measure, 0)]) {
+    const s = T.ground.island, B = T.bounds, isle = { x: s.x0, y: s.yb - 16 * s.rows, w: 16 * s.cols, h: 16 * (s.rows + s.cliffRows) };
+    assert.deepEqual(T.need, { w: B.w, h: B.h });
+    const sprite = (o) => { const z = measure.size(o.name); return { x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h }; };
+    // the island inside, every sprite and label EDGE px clear of the edge; tight: no more than that
+    const grown = [...T.objects.map(sprite), ...T.labels].map((r) => ({ x: r.x - EDGE, y: r.y - EDGE, w: r.w + 2 * EDGE, h: r.h + 2 * EDGE })), all = [isle, ...grown];
+    for (const r of all) assert.ok(r.x >= B.x && r.y >= B.y && r.x + r.w <= B.x + B.w && r.y + r.h <= B.y + B.h, `${JSON.stringify(r)} in ${JSON.stringify(B)}`);
+    assert.deepEqual([B.x, B.y, B.x + B.w, B.y + B.h], [Math.min(...all.map((r) => r.x)), Math.min(...all.map((r) => r.y)), Math.max(...all.map((r) => r.x + r.w)), Math.max(...all.map((r) => r.y + r.h))]);
+  }
+  // Facu's town: some crown hangs above the island's top (what used to touch the box's edge)
+  const s = a.ground.island;
+  assert.ok(a.bounds.y < s.yb - 16 * s.rows, 'a crown hangs above the island');
 });
 
 test('a missing or repeated site or plot takes the lowest free one; a 9th group is not drawn', () => {

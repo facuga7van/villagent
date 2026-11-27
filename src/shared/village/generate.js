@@ -7,9 +7,9 @@
 //   3. the fill (fill.js townFill): gardens, fields, groves and flowers, off every plot in use and the next free ones
 //   4. the walk regions and each villager's own spot and sleep spot (regions.js), in its terminal's order
 // generate(groups, terminals, seed, measure, catalog) ->
-//   { need: { w, h }, core: [rect], town, ground: { island, tiles, decals }, paths, objects, pens, walkAreas, lots, labels }
-// in town coordinates (the plaza's well on the origin): village.js places the island in its box. need = the island with
-// its cliff, in logical px. groups: [{ id, name, color, building, site }]; terminals: [{ id, group, plot }] in their order
+//   { need: { w, h }, bounds, core: [rect], town, ground: { island, tiles, decals }, paths, objects, pens, walkAreas, lots, labels }
+// in town coordinates (the plaza's well on the origin): village.js places the island in its box. bounds = what it draws
+// (the island, its cliff, every sprite EDGE px clear); need = its size, in logical px. groups: [{ id, name, color, building, site }]; terminals: [{ id, group, plot }] in their order
 // (villager k of a group stands on the spot of its group's k-th terminal). A missing or repeated site or plot (a model
 // that hasn't caught up with main yet) takes the lowest free one, as the store does.
 import { town, build, ahead, PLAZA } from './town.js';
@@ -77,15 +77,23 @@ export function walkRegions(L, measure) {
   return { ...L, walkAreas, lots };
 }
 
-// what the island needs on screen: its columns and rows, and its cliff under them
-const needOf = (sil) => ({ w: CELL * sil.cols, h: CELL * (sil.rows + sil.cliffRows) });
+// what the town draws, in town coordinates: the island with its cliff, and every sprite and label EDGE px clear (a crown
+// or a chimney hangs past the island's edge). need = its size: the box never cuts a crown, nor lets one touch its edge
+export const EDGE = 4;
+function boundsOf(sil, objects, labels, measure) {
+  const rs = [{ x: sil.x0, y: sil.yb - CELL * sil.rows, w: CELL * sil.cols, h: CELL * (sil.rows + sil.cliffRows) },
+    ...[...objects.map((o) => sprite(o, measure)), ...labels].map((r) => ({ x: r.x - EDGE, y: r.y - EDGE, w: r.w + 2 * EDGE, h: r.h + 2 * EDGE }))];
+  const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y));
+  return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y };
+}
+const needOf = (b) => ({ w: b.w, h: b.h });
 
 export function generate(groups, terminals, seed, measure, catalog) {
   const L = compose(groups, terminals, seed, measure, catalog);
   const next = ahead(L.town, catalog, measure), f = townFill(L, [...L.built, ...next], seed, measure, next);
   const G = walkRegions({ ...L, objects: [...L.objects, ...f.objects], decals: f.decals }, measure);
-  const sil = G.ground.island;
-  return { ...G, need: needOf(sil), ground: { island: sil, tiles: [...cells(sil), ...tiles(G.paths)], decals: G.decals } };
+  const sil = G.ground.island, bounds = boundsOf(sil, G.objects, G.labels, measure);
+  return { ...G, bounds, need: needOf(bounds), ground: { island: sil, tiles: [...cells(sil), ...tiles(G.paths)], decals: G.decals } };
 }
 
 // the same town on its island with the meadow cut down to `n` cells around what is built (the fit ladder's second step,
@@ -95,5 +103,6 @@ export function cropped(G, measure, n = 0) {
   const on = (o) => (o.kind === 'forest' ? inside(sil, o.footprint) : inside(sil, sprite(o, measure)));
   const decals = G.decals.filter((d) => inside(sil, { x: d.x, y: d.y, w: 16, h: 12 }));
   const L = walkRegions({ ...G, ground: { island: sil }, objects: G.objects.filter(on), decals }, measure);
-  return { ...L, need: needOf(sil), ground: { island: sil, tiles: [...cells(sil), ...tiles(L.paths)], decals } };
+  const bounds = boundsOf(sil, L.objects, L.labels, measure);
+  return { ...L, bounds, need: needOf(bounds), ground: { island: sil, tiles: [...cells(sil), ...tiles(L.paths)], decals } };
 }

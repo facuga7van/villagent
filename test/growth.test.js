@@ -102,12 +102,13 @@ test('keepPlace: the same box and scale with the grown town whole inside it keep
   assert.ok(!keepPlace(f, { ...f, S: 1 }, L1));
   assert.ok(!keepPlace(f, { ...f, w: f.w - 1 }, L1));
   assert.ok(!keepPlace(f, { ...f, pan: true }, L1));
-  const I = L1.island;
-  assert.ok(!keepPlace(f, f, { ...L1, island: { ...I, x0: f.w - L1.need.w + 1 } }), 'past the right edge');
-  assert.ok(!keepPlace(f, f, { ...L1, island: { ...I, yb: I.yb + f.h } }), 'past the bottom');
+  const B = L1.bounds;
+  assert.ok(!keepPlace(f, f, { ...L1, bounds: { ...B, x: f.w - B.w + 1 } }), 'past the right edge');
+  assert.ok(!keepPlace(f, f, { ...L1, bounds: { ...B, y: B.y + f.h } }), 'past the bottom');
+  assert.ok(!keepPlace(f, f, { ...L1, bounds: { ...B, y: -1 } }), 'a crown past the top');
   assert.ok(!keepPlace(null, f, L1));
-  // the island it stands on decides, not the fit's need (the old town's): a town that grew past the box doesn't stay
-  assert.ok(!keepPlace(f, f, { ...L1, island: { ...I, cols: Math.ceil(f.w / 16) + 1, x0: 0 } }), 'wider than the box');
+  // what it draws decides, not the fit's need (the old town's): a town that grew past the box doesn't stay
+  assert.ok(!keepPlace(f, f, { ...L1, bounds: { ...B, w: f.w + 1, x: 0 } }), 'wider than the box');
 });
 
 test('panAt: whole pixels, 6 steps over 250 ms, then there', () => {
@@ -184,7 +185,7 @@ test('small fill pops in whole after the house stands, nearest it first, a few p
 });
 
 test('leanOf and fitShift: the side a grown island sticks out of its box, and the one slide that puts it whole in it', () => {
-  const I = (x0, cols, top, rows) => ({ x0, cols, yb: top + 16 * rows, rows, cliffRows: 2 });
+  const I = (x0, cols, top, rows) => ({ x: x0, y: top, w: 16 * cols, h: 16 * (rows + 2) });   // what a town draws (bounds)
   assert.deepEqual(leanOf(I(0, 20, 0, 10), 320, 192), { x: 0, y: 0 });
   assert.deepEqual(leanOf(I(16, 20, 0, 10), 320, 192), { x: 1, y: 0 }, 'past the right edge');
   assert.deepEqual(leanOf(I(-16, 20, -16, 10), 320, 192), { x: -1, y: -1 }, 'past the left and the top');

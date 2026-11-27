@@ -18,7 +18,8 @@
 //              sleep: [{ x, y, facing }], homes: [{ x, y }] }]: one per group; sleep and homes by its terminals' order
 //   labels     [{ group, x, y, w, h, name, foot }]: on each hall's roof; name cut with … to its plate; foot = its sort y
 //   offset     where the town's origin (the plaza's well) lands in the window (opts.offset: held there, Task 68: a town
-//              that grew in the same box keeps every house where it was); island, need, scale, crop, pan
+//              that grew in the same box keeps every house where it was); island, bounds (what it draws: the island and every
+//              sprite past it, EDGE px clear), need, scale, crop, pan
 //   layout(groups, terminals, box, seed, measure, opts) = the three at once (tests, tools)
 // Pure: no DOM, no art. measure = { size, text, roof, catalog: the stamps.json data }.
 import { generate, cropped } from './village/generate.js';
@@ -51,10 +52,10 @@ function fit(name, w, text) {
   return n;
 }
 
-// the island at rest on the box's bottom, centered across it; when it pans, the focus group's hall in the middle, the
-// island's edges never inside the box
-function offsetOf(I, need, w, h, pan, core) {
-  const left = I.x0, top = I.yb - 16 * I.rows;
+// what the town draws (B: its bounds) at rest on the box's bottom, centered across it; when it pans, the focus group's
+// hall in the middle, the town's edges never inside the box
+function offsetOf(B, need, w, h, pan, core) {
+  const left = B.x, top = B.y;
   const clamp = (v, lo, hi) => Math.max(Math.min(lo, hi), Math.min(Math.max(lo, hi), v));
   let ox = Math.round((w - need.w) / 2) - left, oy = h - need.h - top;
   if (pan && core && need.w > w) ox = clamp(Math.round(w / 2 - core.x), w - (left + need.w), -left);
@@ -65,7 +66,7 @@ function offsetOf(I, need, w, h, pan, core) {
 export function place(T0, f, opts = {}) {
   const T = f.crop ? T0.cut() : T0, { w, h } = f;
   const core = T.lots.find((l) => l.group === opts.focus)?.core ?? T.lots[0]?.core;
-  const { x: dx, y: dy } = opts.offset ?? offsetOf(T.ground.island, T.need, w, h, f.pan, core);
+  const { x: dx, y: dy } = opts.offset ?? offsetOf(T.bounds, T.need, w, h, f.pan, core);
   const r = (q) => q && { ...q, x: q.x + dx, y: q.y + dy }, pt = r;
   const door = (d) => d && { ...d, x: d.x + dx, y: d.y + dy, rect: r(d.rect), apron: r(d.apron) };
   const obj = (o) => ({ ...o, x: o.x + dx, y: o.y + dy, ...(o.z !== undefined && { z: o.z + dy }), footprint: r(o.footprint), ...(o.door && { door: door(o.door) }), flip: false });
@@ -82,7 +83,7 @@ export function place(T0, f, opts = {}) {
     width: w, height: h, ground, objects: T.objects.map(obj), lots, labels, island, backdrop: !!opts.full,
     walkAreas: Object.fromEntries(Object.entries(T.walkAreas).map(([g, a]) => [g, { rects: a.rects.map(r), spots: a.spots.map(r) }])),
     paths: T.paths.map(r), pens: T.pens.map((p) => ({ ...p, rect: r(p.rect), inner: r(p.inner), gate: r(p.gate), front: r(p.front) })),
-    offset: { x: dx, y: dy }, need: f.need, scale: f.S, crop: f.crop, pan: f.pan, decals: T.ground.decals.map(r),
+    offset: { x: dx, y: dy }, bounds: r(T.bounds), need: f.need, scale: f.S, crop: f.crop, pan: f.pan, decals: T.ground.decals.map(r),
   };
 }
 

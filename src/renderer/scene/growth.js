@@ -21,7 +21,7 @@
 // between(O, N, off) -> the islands from O to N (window space, the layouts' offset off), one ring of new ground more each,
 // N last; null when N doesn't hold all of O (a shrink: one step).
 // keepPlace(prev, next, L) -> may the town stay at its old offset: same scale and box, nothing panned, and L (the new
-// town placed there) whole inside the box. Else the ladder re-fits it (after the animation, never during it).
+// town placed there) whole inside the box, its bounds (every sprite past the island) included. Else the ladder re-fits it (after the animation, never during it).
 // panAt(p, t) -> the scroll of a pan { from, to, t0 } at t: whole pixels, 6 steps over 250 ms (CSS steps(6)).
 // leanOf, fitShift: which side a grown island sticks out of its box (main grows the box that way), and the one slide that
 // puts it whole in the box when main couldn't (a dock pins that side).
@@ -180,9 +180,9 @@ export function plan(L0, L1, size) {
 
 export function keepPlace(prev, next, L) {
   if (!prev || !next || !L?.island || prev.pan || next.pan || prev.S !== next.S || prev.w !== next.w || prev.h !== next.h || prev.crop !== next.crop) return false;
-  // the island L stands on, with its cliff (L.need is the fit's, maybe the old town's)
-  const I = L.island, x = I.x0, y = I.yb - 16 * I.rows;
-  return x >= 0 && y >= 0 && x + 16 * I.cols <= next.w && y + 16 * (I.rows + I.cliffRows) <= next.h;
+  // what L draws: its island, cliff and every sprite past them (L.need is the fit's, maybe the old town's)
+  const b = L.bounds;
+  return !!b && b.x >= 0 && b.y >= 0 && b.x + b.w <= next.w && b.y + b.h <= next.h;
 }
 
 export const PAN = 0.25;
@@ -191,16 +191,16 @@ export function panAt(p, t) {
   const k = Math.min(PAN_STEPS, Math.max(0, Math.floor(((t - p.t0) * PAN_STEPS) / PAN + 1e-6)));
   return { x: Math.round(p.from.x + ((p.to.x - p.from.x) * k) / PAN_STEPS), y: Math.round(p.from.y + ((p.to.y - p.from.y) * k) / PAN_STEPS), done: k >= PAN_STEPS, next: k < PAN_STEPS ? p.t0 + ((k + 1) * PAN) / PAN_STEPS : Infinity };
 }
-// leanOf(I, W, H) -> the side an island (layout coords) sticks out of a W x H box: { x, y } in -1, 0, 1 (both sides: 0)
-export function leanOf(I, W, H) {
-  const x0 = I.x0, x1 = I.x0 + 16 * I.cols, y0 = I.yb - 16 * I.rows, y1 = I.yb + 16 * I.cliffRows;
+// leanOf(b, W, H) -> the side a town's bounds (layout coords) stick out of a W x H box: { x, y } in -1, 0, 1 (both sides: 0)
+export function leanOf(b, W, H) {
+  const x0 = b.x, x1 = b.x + b.w, y0 = b.y, y1 = b.y + b.h;
   const side = (lo, hi, n) => (lo < 0 && hi <= n ? -1 : hi > n && lo >= 0 ? 1 : 0);
   return { x: side(x0, x1, W), y: side(y0, y1, H) };
 }
-// fitShift(I, W, H) -> the least move { x, y } that puts the island whole in the box (0 on an axis where it can't fit)
-export function fitShift(I, W, H) {
+// fitShift(b, W, H) -> the least move { x, y } that puts the town's bounds whole in the box (0 on an axis where it can't fit)
+export function fitShift(b, W, H) {
   const axis = (lo, hi, n) => (hi - lo > n ? 0 : lo < 0 ? -lo : hi > n ? n - hi : 0);
-  return { x: axis(I.x0, I.x0 + 16 * I.cols, W), y: axis(I.yb - 16 * I.rows, I.yb + 16 * I.cliffRows, H) };
+  return { x: axis(b.x, b.x + b.w, W), y: axis(b.y, b.y + b.h, H) };
 }
 export function scrollTo(core, W, H, w, h) {
   const c = (v, n) => (n < 0 ? Math.round(n / 2) : Math.max(0, Math.min(n, Math.round(v))));   // narrower than the view: centered
