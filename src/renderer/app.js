@@ -357,6 +357,7 @@ window.__t = {
   welcomeRead: () => welcome.reread(), // Task 34: the card reads main again (as Reintentar, which a found Claude doesn't show)
   tips: (on) => tips.enable(on), // Task 34: AUTO shows no tip unless the driver turns them on
   tip: () => tips.current(), // the plate up now: { id, text, rect } or null
+  tipText: (id) => tips.textOf(id), // a tip's words now (the hotkey, the language)
   plate: (text, ms) => layout.plate(text, ms), // a plate on the island (layout.plate), for the review shots
   townTop: () => scene.townTop(), // the client y a plate over the island sits on (tips.place)
   setUi: (o) => setUi(o), // a ui patch through the renderer's own path (Task 33b: tipsSeen before "Volver a mostrarlos")

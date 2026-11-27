@@ -29,7 +29,7 @@ function apply(r) {
 export function want(id) { if (on) apply(q.want(id, seen(), !isHidden())); }
 export function flush() { if (on) apply(q.flush(seen())); } // the island shows again
 
-function textOf(id) {
+export function textOf(id) {
   const key = M().ui.hotkey;
   if (id === 'first-terminal') return key ? tr('tip.terminal.key', key) : tr('tip.terminal');
   if (id === 'first-hide') return key ? tr('tip.hide.key', key) : tr('tip.hide');
@@ -44,8 +44,9 @@ export function place(p, i) {
   const top = townTop(), room = top === null ? Infinity : top - GAP - i.y;
   p.style.maxWidth = `min(${Math.max(120, i.width - 16)}px, calc(180 * var(--px)))`;
   if (p.offsetHeight > room) p.style.maxWidth = `${Math.max(120, i.width - 16)}px`;
-  p.style.left = `${Math.round(i.x + Math.max(0, (i.width - p.offsetWidth) / 2))}px`;
-  p.style.top = `${Math.round(top === null ? i.y + GAP : Math.max(i.y, top - GAP - p.offsetHeight))}px`;
+  const dev = (v) => Math.round(v * devicePixelRatio) / devicePixelRatio; // whole device pixels: crisp at 125 % too
+  p.style.left = `${dev(i.x + Math.max(0, (i.width - p.offsetWidth) / 2))}px`;
+  p.style.top = `${dev(top === null ? i.y + GAP : Math.max(i.y, top - GAP - p.offsetHeight))}px`;
 }
 
 // the town grew or moved under a plate that's up (its first terminal's house, a bigger box): the plate follows it

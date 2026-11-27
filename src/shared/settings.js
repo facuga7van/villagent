@@ -27,15 +27,21 @@ function updateRow(u = {}) {
 
 const text = (id, label, o = {}) => ({ id, kind: 'text', label, note: null, disabled: false, ...o });
 
+// the hotkey row's note: listening (Task 33b), main's answer to the last try or the busy flag its registration left
+// (Task 28a, both warnings); idle, the hint (from any app, a click changes it: what the first-terminal tip leaves out)
+function hotkeyRow(ui, info) {
+  const warn = info.recording ? null : info.hotkeyNote?.key ?? (info.hotkey?.ok === false ? 'set.hotkey.busy' : null);
+  return { id: 'hotkey', kind: 'hotkey', label: 'set.hotkey', value: ui.hotkey, recording: !!info.recording, disabled: false, warn: !!warn,
+    note: info.recording ? 'set.hotkey.recording' : warn ?? 'set.hotkey.hint', noteArgs: info.hotkeyNote?.args };
+}
+
 // ui = the store's ui; info = main's settingsInfo() ({ login, hotkey: { accel, ok }, version, preset, fullscreen,
 // updates }) plus the renderer's own: recording (the hotkey row is listening), hotkeyNote ({ key, args }: main's answer)
 export function rows(tab, ui, info = {}) {
   if (tab === 'general') return [
     { id: 'language', kind: 'choice', label: 'set.language', value: ui.language, ui: 'language', note: null, disabled: false,
       options: [opt('auto', 'set.lang.auto'), opt('es', 'set.lang.es'), opt('en', 'set.lang.en')] },
-    // listening (Task 33b), else the last capture's answer, else the flag main's registration left (Task 28a)
-    { id: 'hotkey', kind: 'hotkey', label: 'set.hotkey', value: ui.hotkey, recording: !!info.recording, disabled: false, warn: !info.recording,
-      note: info.recording ? 'set.hotkey.recording' : info.hotkeyNote?.key ?? (info.hotkey?.ok === false ? 'set.hotkey.busy' : null), noteArgs: info.hotkeyNote?.args },
+    hotkeyRow(ui, info),
     toggle('login', 'set.login', info.login?.on, { ui: null, op: 'login', disabled: !info.login?.available, note: info.login?.available ? null : 'set.login.off' }),
     toggle('closeOnBlur', 'set.closeOnBlur', ui.closeOnBlur),
     toggle('notify', 'set.notify', ui.notify),

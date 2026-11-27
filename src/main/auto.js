@@ -153,13 +153,14 @@
 // click logged, never opened), welcome-retry (the fake off: the same click turns it to the real check, ok on this PC,
 // with its version and "Elegir carpeta"), welcome-map (2 displays: a click on 2 moves the island there, the card marks
 // it), welcome-lang (English, live), first-run-hint-gone ("Abrir una shell" clicked: a shell, no card, no line),
-// tip-terminal (its plate names the hotkey and Opciones; a click ends it and it's in ui.tipsSeen), tip-anchor (the plate
-// a small gap over the topmost pixel the scene draws, nothing drawn under it, inside the island's box, its center the
-// 'tip' zone; KNOWN when the box has no room over the town and it sits at the box's top), tip-attn (queued
-// behind nothing: an attn shows it), tip-drag (a drop), tip-hide (the island menu's Ocultar: the plate first, the island
-// hides only after it), tips-again ("Volver a mostrarlos" empties the list and a tip shows again). Shots in the log dir:
-// aldea-34-welcome-<missing|cmd|ok>-<es|en>.png, aldea-34-map.png, aldea-34-tip-<id>.png, aldea-34-titlebar[-empty].png,
-// aldea-34-strip.png, aldea-34-plate[-island].png (layout.plate in the tips' look).
+// tip-terminal (its plate names the hotkey; a click ends it and it's in ui.tipsSeen), tip-anchor (the plate clear of
+// every pixel the scene draws, a small gap over the town's top or beside it, inside the island's box, at most 2 lines,
+// its center the 'tip' zone), tip-attn (queued behind nothing: an attn shows it), tip-drag (a drop), tip-hide (the island
+// menu's Ocultar: the plate first, the island hides only after it), tips-again ("Volver a mostrarlos" empties the list
+// and a tip shows again), tips-fit (all four tips and layout.plate as tip-anchor). Shots in the log dir:
+// aldea-34-welcome-<missing|cmd|ok>-<es|en>.png, aldea-34-map.png, aldea-34-tip-<id>[-island].png,
+// aldea-34-titlebar[-empty].png, aldea-34-strip.png, aldea-34-plate[-island].png (layout.plate in the tips' look),
+// aldea-34-rename.png (the rename box over the title bar), aldea-34-strip-mini.png (the isla mini squeezed to 300 px).
 //
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless ALDEA_REAL_HOST names this machine) the AUTO protections are off: really topmost, transparent, focusable when asked.
@@ -306,6 +307,28 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   };
   const markClass = (id) => js(`document.querySelector('.mark[data-id=${q(id)}]')?.className ?? null`);
   const rect = (sel) => js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+  // a plate up over the island (#tip, #plate): its rect, how many lines, and the scene's own pixels against it: covered =
+  // drawn under it, clear = from its bottom to the first pixel drawn below it in its columns, gap = to the town's top
+  // (negative: it sits beside the town's top, not over it), zone = click-through's answer at its center (Task 34)
+  const plateFit = (sel) => js(`(() => {
+    const t = document.querySelector(${q(sel)}).getBoundingClientRect(), cv = document.querySelector('#scene canvas'), r = cv.getBoundingClientRect(), d = devicePixelRatio;
+    const px = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')), i = __t.geometry().island;
+    const a = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let top = null, covered = 0, below = Infinity;
+    for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+      if (!a[(y * cv.width + x) * 4 + 3]) continue;
+      const cx = r.left + x / d, cy = r.top + y / d;
+      if (top === null) top = cy;
+      if (cx >= t.left && cx < t.right) { if (cy >= t.top && cy < t.bottom) covered++; else if (cy >= t.bottom) below = Math.min(below, cy); }
+    }
+    const inBox = t.top >= i.y - 0.5 && t.left >= i.x - 0.5 && t.right <= i.x + i.width + 0.5;
+    return { text: document.querySelector(${q(sel)}).textContent, lines: Math.round((t.height / px - 15) / 9) + 1, tip: { top: t.top, bottom: t.bottom, left: t.left, right: t.right },
+      box: i, inBox, townTop: __t.townTop(), drawnTop: top, covered, clear: below === Infinity ? null : below - t.bottom, gap: top === null ? null : top - t.bottom,
+      zone: __t.decideAt(t.x + t.width / 2, t.y + t.height / 2) };
+  })()`);
+  // clear of the town (nothing drawn under it, a pixel or more over what's below it), inside the box, at most 2 lines;
+  // over the town (gap >= 0) it sits close to it (gap <= 40)
+  const fits = (f) => f.inBox && !f.covered && f.lines <= 2 && (f.clear === null || f.clear >= 1) && (f.gap === null || f.gap < 0 || f.gap <= 40);
   const shot = async (name, chunk = 'chunk1') => {
     const dir = SCREENS ?? logDir;
     try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `${chunk}-${name}.png`), (await wc.capturePage()).toPNG()); }
@@ -1889,7 +1912,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       check(gx.full && gx.over && gx.side === 'right' && pp.x + pp.width === ii.x + ii.width && pp.y === ii.y && pp.height === ii.height
         && pp.width === Math.min(960, Math.round(ii.width / 2)) && near(dom.panel, pp) && dom.over && dom.side === 'right'
         // the grip sits inside the panel's one --px frame (Task 26b)
-        && Math.abs(dom.grip.x - pp.x - dom.px) < 1 && dom.grip.width === 6 && Math.abs(dom.grip.height - (pp.height - 2 * dom.px)) < 1,
+        // 3 sprite px wide (6 at 100 %, whole device pixels at 125 %: app.css's grip band)
+        && Math.abs(dom.grip.x - pp.x - dom.px) < 1 && Math.abs(dom.grip.width - 3 * dom.px) < 0.5 && Math.abs(dom.grip.height - (pp.height - 2 * dom.px)) < 1,
         'over-island-anchor', { island: ii, panel: pp, side: gx.side, dom });
       await js(`__t.setGeometry(${q(g0)})`); await sleep(200);
     }
@@ -1994,12 +2018,25 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const w2 = await presetNow();
       check(w0 === 'normal' && w1 !== w0 && ['chica', 'grande'].includes(w1) && w2 === w0, 'size-wheel', { before: w0, afterTwoNotches: w1, back: w2, at: [p0, p1] });
 
-      // the four presets on both orientations, for the visual gate (shown to Facu)
+      // the four presets on both orientations, for the visual gate (shown to Facu); on each, the two longest tips as a
+      // plate (tips.place's path): tip-fit-presets = clear of the town, inside the box, at most 2 lines (plateFit). Not on
+      // Full: window mode, the scene paints the whole window
+      const fitAt = {};
       for (const d of ds.slice(0, 2)) {
         await pickSize({ action: 'moveTo', value: d.id });
-        for (const p of ['chica', 'normal', 'grande', 'full']) { await pickSize({ action: 'size', value: p }); await sleep(300); await shot(`27a-${d.id === ds[0].id ? 'vertical' : 'landscape'}-${p}`, 'geo'); }
+        for (const p of ['chica', 'normal', 'grande', 'full']) {
+          const name = `${d.id === ds[0].id ? 'vertical' : 'landscape'}-${p}`;
+          await pickSize({ action: 'size', value: p }); await sleep(300); await shot(`27a-${name}`, 'geo');
+          for (const id of p === 'full' ? [] : ['first-hide', 'first-terminal']) { // full = window mode: the scene fills the window, a plate is a HUD over it
+            await js(`__t.plate(__t.tipText(${q(id)}), 1000)`); await sleep(150);
+            const f = await plateFit('#plate');
+            fitAt[`${name} ${id}`] = { ok: fits(f), lines: f.lines, gap: f.gap, clear: f.clear, covered: f.covered, inBox: f.inBox, box: `${f.box.width}x${f.box.height}` };
+          }
+          if (p !== 'full') await sleep(1000); // the plate gone before the next shot
+        }
         await pickSize({ action: 'size', value: 'normal' });
       }
+      check(Object.values(fitAt).every((f) => f.ok), 'tip-fit-presets', fitAt);
       await pickSize({ action: 'resetPlace' });
     }
 
@@ -2480,42 +2517,29 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await waitFor('!__t.scene().growing', 5000); // the first house risen: tip-anchor below
     await shotOf('tip-first-terminal', '#tip');
     await shotOf('tip-first-terminal-island', '#scene'); // the plate in its place on the island
-    // tip-anchor: the plate just over the topmost pixel the scene draws (a small gap, nothing drawn under it), inside the
-    // island's box (the window's shape), and its center is the 'tip' zone (click-through keeps the mouse there). Once
-    // the first house has risen: the plate follows the town as it grows
-    const an = await js(`(() => {
-      const t = document.getElementById('tip').getBoundingClientRect(), cv = document.querySelector('#scene canvas'), r = cv.getBoundingClientRect(), d = devicePixelRatio;
-      const a = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
-      let top = null, covered = 0;
-      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
-        if (!a[(y * cv.width + x) * 4 + 3]) continue;
-        const cx = r.left + x / d, cy = r.top + y / d;
-        if (top === null) top = cy;
-        if (cx >= t.left && cx < t.right && cy >= t.top && cy < t.bottom) covered++;
-      }
-      const s = __t.scene();
-      return { tip: { top: t.top, bottom: t.bottom }, box: __t.geometry().island.y, townTop: __t.townTop(), scene: { S: s.S, dpr: s.dpr, offset: s.offset, scroll: s.scroll, growing: !!s.growing, cv: r.top }, drawnTop: top, covered, zone: __t.decideAt(t.x + t.width / 2, t.y + t.height / 2) };
-    })()`);
-    // no room over the town in this box (the plate taller than the air over it): KNOWN when it sits at the box's top
-    const gap = an.drawnTop - an.tip.bottom, room = an.drawnTop - an.box - 8 >= an.tip.bottom - an.tip.top;
-    const ok = an.zone.zone === 'tip' && an.zone.on && an.tip.top >= an.box;
-    check(!ok ? false : room ? !an.covered && gap >= 0 && gap <= 40 : (Math.round(an.tip.top) === an.box ? 'KNOWN' : false), 'tip-anchor', { ...an, gap, room });
+    // tip-anchor: the plate clear of everything the scene draws (over the town's top, or beside it where the box has no
+    // room over it), inside the island's box (the window's shape), at most 2 lines, and its center is the 'tip' zone
+    // (click-through keeps the mouse there). Once the first house has risen: the plate follows the town as it grows
+    const an = await plateFit('#tip');
+    check(fits(an) && an.zone.zone === 'tip' && an.zone.on ? true : false, 'tip-anchor', { ...an, where: an.gap >= 0 ? 'over' : 'beside' });
     await click('#tip');
     const seen1 = (await fromMain()).ui.tipsSeen;
-    check(tip1?.id === 'first-terminal' && /Ctrl\+Shift\+Space/.test(tip1.text) && /Opciones/.test(tip1.text) && (await js('__t.tip()')) === null && q(seen1) === '["first-terminal"]',
+    check(tip1?.id === 'first-terminal' && /Ctrl\+Shift\+Space/.test(tip1.text) && (await js('__t.tip()')) === null && q(seen1) === '["first-terminal"]',
       'tip-terminal', { tip: tip1, seen: seen1 });
     const id = await active();
     fakeState(id, 'attn');
     await waitFor('__t.tip() !== null', 3000);
-    const tip2 = await js('__t.tip()');
+    const tip2 = await js('__t.tip()'), fit2 = await plateFit('#tip');
     await shotOf('tip-first-attn', '#tip');
+    await shotOf('tip-first-attn-island', '#scene');
     await click('#tip');
     fakeState(id, 'idle');
-    check(tip2?.id === 'first-attn' && /Claude espera una respuesta/.test(tip2.text), 'tip-attn', tip2);
+    check(tip2?.id === 'first-attn' && /Claude espera/.test(tip2.text), 'tip-attn', tip2);
     wc.send('magnet', { edge: null, drop: true });
     await waitFor('__t.tip() !== null', 3000);
-    const tip3 = await js('__t.tip()');
+    const tip3 = await js('__t.tip()'), fit3 = await plateFit('#tip');
     await shotOf('tip-first-drag', '#tip');
+    await shotOf('tip-first-drag-island', '#scene');
     await click('#tip');
     check(tip3?.id === 'first-drag' && /Clic derecho en la isla/.test(tip3.text), 'tip-drag', tip3);
     // Ocultar from the island menu: the plate first, the island hides once it ends (3 s), then back
@@ -2523,8 +2547,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     menuQueue.push({ action: 'hide' });
     js(`__t.menu('island', null)`); // not awaited: it resolves after the plate
     await waitFor('__t.tip() !== null', 3000);
-    const tip4 = await js('__t.tip()'), early = (await js('__t.vis()')).hidden;
+    const tip4 = await js('__t.tip()'), early = (await js('__t.vis()')).hidden, fit4 = await plateFit('#tip');
     await shotOf('tip-first-hide', '#tip');
+    await shotOf('tip-first-hide-island', '#scene');
     const hid = await waitFor(`__t.vis().hidden > ${h0}`, 6000);
     setHidden('tray', false); await sleep(400);
     const seen4 = (await fromMain()).ui.tipsSeen;
@@ -2541,8 +2566,33 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // a plate on the island (layout.plate: the hotkey another program holds), in the tips' plate look
     await click('#tip');
     await js(`__t.plate('El atajo Ctrl+Shift+Space está en uso por otro programa', 2500)`); await sleep(100);
+    const fit5 = await plateFit('#plate');
     await shotOf('plate', '#plate');
     await shotOf('plate-island', '#scene');
+    // tips-fit: every plate (the four tips and layout.plate) clear of the town, inside the box, at most 2 lines
+    const all = { 'first-terminal': an, 'first-attn': fit2, 'first-drag': fit3, 'first-hide': fit4, plate: fit5 };
+    const bad = Object.entries(all).filter(([, f]) => !fits(f)).map(([k]) => k);
+    check(!bad.length, 'tips-fit', { bad, ...Object.fromEntries(Object.entries(all).map(([k, f]) => [k, { lines: f.lines, gap: f.gap, clear: f.clear, covered: f.covered, inBox: f.inBox, text: f.text }])) });
+    // review shots: the rename box over the title bar, and the isla mini's strip squeezed to 300 px (a long name)
+    await sleep(2600); // the plate gone
+    const tid = await active();
+    menuQueue.push({ action: 'rename' });
+    js(`__t.menu('terminal', ${q(tid)})`); // not awaited: it resolves when the box ends
+    await waitFor(`!!document.querySelector('.rename')`, 3000);
+    await shotOf('rename', '#titlebar');
+    press('Escape'); await sleep(300);
+    const renameGroup = async (name) => {
+      menuQueue.push({ action: 'renameGroup' });
+      js(`__t.menu('group', 'g1')`);
+      await waitFor(`!!document.querySelector('.rename')`, 3000);
+      await type(name); press('Enter'); await sleep(400);
+    };
+    await renameGroup('PersonalLargo');
+    press('H', ['control', 'shift']); await sleep(600);
+    await js(`(() => { const g = __t.geometry(); __t.setGeometry({ ...g, island: { ...g.island, width: 300 } }); })()`); await sleep(300);
+    await shotOf('strip-mini', '#strip');
+    press('H', ['control', 'shift']); await sleep(600);
+    await renameGroup('Personal');
     completed = true;
   }
 

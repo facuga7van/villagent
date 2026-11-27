@@ -73,3 +73,17 @@ test('every menus.build label is a table key in both languages (data labels asid
   assert.equal(build('island', null, data(), '')[0].label, 'New group');
   setLang('es');
 });
+
+// the first-time tips fit ONE line of the default island (Facu's vertical 1080 px at 125 %: about 56 m5x7 characters
+// across the plate, ~6 px each), so they clear the town there; with the default hotkey, in both languages. The first
+// phase's tips-fit measures the real plates
+test('tips: one line of 56 characters with Ctrl+Shift+Space', () => {
+  for (const l of ['es', 'en']) {
+    setLang(l);
+    for (const [k, ...a] of [['tip.terminal'], ['tip.terminal.key', 'Ctrl+Shift+Space'], ['tip.attn'], ['tip.hide'], ['tip.hide.key', 'Ctrl+Shift+Space'], ['tip.drag']]) {
+      const s = t(k, ...a);
+      assert.ok(s.length <= 56, `${l} ${k}: ${s.length} > 56: ${s}`);
+    }
+  }
+  setLang('es');
+});

@@ -94,7 +94,8 @@ test('Iniciar con Windows: greyed out with its reason when main says it is unava
 });
 
 test('the hotkey row says when another program holds the combination', () => {
-  assert.equal(by('general').hotkey.note, null);
+  const idle = by('general').hotkey; // idle: the hint (from any app, a click changes it), not a warning
+  assert.deepEqual([idle.note, idle.warn], ['set.hotkey.hint', false]);
   const busy = by('general', UI, { ...INFO, hotkey: { accel: 'Ctrl+Shift+Space', ok: false } }).hotkey;
   assert.deepEqual([busy.value, busy.note, busy.warn], ['Ctrl+Shift+Space', 'set.hotkey.busy', true]);
 });
