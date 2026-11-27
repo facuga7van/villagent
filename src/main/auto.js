@@ -1999,6 +1999,54 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         return c.toDataURL('image/png'); })()`));
       png('life-markers-town', await js('__t.shot()'));
     }
+    // Task 51: ambient life. Smoke and fire only while their group works; frames of the live canvas (idle animals,
+    // smoke, a gust through the trees, the bird) and 400 % crops of the chimney, the forge and a pen, 4 frames each
+    {
+      const W = [['working', 'Bash'], ['idle'], ['idle'], ['idle'], ['idle'], ['idle'], ['working', 'Edit'], ['idle'], ['idle']];
+      for (const [i, [st, tl]] of W.entries()) await js(`__t.fakeState(${q(rec(ids[i], st, tl))})`);
+      await sleep(1500);
+      const groupOf = (i) => fromMain().then((s) => s.terminals[i].group), on = (a) => a.on === true;
+      const amb1 = await js('__t.ambient()');
+      for (const i of [0, 6]) await js(`__t.fakeState(${q(rec(ids[i], 'idle'))})`);
+      await sleep(400);
+      const amb0 = await js('__t.ambient()');
+      for (const [i, [st, tl]] of W.entries()) await js(`__t.fakeState(${q(rec(ids[i], st, tl))})`);
+      await sleep(400);
+      const lit = (a, kind) => a.actors.filter((x) => x.kind === kind);
+      check(lit(amb1, 'smoke').length > 0 && lit(amb1, 'smoke').every(on) && lit(amb1, 'fire').every(on) && lit(amb0, 'smoke').every((x) => !x.on) && lit(amb0, 'fire').every((x) => !x.on),
+        'ambient-working', { working: { smoke: lit(amb1, 'smoke'), fire: lit(amb1, 'fire') }, idle: { smoke: lit(amb0, 'smoke'), fire: lit(amb0, 'fire') }, group0: await groupOf(0) });
+      const strip = async (name, boxes, n = 4, gap = 250) => {
+        const frames = [];
+        for (let k = 0; k < n; k++) { frames.push(await js(`(() => { const i = __t.scene(); return { S: i.S, sx: i.scroll.x, sy: i.scroll.y }; })()`)); png(`${name}-${k}`, await js('__t.shot()')); if (k < n - 1) await sleep(gap); }
+        return frames;
+      };
+      const crops = (amb) => {
+        const pick = (kind) => amb.actors.find((a) => a.kind === kind);
+        return [pick('smoke') && [pick('smoke').x - 20, pick('smoke').y - 34, 40, 56], pick('fire') && [pick('fire').x - 20, pick('fire').y - 36, 40, 44], pick('animal') && [pick('animal').x - 28, pick('animal').y - 36, 56, 48]].filter(Boolean);
+      };
+      // the crops, one row per frame (each frame drawn now, 250 ms apart)
+      const cs = crops(await js('__t.ambient()')), rows = [];
+      for (let k = 0; k < 4; k++) {
+        await js('__t.shot()');
+        rows.push(await js(`(() => { const src = document.querySelector('#scene canvas'), i = __t.scene(), k = 4, cs = ${q(cs)};
+          const W = cs.reduce((n, c) => n + c[2] + 4, 0), H = Math.max(...cs.map((c) => c[3])), c = document.createElement('canvas'); c.width = W * k; c.height = H * k;
+          const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#5a6988'; g.fillRect(0, 0, c.width, c.height);
+          let x = 0; for (const [cx, cy, w, h] of cs) { g.drawImage(src, (cx - i.scroll.x) * i.S, (cy - i.scroll.y) * i.S, w * i.S, h * i.S, x * k, 0, w * k, h * k); x += w + 4; }
+          return c.toDataURL('image/png'); })()`));
+        await sleep(250);
+      }
+      rows.forEach((u, k) => png(`life-anim-crop-${k}`, u));
+      await strip('life-anim', null);
+      // a gust and the bird: wait for each (the first gust 30-60 s, the first bird 20-60 s after the layout)
+      const until = async (key, secs) => { const a = await js('__t.ambient()'); if (a[key] > 0 && a[key] < secs) await sleep(a[key] * 1000 + 300); };
+      await until('gust', 70);
+      await strip('life-gust', null, 6, 330);
+      await until('bird', 70);
+      await sleep(400);
+      const b = (await js('__t.ambient()')).actors.find((a) => a.kind === 'bird');
+      png('life-bird', await js('__t.shot()'));
+      check(true, 'ambient-bird', b);
+    }
     if (VDEBUG) {
       const shots = [png('village-debug-town', await js(`__t.sceneAt(${3 * need.w}, ${3 * need.h}, 1)`))];
       for (const [name, w, h] of [['short', 1440, 236], ['1080', 864, 884], ['tall', 1080, 1880], ['wide', 1920, 540]]) shots.push(png(`village-debug-${name}`, await js(`__t.sceneAt(${w}, ${h}, 1)`)));

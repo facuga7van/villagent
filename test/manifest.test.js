@@ -44,7 +44,7 @@ const EDG32 = ['#be4a2f', '#d77643', '#ead4aa', '#e4a672', '#b86f50', '#733e39',
 const SHEET = {
   bird: [64, 16], smoke: [450, 37], 'smoke.2': [300, 30], 'smoke.3': [540, 21], 'smoke.4': [600, 32], 'smoke.5': [720, 19],
   'animal.chicken': [128, 32], 'animal.cow': [128, 32], 'animal.pig': [128, 32], 'animal.sheep': [128, 32], 'animal.duck': [64, 16],
-  'tree.oak': [128, 34], 'tree.fir': [112, 43], 'mill.blades': [1008, 112],
+  'tree.oak': [128, 34], 'tree.fir': [112, 43], 'mill.blades': [1008, 112], 'fire.1': [20, 10], 'fire.2': [32, 12], glint: [42, 7],
   'flat.mushroomBlue1': [64, 16], 'flat.mushroomBlue2': [64, 16], 'flat.mushroomBlue3': [64, 16], 'flat.mushroomRed': [64, 16],
   'crop.beetroot.5': [16, 16], 'crop.cabbage.5': [12, 11], 'crop.carrot.5': [12, 12], 'crop.cauliflower.5': [12, 12], 'crop.kale.5': [14, 11],
   'crop.parsnip.5': [14, 14], 'crop.potato.5': [10, 10], 'crop.pumpkin.5': [12, 14], 'crop.radish.5': [12, 15], 'crop.sunflower.5': [13, 16],

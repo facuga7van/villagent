@@ -9,13 +9,14 @@
 // ground tells click-through where the island is.
 import { townView } from './town-view.js';
 import * as G from './growth.js';
+import * as Amb from '../../shared/village/ambient.js';
 import { offView } from '../strip.js';
 import { zees } from './zees.js';
 import STAMPS from '../../../assets/stamps.json' with { type: 'json' };
 import * as mask from '../../shared/mask.js';
 import * as B from '../../shared/villagers.js';
 import { markTitle, BANG_BUBBLE } from '../glyphs.js';
-import { BUBBLE } from '../../shared/village/geom.js';
+import { BUBBLE, boxAt } from '../../shared/village/geom.js';
 import { label, numberOf } from '../../shared/order.js';
 import * as menu from '../menu.js';
 import * as sprites from './sprites.js';
@@ -60,6 +61,8 @@ let waitBox = null, lastBox = null; // lastBox: how main grew the box for the la
 // Task 53: the village debug overlay (debug.js, imported only with ALDEA_VILLAGE_DEBUG); refAt = the reference box F10 picked
 // (0: the real one); seed = the village seed on screen
 let dbg = null, refAt = 0, seed = 7;
+// Task 51: ambient life (ambient.js): its state on the scene's clock, and each animated object's actor (animals, trees)
+let amb = null, ambOf = new Map();
 
 const now = () => performance.now() / 1000;
 const frozenMotion = () => reduce.matches || M().ui.motion === false;
@@ -211,6 +214,7 @@ function install(v, prev, P) {
   // the layers: an object goes to the back when its foot is above the top of every walk region (no villager can stand
   // behind it) and nothing animates it; the rest is sorted once by draw order (z, else the foot), merged per frame.
   // A change: what rises or sinks is never baked, and what sinks is drawn from the old town until it's gone
+  amb = Amb.setup(L, measure, seed); ambOf = new Map(amb.actors.filter((a) => a.o).map((a) => [a.o, a]));
   const top = Math.min(...Object.values(L.walkAreas).flatMap((a) => a.rects.map((r) => r.y)));
   const behind = (o) => !animated(o) && o.y < top && !P?.anim.has(o), byZ = (a, b) => (a.z ?? a.y) - (b.z ?? b.y);
   backObjects = L.objects.filter(behind).sort(byZ);
@@ -232,8 +236,8 @@ function layers(ground, labels) {
   });
   front = bake((g) => { for (const l of labels) plate(g, l, 0, 0); });
 }
-// a strip in objects[].anim (Task 51 sets them) or the mill's blades: never baked
-const animated = (o) => !!o.anim || o.kind === 'blades';
+// a strip in objects[].anim, the mill's blades or an ambient actor (an animal, a tree that sways): never baked
+const animated = (o) => !!o.anim || o.kind === 'blades' || ambOf.has(o);
 // a layer the size of the scene, painted once per layout (outside what it paints stays transparent)
 function bake(paint) {
   const c = document.createElement('canvas'); c.width = scrollW; c.height = scrollH;
@@ -490,6 +494,7 @@ function draw(t) {
   if (pan && grow && t - grow.t0 > -G.STEP) grow.t0 = t + G.STEP; // a slide before a build: the build waits for its last step
   if (grow) growAt(t);
   const sx = Math.round(scrollX), sy = Math.round(scrollY), still = frozenMotion();
+  ambientAt(t);
   bx.clearRect(0, 0, W, H); // the ground may go transparent (the desktop overlay): never leave last frame's pixels
   bx.drawImage(back, sx, sy, W, H, 0, 0, W, H);
   const items = [], overlays = [];
@@ -515,6 +520,8 @@ function draw(t) {
     if (!x.gone) overlays.push({ v, x, X, Y, flip });
   }
   if (F?.pan || offSig) offMarks(overlays);
+  // Task 51: what ambient life draws on its own (smoke, fire, a glint, the bird), each just over what it sits on
+  for (const a of amb?.actors ?? []) if (a.on && !a.o) items.push({ y: a.z, draw: () => art.prop(bx, a.name, Math.round(a.x) - sx, Math.round(a.y) - sy - a.lift, !!a.flip, a.f) });
   crewDrawn = 0;
   for (const m of crew.values()) {
     // no plate, no bubble, no ring: a helper at the bench, facing it; walking in or out with the pack's walk
@@ -564,8 +571,18 @@ function drawObject(g, o, sx, t, sy = 0) {
   if (k === null) return;
   if (k) { g.save(); g.beginPath(); g.rect(0, 0, g.canvas.width, a.bottom - sy); g.clip(); }
   if (o.kind === 'building') art.building(g, o, colorOf.get(o.group), o.x - sx, o.y - sy + k);
+  else if (ambOf.has(o)) { const a = ambOf.get(o); art.prop(g, o.name, Math.round(a.x) - sx, Math.round(a.y) - sy - a.lift + k, o.flip, a.f); }
   else art.prop(g, o.name, o.x - sx, o.y - sy - (o.lift ?? 0) + k, o.flip, o.anim ? fr(t, 0, o.anim.fps) : 0);
   if (k) g.restore();
+}
+// Task 51: ambient life at t (a timer event, never a loop of its own): its next change joins the scheduler's
+function ambientAt(t) {
+  if (!amb) return;
+  const { list, states } = M(), busy = new Set(list.filter((x) => states[x.id]?.state === 'working').map((x) => x.group));
+  const bubbles = [...world.V.values()].filter((v) => ['attn', 'listo', 'error'].includes(v.st) && v.sx !== undefined && v.home !== 'inside').map((v) => boxAt(BUBBLE, v.sx, v.sy));
+  const r = Amb.ambient(amb, t, { working: (g) => busy.has(g), motion: !frozenMotion(), bubbles });
+  amb = r.state; ambOf = new Map(amb.actors.filter((a) => a.o).map((a) => [a.o, a]));
+  nextAt = Math.min(nextAt, r.next);
 }
 // pan: which villagers the view doesn't show (their feet outside it) -> the strip marks them, only when that changes
 function offMarks(overlays) {
@@ -696,6 +713,8 @@ function debugKey(e) {
 }
 // AUTO: the debug overlay's tally (every bake's check() and lint() faults), null without ALDEA_VILLAGE_DEBUG
 export const debugTally = () => dbg?.tally() ?? null;
+// AUTO (Task 51): the ambient actors now, and when the next gust and the bird come (seconds from now)
+export const ambientInfo = () => amb && { t: now(), gust: amb.sched.gust.at - now(), bird: amb.sched.bird.at - now(), until: amb.sched.bird.until - now(), actors: amb.actors.map(({ id, kind, x, y, f, on }) => ({ id, kind, x: Math.round(x), y: Math.round(y), f, on })) };
 // Ctrl down/up anywhere in Aldea: plates on or off now, and one more frame at the 3 s timeout
 function onCtrl(e) {
   const t = performance.now();

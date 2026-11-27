@@ -329,6 +329,7 @@ window.__t = {
   },
   homeSeen: (id) => homeWatch[id] ?? [],
   sceneAt: (w, h, d) => scene.sceneAt(w, h, d),
+  ambient: () => scene.ambientInfo(), // Task 51: the ambient actors and the next gust and bird
   villageDebug: () => scene.debugTally(), // Task 53: every bake's check() and lint() faults (null without ALDEA_VILLAGE_DEBUG)
   shot: () => scene.shot(), // Task 68: the canvas now (no refit)
   seed: (n) => scene.reseed(n), // Task 68: the same town on another village seed (review renders)

@@ -8,8 +8,8 @@ const M = JSON.parse(fs.readFileSync(new URL('../assets/manifest.json', import.m
 test('sheetsOf: every file the manifest loads, templated paths expanded, under M.root (the apprentice under its own root)', () => {
   const all = sheetsOf(M);
   // 52 named sheets + 5 human anims x (base, tools, 6 hairs), counted by hand on 2026-11-26, + the apprentice's 3 strips
-  // (idle, walk, doing: Task 70's mini goblin, derived next to the pack)
-  assert.equal(all.length, 52 + 5 * 8 + 3);
+  // (idle, walk, doing: Task 70's mini goblin, derived next to the pack), + Task 51's two fires and the ore glint
+  assert.equal(all.length, 52 + 5 * 8 + 3 + 3);
   assert.equal(new Set(all).size, all.length, 'no duplicates');
   for (const p of all) {
     assert.ok(!p.includes('{'), p);

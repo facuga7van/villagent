@@ -53,7 +53,10 @@
     "smoke.3": "Elements/VFX/Chimney Smoke/chimneysmoke_03_strip30.png",
     "smoke.4": "Elements/VFX/Chimney Smoke/chimneysmoke_04_strip30.png",
     "smoke.5": "Elements/VFX/Chimney Smoke/chimneysmoke_05_strip30.png",
-    "mill.blades": "Elements/Other/spr_deco_windmill_strip9.png"
+    "mill.blades": "Elements/Other/spr_deco_windmill_strip9.png",
+    "fire.1": "Elements/VFX/Fire/spr_deco_fire_01_strip4.png",
+    "fire.2": "Elements/VFX/Fire/spr_deco_fire_02_strip4.png",
+    "glint": "Elements/VFX/Glint/spr_deco_glint_01_strip6.png"
   },
   "human": {
     "frame": { "w": 96, "h": 64 },
@@ -246,7 +249,10 @@
     "smoke.3": { "sheet": "smoke.3", "frames": 30, "w": 18, "h": 21 },
     "smoke.4": { "sheet": "smoke.4", "frames": 30, "w": 20, "h": 32 },
     "smoke.5": { "sheet": "smoke.5", "frames": 30, "w": 24, "h": 19 },
-    "mill.blades": { "sheet": "mill.blades", "frames": 9, "w": 112, "h": 112, "foot": 105 }
+    "mill.blades": { "sheet": "mill.blades", "frames": 9, "w": 112, "h": 112, "foot": 105 },
+    "fire.1": { "sheet": "fire.1", "frames": 4, "w": 5, "h": 10 },
+    "fire.2": { "sheet": "fire.2", "frames": 4, "w": 8, "h": 12 },
+    "glint": { "sheet": "glint", "frames": 6, "w": 7, "h": 7 }
   },
   "roofs": {
     "#E69F00": { "roof": "orange" },
