@@ -8,6 +8,9 @@ import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop, stripBo
 // everything for now: `want` = the window (absolute DIP: the island + the BIGGEST panel, spec §2), island, the CHOSEN
 // panel and the biggest one (panelMax: the grips size against it) relative to it, vertical = the work area's orientation
 // (landscape panels get side grips), `r` = reconcile's answer (setPlace writes to r.key). need = the renderer's minW/minH
+// the renderer's need until it reports one (logical px): about the cut island of a 9-house town (village.js ladder)
+export const NEED0 = { minW: 384, minH: 416 };
+
 export function geometry(layout, displays, primaryId, need, scale) {
   const r = reconcile(layout, displays, primaryId), d = r.display;
   // the isla mini (layout.collapsed, Task 26c): the strip alone, at the island's dock edge (placement.stripBox); the

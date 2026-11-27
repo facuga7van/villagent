@@ -7,7 +7,7 @@ import { load, save, pushRecent, newId, setPlace, freeSite, freePlot } from './s
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
-import { createOverlay, geometry, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays } from './overlay.js';
+import { createOverlay, geometry, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays, NEED0 } from './overlay.js';
 import { reconcile, defaultPlace, key as keyOf } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
@@ -80,7 +80,7 @@ const spawned = new Map(); // id -> { nonce, resumed, started }: the live spawn 
 let win = null, ov = null, hook = null, pending = 0, saveTimer = null, closing = false, lang = 'es';
 // the overlay's geometry (Task 23a): the renderer's need (its layout's minWidth/minHeight, logical px; a constant until
 // the first report), the fake displays (AUTO only), the last geometry sent
-let need = { minW: 360, minH: 176 }, fake = null, geo = null, lastG = null, screenTimer = null;
+let need = { ...NEED0 }, fake = null, geo = null, lastG = null, screenTimer = null;
 // the renderer's panel (Task 26a), cached: main can't ask it. Tasks 23b and 28a read it
 let panelState = { open: false, active: null, focused: false };
 // another app fullscreen on the island's monitor (Task 29). AUTO never probes the real screen (a real fullscreen app on
