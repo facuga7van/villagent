@@ -11,7 +11,7 @@ import { silhouette } from '../src/shared/village/island.js';
 import { inside as onIsland } from '../src/shared/village/island.js';
 import { hit, boxAt, BUBBLE, BODY, FEET, BENCH } from '../src/shared/village/geom.js';
 import { measure as m } from './village/measure.js';
-import { FACU } from './village/village.js';
+import { FACU, BOX, windowLayout } from './village/village.js';
 
 const measure = { ...m, catalog: JSON.parse(fs.readFileSync(new URL('../assets/stamps.json', import.meta.url), 'utf8')) };
 const env = { frozen: false, hairs: 6, skins: 3, tool: () => ({ dx: 10 }) };
@@ -21,8 +21,10 @@ const list = [['t1', 'g1'], ['t2', 'g1'], ['t3', 'g1'], ['t4', 'g1'], ['t5', 'g1
 const counts = { g1: 5, g2: 1, g3: 2, g4: 1 };
 const st = (o, rest = 'idle') => Object.fromEntries(list.map((x) => [x.id, { state: o[x.id] ?? rest }]));
 
-function setup(w = 360, h = 251) {
-  const L = layout(groups, counts, w, h, 7, measure), W = B.world();
+// the town fitted to a w x h box at 2x (the old generator's sizes: a small box crops or pans the same town)
+const at = (w, h) => ({ ...BOX, boxW: 2 * w, boxH: 2 * h });
+function setup(w, h) {
+  const L = windowLayout(groups, counts, w ? at(w, h) : BOX), W = B.world();
   B.useLayout(W, L);
   return { W, L };
 }
@@ -73,25 +75,20 @@ test('a stopped villager walks to its own spot (its order in the group); two nev
   B.sync(W, list, st({ t1: 'working', t2: 'attn', t3: 'listo', t5: 'error', t7: 'working', t8: 'attn' }), 1, env);
   run(W, 1, 30);
   const mine = { t1: ['g1', 0], t2: ['g1', 1], t3: ['g1', 2], t5: ['g1', 4], t7: ['g3', 0], t8: ['g3', 1] };
-  // a spot no walk reaches (Facu's at 360x251: 4 of g1 and 1 of g3, in gaps the grid's margin closes) is lost: a free place instead
-  let lost = 0;
+  // the town makes every spot reachable (invariants.js reach): each one stands on its own
   for (const [id, [g, k]] of Object.entries(mine)) {
     const v = W.V.get(id), s = L.walkAreas[g].spots[k];
-    if (v.x === s.x && v.y === s.y) continue;
-    lost++;
-    assert.equal(nav.route(W.g, v, s), null, `${id} off spot ${k} of ${g}, which it could reach`);
-    assert.ok(!v.path && contains(L.walkAreas[g].rects, v), `${id} settled in its region`);
+    assert.deepEqual([v.x, v.y], [s.x, s.y], `${id} off its spot ${k} of ${g}`);
   }
-  assert.ok(lost <= 2, `${lost} spots lost`);   // t5 (field and pen) and t8 (a 12 px gap between a trunk and a stump)
   const at = [...W.V.values()].filter((v) => v.st !== 'idle').map((v) => `${v.x},${v.y}`);
   assert.equal(new Set(at).size, at.length);
 });
 
-test("no spot left for a villager (a shallow island): it settles where its bubble clears every name and villager", () => {
-  const { W, L } = setup(360, 176);
+test("no spot left for a villager (a layout whose group lost spots): it settles where its bubble clears every name and villager", () => {
+  // the town gives every terminal its plot's spot: the case comes from a layout with fewer spots than villagers
+  const L0 = windowLayout(groups, counts), L = { ...L0, walkAreas: { ...L0.walkAreas, g1: { ...L0.walkAreas.g1, spots: L0.walkAreas.g1.spots.slice(0, 2) } } }, W = B.world();
+  B.useLayout(W, L);
   B.sync(W, list, st({}), 0, env);
-  const n = L.walkAreas.g1.spots.length;
-  assert.ok(n < 5, `the shallow lot has ${n} spots for 5`);
   B.sync(W, list, st({ t1: 'attn', t2: 'attn', t3: 'attn', t4: 'attn', t5: 'attn' }), 1, env);
   run(W, 1, 40);
   const vs = ['t1', 't2', 't3', 't4', 't5'].map((id) => W.V.get(id));
@@ -154,7 +151,7 @@ test('360 -> 640: nobody jumps in that frame, and each walks to the same point o
   const before = new Map([...W.V.values()].map((v) => [v.id, { x: v.x, y: v.y }]));
   const core = (L, g) => L.lots.find((l) => l.group === g).core;
   const local = new Map([...W.V.values()].map((v) => [v.id, { x: v.x - core(a.L, v.gid).x, y: v.y - core(a.L, v.gid).y }]));
-  const L2 = layout(groups, counts, 640, 251, 7, measure);
+  const L2 = windowLayout(groups, counts, at(640, 251));
   B.relocate(W, a.L, L2, env);
   let stayed = 0;
   const moved = new Set();
@@ -183,7 +180,7 @@ test('relocate: one left outside the new island is moved at once into its region
   B.sync(W, list, st({}), 0, env);
   const v = W.V.get('t1');
   Object.assign(v, { x: 5000, y: 5000, tx: 5000, ty: 5000, walking: false });
-  const L2 = layout(groups, counts, 360, 251, 7, measure);
+  const L2 = windowLayout(groups, counts, at(360, 251));
   B.relocate(W, a.L, L2, env);
   assert.ok(contains(L2.walkAreas.g1.rects, v) && onIsland(L2.island, { x: v.x, y: v.y, w: 1, h: 1 }), 'moved into its region');
   B.relocate(W, L2, a.L, { ...env, frozen: true });

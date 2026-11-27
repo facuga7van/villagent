@@ -7,9 +7,8 @@
 // The desktop overlay (overlay spec §3, §5): the scene is an island. Its box is #scene, placed by layout.js at main's
 // geometry.island; nothing outside what the layout paints is drawn (transparent), and a 1-bit mask of the baked
 // ground tells click-through where the island is.
-import { layout as village, minHeight, minWidth } from '../../shared/village.js';
+import { prepare, ladder, place } from '../../shared/village.js';
 import STAMPS from '../../../assets/stamps.json' with { type: 'json' };
-import { pickScale } from '../../shared/scale.js';
 import * as mask from '../../shared/mask.js';
 import * as B from '../../shared/villagers.js';
 import { markTitle } from '../glyphs.js';
@@ -28,7 +27,7 @@ const bx = buf.getContext('2d');
 const tip = document.getElementById('scene-tip');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
-let M, A, art = null, measure = null, MIN_H = 118;
+let M, A, art = null, measure = null, T = null, F = null, townSig = '';   // the town (once per groups and terminals), its fit
 let W = 0, H = 0, S = 2, dpr = 1, cssW = 0, cssH = 0, watchedDpr = 0, scrollX = 0, scrollW = 0, tiny = false;
 // three layers (generator spec §10): back = the ground and the objects whose foot is above every walk region, baked;
 // middle = villagers and every other object (animated ones included), y-sorted per frame; front = the labels, baked
@@ -49,7 +48,6 @@ export async function init({ model, onChange, actions }) {
   art = await sprites.load({ missing: M().art === 'missing' });
   // text = a label plate's width (the name + its color chip and ends, plate() below); catalog = the generator's stamps
   measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) + 16, roof: (c) => art.roof(c), catalog: STAMPS };
-  MIN_H = minHeight(measure);
   reportNeed();
   new ResizeObserver(resize).observe(wrap);
   window.api.on('hidden', () => { minimized = true; stop(); });
@@ -89,7 +87,8 @@ function resize() {
 }
 // the scale, the canvas and the layout for a scene of cssW x cssH at dpr. false = too short: strip only
 function fit(cw, ch, d) {
-  const p = pickScale({ boxW: cw, boxH: ch, scaleFactor: d, figureH: art.figureH, size: M().ui.villagerSize, need: need() });
+  prepareTown();
+  const p = F = T ? ladder({ boxW: cw, boxH: ch, scaleFactor: d, figureH: art.figureH, size: M().ui.villagerSize }, T) : { S: 2, w: Math.floor(cw * d / 2), h: Math.floor(ch * d / 2) };
   tiny = p.S === 0;
   wrap.classList.toggle('tiny', tiny);
   if (tiny) { stop(); tip.hidden = true; return false; }
@@ -113,15 +112,20 @@ export function reflow() {
   else { align(); wake(); }
 }
 
+// the town, generated again only when its groups or terminals change (organic town spec §7: the box only re-runs the ladder)
+function prepareTown() {
+  const { groups, list } = M(), gs = [...groups].sort((a, b) => a.order - b.order);
+  const sig = JSON.stringify([gs.map((g) => [g.id, g.name, g.color, g.building, g.site]), list.map((x) => [x.id, x.group, x.plot])]);
+  if (sig === townSig) return;
+  townSig = sig;
+  T = gs.length ? prepare(gs, list, 7, measure) : null;
+}
 function layout() {
   if (!art || !W) return;
-  const { groups, list } = M();
-  const gs = [...groups].sort((a, b) => a.order - b.order);
-  const counts = {};
-  for (const t of list) counts[t.group] = (counts[t.group] ?? 0) + 1;
-  // full: the island fills a normal window (spec §6): the generator lays the mainland, grass under the whole window
-  const prev = L;
-  L = gs.length ? village(gs, counts, W, H, 7, measure, { full: full() }) : EMPTY(W);
+  prepareTown();
+  // full: grass under the whole window (spec §6). pan: the active terminal's neighborhood in the middle (Task 68 follows it)
+  const prev = L, focus = M().terminals?.find((t) => t.id === M().active)?.group;
+  L = T ? place(T, { ...F, w: W, h: H }, { focus, full: full(), measure }) : EMPTY(W);
   scrollW = L.width;
   scrollX = Math.min(scrollX, Math.max(0, scrollW - W));
   colorOf = new Map(gs.map((g) => [g.id, g.color]));
@@ -154,8 +158,8 @@ function sync() {
   if (!art || !M) return;
   reportNeed(); // before the W check: a scene too short to draw must still ask for room
   const { list, states, groups } = M();
-  const sig = JSON.stringify([groups.map((g) => [g.id, g.name, g.color, g.order]), list.map((x) => x.group), full()]);
-  if (sig !== layoutSig && W) { layoutSig = sig; layout(); }
+  const sig = JSON.stringify([groups.map((g) => [g.id, g.name, g.color, g.order, g.site]), list.map((x) => [x.group, x.plot]), full()]);
+  if (sig !== layoutSig && W) { layoutSig = sig; if (!fit(cssW, cssH, dpr)) return; }
   if (!W) return;
   B.sync(world, list, states, now(), env());
   const fresh = [...world.V.values()].filter((v) => !warmed.has(v.id));
@@ -168,10 +172,11 @@ function sync() {
 
 // main sizes the window from this (Task 23a), deduped: the generator's real minimums for these groups and counts
 let needSent = '';
+// the island cut to one cell of meadow (the ladder's 2nd step): main grows the box to it at the floor scale (3rd step)
 function need() {
-  const { groups, list } = M(), counts = {};
-  for (const t of list) counts[t.group] = (counts[t.group] ?? 0) + 1;
-  return { minW: Math.max(minWidth(groups, counts), 8 + 16), minH: MIN_H };
+  prepareTown();
+  const n = T ? T.cut().need : { w: 64, h: 64 };
+  return { minW: n.w, minH: n.h };
 }
 const full = () => !!M().geometry?.full;
 function reportNeed() {
@@ -460,4 +465,4 @@ export function sceneAt(cw, ch, d) {
   } finally { snapping = false; }
 }
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking }));
-export const info = () => ({ W, H, S, dpr, tiny, minH: MIN_H, scrollW, villagers: world.V.size, running: !!(raf || timer) });
+export const info = () => ({ W, H, S, dpr, tiny, need: T?.need ?? null, minH: T ? T.cut().need.h : 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer) });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hit, touch, grow, move, bucket, BUBBLE, BODY, boxAt, rngFor, shuffled, discHits } from '../../src/shared/village/geom.js';
+import { hit, touch, grow, move, BUBBLE, BODY, boxAt, rngFor, shuffled, discHits } from '../../src/shared/village/geom.js';
 
 test('hit is false on a shared edge, touch is true', () => {
   const a = { x: 0, y: 0, w: 16, h: 16 }, b = { x: 16, y: 0, w: 16, h: 16 };
@@ -8,10 +8,6 @@ test('hit is false on a shared edge, touch is true', () => {
   assert.equal(hit(a, move(b, -1, 0)), true);
   assert.equal(touch(a, move(b, 1, 0)), false);
   assert.deepEqual(grow(a, 2), { x: -2, y: -2, w: 20, h: 20 });
-});
-
-test('size buckets are 16 px steps', () => {
-  assert.equal(bucket(367), 352); assert.equal(bucket(368), 368); assert.equal(bucket(176), 176); assert.equal(bucket(175), 160);
 });
 
 test('rngFor: one repeatable stream per slot', () => {

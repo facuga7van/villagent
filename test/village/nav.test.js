@@ -18,7 +18,7 @@ test('grid: footprints, fences, trunks, soil, the well, a notch and off the hull
   assert.equal(g.cost.length, g.cols * g.rows);
   assert.equal(at(g, ...mid(fp((o) => o.kind === 'building'))), 0, 'building');
   assert.equal(at(g, ...mid(fp((o) => o.name === 'fence.run'))), 0, 'fence run');
-  assert.equal(at(g, ...mid(fp((o) => o.kind === 'tree'))), 0, 'trunk');
+  assert.equal(at(g, ...mid(fp((o) => o.kind === 'tree' || o.kind === 'forest'))), 0, 'trunk');
   assert.equal(at(g, ...mid(fp((o) => /^prop\.well/.test(o.name)))), 0, 'well');
   const s = L.decals.find((d) => d.name.startsWith('decal.soil'));
   assert.equal(at(g, s.x + 8, s.y + 6), 0, 'soil');
@@ -27,7 +27,7 @@ test('grid: footprints, fences, trunks, soil, the well, a notch and off the hull
   assert.equal(at(g, sil.x0 + 16 * n + 8, sil.yb - 8), 0, 'notch');
   assert.equal(cellAt(g, sil.x0 - 20, sil.yb - 40), -1, 'off the grid');
   assert.equal(at(g, sil.x0 + 2, sil.yb - 40), 0, 'the edge, inside the grid');
-  const st = L.paths.find((p) => p.id === 'street');
+  const st = L.paths.find((p) => p.id === 'street.W');
   assert.equal(at(g, st.x + 30, st.y + 8), 1, 'street');
   // blockers grow by FEET: a cell FEET - 1 px off a bench is blocked, one FEET + CELL px off is not
   const b = flat(160, 160, { objects: [box(80, 80, 16, 8)] }), h = grid(b);
@@ -57,7 +57,7 @@ test('grid: opts.body keeps a whole box on the island (a head never hangs over t
 });
 
 test('reachable: the inside of a pen is not reachable from outside it, unless the gate is open for it', () => {
-  const st = facu.paths.find((p) => p.id === 'street'), from = { x: st.x + 30, y: st.y + 8 };
+  const st = facu.paths.find((p) => p.id === 'street.W'), from = { x: st.x + 30, y: st.y + 8 };
   for (const p of facu.pens) {
     const inner = { x: p.inner.x + (p.inner.w >> 1), y: p.inner.y + (p.inner.h >> 1) };
     const g = grid(facu), R = reachable(g, from);
@@ -151,7 +151,7 @@ test('withBlockers: a copy with the dynamic layer, the base grid untouched', () 
 // ponytail: re-point it at Task 67's golden when it lands
 test('cost: route across Facu\'s village under 2 ms on average over 200 random pairs', () => {
   for (const [w, h] of [[360, 326], [1024, 640]]) {
-    const L = village(FACU.groups, FACU.counts, w, h, 7), g = grid(L), st = L.paths.find((p) => p.id === 'street');
+    const L = village(FACU.groups, FACU.counts, w, h, 7), g = grid(L), st = L.paths.find((p) => p.id === 'street.W');
     const R = reachable(g, { x: st.x + 30, y: st.y + 8 }), cells = [...R.keys()].filter((i) => R[i]), rng = rngFor(7, 'bench', w);
     const pairs = Array.from({ length: 200 }, () => [center(g, cells[Math.floor(rng() * cells.length)]), center(g, cells[Math.floor(rng() * cells.length)])]);
     for (const [a, b] of pairs.slice(0, 20)) route(g, a, b);   // warm up the JIT

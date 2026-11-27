@@ -1,6 +1,7 @@
 // Stamps (spec §4): the hand-drawn neighborhoods. Lot-local coordinates: x from the lot's left edge, y from the street's
-// top edge (the street is y 0..16; negative = the back). A stamp is written for the deep profile; expand() derives the
-// shallow one. Pure: the catalog comes in as JSON, sizes and the roof kit through `measure`.
+// top edge (the street is y 0..16; negative = the back). The organic town reads the catalog for its types (each type's
+// lead stamp: its hall, its pen, its yard's props); expand() and validate() keep every stamp legal on its own. Pure: the
+// catalog comes in as JSON, sizes and the roof kit through `measure`.
 //
 // stamp: { id, type, role?, level, needs?, w, back, front,      back / front: px behind y = 0 / in front of y = 16
 //   buildings: [{ name: 'bld.<recipe>.{roof}', x, y, main?, wall?, cross?, chimney?, smoke?, door: { side: 'front' | 'back', x, color?: 'kit' } }],
@@ -10,7 +11,7 @@
 //   parts:  [{ name, x, y, lift?, on?: building index, smoke?, only? }],     x = center, y = foot (like every sprite)
 //   crops:  [{ x, y, w, kinds: [one per row], stage?, soil?, only? }],     columns every 11 px (odd rows +3), rows every 12
 //   spots:  [{ x, y, side, kind, only? }], sleep: [{ x, y, facing, on?, only? }] }   expanded, a sleep spot with `on` keeps `of`: its building's id
-// `on` = moves with that building; `only: 'deep' | 'shallow'` = that profile alone (the shallow mockup's own spots).
+// `on` = moves with that building; `only: 'shallow'` = a piece of the old shallow profile, left out.
 // chimney: true (part.chimney1) or a part.chimneyN name: the part goes over chimneyCol's column (spec §8 rule 9), on the
 // roof row above the wall; a hand-written part.chimney is rejected by validate().
 // A mill is `bld.mill.{roof}` + a `mill.blades` part on it at the foot + 3 (hub 10 px under the roof top), and the stamp
@@ -23,8 +24,6 @@ import { PALETTE } from '../palette.js';
 import { chimneyCol, wallCol, colX } from './sizes.js';
 
 const STREET = 16;
-// the shallow profile (spec §5.2): 144 px of grass = 82 behind the street + the street + a 46 px front
-export const SHALLOW = { back: 82, front: 46, main: -14, other: -18, pen: 24 };
 
 const freeze = (o) => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.values(o).forEach(freeze); Object.freeze(o); } return o; };
 export const load = (json) => freeze((json.stamps ?? []).map((s) => ({ level: 1, buildings: [], paths: [], pens: [], parts: [], crops: [], spots: [], sleep: [], ...s })));
@@ -35,7 +34,6 @@ function box(w, back, front) {
   return silhouette(Math.ceil(w / 16), rows, 0, { full: true, x0: 0, yb: 16 * rows - back });
 }
 
-const spriteOf = (o, measure) => { const s = measure.size(o.name); return { x: o.x - (s.w >> 1), y: o.y - s.foot, w: s.w, h: s.h }; };
 
 // a flat house's chimney column (sizes.js chimneyCol, from its door's column); null: no wall, or no plain column
 function hearth(b, measure) {
@@ -90,8 +88,6 @@ function crops(c, measure, rows) {
   return out;
 }
 
-const EMPTY = () => ({ objects: [], paths: [], pens: [], spots: [], sleep: [], decals: [] });
-const merge = (a, b) => { const o = EMPTY(); for (const k in o) o[k] = [...a[k], ...(b[k] ?? [])]; return o; };
 
 // the stamp's pieces as the layout `check` reads, on its box island; feet must stand on free ground (Task 45's region rule)
 function layoutOf(e, sil) {
@@ -116,8 +112,8 @@ function violations(e, sil, measure) {
 }
 
 // the layout of a stamp alone on its box island, as check() and lint() read it (the soil decals included)
-export function stampLayout(stamp, measure, color, profile) {
-  const e = expand(stamp, measure, color, profile);
+export function stampLayout(stamp, measure, color) {
+  const e = expand(stamp, measure, color);
   return { ...layoutOf(e, e.island), decals: e.decals };
 }
 
@@ -129,54 +125,20 @@ export function fallback(stamp) {
     parts: stamp.parts.filter((q) => q.name !== 'mill.blades') };
 }
 
-// expand(stamp, measure, color, profile) -> { profile, w, back, front, island, objects, paths, pens, spots, sleep, decals }
-export function expand(stamp, measure, color, profile = 'deep') {
+// expand(stamp, measure, color) -> { w, back, front, island, objects, paths, pens, spots, sleep, decals }: the stamp as
+// written (its pieces marked `only: 'shallow'` belong to the old shallow profile and are left out)
+export function expand(stamp, measure, color) {
   stamp = hearths(stamp, measure);
-  const deep = profile === 'deep', back = deep ? stamp.back : SHALLOW.back, front = deep ? stamp.front : SHALLOW.front;
-  const sil = box(stamp.w, back, front), has = (o) => !o.only || o.only === profile;
+  const { back, front } = stamp, sil = box(stamp.w, back, front), has = (o) => !o.only || o.only === 'deep';
   const bare = (o) => { const { only, on, ...r } = o; return r; };
-  const head = { profile, w: stamp.w, back, front, island: sil };
+  const head = { w: stamp.w, back, front, island: sil };
 
-  if (deep) {   // as written: validate() says whether it is legal
-    const B = stamp.buildings.map((b, i) => building(b, i, measure, color)), P = stamp.pens.map((p, i) => stampPen(p, i, measure));
-    const C = stamp.crops.filter(has).flatMap((c) => crops(c, measure, c.kinds.length));
-    return { ...head,
-      objects: [...B, ...stamp.parts.filter(has).map((q) => part(q, B, 0, 0, measure)), ...P.flatMap((p) => p.objects), ...C.flatMap((c) => c.objects)],
-      paths: stamp.paths.map((p, i) => path(p, `p${i}`, sil)), pens: P.map((p) => p.pen),
-      spots: stamp.spots.filter(has).map(bare), sleep: stamp.sleep.filter(has).map((s) => ({ ...bare(s), ...(s.on !== undefined && { of: `b${s.on}` }) })), decals: C.flatMap((c) => c.decals) };
-  }
-
-  // shallow: every building to the back row, pens to the front at 2 rows, then each piece only if it keeps the stamp legal.
-  // 82 px behind the street hold neither mill blades (the fallback) nor a 3-row roof (72 px tall: it loses a roof row)
-  stamp = fallback(stamp);
-  let e = EMPTY();
-  const take = (unit) => { const t = merge(e, unit); if (violations(t, sil, measure).length) return false; e = t; return true; };
-  const mainB = stamp.buildings.find((b) => b.main), sprites = [];
-  const order = stamp.buildings.map((b, i) => i).sort((a, b) => !!stamp.buildings[b].main - !!stamp.buildings[a].main);
-  for (const i of order) {
-    const b = stamp.buildings[i], y = b.main ? SHALLOW.main : SHALLOW.other, dir = mainB && b.x < mainB.x ? -1 : 1;
-    // a house seen from behind turns around: in the back row its door faces the street
-    const turned = { ...b, y, name: b.name.replace(/^bld\.hut\./, 'bld.hut-door.').replace(/^(bld\.flat-\d)x3\./, '$1x2.'), door: { ...b.door, side: 'front' } };
-    for (let k = 0; k <= 8; k++) {   // up to 8 slides of 4 px away from the main building, then it is dropped
-      const x = b.x + 4 * k * dir, o = building({ ...turned, x, door: { ...turned.door, x: b.door.x + x - b.x } }, i, measure, color);
-      const r = spriteOf(o, measure);
-      if (sprites.some((s) => hit(s, r))) continue;
-      const unit = { objects: [o, ...stamp.parts.filter((q) => q.on === i && has(q)).map((q) => part(q, [], x - b.x, y - b.y, measure, o))],
-        paths: [{ id: `p.b${i}`, x: o.door.x - 8, y, w: 16, h: -y, far: 'top', end: { kind: 'door', ref: o.id } }],
-        sleep: stamp.sleep.filter((s) => s.on === i && has(s)).map((s) => ({ ...bare(s), x: s.x + x - b.x, y: s.y + y - b.y, of: o.id })) };
-      if (take(unit)) { sprites.push(r); break; }
-    }
-  }
-  stamp.pens.forEach((p, i) => {
-    const q = stampPen({ ...p, animals: p.shallowAnimals ?? p.animals, y: SHALLOW.pen, rows: 2, gate: { side: 'top', col: p.gate.col } }, i, measure);
-    take({ objects: q.objects, pens: [q.pen], paths: [{ id: `p.pen${i}`, x: q.pen.gate.x, y: STREET, w: 16, h: SHALLOW.pen - STREET + 8, far: 'bottom', end: { kind: 'gate', ref: q.pen.id } }] });
-  });
-  stamp.paths.forEach((p, i) => { if (p.end.kind === 'edge') take({ paths: [path(p, `p${i}`, sil)] }); });   // door and link paths were remade above
-  for (const q of stamp.parts) if (q.on === undefined && has(q)) take({ objects: [part(q, [], 0, 0, measure)] });
-  for (const c of stamp.crops) if (has(c)) for (const u of crops(c, measure, Math.min(2, c.kinds.length))) take(u);
-  for (const s of stamp.spots) if (has(s)) take({ spots: [bare(s)] });
-  for (const s of stamp.sleep) if (s.on === undefined && has(s)) take({ sleep: [bare(s)] });
-  return { ...head, ...e };
+  const B = stamp.buildings.map((b, i) => building(b, i, measure, color)), P = stamp.pens.map((p, i) => stampPen(p, i, measure));
+  const C = stamp.crops.filter(has).flatMap((c) => crops(c, measure, c.kinds.length));
+  return { ...head,
+    objects: [...B, ...stamp.parts.filter(has).map((q) => part(q, B, 0, 0, measure)), ...P.flatMap((p) => p.objects), ...C.flatMap((c) => c.objects)],
+    paths: stamp.paths.map((p, i) => path(p, `p${i}`, sil)), pens: P.map((p) => p.pen),
+    spots: stamp.spots.filter(has).map(bare), sleep: stamp.sleep.filter(has).map((s) => ({ ...bare(s), ...(s.on !== undefined && { of: `b${s.on}` }) })), decals: C.flatMap((c) => c.decals) };
 }
 
 // a part: on a building it is drawn just after it (and counts as the building for its door), moved with it
@@ -185,15 +147,12 @@ function part(q, B, dx, dy, measure, owner = B[q.on]) {
   return place(name, x + dx, y + dy, measure, { ...rest, ...(owner && { grp: owner.id, z: owner.y + 0.5 }) });
 }
 
-// check() of the stamp alone on a flat island of its own box, in both profiles -> [{ profile, rule, msg, … }]
+// check() of the stamp alone on a flat island of its own box -> [{ profile: 'deep', rule, msg, … }]
 // (plus the chimneys written by hand, or asked of a house with no plain wall column)
 export const validate = (stamp, measure) => [
   ...stamp.parts.filter((q) => q.name.startsWith('part.chimney')).map((q) => ({ profile: 'deep', rule: 'chimneys', msg: `hand-written ${q.name} at x ${q.x}: say "chimney": true on its building` })),
   ...stamp.buildings.filter((b) => b.chimney && hearth(b, measure) === null).map((b) => ({ profile: 'deep', rule: 'chimneys', msg: `${b.name} at x ${b.x} asks for a chimney but has no plain wall column ('${b.wall ?? ''}')` })),
-  ...['deep', 'shallow'].flatMap((profile) => {
-    const e = expand(stamp, measure, PALETTE[0], profile);
-    return violations(e, e.island, measure).map((v) => ({ profile, ...v }));
-  }),
+  ...(() => { const e = expand(stamp, measure, PALETTE[0]); return violations(e, e.island, measure).map((v) => ({ profile: 'deep', ...v })); })(),
 ];
 
 // an expanded stamp moved to its place in the village (origin dx, street top dy), every id and ref prefixed with the group

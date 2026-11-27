@@ -153,9 +153,10 @@ export function hull(rects, margin = 10, seed = null) {
   return flatten({ x0, yb, cols, rows, top, bottom, cliffRows: 2 }, rects);
 }
 
-// crop(sil, core, cells) -> the same island with its meadow cut down to `cells` around the built core (the fit ladder, spec §7)
+// crop(sil, core, cells) -> the same island with its meadow cut down to `cells` around the built core (the fit ladder, spec §7);
+// 0: no meadow at all, the island right around what is built
 export function crop(sil, core, cells) {
-  const h = hull(core, CELL * cells - 8), s = { ...sil, top: [...sil.top], bottom: [...sil.bottom] }, ytop = sil.yb - CELL * sil.rows;
+  const h = hull(core, Math.max(0, CELL * cells - 8)), s = { ...sil, top: [...sil.top], bottom: [...sil.bottom] }, ytop = sil.yb - CELL * sil.rows;
   for (let c = 0; c < sil.cols; c++) {
     const k = (sil.x0 + CELL * c - h.x0) / CELL;
     if (k < 0 || k >= h.cols) { s.top[c] = sil.rows; s.bottom[c] = 0; continue; }
@@ -164,7 +165,13 @@ export function crop(sil, core, cells) {
     if (s.top[c] + s.bottom[c] >= sil.rows) { s.top[c] = sil.rows; s.bottom[c] = 0; }
   }
   legalize(s.top); legalize(s.bottom);
-  return flatten(s, core);
+  const f = flatten(s, core), has = (c) => f.rows - f.top[c] - f.bottom[c] > 0;
+  // trimmed to its grass: the empty columns at the ends and the empty rows above and below go
+  let c0 = 0, c1 = f.cols - 1;
+  while (c0 < c1 && !has(c0)) c0++;
+  while (c1 > c0 && !has(c1)) c1--;
+  const keep = [...Array(c1 - c0 + 1).keys()].map((i) => i + c0), up = Math.min(...keep.map((c) => f.top[c])), down = Math.min(...keep.map((c) => f.bottom[c]));
+  return { ...f, x0: f.x0 + CELL * c0, cols: keep.length, rows: f.rows - up - down, yb: f.yb - CELL * down, top: keep.map((c) => f.top[c] - up), bottom: keep.map((c) => f.bottom[c] - down) };
 }
 
 // the tiles, back to front: the cliff rows (drawn behind the grass), then the grass column by column, top down

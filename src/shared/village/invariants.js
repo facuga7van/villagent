@@ -16,6 +16,7 @@
 import { hit, touch, grow, boxAt, BUBBLE, BODY, FEET } from './geom.js';
 import { inside } from './island.js';
 import { chimneyFault } from './sizes.js';
+import * as nav from './nav.js';
 
 const v = (rule, msg, a, b) => ({ rule, msg, a, b });
 const inRect = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
@@ -180,3 +181,31 @@ export function chimneys(L, measure) {
 export const check = (L, measure) => [
   ...footprints(L), ...doors(L, measure), ...network(L), ...fences(L), ...animals(L), ...edges(L, measure), ...labels(L), ...spots(L), ...chimneys(L, measure),
 ];
+
+// 10 (the town, Task 67): every spot and sleep spot is reachable on the walk grid villagers use (nav.grid with the whole
+// body on the island, soil and footprints blocked): its cell, or the nearest free one within 3 cells (villagers.js
+// freeCell: a spot stands 2 px off a footprint, which the grid's margin may close), is in the plaza's component. Not
+// part of check(): a stamp alone on its box island has no plaza
+export function reach(L) {
+  const g = nav.grid({ ground: L.ground, objects: L.objects, paths: L.paths, decals: L.decals ?? L.ground.decals ?? [] }, { body: BODY });
+  const free = (p) => {
+    let best = -1, bd = Infinity;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const i = nav.cellAt(g, p.x + dx * nav.CELL, p.y + dy * nav.CELL);
+      if (i < 0 || !g.cost[i]) continue;
+      const d = Math.hypot(dx, dy);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  };
+  const plaza = L.paths.find((p) => p.id === 'plaza');
+  if (!plaza) return [v('reach', 'no plaza')];
+  const c = free({ x: plaza.x + (plaza.w >> 1), y: plaza.y + (plaza.h >> 1) });
+  const R = c >= 0 ? nav.reachable(g, { x: g.x0 + nav.CELL * (c % g.cols) + 2, y: g.y0 + nav.CELL * Math.floor(c / g.cols) + 2 }) : new Uint8Array(g.cost.length);
+  const out = [];
+  for (const [what, s] of [...allSpots(L).map((s) => ['spot', s]), ...allSleep(L).map((s) => ['sleep spot', s])]) {
+    const i = free(s);
+    if (i < 0 || !R[i]) out.push(v('reach', `${what} (${s.x},${s.y}) not reachable from the plaza`));
+  }
+  return out;
+}

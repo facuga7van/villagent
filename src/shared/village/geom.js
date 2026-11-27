@@ -7,9 +7,6 @@ export const touch = (a, b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.
 export const grow = (r, n) => ({ x: r.x - n, y: r.y - n, w: r.w + 2 * n, h: r.h + 2 * n });
 export const move = (r, dx, dy) => ({ ...r, x: r.x + dx, y: r.y + dy });
 
-// the size the generator works with: 16 px steps, so dragging an edge never jitters (spec §5.9)
-export const BUCKET = 16;
-export const bucket = (n) => Math.floor(n / BUCKET) * BUCKET;
 
 // the one size of a marker bubble and of a standing villager, relative to the feet (x, y). Tasks 38, 45, 48 and 50 all use these
 export const BUBBLE = { dx: -9, dy: -47, w: 18, h: 26 };   // the '!' (the largest): 16x20 + its white rim + the tail

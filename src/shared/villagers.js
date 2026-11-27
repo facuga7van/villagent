@@ -36,6 +36,8 @@ export function homeDoor(lot) {
   if (!b) return { x: lot.core?.x ?? lot.x + (lot.w >> 1), y: lot.core?.y ?? 0 };
   return { x: b.door.x, y: b.door.side === 'front' ? b.y + 2 : b.door.apron.y + 8 };
 }
+// the door villager v goes in and out of: its own house (the town's lots carry one per terminal, in order), else its group's
+const homeOf = (w, v) => { const l = w.lots.get(v.gid); return l?.homes?.[v.k] ?? l?.home; };
 
 // the scene's layout (village.js: island, ground tiles with the soil) or the generator's (ground.island, decals)
 export const islandOf = (L) => L.island ?? L.ground.island;
@@ -346,7 +348,7 @@ export function transition(w, v, from, to, t, z, env) {
     // /exit and friends: walk into the house, then sleep by its door (spec §4.4)
     if (v.home === 'inside') return;   // still inside (it was coming out): it lies down from there
     stop(v);
-    if (lot && !env.frozen) go(w, v, lot.home, 'home');
+    if (lot && !env.frozen) go(w, v, homeOf(w, v), 'home');
     return;
   }
   if (to === 'working') v.propAt = t;
@@ -356,15 +358,15 @@ export function transition(w, v, from, to, t, z, env) {
     const was = v.home;
     stop(v);
     if (was === 'going') { v.home = null; if (to !== 'idle') settle(w, v, z, env); return; }   // not home yet: it turns round where it is
-    if (env.frozen) { const p = snap(w, v.gid, v.rng, lot?.home ?? v); Object.assign(v, { x: p.x, y: p.y, tx: p.x, ty: p.y, home: null }); return; }
-    Object.assign(v, { home: 'inside', insideUntil: t }, lot && { x: lot.home.x, y: lot.home.y });
+    if (env.frozen) { const p = snap(w, v.gid, v.rng, (lot && homeOf(w, v)) ?? v); Object.assign(v, { x: p.x, y: p.y, tx: p.x, ty: p.y, home: null }); return; }
+    Object.assign(v, { home: 'inside', insideUntil: t }, lot && { x: homeOf(w, v).x, y: homeOf(w, v).y });
     return;
   }
   if (to !== 'idle') { stop(v); settle(w, v, z, env); }
 }
 // out of the house when its spot is clear: a sleeper onto its sleep spot, a woken one out of its door
 function comeOut(w, v, t, z, env) {
-  const p = v.st === 'dormido' ? sleepAt(w, v) : w.lots.get(v.gid)?.home ?? v;
+  const p = v.st === 'dormido' ? sleepAt(w, v) : homeOf(w, v) ?? v;
   if (p && !clearAt(w, v, p)) { nudge(w, v, p); v.insideUntil = t + 0.5; return; }
   v.home = null; w.ev++;
   if (v.st === 'dormido') return;

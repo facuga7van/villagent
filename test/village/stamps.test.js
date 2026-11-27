@@ -9,7 +9,7 @@ import { measure } from './measure.js';
 const catalog = load(JSON.parse(fs.readFileSync(new URL('../../assets/stamps.json', import.meta.url), 'utf8')));
 const each = (f) => { for (const s of catalog) f(s); };
 const hood = (f) => { for (const s of catalog) if (s.role !== 'neighbor') f(s); };   // neighbors have no type, no main building, no spots
-const PROFILES = ['deep', 'shallow'];
+const PROFILES = ['deep'];
 
 test('the catalog has the four mockup neighborhoods, frozen', () => {
   for (const id of ['granja.casona', 'deposito.galpon-adelante', 'forja.taller-y-casita', 'correo.casita-y-huerta']) assert.ok(catalog.some((s) => s.id === id), id);
@@ -32,7 +32,7 @@ test('every type has 3-4 stamps, one of them compact, plus its 44 px hut; no two
   }
 });
 
-test('every stamp validates with zero violations, in both profiles', () => {
+test('every stamp validates with zero violations', () => {
   each((s) => assert.deepEqual(validate(s, measure), [], s.id));
 });
 
@@ -81,7 +81,7 @@ test('w, back and front contain all its parts (deep)', () => {
   });
 });
 
-test('every name a stamp uses resolves in the manifest, for every group color and both profiles', () => {
+test('every name a stamp uses resolves in the manifest, for every group color', () => {
   each((s) => {
     for (const color of PALETTE) for (const profile of PROFILES) {
       const e = expand(s, measure, color, profile);
@@ -110,23 +110,6 @@ test('spots and sleepers stand on free ground: not in a pen, not on a footprint'
         assert.ok(!e.objects.some((o) => o.footprint && hit(pt(p), o.footprint)), `${s.id} ${profile}: (${p.x},${p.y}) on a footprint`);
       }
     }
-  });
-});
-
-test('shallow: the same neighborhood, every building in the back row at 14 (main) or 18', () => {
-  each((s) => {
-    const d = expand(s, measure, PALETTE[0], 'deep'), h = expand(s, measure, PALETTE[0], 'shallow');
-    const B = (e) => e.objects.filter((o) => o.kind === 'building');
-    assert.deepEqual(B(h).map((b) => b.id).sort(), B(d).map((b) => b.id).sort(), `${s.id}: same buildings`);
-    if (s.role !== 'neighbor') assert.equal(B(h).find((b) => b.main).name, B(d).find((b) => b.main).name.replace(/x3\./, 'x2.'), `${s.id}: same main building (a roof row lower)`);
-    for (const b of B(h)) {
-      assert.equal(b.y, b.main ? -14 : -18, `${s.id} ${b.id}`);
-      assert.equal(b.door.side, 'front', `${s.id} ${b.id}: a back-row house faces the street`);
-    }
-    assert.equal(h.pens.length, s.pens.length, `${s.id}: same pens`);
-    for (const p of h.pens) assert.equal(p.rect.h, 32, `${s.id}: 2-row pens`);
-    if (s.role !== 'neighbor') assert.ok(h.spots.length >= 1, `${s.id}: a workspot left in shallow`);
-    assert.equal(h.back, 82); assert.equal(h.front, 46);
   });
 });
 
@@ -192,20 +175,9 @@ test('molino: a mill declares needs.clear 96 and carries its blades; fallback() 
     assert.equal(f.buildings[i].name, 'bld.hut-door.{roof}', s.id);
     assert.ok(!f.parts.some((q) => q.name === 'mill.blades'), s.id);
     assert.deepEqual(validate(f, measure), [], `${s.id} fallback`);
-    // the shallow profile has no room for blades: it is the fallback
-    assert.ok(!expand(s, measure, PALETTE[0], 'shallow').objects.some((o) => o.kind === 'blades'), `${s.id} shallow`);
   }
   const plain = catalog.find((s) => !s.needs);
   assert.equal(fallback(plain), plain);
-});
-
-test('shallow: a 3-row flat house loses a roof row in the back row; deep keeps it', () => {
-  const s = catalog.find((x) => x.buildings.some((b) => /x3\./.test(b.name)));
-  assert.ok(s, 'a stamp with a 3-row house');
-  const i = s.buildings.findIndex((b) => /x3\./.test(b.name));
-  const at = (p) => expand(s, measure, PALETTE[0], p).objects.find((o) => o.id === `b${i}`);
-  assert.match(at('deep').name, /^bld\.flat-\dx3\./);
-  assert.match(at('shallow').name, /^bld\.flat-\dx2\./);
 });
 
 test('neighbors (spec §4): one-building stamps hut, hut-door, flat-1x2, flat-2x2, flat-1x3, each with its door path', () => {
@@ -221,9 +193,9 @@ test('neighbors (spec §4): one-building stamps hut, hut-door, flat-1x2, flat-2x
   }
 });
 
-test('an expanded sleep spot with `on` keeps its building id in `of` (deep and shallow): a dropped hut takes its sleepers', () => {
+test('an expanded sleep spot with `on` keeps its building id in `of`: a dropped hut takes its sleepers', () => {
   let seen = 0;
-  for (const s of catalog) for (const profile of ['deep', 'shallow']) {
+  for (const s of catalog) for (const profile of ['deep']) {
     const e = expand(s, measure, '#E69F00', profile), ids = new Set(e.objects.filter((o) => o.kind === 'building').map((o) => o.id));
     for (const z of e.sleep) if (z.of !== undefined) { seen++; assert.ok(ids.has(z.of), `${s.id} ${profile}: ${z.of}`); }
   }

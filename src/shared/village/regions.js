@@ -1,7 +1,7 @@
 // Walk regions and workspots (spec §5.5). A group's region is its lot's column of the island, 6 px in from the edge,
 // minus footprints (grown by 2), whole building sprites and pens, as a union of rectangles. A villager walks a straight
 // segment only when it stays inside (sampled every 4 px): no pathfinder. Pure.
-import { hit, grow, boxAt, rngFor, shuffled, BODY, BUBBLE, BENCH, FEET } from './geom.js';
+import { hit, grow, boxAt, BODY, BUBBLE, FEET } from './geom.js';
 import { inside } from './island.js';
 
 // a standing villager stays whole on the island: BODY (geom.js) is [x - 8, x + 9) x [y - 21, y + 13), so its feet keep
@@ -52,95 +52,11 @@ export function region(lot, sil, objects, pens, measure, keepOff = []) {
 
 export const contains = (rects, p) => rects.some((r) => inRect(r, p));
 
-// the x span a group's workspots are looked for in: its stamp, widened to 24 px per villager (centered); the margin
-// fillers treat it as the core, so the spots never depend on what the margins hold at this width
-export const spotSpan = (placed, count) => { const bw = Math.max(placed.e.w, 24 * (count + 1)), x = placed.x + ((placed.e.w - bw) >> 1); return [x, x + bw]; };
-
 // the straight walk from a to b stays inside, sampled every 4 px (both ends included)
 export function segmentInside(rects, a, b) {
   const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4));
   for (let k = 0; k <= n; k++) if (!contains(rects, { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n })) return false;
   return true;
-}
-
-// spots(lot, placed, region, labels, count, seed, world) -> count + 1 workspots [{ x, y, side, kind }].
-// placed = { group, x, y, e, a }: the stamp (e lot-local, a absolute) at its core; world = { sil, objects, paths, pens?, sleep,
-// spots: the other groups' spots so far }. The stamp's own spots come first, then seeded ones inside the stamp's box (so they
-// don't move when the island grows) farthest-first on y. Each stands in the region (so its feet are 2 px off every
-// footprint, the rule the stamps are validated with), keeps its body off aprons and doors,
-// its bench off footprints, aprons and paths, its bubble off labels and doors, all three on the island, clear of every
-// other spot and sleeper
-export function spots(lot, placed, region, labels, count, seed, world) {
-  const { e, a } = placed, [bx, bx1] = spotSpan(placed, count), bw = bx1 - bx, y0 = placed.y - e.back;
-  // only what is near the span can matter: a candidate's boxes reach 25 px past it
-  const near = (r) => r.x < bx1 + 30 && bx - 30 < r.x + r.w;
-  const F = world.objects.filter((o) => o.footprint && near(o.footprint)).map((o) => o.footprint);
-  const B = world.objects.filter((o) => o.kind === 'building' && o.door && near(o.door.apron));
-  const aprons = B.map((b) => b.door.apron), roads = world.paths.filter(near), marks = labels.filter(near);
-  const doors = B.map((b) => (b.door.side === 'front' ? [b.y, b.door.rect] : [-Infinity, b.door.apron]));   // what a villager standing lower would hide
-  const boxes = (s) => s.box ?? (s.box = { body: boxAt(BODY, s.x, s.y), bubble: boxAt(BUBBLE, s.x, s.y), bench: boxAt(BENCH[s.side], s.x, s.y) });
-  const sleepers = world.sleep.map((t) => boxAt(BODY, t.x, t.y)).filter(near);
-  const gateways = (world.pens ?? []).map((q) => q.front).filter(near);   // the cell outside a gate stays clear (lint F5)
-  const any = (rs, r) => rs.some((q) => hit(q, r));
-  // the region over the span as a bitmap: contains() for every candidate would scan all its rects
-  const gy0 = y0, gw = bw, gh = e.back + 16 + e.front, inReg = new Uint8Array(gw * gh);
-  for (const r of region) for (let y = Math.max(r.y, gy0); y < Math.min(r.y + r.h, gy0 + gh); y++) for (let x = Math.max(r.x, bx); x < Math.min(r.x + r.w, bx + gw); x++) inReg[(y - gy0) * gw + (x - bx)] = 1;
-  const inRegion = (p) => (p.x >= bx && p.x < bx + gw && p.y >= gy0 && p.y < gy0 + gh ? inReg[(p.y - gy0) * gw + (p.x - bx)] === 1 : contains(region, p));
-  const alone = (s) => {
-    if (!inRegion(s)) return false;
-    const { body, bubble, bench } = boxes(s);
-    for (const [y, r] of doors) if (s.y > y && (hit(r, body) || hit(r, bubble))) return false;
-    return !any(F, bench) && !any(gateways, boxAt(FEET, s.x, s.y)) && !any(aprons, body) && !any(aprons, bench) && !any(roads, bench) && !any(marks, bubble) && !any(marks, body) && !any(sleepers, bubble)
-      && inside(world.sil, body) && inside(world.sil, bubble) && inside(world.sil, bench);
-  };
-  const apart = (s, t) => { const p = boxes(s), q = boxes(t); return !hit(p.body, q.body) && !hit(p.bubble, q.body) && !hit(q.bubble, p.body) && !hit(p.bench, q.body) && !hit(q.bench, p.body) && !hit(p.bench, q.bench); };
-  // a spot whose bench doesn't fit on its side tries the other one: where it stands is what was designed
-  const sided = (s) => [{ ...s }, { ...s, side: s.side === 'left' ? 'right' : 'left' }].find(alone);
-  const others = (world.spots ?? []).filter((t) => t.x > bx - 60 && t.x < bx1 + 60).map((t) => ({ ...t })), mine = (s, chosen) => chosen.every((t) => apart(s, t));
-  const lead = [];
-  for (const s of a.spots.map(sided)) if (s && lead.length < count + 1 && mine(s, [...others, ...lead])) lead.push(s);
-  const greedy = (pool, start) => {
-    const chosen = [...start];
-    while (chosen.length < count + 1) {
-      let best = null, bd = -1;
-      for (const s of pool) {
-        if (chosen.includes(s) || !mine(s, chosen)) continue;
-        const d = chosen.length ? Math.min(...chosen.map((t) => Math.abs(t.y - s.y))) : Infinity;
-        if (d > bd) { bd = d; best = s; }
-      }
-      if (!best) break;
-      chosen.push(best);
-    }
-    return chosen;
-  };
-  // the candidates: a grid over the span (the stamp, widened to 24 px per villager), from its back to its front, in a seeded
-  // order; 4 px apart, then 2 px when that comes up short. Never depends on the lot, so the spots don't move when the
-  // island grows (the region clips them). Farthest-first can box itself in: when it comes up short it starts again from
-  // each of the first 16 candidates in turn
-  let chosen = lead;
-  for (const step of [4, 2]) {
-    const grid = [];
-    for (let x = bx; x < bx + bw; x += step) for (let y = y0; y < placed.y + 16 + e.front; y += step) grid.push({ x, y, side: (x - placed.x + y - placed.y) % 8 ? 'right' : 'left', kind: 'yard' });
-    // the first 400 good candidates in the seeded order are plenty, and keep the search quick
-    const pool = [];
-    for (const g of shuffled(grid, rngFor(seed, placed.group, 'spots', step))) { if (pool.length >= 400) break; const t = inRegion(g) && sided(g); if (t && mine(t, others)) pool.push(t); }
-    chosen = greedy(pool, lead);
-    for (const s of pool.slice(0, 16)) {
-      if (chosen.length >= count + 1) break;
-      if (!mine(s, lead)) continue;
-      const t = greedy(pool, [...lead, s]);
-      if (t.length > chosen.length) chosen = t;
-    }
-    if (chosen.length >= count + 1) break;
-  }
-  return chosen.map(({ x, y, side, kind }) => ({ x, y, side, kind }));
-}
-
-// where a sleeper of this building lies: beside its door (or, for a back door, beside the house), off the apron
-export function sleepSpots(b, measure) {
-  if (b.door.side === 'front') { const a = b.door.apron; return [{ x: a.x + a.w + 8, y: b.y + 4, facing: 'left' }, { x: a.x - 9, y: b.y + 4, facing: 'right' }]; }
-  const half = measure.size(b.name).w >> 1;
-  return [{ x: b.x + half + 9, y: b.y - 2, facing: 'left' }, { x: b.x - half - 9, y: b.y - 2, facing: 'right' }];
 }
 
 // ---- the organic town (spec §6): a neighborhood's region is the free ground of its territory, its own roads and the plaza
