@@ -51,18 +51,43 @@ test("ambienceOf: off is always day and summer; on, the clock's moment and the h
   assert.equal(ambienceOf(d, {}).moment, 'night', 'on by default');
 });
 
-test('manifest ambience: every moment map moves a color one step along an ENDESGA 32 ramp; day changes nothing; crowns stay in the palette', () => {
-  const M = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8'));
-  const RAMPS = [
-    ['#ffffff', '#c0cbdc', '#8b9bb4', '#5a6988', '#3a4466', '#262b44', '#181425'], ['#e8b796', '#e4a672', '#c28569', '#b86f50', '#733e39', '#3e2731', '#181425'],
-    ['#ead4aa', '#e4a672', '#d77643', '#be4a2f', '#733e39'], ['#fee761', '#feae34', '#f77622', '#be4a2f', '#733e39'], ['#f6757a', '#e43b44', '#a22633', '#3e2731'],
-    ['#ff0044', '#a22633'], ['#b55088', '#68386c', '#3e2731'], ['#2ce8f5', '#0099db', '#124e89', '#262b44'], ['#63c74d', '#3e8948', '#265c42', '#193c3e', '#181425']];
-  const step = new Set(RAMPS.flatMap((r) => r.slice(0, -1).map((c, i) => `${c}>${r[i + 1]}`))), pal = new Set(RAMPS.flat());
-  const A = M.ambience;
+test('manifest ambience: maps inside ENDESGA 32; day changes nothing; autumn turns the oaks', () => {
+  const M = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8')), A = M.ambience;
   assert.deepEqual(Object.keys(A.moments).sort(), [...MOMENTS].sort());
   assert.deepEqual(A.moments.day, {});
-  for (const m of MOMENTS) for (const [a, b] of Object.entries(A.moments[m])) assert.ok(step.has(`${a}>${b}`), `${m}: ${a} -> ${b}`);
-  assert.ok(Object.keys(A.moments.night).length >= Object.keys(A.moments.dusk).length);
-  for (const [s, v] of Object.entries(A.seasons)) for (const [a, b] of Object.entries(v.crowns ?? {})) assert.ok(pal.has(a) && pal.has(b), `${s}: ${a} -> ${b}`);
+  for (const m of MOMENTS) for (const [a, b] of Object.entries(A.moments[m])) assert.ok(EDG32.includes(a) && EDG32.includes(b), `${m}: ${a} -> ${b}`);
+  for (const [s, v] of Object.entries(A.seasons)) for (const [a, b] of Object.entries(v.crowns ?? {})) assert.ok(EDG32.includes(a) && EDG32.includes(b), `${s}: ${a} -> ${b}`);
   assert.deepEqual(A.seasons.autumn.crowns, { '#63c74d': '#f77622', '#3e8948': '#d77643', '#265c42': '#be4a2f' });
+});
+
+// the light of each moment, measured on the palette (relative luminance, chroma = max - min, warmth = red - blue)
+const EDG32 = ['#be4a2f', '#d77643', '#ead4aa', '#e4a672', '#b86f50', '#733e39', '#3e2731', '#a22633', '#e43b44', '#f77622', '#feae34', '#fee761', '#63c74d', '#3e8948', '#265c42', '#193c3e',
+  '#124e89', '#0099db', '#2ce8f5', '#ffffff', '#c0cbdc', '#8b9bb4', '#5a6988', '#3a4466', '#262b44', '#181425', '#ff0044', '#68386c', '#b55088', '#f6757a', '#e8b796', '#c28569'];
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2], chroma = (c) => Math.max(...c) - Math.min(...c), warmth = (c) => c[0] - c[2];
+const LIGHT = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8')).ambience.moments;
+const lit = (m, h) => rgb(LIGHT[m][h] ?? h);
+// the dirt of the paths, the walls and cliffs, and the orange roof kit
+const PATHS_ROOFS = ['#ead4aa', '#e8b796', '#e4a672', '#c28569', '#b86f50', '#733e39', '#feae34', '#f77622', '#d77643', '#be4a2f'];
+
+test('night is darker and cooler: never brighter, and a warm color (paths, roofs, cliffs) never more saturated nor warmer than by day', () => {
+  for (const h of EDG32) {
+    const d = rgb(h), n = lit('night', h);
+    assert.ok(lum(n) <= lum(d) + 1e-9, `${h}: brighter at night`);
+    if (warmth(d) > 0) assert.ok(chroma(n) <= chroma(d) + 1e-9 && warmth(n) <= warmth(d) + 1e-9, `${h} -> ${LIGHT.night[h]}: more saturated or warmer`);
+  }
+  for (const h of PATHS_ROOFS) assert.ok(lum(lit('night', h)) < lum(rgb(h)) && chroma(lit('night', h)) < chroma(rgb(h)), `${h}: not darker and greyer at night`);
+  // the only bright warm pixels at night are the lamps, the fire and the eyes (drawn raw): any warm color the night map
+  // leaves is far below a lit window
+  for (const h of EDG32) { const n = lit('night', h); if (warmth(n) > 0.05) assert.ok(lum(n) <= lum(rgb('#fee761')) - 0.25, `${h}: a bright warm pixel at night`); }
+});
+
+test('dusk is the warm one and night the cool one: clearly apart; morning a gentle step from day', () => {
+  const dist = (a, b) => EDG32.reduce((s, h) => { const p = lit(a, h), q = lit(b, h); return s + Math.abs(lum(p) - lum(q)) + Math.abs(warmth(p) - warmth(q)); }, 0) / EDG32.length;
+  const mean = (m, f) => EDG32.reduce((s, h) => s + f(lit(m, h)), 0) / EDG32.length;
+  assert.ok(dist('dusk', 'night') >= 0.25, `dusk-night ${dist('dusk', 'night')}`);
+  assert.ok(mean('dusk', warmth) > mean('day', warmth) && mean('night', warmth) < mean('day', warmth), 'dusk warmer, night cooler than day');
+  assert.ok(mean('night', lum) < mean('dusk', lum) && mean('dusk', lum) < mean('day', lum), 'darker toward night');
+  const m = dist('morning', 'day');
+  assert.ok(m >= 0.05 && m < dist('dusk', 'day'), `morning-day ${m}`);
 });
