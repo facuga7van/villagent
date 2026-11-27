@@ -189,7 +189,7 @@ export const check = (L, measure) => [
   ...footprints(L), ...doors(L, measure), ...network(L), ...fences(L), ...animals(L), ...edges(L, measure), ...labels(L), ...spots(L), ...chimneys(L, measure), ...landmass(L),
 ];
 
-// 10 (the town, Task 67): every spot and sleep spot is reachable on the walk grid villagers use (nav.grid with the whole
+// 10 (the town, Task 67): every spot, sleep spot and door (Task 69) is reachable on the walk grid villagers use (nav.grid with the whole
 // body on the island, soil and footprints blocked): its cell, or the nearest free one within 3 cells (villagers.js
 // freeCell: a spot stands 2 px off a footprint, which the grid's margin may close), is in the plaza's component. Not
 // part of check(): a stamp alone on its box island has no plaza
@@ -213,6 +213,14 @@ export function reach(L) {
   for (const [what, s] of [...allSpots(L).map((s) => ['spot', s]), ...allSleep(L).map((s) => ['sleep spot', s])]) {
     const i = free(s);
     if (i < 0 || !R[i]) out.push(v('reach', `${what} (${s.x},${s.y}) not reachable from the plaza`));
+  }
+  // Task 69: every door can be walked to (a villager goes in and out by it): some cell of its apron is reachable
+  for (const b of buildings(L)) {
+    const a = b.door?.apron;
+    if (!a) continue;
+    let ok = false;
+    for (let y = a.y; !ok && y < a.y + a.h; y += nav.CELL) for (let x = a.x; !ok && x < a.x + a.w; x += nav.CELL) { const i = nav.cellAt(g, x + 2, y + 2); ok = i >= 0 && !!R[i]; }
+    if (!ok) out.push(v('reach', `the door of ${key(b)} not reachable from the plaza`, key(b)));
   }
   return out;
 }

@@ -73,3 +73,15 @@ test('Task 52: a season changes only crops and flats; every season stays clean; 
   assert.ok(n(by.summer, 'crop') > 0 && n(by.summer, 'crop') === n(base, 'crop'));
   assert.ok(by.autumn.objects.some((o) => o.name.startsWith('crop.pumpkin')) && n(by.spring, 'flat') > n(by.summer, 'flat') && n(by.winter, 'flat') < n(by.summer, 'flat'));
 });
+
+// Task 69 (seen on the gate's debug run): the cut kept a crop whose soil it cut off the island (lint C1, a pumpkin on bare
+// grass, spring). A crop goes with its soil: the cut town is clean in every season, as the whole one
+test('the cut town is clean in every season: a crop never outlives its soil at the cut', () => {
+  const M = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8'));
+  const specs = [[[0, [0, 1]], [6, [0, 1, 2]], [7, [0, 1, 2]]], [[0, [0, 1, 2, 3, 4]], [1, [0]], [2, [0, 1]], [3, [0]]], [...Array(8).keys()].map((s) => [s, [0, 1, 2]])];
+  for (const season of Object.keys(M.ambience.seasons)) for (const spec of specs) for (const seed of [1, 7, 42]) {
+    const { groups, terminals } = input(spec);
+    const T = cropped(generate(groups, terminals, seed, measure, catalog, { season: M.ambience.seasons[season] }), measure, 0);
+    assert.deepEqual(faults(T), [], `${season} seed ${seed} ${JSON.stringify(spec)}`);
+  }
+});

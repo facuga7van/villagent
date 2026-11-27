@@ -18,6 +18,7 @@ import { hull, inside, cells, crop as cropIsland } from './island.js';
 import { townLabels, townRegion, townSpots } from './regions.js';
 import { townFill } from './fill.js';
 import { tiles } from './paths.js';
+import { reach } from './invariants.js';
 
 export const MEADOW = 10;   // the island's margin around what is built
 const CELL = 16;
@@ -103,11 +104,17 @@ export function generate(groups, terminals, seed, measure, catalog, env = {}) {
 
 // the same town on its island with the meadow cut down to `n` cells around what is built (the fit ladder's second step,
 // spec §7): what the cut leaves off the island goes (fill, a yard's prop), the regions are cut again
+// (Task 69) A crop goes with its soil (stamps.js crops(): the 16x12 decal under its foot), or it stands on bare grass
+// (lint C1). And a cut that leaves a spot, a sleep spot or a door out of walking reach from the plaza (reach(): a back
+// view's villager under its house, the lowest door, once the meadow they walk around by is gone) keeps a cell more (spec §7:
+// down to 1 cell around what is built), and if even that doesn't walk, it is no cut: the whole town
 export function cropped(G, measure, n = 0) {
   const sil = cropIsland(G.ground.island, G.core, n);
-  const on = (o) => (o.kind === 'forest' ? inside(sil, o.footprint) : inside(sil, sprite(o, measure)));
+  const soil = (o) => o.kind !== 'crop' || inside(sil, { x: o.x - 8, y: o.y - 9, w: 16, h: 12 });
+  const on = (o) => (o.kind === 'forest' ? inside(sil, o.footprint) : inside(sil, sprite(o, measure)) && soil(o));
   const decals = G.decals.filter((d) => inside(sil, { x: d.x, y: d.y, w: 16, h: 12 }));
   const L = walkRegions({ ...G, ground: { island: sil }, objects: G.objects.filter(on), decals }, measure);
   const bounds = boundsOf(sil, L.objects, L.labels, measure);
-  return { ...L, bounds, need: needOf(bounds), ground: { island: sil, tiles: [...cells(sil), ...tiles(L.paths)], decals } };
+  const C = { ...L, bounds, need: needOf(bounds), ground: { island: sil, tiles: [...cells(sil), ...tiles(L.paths)], decals } };
+  return !reach(C).length ? C : n < 1 ? cropped(G, measure, 1) : G;
 }

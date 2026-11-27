@@ -7,7 +7,7 @@ import { EDGE } from '../src/shared/village/generate.js';
 import { FACU, BOX, sceneMeasure as measure, terminalsOf } from './village/village.js';
 
 const groups = FACU.groups.map((g, i) => ({ ...g, site: i })), terminals = terminalsOf(FACU.groups, FACU.counts);
-const T = prepare(groups, terminals, 42, measure);   // a seed where the cut saves a row (on some it saves nothing)
+const T = prepare(groups, terminals, 22, measure);   // a seed where the cut saves a column's worth (on most it saves nothing: Task 69, a cut must still walk)
 const box = (w, h) => ({ ...BOX, boxW: w, boxH: h });
 
 test('ladder 1: the largest scale in the villager range where the whole island fits', () => {
@@ -17,7 +17,7 @@ test('ladder 1: the largest scale in the villager range where the whole island f
   assert.equal(ladder(box(T.need.w * 3, T.need.h * 3), T).S, 3);
 });
 
-test('ladder 2: else the island with no meadow around what is built, at a scale in range', () => {
+test('ladder 2: else the island with the least meadow around what is built that still walks, at a scale in range', () => {
   const cut = T.cut().need;
   assert.ok(cut.w < T.need.w || cut.h < T.need.h, `${JSON.stringify(cut)} vs ${JSON.stringify(T.need)}`);
   const f = ladder(box(2 * cut.w, 2 * cut.h), T);
@@ -52,7 +52,7 @@ test('place: what the town draws rests on the bottom of the box, centered; windo
   for (const [x, y] of all) assert.ok(x >= 0 && x < f.w && y >= 0 && y <= f.h, `${x},${y}`);
   const full = place(T, f, { measure, full: true });
   assert.equal(full.ground.filter((t) => t.name === 'island.grass').length >= Math.ceil(f.w / 16) * Math.ceil(f.h / 16), true);
-  assert.deepEqual(layout(groups, terminals, BOX, 42, measure).objects, L.objects);
+  assert.deepEqual(layout(groups, terminals, BOX, 22, measure).objects, L.objects);
 });
 
 test("Facu's 9 at the landscape Normal preset (864x877 DIP at 100 %): whole at 2x, crowns and all, no crop", () => {

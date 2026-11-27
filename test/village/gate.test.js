@@ -12,9 +12,9 @@ import assert from 'node:assert/strict';
 import { measure } from './measure.js';
 import { catalog, input } from './village.js';
 import { CASES } from '../../tools/village-golden.mjs';
-import { generate } from '../../src/shared/village/generate.js';
+import { generate, cropped } from '../../src/shared/village/generate.js';
 import { town } from '../../src/shared/village/town.js';
-import { check } from '../../src/shared/village/invariants.js';
+import { check, reach } from '../../src/shared/village/invariants.js';
 import { hit, boxAt, BUBBLE, BODY } from '../../src/shared/village/geom.js';
 import { wallCol } from '../../src/shared/village/sizes.js';
 import * as nav from '../../src/shared/village/nav.js';
@@ -44,10 +44,12 @@ test('rows: no run of more than 4 houses along one side of a street without a st
   });
 });
 
-test('doors: every door is on the path network and its apron is reachable on foot from the plaza', () => {
+test('doors: every door is on the path network and its apron is reachable on foot from the plaza, whole or cut', () => {
   each((name, spec, seed) => {
     const G = gen(spec, seed), bad = check(G, measure).filter((f) => f.rule === 'doors' || f.rule === 'network');
     assert.deepEqual(bad.map((f) => f.msg), [], `${name} seed ${seed}`);
+    // the ladder's cut (step 2) too: reach() counts the doors since Task 69
+    assert.deepEqual(reach(cropped(G, measure, 0)).map((f) => f.msg), [], `${name} seed ${seed} cut`);
     const g = nav.grid({ ground: G.ground, objects: G.objects, paths: G.paths, decals: G.ground.decals }, { body: BODY });
     const plaza = G.paths.find((p) => p.id === 'plaza'), R = nav.reachable(g, { x: plaza.x + 4, y: plaza.y + 4 });
     for (const b of G.objects.filter((o) => o.kind === 'building')) {
