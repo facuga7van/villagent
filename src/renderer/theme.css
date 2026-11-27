@@ -1,5 +1,8 @@
 /* Every chrome color, from ENDESGA 32 (docs/research/visual-direction.md §4.1-4.2). Components use only these.
    Group colors are data (Okabe-Ito, src/shared/palette.js), set inline from the group record. */
+/* the one chrome font: m5x7 at 16 sprite px (app.css's body), so one font pixel is one --px. No '…' in it: Chromium's
+   text-overflow then draws '...' in m5x7 itself */
+@font-face { font-family: 'm5x7'; src: url('../../assets/fonts/m5x7.ttf') format('truetype'); }
 :root {
   --bg:          #181425;  /* terminal, title bar, strip */
   --surface:     #262b44;  /* hover, tooltip, rename input */
@@ -15,5 +18,5 @@
   --error:       #e43b44;
 
   --px: 2px;               /* one sprite pixel; layout.js snaps it to whole device pixels */
-  --chrome-font: 'Cascadia Mono', Consolas, monospace;
+  --chrome-font: 'm5x7', monospace;
 }

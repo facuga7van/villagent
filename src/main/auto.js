@@ -153,10 +153,13 @@
 // click logged, never opened), welcome-retry (the fake off: the same click turns it to the real check, ok on this PC,
 // with its version and "Elegir carpeta"), welcome-map (2 displays: a click on 2 moves the island there, the card marks
 // it), welcome-lang (English, live), first-run-hint-gone ("Abrir una shell" clicked: a shell, no card, no line),
-// tip-terminal (its plate names the hotkey and Opciones; a click ends it and it's in ui.tipsSeen), tip-attn (queued
+// tip-terminal (its plate names the hotkey and Opciones; a click ends it and it's in ui.tipsSeen), tip-anchor (the plate
+// a small gap over the topmost pixel the scene draws, nothing drawn under it, inside the island's box, its center the
+// 'tip' zone; KNOWN when the box has no room over the town and it sits at the box's top), tip-attn (queued
 // behind nothing: an attn shows it), tip-drag (a drop), tip-hide (the island menu's Ocultar: the plate first, the island
 // hides only after it), tips-again ("Volver a mostrarlos" empties the list and a tip shows again). Shots in the log dir:
-// aldea-34-welcome-<missing|cmd|ok>-<es|en>.png, aldea-34-map.png, aldea-34-tip-<id>.png.
+// aldea-34-welcome-<missing|cmd|ok>-<es|en>.png, aldea-34-map.png, aldea-34-tip-<id>.png, aldea-34-titlebar[-empty].png,
+// aldea-34-strip.png, aldea-34-plate[-island].png (layout.plate in the tips' look).
 //
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless ALDEA_REAL_HOST names this machine) the AUTO protections are off: really topmost, transparent, focusable when asked.
@@ -2393,9 +2396,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
       await sleep(300);
     };
+    // cut from the whole page in device pixels: capturePage(rect) at 125 % resamples a CSS rect, blurring the pixel grid
     const shotOf = async (name, sel) => {
-      const r = await js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; })()`);
-      try { fs.writeFileSync(path.join(SCREENS ?? logDir, `aldea-34-${name}.png`), (await wc.capturePage(r)).toPNG()); }
+      const r = await js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(), d = devicePixelRatio, x = Math.round(r.x * d), y = Math.round(r.y * d);
+        return { x, y, width: Math.round(r.right * d) - x, height: Math.round(r.bottom * d) - y }; })()`);
+      try { fs.writeFileSync(path.join(SCREENS ?? logDir, `aldea-34-${name}.png`), nativeImage.createFromBuffer((await wc.capturePage()).toPNG()).crop(r).toPNG()); }
       catch (e) { log(`auto shot-error ${name} ${e.message}`); }
     };
     // the card's words and buttons now
@@ -2416,6 +2421,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     };
 
     await firstRun();
+    await shotOf('titlebar-empty', '#titlebar');
     const want = process.env.ALDEA_FAKE_CLAUDE || 'ok';
     const b = await settled();
     check(b.claude?.status === want && (await card()).steps === 3, 'welcome-boot', { want, ...(await card()) });
@@ -2465,12 +2471,35 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await click('#welcome [data-k="shell"]');
     await waitFor('__t.active() !== null', 10000);
     await hintGone();
+    await shotOf('titlebar', '#titlebar');
+    await shotOf('strip', '#strip');
 
     // the tips: first-terminal names the hotkey and Opciones; a click on the plate ends it
     await waitFor('__t.tip() !== null', 3000);
     const tip1 = await js('__t.tip()');
+    await waitFor('!__t.scene().growing', 5000); // the first house risen: tip-anchor below
     await shotOf('tip-first-terminal', '#tip');
     await shotOf('tip-first-terminal-island', '#scene'); // the plate in its place on the island
+    // tip-anchor: the plate just over the topmost pixel the scene draws (a small gap, nothing drawn under it), inside the
+    // island's box (the window's shape), and its center is the 'tip' zone (click-through keeps the mouse there). Once
+    // the first house has risen: the plate follows the town as it grows
+    const an = await js(`(() => {
+      const t = document.getElementById('tip').getBoundingClientRect(), cv = document.querySelector('#scene canvas'), r = cv.getBoundingClientRect(), d = devicePixelRatio;
+      const a = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let top = null, covered = 0;
+      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+        if (!a[(y * cv.width + x) * 4 + 3]) continue;
+        const cx = r.left + x / d, cy = r.top + y / d;
+        if (top === null) top = cy;
+        if (cx >= t.left && cx < t.right && cy >= t.top && cy < t.bottom) covered++;
+      }
+      const s = __t.scene();
+      return { tip: { top: t.top, bottom: t.bottom }, box: __t.geometry().island.y, townTop: __t.townTop(), scene: { S: s.S, dpr: s.dpr, offset: s.offset, scroll: s.scroll, growing: !!s.growing, cv: r.top }, drawnTop: top, covered, zone: __t.decideAt(t.x + t.width / 2, t.y + t.height / 2) };
+    })()`);
+    // no room over the town in this box (the plate taller than the air over it): KNOWN when it sits at the box's top
+    const gap = an.drawnTop - an.tip.bottom, room = an.drawnTop - an.box - 8 >= an.tip.bottom - an.tip.top;
+    const ok = an.zone.zone === 'tip' && an.zone.on && an.tip.top >= an.box;
+    check(!ok ? false : room ? !an.covered && gap >= 0 && gap <= 40 : (Math.round(an.tip.top) === an.box ? 'KNOWN' : false), 'tip-anchor', { ...an, gap, room });
     await click('#tip');
     const seen1 = (await fromMain()).ui.tipsSeen;
     check(tip1?.id === 'first-terminal' && /Ctrl\+Shift\+Space/.test(tip1.text) && /Opciones/.test(tip1.text) && (await js('__t.tip()')) === null && q(seen1) === '["first-terminal"]',
@@ -2488,7 +2517,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const tip3 = await js('__t.tip()');
     await shotOf('tip-first-drag', '#tip');
     await click('#tip');
-    check(tip3?.id === 'first-drag' && /Click derecho en la isla/.test(tip3.text), 'tip-drag', tip3);
+    check(tip3?.id === 'first-drag' && /Clic derecho en la isla/.test(tip3.text), 'tip-drag', tip3);
     // Ocultar from the island menu: the plate first, the island hides once it ends (3 s), then back
     const h0 = (await js('__t.vis()')).hidden;
     menuQueue.push({ action: 'hide' });
@@ -2509,6 +2538,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     wc.send('magnet', { edge: null, drop: true });
     const again = await waitFor(`__t.tip()?.id === 'first-drag'`, 3000);
     check(q(seen5) === '[]' && again, 'tips-again', { seen: seen5, again });
+    // a plate on the island (layout.plate: the hotkey another program holds), in the tips' plate look
+    await click('#tip');
+    await js(`__t.plate('El atajo Ctrl+Shift+Space está en uso por otro programa', 2500)`); await sleep(100);
+    await shotOf('plate', '#plate');
+    await shotOf('plate-island', '#scene');
     completed = true;
   }
 

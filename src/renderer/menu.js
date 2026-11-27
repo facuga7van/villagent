@@ -43,7 +43,7 @@ export function rename(target, id, value) {
     input.maxLength = 60; // = patch.js's limit
     input.spellcheck = false;
     input.style.left = `calc(${r.left}px - var(--rename-inset))`; // the text sits where the label's text was
-    input.style.top = `${Math.round(r.top + r.height / 2 - 10)}px`;
+    input.style.top = `calc(${r.top}px - 2 * var(--px))`; // the label's box starts at its caps (app.css): the box's text on them
     input.style.width = `${Math.min(Math.max(r.width + 16, 160), innerWidth - r.left - 8)}px`;
     input.style.fontWeight = getComputedStyle(a).fontWeight;
     const bar = a.closest('#titlebar');

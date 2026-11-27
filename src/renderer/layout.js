@@ -6,6 +6,7 @@ import * as strip from './strip.js';
 import * as scene from './scene/scene.js';
 import { t as tr } from '../shared/i18n.js';
 import { gripSize, toggleFrac } from '../shared/grip.js';
+import { place } from './tips.js';
 
 const body = document.body;
 const bar = document.getElementById('titlebar');
@@ -92,8 +93,7 @@ function buildBar() {
     span('sep', '·'), tb.state, span('tb-fill'), tb.note, tb.mute, tb.menuBtn, tb.closeBtn);
 }
 
-// a plate on the island (Task 28a: the hotkey another program holds), at the top of the island's box: the window
-// always has that room. Gone after `ms` (never takes the mouse)
+// a plate on the island (Task 28a: the hotkey another program holds), just over the town, as a tip. Gone after `ms` (never takes the mouse)
 const plateEl = document.getElementById('plate');
 let plateTimer = 0;
 export function plate(text, ms = 6000) {
@@ -101,8 +101,7 @@ export function plate(text, ms = 6000) {
   if (!i) return;
   plateEl.textContent = text;
   plateEl.hidden = false;
-  plateEl.style.left = `${Math.round(i.x + Math.max(0, (i.width - plateEl.offsetWidth) / 2))}px`;
-  plateEl.style.top = `${Math.round(i.y + 8)}px`;
+  place(plateEl, i); // where a tip goes, in the tips' plate look (app.css)
   clearTimeout(plateTimer);
   plateTimer = setTimeout(() => { plateEl.hidden = true; }, ms);
 }

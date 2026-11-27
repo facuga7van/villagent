@@ -1,10 +1,9 @@
 /* Opciones (settings.js, Task 33a): a pixel HUD in the terminal's place. m5x7 at 16 sprite px, so one font pixel is one
    --px (the same grid as the glyphs and the scene). Colors only from theme.css. Square, flat, no transitions, no system
    control showing: every control is a button or a div drawn here */
-@font-face { font-family: 'm5x7'; src: url('../../assets/fonts/m5x7.ttf') format('truetype'); }
 
 #settings { position: absolute; inset: 0; z-index: 11; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
-  font: calc(16 * var(--px)) / calc(9 * var(--px)) 'm5x7', var(--chrome-font); }
+  font: calc(16 * var(--px)) / calc(9 * var(--px)) var(--chrome-font); }
 #settings[hidden] { display: none; }
 #settings button { font: inherit; color: inherit; margin: 0; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; }
 #settings :focus { outline: none; }
@@ -40,7 +39,7 @@
 
 /* a choice: segments in one --px frame, the chosen one filled */
 .st-choice { display: flex; border: var(--px) solid var(--border); }
-#settings .st-opt { padding: 0 calc(4 * var(--px)); height: calc(11 * var(--px)); color: var(--muted); }
+#settings .st-opt { padding: 0 calc(4 * var(--px)); height: calc(11 * var(--px)); color: var(--muted); text-box: trim-both cap alphabetic; }
 #settings .st-opt + .st-opt { border-left: var(--px) solid var(--border); }
 #settings .st-opt:hover { background: var(--surface); color: var(--text-strong); }
 #settings .st-opt[aria-checked='true'] { background: var(--border); color: var(--text-strong); }
@@ -58,7 +57,10 @@
 .st-num { min-width: calc(15 * var(--px)); text-align: right; color: var(--text-strong); }
 
 /* the hotkey (Task 33b): the combination in a --px frame; listening = the frame and the word strong */
-#settings .st-key, #settings .st-btn { height: calc(11 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); color: var(--text-strong); }
+/* 11 px with its frame: the text box trimmed to the caps (7 px), so the button centers them, 1 px clear over and under at
+   every DPR (the font's rounded ascent put them half a pixel low, a whole one at 125 %); descenders reach the frame */
+#settings .st-key, #settings .st-btn { height: calc(11 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); color: var(--text-strong);
+  text-box: trim-both cap alphabetic; }
 #settings .st-key:hover, #settings .st-btn:hover:not(:disabled) { background: var(--surface); }
 #settings .st-key.rec { border-color: var(--text-strong); background: var(--surface); }
 #settings .st-btn:disabled { color: var(--muted); cursor: default; }

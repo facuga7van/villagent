@@ -3,6 +3,7 @@
 // this file draws it. None in AUTO unless the driver turns them on (__t.tips(true)). Never imports app.js.
 import { createTips } from '../shared/tips.js';
 import { t as tr } from '../shared/i18n.js';
+import { townTop, onLaid } from './scene/scene.js';
 
 export const TIP_MS = 6000, HIDE_MS = 3000; // first-hide holds the island back: shorter
 let M, setUi, isHidden, on = false, timer = 0, ended = null;
@@ -35,17 +36,30 @@ function textOf(id) {
   return tr(id === 'first-attn' ? 'tip.attn' : 'tip.drag');
 }
 
-// at the top of the island's box, centered (the window always has that room, as layout.plate's)
+// a plate over the island (a tip, layout.plate's): centered across the box, GAP px over the topmost thing the town draws
+// (scene.townTop), never above the box's top (the window's shape). A compact plate first; too tall for the air over the
+// town, as wide as the island (fewer lines); still too tall, at the box's top, over the town's top as little as it can
+const GAP = 8;
+export function place(p, i) {
+  const top = townTop(), room = top === null ? Infinity : top - GAP - i.y;
+  p.style.maxWidth = `min(${Math.max(120, i.width - 16)}px, calc(180 * var(--px)))`;
+  if (p.offsetHeight > room) p.style.maxWidth = `${Math.max(120, i.width - 16)}px`;
+  p.style.left = `${Math.round(i.x + Math.max(0, (i.width - p.offsetWidth) / 2))}px`;
+  p.style.top = `${Math.round(top === null ? i.y + GAP : Math.max(i.y, top - GAP - p.offsetHeight))}px`;
+}
+
+// the town grew or moved under a plate that's up (its first terminal's house, a bigger box): the plate follows it
+onLaid(() => {
+  const i = M?.().geometry?.island;
+  if (i) for (const p of [el, document.getElementById('plate')]) if (!p.hidden) place(p, i);
+});
+
 function draw(id) {
   const i = M().geometry?.island;
   el.textContent = textOf(id);
   el.dataset.id = id;
   el.hidden = false;
-  if (i) {
-    el.style.maxWidth = `min(${Math.max(120, i.width - 16)}px, calc(180 * var(--px)))`; // a compact plate, never wider than the island
-    el.style.left = `${Math.round(i.x + Math.max(0, (i.width - el.offsetWidth) / 2))}px`;
-    el.style.top = `${Math.round(i.y + 8)}px`;
-  }
+  if (i) place(el, i);
   clearTimeout(timer);
   timer = setTimeout(end, id === 'first-hide' ? HIDE_MS : TIP_MS);
 }

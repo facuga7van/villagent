@@ -165,8 +165,11 @@ function align() {
 export function reflow() {
   if (!art) return;
   if (wrap.clientWidth !== cssW || wrap.clientHeight !== cssH || (devicePixelRatio || 1) !== dpr) resize();
-  else { align(); wake(); }
+  else { align(); wake(); laid(); }
 }
+// a new layout installed or the same one moved (a growth, a new box, a drag): a plate over the island follows (tips.js)
+let laid = () => {};
+export const onLaid = (fn) => { laid = fn; };
 
 // a new size plays a 3-frame pop of the new bake (Task 27a): a CSS step animation on the canvas, so no loop runs for it.
 // Reduced motion: none
@@ -234,6 +237,7 @@ function install(v, prev, P) {
   dbg?.bake(L, { W, H, S, seed, fit: F?.pan ? 'pan' : F?.crop ? 'cut' : 'whole', ref: refAt ? dbg.REFS[refAt - 1][0] : null });
   crew.clear(); // a new layout: they stand at their new places at once (no walk across a changed town)
   planCrew(true);
+  if (!snapping) laid();
 }
 let backObjects = [];
 function layers(ground, labels) {
@@ -726,6 +730,15 @@ export function hit(cx, cy) {
   for (const o of order) if (inside(o.rect)) return o.out;
   for (const v of [...vs].sort((p, q) => q.sy - p.sy)) if (inside(box(v, 1))) return { kind: 'terminal', id: v.id };
   return mask.solid(solidMask, lx, ly) ? { kind: 'island', id: null } : null;
+}
+// the top of what the town draws now, as a client y (a plate over the island sits just above it): its bounds (the island,
+// a crown or a chimney past it) and each villager standing out there with its head, pointer or bubble; null before a layout.
+// ponytail: the villagers as they stand now; one that walks up under a 6 s plate is drawn under it
+export function townTop() {
+  if (!L?.bounds || !W || tiny || collapsed()) return null;
+  const vs = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sy !== undefined && !v.gone);
+  const y = Math.min(L.bounds.y, ...vs.map((v) => v.sy + (['attn', 'listo', 'error'].includes(v.st) ? BUBBLE.dy - 10 : -30)));
+  return cv.getBoundingClientRect().top + ((y - scrollY) * S) / dpr;
 }
 // for Task 25's drag: is this client point island ground?
 export function solidAt(cx, cy) { return hit(cx, cy)?.kind === 'island'; }

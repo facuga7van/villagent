@@ -77,6 +77,8 @@ function draw() {
 }
 
 // the monitors in their real arrangement, scaled into MAP_W x MAP_H sprite px, each rect whole sprite px with a 1 px gap
+// (or 2: each side odd, so the 5x7 digit centers on whole pixels inside its frame, welcome.css)
+const odd = (n) => (n % 2 ? n : n - 1);
 function map() {
   const box = h('div', 'wc-map');
   const b = screens.map((s) => s.bounds);
@@ -88,7 +90,7 @@ function map() {
     const r = s.bounds, x = Math.round((r.x - x0) * k), y = Math.round((r.y - y0) * k);
     const d = h('button', `wc-screen${s.current ? ' on' : ''}`, String(s.n));
     d.dataset.k = `screen-${s.id}`;
-    Object.assign(d.style, { left: px(x), top: px(y), width: px(Math.round((r.x - x0 + r.width) * k) - x - 1), height: px(Math.round((r.y - y0 + r.height) * k) - y - 1) });
+    Object.assign(d.style, { left: px(x), top: px(y), width: px(odd(Math.round((r.x - x0 + r.width) * k) - x - 1)), height: px(odd(Math.round((r.y - y0 + r.height) * k) - y - 1)) });
     const name = tr(s.primary ? 'menu.displayPrimary' : 'menu.display', s.n, s.size);
     d.title = name;
     d.setAttribute('aria-label', name);
