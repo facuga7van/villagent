@@ -71,6 +71,19 @@ test('AUTO: the dangerous calls are logged, never made', () => {
   assert.ok(lines.includes('focus auto-skip'));
 });
 
+// Electron's setFocusable(false) ends in HWNDMessageHandler::Deactivate(): SetForegroundWindow on the next visible window
+// in z-order. Reproduced on the notebook: a second non-focusable window became the foreground (the geo never-foreground
+// flake: another AUTO run's window over ours), and alone it handed the foreground to the terminal below. AUTO is born
+// unfocusable and never becomes focusable, so the call is only that side effect: skipped both ways
+test('AUTO: setFocusable is never called, not even false', () => {
+  const { win, ov, lines, flush } = make(true);
+  ov.takeFocus(); ov.releaseFocus({ restore: false }); flush();
+  ov.setMode('window'); ov.setMode('overlay');
+  ov.takeFocus(); ov.releaseFocus({ restore: true }); flush();
+  assert.deepEqual(win.calls.filter((c) => c[0] === 'setFocusable'), []);
+  assert.ok(lines.includes('focusable 0 auto-skip'), lines.join(' | '));
+});
+
 test('AUTO: releaseFocus never hands the foreground anywhere', () => {
   const { win, ov } = make(true);
   ov.takeFocus(); ov.releaseFocus({ restore: true });

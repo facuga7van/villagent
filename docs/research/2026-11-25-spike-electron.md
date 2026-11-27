@@ -71,3 +71,15 @@ Teclas muertas del teclado español e IME, pegar imágenes, la hora de trabajo r
 1. Pasan los 9 ítems con 364 líneas, sin rebuild nativo y portando Consomni tal cual. Los gotchas nuevos son de hooks y del clipboard async, no de la terminal.
 2. --settings SUMA a los hooks globales; PermissionRequest llega antes que el diálogo y Notification ~6 s tarde. attn por PermissionRequest queda confirmado.
 3. Costo: 236 MB privados, 376 MB en disco, idle 0.7-3 % de un core. Es aceptable al lado de lo que cuesta cada claude: seguir con Electron.
+
+## Costo de la isla overlay (Tarea 30, 2026-11-26)
+
+`ALDEA_AUTO_PHASE=perf` (el `cost()` del driver): la aldea de la fase scene más una 10.ª shell, 10 aldeanos deambulando, panel cerrado, 30 s por caso, `app.getAppMetrics` (% de un core). Límites del diseño §12: renderer < 5 %, GPU < 3 %; oculta: 0 frames y renderer < 0.5 %.
+
+| Caso | Notebook `MORAPC`, `ALDEA_AUTO_REAL=1` (siempre-arriba y transparente de verdad; Ryzen 5 5600H, RX 6600M, 2560x1440 al 150 %) | PC, AUTO (no siempre-arriba) |
+|---|---|---|
+| Normal, panel cerrado | renderer 0.12 %, GPU 0.21 %, 28 dibujos/s | renderer 0.55 %, GPU 0.25 %, 23 dibujos/s (en la fase scene: 0.14 % / 0.19 %) |
+| Isla a pantalla completa (modo ventana) | renderer 0.12 %, GPU 0.21 %, 30 dibujos/s | no se mide: taparía la pantalla 30 s (`KNOWN`) |
+| Oculta (otra app en pantalla completa) | 0 frames, renderer 0 %, GPU 0 % | 0 frames, renderer 0 %, GPU 0.01 % |
+
+Todo muy por debajo de los límites: no hace falta bajar el movimiento a 30 fps. La primera corrida en la notebook dio números del mismo orden (Normal 0.24 % / 0.40 %, completa 0.28 % / 0.51 %); en esa corrida la 10.ª shell falló al arrancar porque faltaba la carpeta sandbox, así que vale la segunda.

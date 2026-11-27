@@ -97,8 +97,11 @@ export function fakeDisplays(s) {
   });
 }
 
-// AUTO never makes a call that could cover Facu's screen, eat his mouse or take his focus: it logs it and skips it
-const unsafe = (name, on) => name === 'alwaysOnTop' || (name === 'ignore' && !on) || (name === 'focusable' && on) || (name === 'skipTaskbar' && !on);
+// AUTO never makes a call that could cover Facu's screen, eat his mouse or take his focus: it logs it and skips it.
+// setFocusable both ways: false ends in Electron's HWNDMessageHandler::Deactivate(), SetForegroundWindow on the next visible
+// window in z-order (Task 30: it made another non-focusable window the foreground on the notebook, the geo never-foreground
+// flake). The AUTO window is born unfocusable and never made focusable, so false is only that side effect
+const unsafe = (name, on) => name === 'alwaysOnTop' || name === 'focusable' || (name === 'ignore' && !on) || (name === 'skipTaskbar' && !on);
 
 export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   const set = {

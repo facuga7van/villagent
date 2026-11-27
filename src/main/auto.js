@@ -24,13 +24,15 @@
 //   + sound-synth (both voices rendered offline, silent), no-sound-in-auto (decided > 0, played 0)
 //   + badge-2 (the overlay sent during check 8 is the badge for 2: 16x16, not empty, plus 32x32; badge-2/10[@2x].png in the log dir)
 //   + auto-setters-logged (Task 20a: pointer and press on the title bar log `ignore 0` / `focusable 1` with auto-skip,
-//     no dangerous setter was really called, the window is still not focusable, not on top, click-through: ex-style)
+//     no dangerous setter was really called (setFocusable not even false: Electron's Deactivate hands the foreground to
+//     the window below, Task 30), the window is still not focusable, not on top, click-through: ex-style)
 //   + first-run (no aldea.json: one empty "Personal" group, the hint, the panel open: Task 26a), first-run-hint-gone (after __t.create)
 //   Phase 1 ends writing <logDir>/seed-phase2.json: its t1 (answered "say hi") active, t2, a claude with a fake
-//   sessionId, and window bounds far off-screen.
+//   sessionId, and the primary's place set to PLACE2 (a loose Grande island, a smaller panel).
 //
 // Phase 2 (ALDEA_AUTO_PHASE=2, SAME ALDEA_LOGDIR as phase 1; main copies the seed in as aldea.json before boot):
-//   bounds-primary, restore (only the active one spawns, the others dormido with z marks, its conversation is back, the
+//   place-restored (Task 30, was bounds-primary: PLACE2 came back as saved, main applied its geometry, not the default's,
+//   and the renderer got it), restore (only the active one spawns, the others dormido with z marks, its conversation is back, the
 //   panel closed at boot: Task 26a; the driver opens it to type), panel-fit-webgl (that first open refits the view the
 //   boot fitted with the DOM renderer),
 //   resume-session-id (the resume's SessionStart id is stored), clear-session-id (/clear's new id is stored),
@@ -44,6 +46,7 @@
 //   --bg with a full geometry), scene-hit-mask (null where nothing is drawn, island on the ground, terminal on a villager;
 //   main's ignore 0|1 follows the pointer), scene-no-trails (a villager's old spot is alpha 0 once it walked away),
 //   scene-tip-side (the tooltip above the head with the dock at the bottom, under the feet at the top).
+//   Task 30: capture-alpha (capturePage: the corner alpha 0, the open panel 255; flattened = KNOWN).
 //   Task 25: hit-map (click-through's answer: a clear point false, island ground, a villager and the title bar true),
 //   drag-threshold (a 2 px press stays a click; 12 px starts main's drag, the mouse stays ours off our pixels, the drop
 //   over a villager doesn't switch to it, and with no fake cursor fed main stores nothing).
@@ -64,7 +67,8 @@
 //   (3 Ctrl+wheel notches: the font live, one resizeAll, the patch; scene-mini-* and scene-font-wheel shots).
 //   Task 29: fullscreen-hides (an injected fullscreen app: hidden within 500 ms, 'hidden' once, 0 frames in 1 s; back to
 //   0: 'shown' once, frames again, never focused).
-//   scene-cpu (10 shells idle-wandering: renderer < 5% of one core over 30 s, GPU process reported, app.getAppMetrics),
+//   scene-cpu, scene-cpu-full, scene-cpu-hidden (cost(): 10 shells, panel closed, 30 s each: Normal renderer < 5% of one
+//   core; full only with ALDEA_AUTO_REAL, else KNOWN; hidden 0 frames, renderer < 0.5%; GPU < 3% asserted only when REAL),
 //   scene-exit-home (exit in a shell: walks into its house, then dormido), scene-short-window (a 1440x236 island: the
 //   scale is capped by the height, every villager inside), scene-too-short (an island under minHeight at 1x: strip
 //   only, no frames); the fake islands go through __t.setGeometry, the renderer's real path. The review shots
@@ -90,6 +94,9 @@
 // defecto" = the default on the primary). Task 26a: over-island-anchor (a full landscape place: the panel is the island's
 // right column, the DOM follows it with the grip on its left edge). Task 26c: mini-geometry (the isla mini's want = the
 // strip + the biggest panel), then geo-top-beside / geo-over / geo-top-mini shots on display 2.
+//
+// Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
+// unless the host is the notebook, MORAPC) the AUTO protections are off: really topmost, transparent, focusable when asked.
 //
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
@@ -132,12 +139,16 @@ const PHASE2 = process.env.ALDEA_AUTO_PHASE === '2';
 const SCENE = process.env.ALDEA_AUTO_PHASE === 'scene';
 const EN = process.env.ALDEA_AUTO_PHASE === 'en';
 const GEO = process.env.ALDEA_AUTO_PHASE === 'geo';
+const PERF = process.env.ALDEA_AUTO_PHASE === 'perf';
+const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: Facu's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
+// the primary's place phase 1 saves and phase 2 must get back (place-restored): x, y are work-area offsets
+const PLACE2 = { docked: false, x: 40, y: 40, preset: 'grande', panel: { w: 0.8, h: 0.6 } };
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, fullscreen }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache }) {
   const wc = win.webContents;
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
@@ -153,12 +164,19 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   };
 
   // never-foreground (Task 20a, stays for good): once a second and at the end, the foreground window is never one of ours
-  const fg = { samples: 0, ours: [] };
+  const fg = { samples: 0, ours: [], last: null };
   const sampleFg = () => {
     const f = win32.foreground();
     if (!f) return;
     fg.samples++;
-    if (f.pid === process.pid || app.getAppMetrics().some((m) => m.pid === f.pid)) fg.ours.push({ at: Date.now() - T0, pid: f.pid });
+    if (f.hwnd !== fg.last) { fg.last = f.hwnd; log(`fg ${f.hwnd} ${f.pid} ${win32.className(f.hwnd)}`); } // other apps: class only, never a title
+    if (f.pid !== process.pid && !app.getAppMetrics().some((m) => m.pid === f.pid)) return;
+    // which of our windows: the overlay or another one of the process, and the overlay's state then (the evidence a
+    // flake needs: a pid alone doesn't say why)
+    const o = { at: Date.now() - T0, pid: f.pid, hwnd: f.hwnd, overlay: f.hwnd === win32.handle(win), cls: win32.className(f.hwnd), title: win32.title(f.hwnd),
+      focusable: win.isFocusable(), focused: win.isFocused(), visible: win.isVisible(), opacity: win.getOpacity() };
+    fg.ours.push(o);
+    log(`fg-ours ${JSON.stringify(o)}`);
   };
   const fgTimer = setInterval(sampleFg, 1000);
 
@@ -322,7 +340,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const set = since(t0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(ignore|focusable|skipTaskbar|alwaysOnTop|focus) /.test(l));
     // a dangerous setter logged WITHOUT auto-skip, anywhere in this boot, means it was really called
     const boot = since(T0).map((l) => l.split(' ').slice(1).join(' '));
-    const made = boot.filter((l) => /^(ignore 0|focusable 1|skipTaskbar 0|alwaysOnTop [01])/.test(l) && !/auto-skip$/.test(l));
+    const made = boot.filter((l) => /^(ignore 0|focusable [01]|skipTaskbar 0|alwaysOnTop [01])/.test(l) && !/auto-skip$/.test(l));
     const ex = win32.exStyle(win32.handle(win)) ?? 0;
     const real = { focusable: win.isFocusable(), onTop: win.isAlwaysOnTop(), focused: win.isFocused(),
       clickThrough: !!(ex & 0x20), noActivate: !!(ex & 0x08000000), topmost: !!(ex & 0x8) }; // WS_EX_TRANSPARENT, NOACTIVATE, TOPMOST
@@ -582,13 +600,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const sounds = await js('__t.sounds()');
     check(sounds.decided > 0 && sounds.played === 0, 'no-sound-in-auto', sounds);
 
-    // ---- the seed for phase 2: what main holds now (= what it saves), t1 active, a dead session, off-screen bounds ----
+    // ---- the place phase 2 restores (place-restored): a loose Grande island near the primary's top-left, a smaller
+    // panel. Last, so nothing above runs on it ----
+    await js(`window.api.invoke('setPlace', ${q(PLACE2)})`); await sleep(300);
+
+    // ---- the seed for phase 2: what main holds now (= what it saves, the place above included), t1 active, a dead session ----
     const end = await fromMain();
     const keep = [t1, t2].map((id) => end.terminals.find((t) => t.id === id));
     if (keep.some((t) => !t?.sessionId)) throw new Error(`no sessionId to resume: ${q(keep)}`);
     const seed = {
       version: 1, groups: end.groups, ui: { ...end.ui, active: t1 },
-      layout: { ...end.layout, window: { x: -10000, y: -10000, w: 900, h: 1600 } },
+      layout: end.layout,
       terminals: [...keep.map((t, i) => ({ ...t, group: 'g1', order: i })),
         { id: 'tfake', group: 'g1', order: 2, kind: 'claude', cwd: SANDBOX, label: 'fake', sessionId: FAKE_SESSION }],
     };
@@ -604,10 +626,24 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
 
-    // saved bounds on no display -> the default size, on the primary display
-    const wb = win.getBounds(), pa = screen.getPrimaryDisplay().workArea;
-    check(wb.x >= pa.x && wb.y >= pa.y && wb.x + wb.width <= pa.x + pa.width && wb.y + wb.height <= pa.y + pa.height,
-      'bounds-primary', { window: wb, primary: pa, saved: seed.layout.window });
+    // place-restored (Task 30; replaces bounds-primary): the primary's place comes back as phase 1 saved it (position,
+    // preset, panel size), and what main applied at boot is that place's geometry, not the default's. The need is the
+    // renderer's last report (none = main's starting constant)
+    {
+      await waitLog(/ need \d+x\d+$/, T0, 15000); await sleep(300);
+      const s2 = await fromMain(), pd = screen.getPrimaryDisplay(), ds = screen.getAllDisplays(), k = String(pd.id);
+      const nl = since(T0).filter((l) => / need \d+x\d+$/.test(l)).at(-1)?.split(' ').pop().split('x');
+      const need = nl ? { minW: +nl[0], minH: +nl[1] } : { minW: 360, minH: 176 };
+      const scale = { figureH: JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8')).human.figureH, size: s2.ui.villagerSize };
+      const g = geometry(s2.layout, ds, pd.id, need, scale), gDef = geometry({ ...s2.layout, places: {} }, ds, pd.id, need, scale);
+      const want = since(T0).map((l) => / geometry want=(-?\d+),(-?\d+),(\d+)x(\d+) /.exec(l)).filter(Boolean).at(-1);
+      const w = want && { x: +want[1], y: +want[2], width: +want[3], height: +want[4] };
+      const saved = seed.layout.places?.[k], now = s2.layout.places?.[k], rend = await js('__t.geometry()');
+      const at = { x: g.want.x + g.island.x - pd.workArea.x, y: g.want.y + g.island.y - pd.workArea.y };
+      check(!!saved && isDeepStrictEqual(now, saved) && isDeepStrictEqual({ ...saved, bounds: undefined }, { ...defaultPlace(), ...PLACE2, bounds: undefined }) && s2.layout.display === k
+        && q(w) === q(g.want) && q(g.want) !== q(gDef.want) && q(rend?.island) === q(g.island) && q(rend?.panel) === q(g.panel) && at.x === PLACE2.x && at.y === PLACE2.y,
+        'place-restored', { saved, now, want: w, expected: g.want, defaultWant: gDef.want, islandAt: at, need });
+    }
 
     // only ui.active wakes; it resumes its conversation; the others stay dormido with a z
     const back = await waitFor(`/say hi|aldea-auto-a/.test(__t.dump(${q(t1)}) || '')`, 60000);
@@ -703,6 +739,56 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- the cost (spec §12, Task 30 Step 5): a 10th shell, the panel closed, 30 s per case, app.getAppMetrics.
+  // scene-cpu: Normal, renderer < 5% of one core. scene-cpu-full: the island at full screen (window mode), the same limits;
+  // only with ALDEA_AUTO_REAL, anywhere else an opaque work-area window would cover the screen for 30 s (KNOWN).
+  // scene-cpu-hidden: another app fullscreen (__t.fs), 0 scene frames and renderer < 0.5%. The GPU process < 3% is
+  // asserted only with ALDEA_AUTO_REAL (a really topmost transparent window); always reported. The numbers go to
+  // <logDir>/perf.json. Called by the scene phase and, alone, by the perf phase ----
+  async function cost() {
+    await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
+    await waitFor('__t.scene().villagers === 10', 5000);
+    if ((await js('__t.panel()')).open) await js('__t.panel(false)');
+    await sleep(2000);
+    const pid = wc.getOSProcessId();
+    const measure = async () => {
+      app.getAppMetrics(); const f0 = await js('__t.frames()');
+      await sleep(30000);
+      const ms = app.getAppMetrics(), f1 = await js('__t.frames()');
+      const r = ms.find((m) => m.pid === pid)?.cpu.percentCPUUsage;
+      const g = ms.filter((m) => m.type === 'GPU').reduce((n, m) => n + m.cpu.percentCPUUsage, 0);
+      return { rendererPct: r === undefined ? null : +r.toFixed(2), gpuPct: +g.toFixed(2), drawsPerSec: +((f1 - f0) / 30).toFixed(1), frames: f1 - f0 };
+    };
+    const ok = (m) => m.rendererPct !== null && m.rendererPct < 5 && (!REAL || m.gpuPct < 3);
+    const out = { host: os.hostname(), real: REAL, dsf: DSF, villagers: (await js('__t.scene()')).villagers, seconds: 30 };
+    out.normal = await measure();
+    check(ok(out.normal), 'scene-cpu', { case: 'normal, panel closed', ...out.normal, real: REAL });
+    if (REAL) {
+      const s = await fromMain(), prev = s.layout.places?.[s.layout.display]?.preset ?? 'normal';
+      await js(`window.api.invoke('setPlace', { preset: 'full' })`); await sleep(1500);
+      out.full = { mode: await js('__t.mode()'), ...(await measure()) };
+      await js(`window.api.invoke('setPlace', ${q({ preset: prev })})`); await sleep(1500);
+      check(out.full.mode === 'window' && ok(out.full), 'scene-cpu-full', out.full);
+    } else check('KNOWN', 'scene-cpu-full', 'needs ALDEA_AUTO_REAL=1 (notebook): a full island would cover this screen for 30 s');
+    const t0 = Date.now();
+    await js('__t.fs(true)');
+    const hid = await waitLog(/ hide fullscreen$/, t0, 2000); await sleep(500);
+    out.hidden = await measure();
+    await js('__t.fs(false)'); await sleep(500);
+    check(!!hid && out.hidden.frames === 0 && out.hidden.rendererPct !== null && out.hidden.rendererPct < 0.5, 'scene-cpu-hidden', out.hidden);
+    fs.writeFileSync(path.join(logDir, 'perf.json'), JSON.stringify(out, null, 1));
+  }
+
+  // ---- perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed() like the scene phase): the cost alone. With
+  // ALDEA_AUTO_REAL=1 on the notebook it is Task 30 Step 5 ----
+  async function phasePerf() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
+    await cost();
+    completed = true;
+  }
+
   // ---- scene phase (ALDEA_AUTO_PHASE=scene): the village, its input, its loop, its cost, and the review shots ----
   async function phaseScene() {
     const { app } = await import('electron');
@@ -744,6 +830,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await setGeo(geo0);
     check(corner === 0 && cornerHit === null && bgOverlay === 'rgba(0, 0, 0, 0)' && bgFull === 'rgb(24, 20, 37)' && (await bg()) === bgOverlay,
       'scene-transparent', { corner: { at: c0, alpha: corner, hit: cornerHit }, bgOverlay, bgFull });
+
+    // capture-alpha (Task 30): what capturePage gets from the window. The corner above is alpha 0, the open panel's middle
+    // 255; a capture that flattens alpha (every pixel 255) is KNOWN: scene-transparent's canvas read is the one that must pass
+    {
+      const pr = (await js('__t.panel(true)')).rect; await sleep(300);
+      const img = await wc.capturePage(), bmp = img.toBitmap(), sz = img.getSize(), k = sz.width / win.getContentBounds().width;
+      const alpha = (x, y) => { const px = Math.min(sz.width - 1, Math.round(x * k)), py = Math.min(sz.height - 1, Math.round(y * k)); return bmp[(py * sz.width + px) * 4 + 3]; };
+      const a = { corner: alpha(c0.x, c0.y), panel: alpha(pr.x + pr.width / 2, pr.y + pr.height / 2), size: `${sz.width}x${sz.height}`, k };
+      await js('__t.panel(false)'); await sleep(300);
+      check(a.corner === 0 && a.panel === 255 ? true : a.corner === 255 && a.panel === 255 ? 'KNOWN' : false, 'capture-alpha', a);
+    }
 
     // the hit mask: nothing drawn -> null, island ground -> island, a villager -> terminal; main's click-through follows
     const clear = await js('__t.clear()'), isl = await js('__t.island()');
@@ -1060,12 +1157,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // again, the window never took the focus ----
     {
       const t0 = Date.now(), v0 = await js('__t.vis()');
-      fullscreen.inject(true);
+      await js('__t.fs(true)');
       const hideAt = await waitLog(/ hide fullscreen$/, t0, 2000); await sleep(200);
       const hid = { opacity: win.getOpacity(), vis: await js('__t.vis()') };
       const f0 = await js('__t.frames()'); await sleep(1000); const f1 = await js('__t.frames()');
       const t1 = Date.now();
-      fullscreen.inject(false);
+      await js('__t.fs(false)');
       const showAt = await waitLog(/ show fullscreen$/, t1, 2000);
       const fC = await js('__t.frames()'); await waitFor(`__t.frames() > ${fC}`, 4000); const fD = await js('__t.frames()');
       const back = { opacity: win.getOpacity(), vis: await js('__t.vis()') };
@@ -1091,17 +1188,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         'font-wheel-one-resize', { from: fs0, to: fs1, back: fs2, resizeAll: resizes, fit });
     }
 
-    // cost: 10 shells idle-wandering, renderer CPU over 30 s < 5% of one core (spec §4.5); the GPU process reported too
-    await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
-    await waitFor('__t.scene().villagers === 10', 5000);
-    await sleep(2000);
-    const pid = wc.getOSProcessId();
-    const gpuOf = (ms) => ms.filter((m) => m.type === 'GPU').reduce((s, m) => s + m.cpu.percentCPUUsage, 0);
-    app.getAppMetrics(); const fp0 = await js('__t.frames()');
-    await sleep(30000);
-    const ms = app.getAppMetrics(), fp1 = await js('__t.frames()');
-    const cpu = ms.find((m) => m.pid === pid)?.cpu.percentCPUUsage, gpu = gpuOf(ms);
-    check(cpu !== undefined && cpu < 5, 'scene-cpu', { rendererPct: cpu?.toFixed(2), gpuPct: gpu.toFixed(2), drawsPerSec: ((fp1 - fp0) / 30).toFixed(1), villagers: 10, seconds: 30 });
+    await cost();
     const t10 = (await fromMain()).terminals.find((t) => !ids.includes(t.id))?.id;
     if (t10) { await js(`window.api.invoke('close', ${q(t10)})`); await waitFor('__t.scene().villagers === 9', 5000); }
 
@@ -1402,7 +1489,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     } catch (e) { check(false, 'real-clipboard', `read failed: ${e?.message ?? e}`); }
     clearInterval(fgTimer);
     sampleFg(); // a phase shorter than a second still gets one
-    check(win32.available && fg.samples > 0 && !fg.ours.length, 'never-foreground',
+    // ALDEA_AUTO_REAL lifts the protections: the driver's own actions take the focus as a user's would (KNOWN, with details)
+    check(win32.available && fg.samples > 0 && !fg.ours.length ? true : REAL && win32.available ? 'KNOWN' : false, 'never-foreground',
       win32.available ? { samples: fg.samples, ours: fg.ours.slice(0, 5) } : `win32 unavailable: ${win32.loadError}`);
     if (!completed) check(false, 'incomplete', 'run() did not reach its last line');
     const code = completed && !fails ? 0 : 1;
@@ -1414,7 +1502,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : PERF ? phasePerf : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

@@ -272,8 +272,12 @@ window.__t = {
   create: (o) => actions.create(o),
   showMs: () => showMs.splice(0),
   openMs: () => openMs.splice(0),
-  // the panel: open / close it (true / false), and how it is: open, WebGL contexts, the active view's one
-  panel: (o) => { if (o === true) openPanel(); else if (o === false) closePanel(); return { open: panelOpen, gl: T.glCount(), activeGl: !!T.view(T.active())?.webgl }; },
+  // the panel: open / close it (true / false), and how it is: open, its client rect, WebGL contexts, the active view's one
+  panel: (o) => {
+    if (o === true) openPanel(); else if (o === false) closePanel();
+    const r = panelEl.getBoundingClientRect();
+    return { open: panelOpen, rect: { x: r.x, y: r.y, width: r.width, height: r.height }, gl: T.glCount(), activeGl: !!T.view(T.active())?.webgl };
+  },
   fit: () => T.fitState(),
   fakeFocus: (v) => { fakeFocus = v; }, // true / false stands in for document.hasFocus() in the close rule; null = real
   villager: (i) => scene.point(i), // the i-th villager (0-based, Aldea order) as a client point, or null
@@ -288,6 +292,8 @@ window.__t = {
   house: (gid) => scene.housePoint(gid),
   frames: () => scene.frameCount(),
   geometry: () => snap?.geometry ?? null, // main's last geometry (Task 23a)
+  mode: () => (snap?.geometry?.full ? 'window' : 'overlay'), // a full island is window mode (spec §2, §6)
+  fs: (v) => window.api.send('fs', !!v), // another app fullscreen or not: main's injected value (AUTO never probes, Task 29)
   setGeometry: (g) => onGeometry(g), // a fake one through the real path (main sends the real one again on its next change)
   vis: () => ({ ...vis }), // how many hidden / shown events arrived (Task 23b)
   close: (id) => actions.close(id), // the real close action, its confirm included

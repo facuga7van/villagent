@@ -25,8 +25,12 @@ const LOG_ON = process.env.ALDEA_LOG === '1';
 const DEVTOOLS = process.env.ALDEA_DEVTOOLS === '1';
 // AUTO phase 2 boots on the aldea.json phase 1 left in the log dir (restore across boots, auto.js)
 const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
-// AUTO scene phase (the visual review gate): boots on a fixed village of 4 groups and 9 shells
-const SCENE = AUTO && process.env.ALDEA_AUTO_PHASE === 'scene';
+// AUTO scene phase (the visual review gate) and perf phase (its cost alone): boot on a fixed village of 4 groups and 9 shells
+const SCENE = AUTO && ['scene', 'perf'].includes(process.env.ALDEA_AUTO_PHASE);
+// ALDEA_AUTO_REAL=1 (Task 30 Step 5): AUTO without its protections, a really topmost, transparent window over the desktop,
+// to measure its cost. It takes focus and covers the screen: the notebook (MORAPC) only, refused anywhere else
+const REAL = AUTO && process.env.ALDEA_AUTO_REAL === '1';
+if (REAL && os.hostname().toUpperCase() !== 'MORAPC') { console.error(`ALDEA_AUTO_REAL refused on ${os.hostname()}: the notebook (MORAPC) only`); process.exit(2); }
 // AUTO English phase: boots on { ui: { language: 'en' } }, so the setting (not the pin) decides the language
 const EN = AUTO && process.env.ALDEA_AUTO_PHASE === 'en';
 // AUTO pins the language (the driver's text asserts are Spanish): ALDEA_LANG, else es; the English phase never pins
@@ -80,7 +84,7 @@ let need = { minW: 360, minH: 176 }, fake = null, geo = null, lastG = null, scre
 // the renderer's panel (Task 26a), cached: main can't ask it. Tasks 23b and 28a read it
 let panelState = { open: false, active: null, focused: false };
 // another app fullscreen on the island's monitor (Task 29). AUTO never probes the real screen (a real fullscreen app on
-// the test monitor broke Forgeline's self-test): the value is ALDEA_FS at boot, then the driver's inject()
+// the test monitor broke Forgeline's self-test): the value is ALDEA_FS at boot, then the driver's __t.fs()
 let fsWatch = null, fsInjected = process.env.ALDEA_FS === '1';
 let gripping = false; // a panel grip drag in progress (renderer's gripDrag): the clip makes room for the biggest panel
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
@@ -442,7 +446,7 @@ ipcMain.on('badge', (_e, dataUrl, dataUrl2x) => {
 
 // ---- window ----
 async function createWindow() {
-  ov = await createOverlay({ preload: path.join(here, '..', 'preload.cjs'), bounds: target(computeGeometry()), auto: AUTO, log });
+  ov = await createOverlay({ preload: path.join(here, '..', 'preload.cjs'), bounds: target(computeGeometry()), auto: AUTO && !REAL, log });
   win = ov.win;
   applyGeometry(); // read back: a window born on a monitor with another DPI may not get the rect it asked for
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, onScreen);
@@ -481,8 +485,7 @@ async function createWindow() {
   win.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } });
   watchFs();
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }),
-    fullscreen: { inject: (v) => { fsInjected = !!v; } } });
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }) });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 
@@ -498,6 +501,9 @@ function watchFs() {
   });
   win.on('closed', () => fsWatch.stop());
 }
+
+// AUTO only: __t.fs(v), the driver's stand-in for another app going fullscreen
+ipcMain.on('fs', (_e, v) => { if (AUTO) fsInjected = !!v; });
 
 // the AUTO driver's way out: every PTY gone, the store written, then the exit code it decided
 async function shutdown(code) {
