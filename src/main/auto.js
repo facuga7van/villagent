@@ -771,6 +771,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   // scene-cpu-hidden: another app fullscreen (__t.fs), 0 scene frames and renderer < 0.5%. The GPU process < 3% is
   // asserted only with ALDEA_AUTO_REAL (a really topmost transparent window); always reported. The numbers go to
   // <logDir>/perf.json. Called by the scene phase and, alone, by the perf phase ----
+  let readyAt = 0; // perf phase: when __t.ready resolved
   async function cost() {
     await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     await waitFor('__t.scene().villagers === 10', 5000);
@@ -786,7 +787,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       return { rendererPct: r === undefined ? null : +r.toFixed(2), gpuPct: +g.toFixed(2), drawsPerSec: +((f1 - f0) / 30).toFixed(1), frames: f1 - f0 };
     };
     const ok = (m) => m.rendererPct !== null && m.rendererPct < 5 && (!REAL || m.gpuPct < 3);
-    const out = { host: os.hostname(), real: REAL, dsf: DSF, villagers: (await js('__t.scene()')).villagers, seconds: 30 };
+    const out = { host: os.hostname(), real: REAL, dsf: DSF, packaged: app.isPackaged, villagers: (await js('__t.scene()')).villagers, seconds: 30 };
+    // the app tree's memory (no claude: shells only) and the boot: process creation to the renderer's __t.ready
+    out.ramMB = Math.round(app.getAppMetrics().reduce((n, m) => n + m.memory.workingSetSize, 0) / 1024);
+    out.privateMB = Math.round(app.getAppMetrics().reduce((n, m) => n + (m.memory.privateBytes ?? 0), 0) / 1024);
+    out.readyMs = readyAt ? Math.round(readyAt - process.getCreationTime()) : null;
     out.normal = await measure();
     check(ok(out.normal), 'scene-cpu', { case: 'normal, panel closed', ...out.normal, real: REAL });
     if (REAL) {
@@ -810,6 +815,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   async function phasePerf() {
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
+    readyAt = Date.now();
     if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
     await cost();
     completed = true;

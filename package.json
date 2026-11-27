@@ -1,6 +1,7 @@
 {
-  "name": "aldea",
+  "name": "villagent",
   "version": "0.1.0",
+  "productName": "Villagent",
   "private": true,
   "type": "module",
   "main": "src/main/main.js",
@@ -8,13 +9,15 @@
     "start": "electron .",
     "test": "node --test",
     "test:village": "node --test test/village/sweep.test.js test/village/walk-sweep.test.js",
-    "pack": "electron-builder --win --dir",
-    "dist": "electron-builder --win nsis"
+    "pack": "node tools/stage-pack.js && electron-builder --win --dir",
+    "dist": "node tools/stage-pack.js && electron-builder --win --publish never",
+    "release": "node tools/stage-pack.js && electron-builder --win --publish always"
   },
   "dependencies": {
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-webgl": "0.19.0",
     "@xterm/xterm": "6.0.0",
+    "electron-updater": "6.8.11",
     "koffi": "3.3.8",
     "node-pty": "1.1.0"
   },
@@ -23,12 +26,53 @@
     "electron-builder": "26.18.0"
   },
   "build": {
-    "appId": "ar.facu.aldea",
-    "productName": "Aldea",
+    "appId": "ar.facu.villagent",
+    "productName": "Villagent",
     "npmRebuild": false,
     "asar": true,
-    "asarUnpack": ["node_modules/node-pty/**"],
-    "files": ["src/**/*", "assets/**/*", "node_modules/**/*"],
-    "directories": { "output": "dist" }
+    "asarUnpack": [
+      "node_modules/node-pty/**",
+      "node_modules/koffi/**",
+      "node_modules/@koromix/**"
+    ],
+    "files": [
+      "src/**/*",
+      "assets/manifest.json",
+      "assets/stamps.json",
+      "assets/fonts/**",
+      "node_modules/**/*",
+      {
+        "from": "build/pack",
+        "to": "assets/sunnyside"
+      }
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "facuga7van",
+      "repo": "villagent"
+    }
   }
 }

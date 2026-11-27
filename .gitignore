@@ -5,3 +5,4 @@ release/
 *.log
 assets/sunnyside/
 __pycache__/
+build/pack/

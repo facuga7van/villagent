@@ -1,0 +1,30 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { sheetsOf, packPath } from '../src/shared/sheets.js';
+
+const M = JSON.parse(fs.readFileSync(new URL('../assets/manifest.json', import.meta.url), 'utf8'));
+
+test('sheetsOf: every file the manifest loads, templated paths expanded, under M.root', () => {
+  const all = sheetsOf(M);
+  // 52 named sheets + 5 human anims x (base, tools, 6 hairs) + the goblin's strip, counted by hand on 2026-11-26
+  assert.equal(all.length, 52 + 5 * 8 + 1);
+  assert.equal(new Set(all).size, all.length, 'no duplicates');
+  for (const p of all) {
+    assert.ok(!p.includes('{'), p);
+    assert.ok(p.startsWith(M.root), p);
+  }
+  assert.ok(all.includes(`${M.root}Characters/Human/WALKING/spikeyhair_walk_strip8.png`));
+  assert.ok(all.includes(`${M.root}Characters/Human/WAITING/tools_waiting_strip9.png`)); // noTools only skips drawing it
+  assert.ok(all.includes(`${M.root}${M.goblin.anims.doing.path}`));
+});
+
+test('sheetsOf: a small manifest, by hand', () => {
+  const m = { root: 'sunnyside/x/', sheets: { a: 'a.png', b: 'b.png' }, human: { hairs: ['h1'], anims: { idle: { path: 'I/{layer}_i.png' } } }, goblin: { anims: { d: { path: 'g.png' } } } };
+  assert.deepEqual(sheetsOf(m), ['sunnyside/x/a.png', 'sunnyside/x/b.png', 'sunnyside/x/I/base_i.png', 'sunnyside/x/I/tools_i.png', 'sunnyside/x/I/h1_i.png', 'sunnyside/x/g.png']);
+});
+
+test('packPath: an assets/-relative file as a path inside the pack folder (assets/sunnyside)', () => {
+  assert.equal(packPath('sunnyside/pack/A/b.png'), 'pack/A/b.png');
+  assert.throws(() => packPath('fonts/m5x7.ttf'));
+});

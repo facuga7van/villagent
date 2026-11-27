@@ -6,6 +6,7 @@
 import M from '../../../assets/manifest.json' with { type: 'json' };
 import { SPRITES as GLYPHS } from '../glyphs.js';
 import { sizer, blueprint, paints } from '../../shared/village/sizes.js';
+import { sheetsOf } from '../../shared/sheets.js';
 
 const ASSETS = new URL('../../../assets/', import.meta.url);
 const INK = '#181425'; // the pack's outline color
@@ -120,19 +121,15 @@ const texts = new Map();
 export async function load({ missing = false } = {}) {
   const img = missing ? async () => null : pngOf;
   const font = new FontFace('m5x7', `url(${new URL('fonts/m5x7.ttf', ASSETS).href})`);
-  const [sheets] = await Promise.all([
-    Promise.all(Object.entries(M.sheets).map(async ([k, p]) => [k, await img(M.root + p)])).then(Object.fromEntries),
+  // every file the scene uses, loaded up front (a frame never waits on the disk): sheetsOf's list, the same one the
+  // build stages (Task 18), so loading and packaging can't drift
+  const [files] = await Promise.all([
+    Promise.all(sheetsOf(M).map(async (p) => [p, await img(p)])).then((e) => new Map(e)),
     font.load().then((f) => { document.fonts.add(f); fontReady = true; }, () => warn('fonts/m5x7.ttf')),
   ]);
-  const layerFiles = new Map();
-  const layer = async (path) => { if (!layerFiles.has(path)) layerFiles.set(path, img(M.root + path)); return layerFiles.get(path); };
-  // every strip the scene uses, loaded up front: a frame never waits on the disk
-  const H = M.human, wanted = [];
-  for (const a of Object.values(H.anims)) for (const l of ['base', 'tools', ...H.hairs]) wanted.push(layer(a.path.replace('{layer}', l)));
-  for (const a of Object.values(M.goblin.anims)) wanted.push(layer(a.path));
-  await Promise.all(wanted);
-  const layers = new Map();
-  for (const [k, v] of layerFiles) layers.set(k, await v);
+  const sheets = Object.fromEntries(Object.entries(M.sheets).map(([k, p]) => [k, files.get(M.root + p)]));
+  // by manifest path, as art() reads the figure and goblin strips
+  const layers = new Map([...files].map(([p, i]) => [p.slice(M.root.length), i]));
   return art(sheets, layers, missing);
 }
 
