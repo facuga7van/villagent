@@ -1,6 +1,6 @@
 # Aldea: el pueblo orgánico (diseño, 2026-11-27)
 
-Estado: **propuesta, espera el OK de Facu.** Reemplaza el núcleo de ubicación de `2026-11-25-village-generator-design.md` (lotes en columnas sobre una calle, perfiles hondo y bajo, escalones de tamaño). Todo lo demás de ese documento sigue en pie: invariantes, edificios, marcadores, vida ambiente, hora y estaciones.
+Estado: **aprobado por Facu (2026-11-27).** En apaisado, el Normal es una caja casi cuadrada contra una esquina de abajo (§7). Reemplaza el núcleo de ubicación de `2026-11-25-village-generator-design.md` (lotes en columnas sobre una calle, perfiles hondo y bajo, escalones de tamaño). Todo lo demás de ese documento sigue en pie: invariantes, edificios, marcadores, vida ambiente, hora y estaciones.
 
 **Por qué.** Los tres layouts anteriores (hondo, bajo, zigzag) cuelgan los lotes de **una** calle horizontal: siempre se leen como un pasillo. Facu: "quiero que el pueblo se vaya agrandando y se vaya acomodando de manera procedural para encajar en la cantidad de terminales y grupos".
 
@@ -81,7 +81,7 @@ El orden es: **primero el pueblo, después la escala.**
 
 Números de hoy: los 9 de Facu piden 384x460 lógicos: 768x920 px a 2x. En el monitor vertical entra. **En un 1080p apaisado no entra a 2x** (pide el 85 % del alto): cae en el paso 5 o en 1x. Con 8 grupos y 20 terminales, 544x540.
 
-**Es el costo real de este diseño**: un pueblo con profundidad necesita alto. Para apaisado, lo que recomiendo es que el Normal sea una caja casi cuadrada contra una esquina de abajo (no una franja a lo ancho), y aceptar el paso 5 en pueblos grandes. Lo decide quien define los presets del overlay.
+**Es el costo real de este diseño**: un pueblo con profundidad necesita alto. **Decidido:** en un monitor apaisado el preset Normal es una **caja casi cuadrada contra una esquina de abajo** (por defecto la derecha; 45 % del ancho x 85 % del alto del área de trabajo: en 1080p, 864x884 px, donde los 9 de Facu entran a 2x), no una franja a lo ancho. Chica y Grande siguen la misma forma. Los pueblos que la pasan caen en el paso 5.
 
 ## 8. Invariantes
 
@@ -165,7 +165,30 @@ Cada regla tiene dos tests en `test/village/lint.test.js`: un caso mínimo armad
 | T2 | Árboles | Ninguna copa tapa una puerta, un portón, un cartel ni un globo | Lo que hay que leer no queda detrás de un árbol |
 | V1 | Aldeanos | Una mesa de trabajo nunca tapa una puerta ni un portón | Nadie arma el taller en la entrada |
 | V2 | Aldeanos | Quien duerme lo hace al costado de la puerta de su propia casa | Cada uno duerme en su casa |
+| V3 | Aldeanos | En una simulación larga, los pies de un aldeano nunca entran en un bloqueo, cruzan una cerca, salen de la isla ni se pisan con los de otro | La gente rodea las cosas y no se atraviesa |
 
 Varias repiten por adentro un invariante (H5 es la regla 2, F1/F3/F4 la 4, F8 la 5, H7 la 8): quedan igual en el lint, con su id, porque el reporte que le sirve a quien diseña una estampa es por estructura.
 
 El catálogo de hoy no usa bebederos en corrales, bancos ni carros: F9, P3 y P4 entran con su test de caso mínimo y cubren esas piezas cuando se agreguen.
+
+## 12. Navegación
+
+Hoy un aldeano camina en línea recta dentro de su región: puede cruzar una mesa, una cerca o una casa, y dos aldeanos pueden encimarse. Se reemplaza por navegación de verdad. Todo puro y con tests: `src/shared/village/nav.js` (grilla y caminos) y `src/shared/villagers.js` (quién va a dónde).
+
+**Grilla.** Celdas de 4 px, una vez por layout. Una celda es `libre`, `camino` o `bloqueada`. Bloquean: las huellas de los edificios, los tramos de cerca, las mesas y props, los troncos, el aljibe, los carros, la tierra de cultivo, el agua y todo lo que está fuera de la isla (borde y muescas). Cada bloqueo se engorda 3 px: es el medio ancho de los pies, así el aldeano se trata como un punto. El portón de un corral es paso solo para los animales de ese corral; para un aldeano está cerrado, salvo que tenga un puesto adentro.
+
+**Capa dinámica.** Encima de la grilla fija: los pies de cada aldeano detenido y su mesa (con su globo no: no ocupa suelo). Cambia solo cuando alguien se detiene o arranca.
+
+**Caminos largos: A\*.** Para ir al puesto, a la casa, a la puerta en `/exit`, y para caminar después de un cambio de layout. 8 direcciones sin cortar esquinas; una celda de `camino` cuesta 1 y una de pasto 2, así que prefieren las calles sin estar obligados. El resultado se **alisa** en pocos tramos rectos: se saltea cada punto intermedio mientras el tramo directo siga despejado (el mismo chequeo de segmento, sobre la grilla). Sin camino posible: el aldeano se queda donde está y reintenta en el próximo evento; nunca atraviesa.
+
+**Deambular.** El destino se elige solo entre celdas **alcanzables** desde donde está (un relleno por inundación por barrio, hecho una vez por layout). Si el tramo recto está despejado, va derecho; si no, A\*.
+
+**Separación.** Dos aldeanos nunca se enciman:
+- uno detenido es un bloqueo para los demás (capa dinámica);
+- dos en movimiento: antes de cada paso, si la caja de pies del próximo punto toca la de otro, el de id mayor espera ese paso (hasta 0,6 s) y después recalcula su camino con el otro como bloqueo. El de id menor sigue: no hay abrazo mortal.
+
+**Mesas que aparecen.** Cuando un aldeano empieza a trabajar, su mesa aparece solo si su huella no pisa a otro aldeano, una puerta, un portón ni la boca de un camino (V1). Si está ocupado, espera de pie hasta 2 s y prueba el lado contrario; si tampoco, trabaja sin mesa en ese puesto y lo reintenta al próximo cambio de herramienta.
+
+**Costo.** Se calcula un camino **solo en eventos**: destino nuevo, cambio de estado, cambio de layout, un bloqueo que aparece sobre un camino en curso. Nunca por frame. La grilla del pueblo de Facu son unas 11.000 celdas; un A\* ahí es bien menos de 1 ms. Por frame queda lo de hoy: avanzar por el tramo actual y el chequeo de separación contra los aldeanos del mismo barrio.
+
+**V3** (en el lint, §11): una simulación de semillas x tamaños de pueblo x 5.000 pasos a `dt = 0,1`, con los aldeanos cambiando de estado al azar, afirma en cada paso que ninguna caja de pies entra en una celda bloqueada, cruza una cerca, sale de la isla ni toca la de otro aldeano.
