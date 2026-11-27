@@ -46,6 +46,15 @@ const field = (L, cs) => { for (const [k, x, y] of cs) { L.objects.push(crop(k, 
 // P4: no cart in today's catalog, so a fixture sprite (spec §11: P4 covers carts when they land)
 const CART = { ...measure, size: (n) => (n === 'prop.cart' ? { w: 24, h: 16, foot: 16, kind: 'cart', footprint: { dx: -11, dy: -6, w: 22, h: 6 } } : measure.size(n)) };
 const withCart = (y) => { const L = base(); L.objects.push(place('prop.cart', 220, y, CART)); return L; };
+// a walk as walkSweep records it: one villager along a polyline, 3 px a step
+function walk(pts) {
+  const out = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], n = Math.ceil(Math.hypot(bx - ax, by - ay) / 3);
+    for (let k = i > 1 ? 1 : 0; k <= n; k++) out.push([{ id: 'a', x: ax + ((bx - ax) * k) / n, y: ay + ((by - ay) * k) / n }]);
+  }
+  return out;
+}
 // a case: change(L) on base() for bad, fix(L) after it for good (default: base() untouched)
 const pair = (bad, good = () => {}) => ({ bad: () => { const L = base(); bad(L); return { L }; }, good: () => { const L = base(); good(L); return { L }; } });
 
@@ -102,6 +111,9 @@ export const CASES = {
   // ---- villagers' spots
   V1: pair((L) => { L.walkAreas.g1.spots.push({ x: 60, y: 92, side: 'left', kind: 'street' }); }, (L) => { L.walkAreas.g1.spots.push({ x: 60, y: 92, side: 'right', kind: 'street' }); }),
   V2: pair((L) => { L.lots[0].sleep.push({ x: 200, y: 60, facing: 'left', of: 'h' }); }, (L) => { L.lots[0].sleep.push({ x: 61, y: 84, facing: 'left', of: 'h' }); }),
+  // a barrel on the grass and a villager's recorded walk: straight across it (the old straight-line legs), or around it
+  V3: pair((L) => { L.objects.push(place('prop.barrelA', 48, 160, measure)); L.walks = walk([[20, 156], [80, 156]]); },
+    (L) => { L.objects.push(place('prop.barrelA', 48, 160, measure)); L.walks = walk([[20, 156], [20, 175], [80, 175], [80, 156]]); }),
 };
 
 // H6 also reads the manifest's recipes: a kit whose wall tiles come from another color's band

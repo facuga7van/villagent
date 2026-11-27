@@ -5,9 +5,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as B from '../src/shared/villagers.js';
 import { layout } from '../src/shared/village.js';
-import { segmentInside, contains } from '../src/shared/village/regions.js';
+import { contains } from '../src/shared/village/regions.js';
+import * as nav from '../src/shared/village/nav.js';
+import { silhouette } from '../src/shared/village/island.js';
 import { inside as onIsland } from '../src/shared/village/island.js';
-import { hit, boxAt, BUBBLE, BODY } from '../src/shared/village/geom.js';
+import { hit, boxAt, BUBBLE, BODY, FEET, BENCH } from '../src/shared/village/geom.js';
 import { measure as m } from './village/measure.js';
 import { FACU } from './village/village.js';
 
@@ -41,23 +43,28 @@ test('a new villager starts inside its region', () => {
   for (const v of W.V.values()) assert.ok(contains(L.walkAreas[v.gid].rects, v), v.id);
 });
 
-test("a wandering villager's 2000 legs all stay inside its region", () => {
+test('a wander target is always a reachable cell of its neighborhood; a leg is straight only when clear, else a route', () => {
   const { W, L } = setup();
   B.sync(W, list, st({}), 0, env);
-  const legs = new Map([...W.V.keys()].map((id) => [id, 0]));
-  let t = 0;
-  while ([...legs.values()].some((n) => n < 2000 / 9) && t < 4000) {
-    const before = new Map([...W.V.values()].map((v) => [v.id, { walking: v.walking, x: v.x, y: v.y }]));
+  let legs = 0, routed = 0, t = 0;
+  const seen = new Map();
+  while (legs < 600 && t < 4000) {
     B.update(W, 0.2, 0.2, (t += 0.2), env);
     for (const v of W.V.values()) {
-      const b = before.get(v.id);
-      if (!b.walking && v.walking) { // a new leg: its whole segment inside
-        legs.set(v.id, legs.get(v.id) + 1);
-        assert.ok(segmentInside(L.walkAreas[v.gid].rects, { x: b.x, y: b.y }, { x: v.tx, y: v.ty }), `${v.id} leg leaves its region`);
-      }
+      if (!v.walking || !v.path || seen.get(v.id) === v.path) continue;
+      seen.set(v.id, v.path);
+      legs++;
+      const goal = v.path.at(-1), c = nav.cellAt(W.g, goal.x, goal.y);
+      assert.ok(W.g.cost[c] > 0 && contains(L.walkAreas[v.gid].rects, goal), `${v.id} wanders to a free cell of its region`);
+      assert.ok(nav.route(W.g, v.path[0], goal), `${v.id} wanders to a reachable cell`);
+      if (v.path.length === 2) assert.ok(nav.clear(W.g, v.path[0], goal), `${v.id} straight leg across a blocker`);
+      else routed++;
+      const from = nav.cellAt(W.g, v.path[0].x, v.path[0].y);
+      for (let i = W.g.cost[from] ? 1 : 2; i < v.path.length; i++) assert.ok(nav.clear(W.g, v.path[i - 1], v.path[i]), `${v.id} leg ${i}`);
     }
   }
-  assert.ok([...legs.values()].reduce((a, b) => a + b) >= 2000, `${[...legs.values()]}`);
+  assert.ok(legs >= 600, `${legs} legs`);
+  assert.ok(routed > 0, 'some legs needed a route');
 });
 
 test('a stopped villager walks to its own spot (its order in the group); two never share one', () => {
@@ -66,10 +73,16 @@ test('a stopped villager walks to its own spot (its order in the group); two nev
   B.sync(W, list, st({ t1: 'working', t2: 'attn', t3: 'listo', t5: 'error', t7: 'working', t8: 'attn' }), 1, env);
   run(W, 1, 30);
   const mine = { t1: ['g1', 0], t2: ['g1', 1], t3: ['g1', 2], t5: ['g1', 4], t7: ['g3', 0], t8: ['g3', 1] };
+  // a spot no walk reaches (Facu's at 360x251: 4 of g1 and 1 of g3, in gaps the grid's margin closes) is lost: a free place instead
+  let lost = 0;
   for (const [id, [g, k]] of Object.entries(mine)) {
     const v = W.V.get(id), s = L.walkAreas[g].spots[k];
-    assert.deepEqual([v.x, v.y], [s.x, s.y], `${id} on spot ${k} of ${g}`);
+    if (v.x === s.x && v.y === s.y) continue;
+    lost++;
+    assert.equal(nav.route(W.g, v, s), null, `${id} off spot ${k} of ${g}, which it could reach`);
+    assert.ok(!v.path && contains(L.walkAreas[g].rects, v), `${id} settled in its region`);
   }
+  assert.ok(lost <= 2, `${lost} spots lost`);   // t5 (field and pen) and t8 (a 12 px gap between a trunk and a stump)
   const at = [...W.V.values()].filter((v) => v.st !== 'idle').map((v) => `${v.x},${v.y}`);
   assert.equal(new Set(at).size, at.length);
 });
@@ -197,4 +210,115 @@ test('a wanderer never stops on a sleeper: it keeps 28 px from every sleep spot 
       was.set(v.id, v.walking);
     }
   }
+});
+
+// ---- navigation (Task 66c, organic town spec §12) on hand-built ground: a flat 256x192 island, one group
+const flat = (spots, objects = [], more = {}) => ({
+  island: silhouette(16, 12, 0, { full: true, x0: 0, yb: 192 }), objects, paths: [], ground: [], labels: [],
+  walkAreas: { g1: { rects: [{ x: 8, y: 24, w: 240, h: 150 }], spots } }, lots: [{ group: 'g1', x: 0, w: 256, buildings: [], sleep: [] }], ...more });
+const prop = (x, y, w, h) => ({ name: 'prop.bench', kind: 'prop', x: x + (w >> 1), y: y + h, footprint: { x, y, w, h } });
+const ids = (n) => Array.from({ length: n }, (_, i) => ({ id: `v${i}`, group: 'g1' }));
+function flatWorld(L, n) {
+  const W = B.world();
+  B.useLayout(W, L);
+  const vs = ids(n);
+  B.sync(W, vs, Object.fromEntries(vs.map((x) => [x.id, { state: 'idle' }])), 0, env);
+  return { W, vs };
+}
+const put = (W, id, x, y) => Object.assign(W.V.get(id), { x, y, tx: x, ty: y, path: null, walking: false, settle: false, wait: 1e9 });
+const feet = (v) => boxAt(FEET, v.x, v.y);
+const setState = (W, vs, o, t) => B.sync(W, vs, Object.fromEntries(vs.map((x) => [x.id, { state: o[x.id] ?? 'idle', tool: 'Edit' }])), t, env);
+
+test('a long move follows smooth(route()): with a bench between a villager and its spot, no step touches the bench', () => {
+  const bench = prop(112, 84, 24, 30), L = flat([{ x: 210, y: 100, side: 'right', kind: 'yard' }], [bench]), { W, vs } = flatWorld(L, 1);
+  put(W, 'v0', 40, 100);
+  assert.equal(nav.clear(W.g, { x: 40, y: 100 }, { x: 210, y: 100 }), false);
+  setState(W, vs, { v0: 'attn' }, 1);
+  const v = W.V.get('v0');
+  assert.ok(v.settle && v.path.length > 2, 'it walks a route');
+  for (let t = 1; t < 30 && v.settle; t += 0.05) {
+    B.update(W, 0.05, 0.05, t, env);
+    assert.ok(!hit(feet(v), bench.footprint), `(${v.x.toFixed(1)},${v.y.toFixed(1)}) on the bench`);
+  }
+  assert.deepEqual([v.x, v.y], [210, 100]);
+});
+
+test('a stopped villager and its bench block the others: a route planned after it stops goes around', () => {
+  const L = flat([{ x: 128, y: 100, side: 'right', kind: 'yard' }, { x: 220, y: 100, side: 'left', kind: 'yard' }]), { W, vs } = flatWorld(L, 2);
+  put(W, 'v0', 128, 100); put(W, 'v1', 30, 100);
+  setState(W, vs, { v0: 'working' }, 1);
+  for (let t = 1; t < 2; t += 0.05) B.update(W, 0.05, 0.05, t, env);
+  const a = W.V.get('v0'), b = W.V.get('v1');
+  assert.equal(a.bench, 'right');
+  const benchBox = boxAt(BENCH.right, a.x, a.y);
+  setState(W, vs, { v0: 'working', v1: 'attn' }, 2);
+  assert.ok(b.path.length > 2, 'around, not straight through');
+  for (let t = 2; t < 30 && b.settle; t += 0.05) {
+    B.update(W, 0.05, 0.05, t, env);
+    assert.ok(!hit(feet(b), feet(a)) && !hit(feet(b), benchBox), `(${b.x.toFixed(1)},${b.y.toFixed(1)})`);
+  }
+  assert.deepEqual([b.x, b.y], [220, 100]);
+});
+
+test('two walkers on a collision course: the higher id waits, then replans; neither overlaps; both arrive', () => {
+  const L = flat([{ x: 210, y: 100, side: 'right', kind: 'yard' }, { x: 40, y: 100, side: 'left', kind: 'yard' }]), { W, vs } = flatWorld(L, 2);
+  put(W, 'v0', 40, 100); put(W, 'v1', 210, 100);
+  setState(W, vs, { v0: 'attn', v1: 'attn' }, 1);
+  const a = W.V.get('v0'), b = W.V.get('v1'), pb = new Set();
+  let t = 1, pa = null;
+  for (; t < 31 && (a.settle || b.settle || a.want || b.want); t += 0.05) {
+    B.update(W, 0.05, 0.05, t, env);
+    assert.ok(!hit(feet(a), feet(b)), `overlap at ${t.toFixed(2)}`);
+    pa ??= a.path;
+    if (a.settle) assert.equal(a.path, pa, 'the lower id keeps its route');
+    if (b.path) pb.add(b.path);
+  }
+  assert.ok(pb.size > 1, 'the higher id replanned');
+  assert.deepEqual([a.x, a.y, b.x, b.y], [210, 100, 40, 100], `both arrive (${t.toFixed(1)} s)`);
+});
+
+test('a bench appears only on free ground: it waits for a villager in the way, tries the other side, then works without', () => {
+  // v1 (waiting on its spot) stands where v0's right bench goes
+  const L = flat([{ x: 128, y: 100, side: 'right', kind: 'yard' }, { x: 145, y: 96, side: 'right', kind: 'yard' }, { x: 30, y: 160, side: 'right', kind: 'yard' }]);
+  const { W, vs } = flatWorld(L, 3), a = W.V.get('v0');
+  put(W, 'v0', 128, 100); put(W, 'v1', 145, 96); put(W, 'v2', 30, 160);
+  const states = (tool) => ({ v0: { state: 'working', tool }, v1: { state: 'attn' }, v2: { state: 'attn' } });
+  B.sync(W, vs, states('Edit'), 1, env);
+  let t = 1;
+  for (; t < 2.9; t += 0.05) { B.update(W, 0.05, 0.05, t, env); assert.equal(a.bench, undefined, `no bench yet at ${t.toFixed(2)}`); assert.equal(a.propX, undefined); }
+  for (; t < 3.3; t += 0.05) B.update(W, 0.05, 0.05, t, env);
+  assert.equal(a.bench, 'left', 'the other side after 2 s');
+  assert.ok(a.propX < a.x);
+  // both sides taken: it works without one, and asks again on the next tool
+  put(W, 'v2', 111, 96);
+  B.sync(W, vs, states('Bash'), 4, env);
+  for (t = 4; t < 7; t += 0.05) B.update(W, 0.05, 0.05, t, env);
+  assert.equal(a.bench, null);
+  put(W, 'v1', 220, 160);
+  B.sync(W, vs, states('Read'), 8, env);
+  B.update(W, 0.05, 0.05, 8.05, env);
+  assert.equal(a.bench, 'right');
+});
+
+test('a bench never lands on a door, a gate or a path (V1)', () => {
+  const door = { side: 'front', x: 152, y: 90, rect: { x: 144, y: 79, w: 16, h: 11 }, apron: { x: 144, y: 90, w: 16, h: 16 } };
+  const house = { name: 'bld.hut', kind: 'building', x: 152, y: 90, footprint: { x: 137, y: 78, w: 30, h: 12 }, door };
+  const L = flat([{ x: 128, y: 100, side: 'right', kind: 'yard' }], [house], { paths: [{ id: 'p', x: 100, y: 96, w: 16, h: 40 }] });
+  const { W, vs } = flatWorld(L, 1), a = W.V.get('v0');
+  put(W, 'v0', 128, 100);
+  setState(W, vs, { v0: 'working' }, 1);
+  for (let t = 1; t < 4; t += 0.05) B.update(W, 0.05, 0.05, t, env);
+  assert.equal(a.bench, null, 'right is on the apron, left on the path');
+});
+
+test('no pathfinding per frame: 0 routes over 1000 quiet updates, one per new target', () => {
+  const { W } = setup();
+  B.sync(W, list, st({}, 'attn'), 0, env);
+  run(W, 0, 40);
+  assert.ok([...W.V.values()].every((v) => !v.path), 'everyone settled');
+  const n = B.stats.routes;
+  for (let i = 0; i < 1000; i++) B.update(W, 0.05, 0.05, 40 + i * 0.05, env);
+  assert.equal(B.stats.routes, n);
+  B.sync(W, list, st({ t1: 'dormido' }, 'attn'), 100, env);
+  assert.equal(B.stats.routes, n + 1, 'going home: one route');
 });

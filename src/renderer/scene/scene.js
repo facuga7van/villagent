@@ -228,7 +228,7 @@ function draw(t) {
     else if (v.st === 'working') {
       const tl = art.tool(v.tool), pf = fr(t, v.propAt ?? v.stAt, 8), PX = Math.round(v.propX) - sx;
       flip = v.dir < 0; anim = tl.anim; f = fr(t, v.stAt, 8);
-      items.push({ y: Y - 0.5, draw: () => prop(tl.prop, PX, Y, v.dir < 0, pf, t, v) });
+      if (v.propX !== undefined) items.push({ y: Y - 0.5, draw: () => prop(tl.prop, PX, Y, v.dir < 0, pf, t, v) });   // no bench (taken ground): none
     } else if (v.st === 'dormido') dimmed = true;
     else if (v.st === 'idle' && v.vari && t >= v.vari.at) {
       const k = fr(t, v.vari.at, 8);

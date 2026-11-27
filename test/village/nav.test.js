@@ -47,6 +47,15 @@ test('grid: a pen\'s gate is blocked unless opts.pen is that pen; animals never 
   assert.equal(at(grid(L), 68, 64), 2);
 });
 
+test('grid: opts.body keeps a whole box on the island (a head never hangs over the top edge)', () => {
+  const L = flat(160, 160), body = { dx: -8, dy: -21, w: 17, h: 34 }, g = grid(L, { body });
+  assert.equal(at(grid(L), 80, 10), 2);
+  assert.equal(at(g, 80, 10), 0);
+  assert.equal(at(g, 80, 26), 2);
+  assert.equal(at(g, 80, 150), 0, '13 px of number plate under the feet');
+  assert.equal(at(g, 4, 80), 0);
+});
+
 test('reachable: the inside of a pen is not reachable from outside it, unless the gate is open for it', () => {
   const st = facu.paths.find((p) => p.id === 'street'), from = { x: st.x + 30, y: st.y + 8 };
   for (const p of facu.pens) {

@@ -8,6 +8,9 @@ import { grow } from './geom.js';
 import { inside } from './island.js';
 
 export const CELL = 4, FEET = 3;   // grid step; half a villager's feet box (blockers grow by it)
+// the exact clearance a standing point keeps off a blocker: the generator stands villagers 2 px off every footprint
+// (regions.js); the cells add FEET and their own 4 px on top, so a spot may sit in a blocked cell and still be fine
+export const STAND = 2;
 const SQRT2 = Math.SQRT2;
 
 // the cells a rect overlaps (any part of a cell), clipped to the grid -> [cx0, cx1, cy0, cy1] inclusive
@@ -27,12 +30,13 @@ export function cellAt(g, x, y) {
 }
 
 // grid(L, opts) -> { x0, y0, cols, rows, cost: Uint8Array }. opts.pen: the pen whose gate is open (a villager with a
-// spot inside it); every other gate is shut
+// spot inside it); every other gate is shut. opts.body: the box around the point ({ dx, dy, w, h }) that must stay on the
+// island (default: the feet, FEET each way); villagers pass their whole body, so a head never hangs over the top edge
 export function grid(L, opts = {}) {
   const sil = L.ground.island, x0 = sil.x0, y0 = sil.yb - 16 * sil.rows, cols = (16 * sil.cols) / CELL, rows = (16 * sil.rows) / CELL;
-  const g = { x0, y0, cols, rows, cost: new Uint8Array(cols * rows) };
+  const g = { x0, y0, cols, rows, cost: new Uint8Array(cols * rows) }, k = opts.body ?? { dx: -FEET, dy: -FEET, w: 2 * FEET, h: 2 * FEET };
   for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
-    if (inside(sil, { x: x0 + CELL * cx - FEET, y: y0 + CELL * cy - FEET, w: CELL + 2 * FEET, h: CELL + 2 * FEET })) g.cost[cy * cols + cx] = 2;
+    if (inside(sil, { x: x0 + CELL * cx + k.dx, y: y0 + CELL * cy + k.dy, w: CELL + k.w, h: CELL + k.h })) g.cost[cy * cols + cx] = 2;
   }
   const H = CELL / 2, lo = (v, o) => Math.max(0, Math.ceil((v - o - H) / CELL)), hi = (v, o, n) => Math.min(n - 1, Math.ceil((v - o - H) / CELL) - 1);
   for (const p of L.paths) {   // a cell whose center is on the path
@@ -94,16 +98,13 @@ export function clear(g, a, b) {
   }
 }
 
-// A*'s scratch arrays, once per grid (a withBlockers copy gets its own)
-const scratch = new WeakMap();
+// A*'s scratch arrays, shared by every grid of the same size (withBlockers copies are made per plan): the stamps keep
+// one search from reading another's marks
+let scratch = null;
 function buffers(g) {
-  let s = scratch.get(g);
-  if (!s) {
-    const n = g.cost.length;
-    s = { gs: new Float64Array(n), from: new Int32Array(n), seen: new Uint32Array(n), shut: new Uint32Array(n), stamp: 0, heap: new Int32Array(n), key: new Float64Array(n) };
-    scratch.set(g, s);
-  }
-  return s;
+  const n = g.cost.length;
+  if (scratch?.n !== n) scratch = { n, gs: new Float64Array(n), from: new Int32Array(n), seen: new Uint32Array(n), shut: new Uint32Array(n), stamp: 0, heap: new Int32Array(n), key: new Float64Array(n) };
+  return scratch;
 }
 
 // route(g, from, to) -> [{ x, y }] (from, the cell centers between, to) or null. A*: 8 directions, no corner cutting, a

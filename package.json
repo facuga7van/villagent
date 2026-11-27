@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
-    "test:village": "node --test test/village/sweep.test.js",
+    "test:village": "node --test test/village/sweep.test.js test/village/walk-sweep.test.js",
     "pack": "electron-builder --win --dir",
     "dist": "electron-builder --win nsis"
   },

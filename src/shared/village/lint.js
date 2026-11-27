@@ -5,7 +5,9 @@
 // { stamps, manifest } (either may be missing: that half of the rule is skipped).
 //
 // RULES: [{ id, structure, why, check(L, measure, catalog) -> [{ id, msg, at }] }]; lint() = all of them.
-import { hit, grow, boxAt, discHits, FEET, BUBBLE, BENCH } from './geom.js';
+import { hit, grow, boxAt, discHits, rngFor, FEET, BUBBLE, BODY, BENCH } from './geom.js';
+import { STAND } from './nav.js';
+import * as B from '../villagers.js';
 import { inside } from './island.js';
 import { chimneyFault, wallCol, blueprint } from './sizes.js';
 import { NEED, room, interior } from './pens.js';
@@ -249,6 +251,56 @@ export const RULES = [
     const own = s.of === undefined ? mine : mine.filter((b) => b.id === s.of || b.id === `${l.group}.${s.of}`);
     return !own.some((b) => Math.hypot(s.x - b.door.x, s.y - (b.door.side === 'front' ? b.y : b.door.apron.y + 8)) <= 28);
   }).map((s) => [`a sleeper of ${l.group} at (${s.x},${s.y}) beside no door of ${s.of ?? 'its lot'}`, l.group]))),
+  // L.walks: what walkSweep recorded (none in a plain layout: nothing to check)
+  rule('V3', 'Aldeanos', 'La gente rodea las cosas y no se atraviesa', (L) => walkFaults(L, L.walks ?? [])),
 ];
+
+// V3 over a walk: walks = [[{ id, x, y, lying?, bench? }] per step], every villager drawn at that step (a sleeper lying
+// on its spot, a worker's bench rect). Faults: feet within STAND px of a footprint or on soil (the generator's own
+// clearances, regions.js), a body off the island, a step across a fence, two feet boxes (geom FEET) touching, feet on someone's bench
+export function walkFaults(L, walks) {
+  const sil = B.islandOf(L), blocks = L.objects.filter((o) => o.footprint && o.kind !== 'animal').map((o) => o.footprint), fields = B.soilOf(L);
+  const fences = L.objects.filter((o) => o.kind === 'fence' && o.footprint).map((o) => o.footprint);
+  const stand = (p) => ({ x: p.x - STAND, y: p.y - STAND, w: 2 * STAND, h: 2 * STAND }), feet = (p) => boxAt(FEET, p.x, p.y);
+  const across = (a, b) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)); for (let k = 1; k < n; k++) { const r = stand({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }); if (fences.some((f) => hit(f, r))) return true; } return false; };
+  const out = [];
+  walks.forEach((step, k) => {
+    const prev = new Map((walks[k - 1] ?? []).map((p) => [p.id, p]));
+    for (const p of step) {
+      const at = `step ${k}: ${p.id} at (${p.x.toFixed(1)},${p.y.toFixed(1)})`, q = prev.get(p.id);
+      if (!p.lying) {
+        if (blocks.some((r) => hit(r, stand(p))) || fields.some((r) => inRect(r, p))) out.push([`${at}: feet on a blocker`, p.id]);
+        if (!inside(sil, boxAt(BODY, Math.round(p.x), Math.round(p.y)))) out.push([`${at}: off the island`, p.id]);
+        if (q && !q.lying && across(q, p)) out.push([`${at}: across a fence`, p.id]);
+        for (const o of step) if (o.bench && o !== p && hit(feet(p), o.bench)) out.push([`${at}: on the bench of ${o.id}`, p.id]);
+      }
+      for (const o of step) if (o.id > p.id && !(o.lying && p.lying) && hit(feet(p), feet(o))) out.push([`${at}: feet on ${o.id}'s`, p.id]);
+    }
+  });
+  return out;
+}
+
+// walkSweep(L, { seed, steps, dt, list }) -> V3's faults over a simulation of the scene's villagers on layout L (the
+// village.js one): `steps` updates of dt, a random state change (and tool) every ~2 s. list: the terminals (default: one
+// per spot of each group but one, as the generator makes count + 1)
+export function walkSweep(L, { seed = 1, steps = 1000, dt = 0.1, list } = {}) {
+  const env = { frozen: false, hairs: 1, skins: 1, tool: () => ({ dx: 10 }) }, rng = rngFor(seed, 'walk');
+  list ??= L.lots.flatMap((l) => Array.from({ length: Math.max(1, (L.walkAreas[l.group]?.spots.length ?? 1) - 1) }, (_, i) => ({ id: `${l.group}.${i}`, group: l.group })));
+  const STATES = ['idle', 'idle', 'idle', 'working', 'working', 'attn', 'listo', 'error', 'dormido'], TOOLS = ['Edit', 'Bash', 'Read'];
+  const states = Object.fromEntries(list.map((x) => [x.id, { state: 'idle' }])), W = B.world(), walks = [];
+  B.useLayout(W, L);
+  B.sync(W, list, states, 0, env);
+  for (let k = 0, t = 0; k < steps; k++, t += dt) {
+    if (rng() < dt / 2) {
+      const x = list[Math.floor(rng() * list.length)];
+      states[x.id] = { state: STATES[Math.floor(rng() * STATES.length)], tool: TOOLS[Math.floor(rng() * TOOLS.length)] };
+      B.sync(W, list, states, t, env);
+    }
+    B.update(W, dt, dt, t, env);
+    walks.push([...W.V.values()].filter((v) => v.home !== 'inside').map((v) => ({ id: v.id, x: v.sx, y: v.sy, lying: v.st === 'dormido' && !v.home,
+      ...(v.bench && v.propX !== undefined && { bench: boxAt(BENCH[v.bench], v.x, v.y) }) })));
+  }
+  return walkFaults(L, walks).map(([msg, at]) => ({ id: 'V3', msg, at }));
+}
 
 export const lint = (L, measure, catalog = {}) => RULES.flatMap((r) => r.check(L, measure, catalog));
