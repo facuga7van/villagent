@@ -5,6 +5,7 @@
 # keybd_event / SendKeys, GetForegroundWindow, GetWindowLongPtr and CopyFromScreen. Everything lands in -Out:
 # probe.log (timeline), results.json (one entry per gate item), PNG evidence, events.log (the app's own log).
 #   -Gates layout   only boots and saves layout.png with the click points (check them before a full run)
+#   -Gates FS       Task 29: a borderless fullscreen window hides the island, closing it brings it back
 #   -Gates all      every item, in an order that keeps the destructive ones last (G12 hides, G4 kills the renderer)
 # Since Task 23b the app has no ALDEA_GATE (F6-F10): G8's F9, G10, G12 and G13 need a build that still has it (the G12
 # re-test ran on a throwaway WIP build of 23b, see the gate doc), or a new trigger (Task 28b's tray for G12).
@@ -439,6 +440,48 @@ $f.Add_Shown({ $t.SelectionStart = 0; $t.SelectionLength = 0; $tm.Start() })
   }
 
   # last but one: hide/showInactive leaves left clicks dead (see G12's evidence), which would break the gates after it
+  # Task 29: a borderless fullscreen window of our own on the island's monitor hides the island within 500 ms (main's
+  # 300 ms watcher, the real Win32 probe), and closing it brings the island back without taking the foreground. The
+  # maximized window below (it has a caption) must never count as fullscreen
+  if (On 'FS') {
+    $m = [ordered]@{ belowCounted = @(LogHas $t0 '^fullscreen 1').Count }
+    $FSC = 0x2080C0
+    Set-Content "$Out\fs.ps1" @'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$s = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$f = New-Object Windows.Forms.Form -Property @{ Text = 'aldea-gate-fs'; FormBorderStyle = 'None'; StartPosition = 'Manual'; Bounds = $s; BackColor = [Drawing.Color]::FromArgb(0x20, 0x80, 0xC0) }
+[Windows.Forms.Application]::Run($f)
+'@
+    $fp = Start-Process powershell.exe -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', "`"$Out\fs.ps1`"" -PassThru
+    $myNotepad += $fp.Id
+    $fh = $null
+    for ($i = 0; $i -lt 75 -and !$fh; $i++) { Ms 200; $fh = [W]::Wins($fp.Id, $null) | Where-Object { [W]::Title($_) -eq 'aldea-gate-fs' } | Select-Object -First 1 }
+    if (!$fh) { throw 'no fullscreen window' }
+    # a task process may not SetForegroundWindow: a click activates it (top-left, far from the island); else Alt + SetForegroundWindow
+    Click (Pt 20 20) 200
+    $tf = $null; for ($i = 0; $i -lt 50 -and !$tf; $i++) { if ((Fg).pid -eq $fp.Id) { $tf = Now } else { Ms 20 } }
+    if (!$tf) { Vk 0x12; [W]::SetForegroundWindow($fh) | Out-Null; for ($i = 0; $i -lt 50 -and !$tf; $i++) { if ((Fg).pid -eq $fp.Id) { $tf = Now } else { Ms 20 } } }
+    $m.fgIsFullscreen = [bool]$tf
+    $hid = if ($tf) { @(WaitLog $tf '^hide fullscreen$' 3000) } else { @() }
+    $m.hideMs = if ($hid.Count) { $hid[0].t - $tf } else { $null }
+    Ms 400
+    $on = Snap 'fs-on' $Full
+    $win = Crop $on (Box $L $Top $Wd $Ht)
+    $m.windowFsColorDuring = R2 ([W]::Near($win, $FSC, 12)) # 1 = nothing of the island drawn over it
+    $tc = Now
+    Stop-Process -Id $fp.Id -Force
+    $sh = @(WaitLog $tc '^show fullscreen$' 3000)
+    $m.showMs = if ($sh.Count) { $sh[0].t - $tc } else { $null }
+    Ms 600
+    $off = Snap 'fs-off' $Full
+    $m.windowFsColorAfter = R2 ([W]::Near((Crop $off (Box $L $Top $Wd $Ht)), $FSC, 12))
+    $m.windowDistinctAfter = [W]::Distinct((Crop $off (Box $L $Top $Wd $Ht)))
+    $m.fgAfter = (Fg).who
+    $m.log = @(LogHas $t0 '^(fullscreen|hide|show|focusable|restore|rearm shown|alwaysOnTop)' | ForEach-Object { "$($_.t) $($_.s)" })
+    $ok = $m.belowCounted -eq 0 -and $m.fgIsFullscreen -and $null -ne $m.hideMs -and $m.hideMs -lt 500 -and $m.windowFsColorDuring -ge 0.99 -and $null -ne $m.showMs -and $m.showMs -lt 500 -and $m.fgAfter -ne 'ours' -and $m.windowDistinctAfter -gt 20
+    Rec 'FS' $(if ($ok) { 'PASS' } else { 'FAIL' }) $m
+  }
+
   if (On 'G12') {
     Click $Pts.terms; Ms 700; $t = Now; $fg0 = (Fg).who
     Keys '{F8}' 'ours'; Ms 700; $visHidden = [W]::IsWindowVisible($h); $fgHidden = Fg

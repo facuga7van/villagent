@@ -25,8 +25,54 @@ export async function load() {
       GetSystemMetrics: lib.func('int __stdcall GetSystemMetrics(int index)'),
     };
     available = true;
+    // the fullscreen probe's reads (Task 29): their own try, a failure here must not cost the focus calls above
+    try {
+      const RECT = koffi.struct('RECT', { left: 'int32', top: 'int32', right: 'int32', bottom: 'int32' });
+      const MONITORINFO = koffi.struct('MONITORINFO', { cbSize: 'uint32', rcMonitor: RECT, rcWork: RECT, dwFlags: 'uint32' });
+      Object.assign(u, {
+        GetClassNameW: lib.func('int __stdcall GetClassNameW(intptr hwnd, _Out_ uint16_t *buf, int max)'),
+        IsWindowVisible: lib.func('int __stdcall IsWindowVisible(intptr hwnd)'),
+        IsIconic: lib.func('int __stdcall IsIconic(intptr hwnd)'),
+        IsZoomed: lib.func('int __stdcall IsZoomed(intptr hwnd)'),
+        GetWindowRect: lib.func('int __stdcall GetWindowRect(intptr hwnd, _Out_ RECT *r)'),
+        MonitorFromWindow: lib.func('intptr __stdcall MonitorFromWindow(intptr hwnd, uint32 flags)'),
+        GetMonitorInfoW: lib.func('int __stdcall GetMonitorInfoW(intptr mon, _Inout_ MONITORINFO *mi)'),
+        DwmGetWindowAttribute: koffi.load('dwmapi.dll').func('int32 __stdcall DwmGetWindowAttribute(intptr hwnd, uint32 attr, _Out_ int32 *v, uint32 size)'),
+        SHQueryUserNotificationState: koffi.load('shell32.dll').func('int32 __stdcall SHQueryUserNotificationState(_Out_ int32 *state)'),
+      });
+      probeOk = true;
+    } catch (e) { probeError = e.message; }
   } catch (e) { u = {}; loadError = e.message; }
   return available;
+}
+
+let probeOk = false, probeError = null;
+const GWL_STYLE = -16, WS_CAPTION = 0x00c00000, MONITOR_NEAREST = 2, DWMWA_CLOAKED = 14;
+
+// what fullscreen.isFullscreen(p, p.ours) needs (Forgeline's IsFullscreen reads, in its order). Throws when the reads
+// aren't there: the watcher stops for good on a throw
+export function probe(ourHwnd) {
+  if (!probeOk) throw new Error(`fullscreen probe unavailable: ${available ? probeError : loadError}`);
+  const q = [0];
+  const quns = u.SHQueryUserNotificationState(q) === 0 ? q[0] : 0;
+  const me = { pid: process.pid, monitor: Number(u.MonitorFromWindow(ourHwnd, MONITOR_NEAREST)) };
+  const hwnd = u.GetForegroundWindow();
+  if (!hwnd || quns === 4) return { quns, fg: null, ours: me };
+  const pid = [0], cls = new Uint16Array(64), cloak = [0], r = {}, mi = { cbSize: 40 };
+  u.GetWindowThreadProcessId(hwnd, pid);
+  const n = u.GetClassNameW(hwnd, cls, 64);
+  const mon = u.MonitorFromWindow(hwnd, MONITOR_NEAREST);
+  if (!u.GetWindowRect(hwnd, r) || !u.GetMonitorInfoW(mon, mi)) return { quns, fg: null, ours: me };
+  return {
+    quns, ours: me,
+    fg: {
+      pid: pid[0], cls: String.fromCharCode(...cls.subarray(0, n)),
+      visible: !!u.IsWindowVisible(hwnd), iconic: !!u.IsIconic(hwnd), zoomed: !!u.IsZoomed(hwnd),
+      cloaked: u.DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, cloak, 4) === 0 && cloak[0] !== 0,
+      caption: (Number(u.GetWindowLongPtrW(hwnd, GWL_STYLE)) & WS_CAPTION) === WS_CAPTION,
+      rect: r, monitor: { id: Number(mon), rect: mi.rcMonitor },
+    },
+  };
 }
 
 // a BrowserWindow's HWND (getNativeWindowHandle is a Buffer holding the pointer)

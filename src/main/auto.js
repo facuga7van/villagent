@@ -62,6 +62,8 @@
 //   Task 26c: mini-stops-loop (replaces scene-loop-collapsed: the isla mini is the strip at geometry.island, framed,
 //   shown with the panel closed, no frames; a mark opens the panel; a double click goes back), font-wheel-one-resize
 //   (3 Ctrl+wheel notches: the font live, one resizeAll, the patch; scene-mini-* and scene-font-wheel shots).
+//   Task 29: fullscreen-hides (an injected fullscreen app: hidden within 500 ms, 'hidden' once, 0 frames in 1 s; back to
+//   0: 'shown' once, frames again, never focused).
 //   scene-cpu (10 shells idle-wandering: renderer < 5% of one core over 30 s, GPU process reported, app.getAppMetrics),
 //   scene-exit-home (exit in a shell: walks into its house, then dormido), scene-short-window (a 1440x236 island: the
 //   scale is capped by the height, every villager inside), scene-too-short (an island under minHeight at 1x: strip
@@ -128,7 +130,7 @@ export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, fullscreen }) {
   const wc = win.webContents;
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
@@ -1044,6 +1046,26 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       check(mini && fB - fA > 0 && f1 - f0 === 0 && g.island.height === 28 && near(strip, g.island) && strip.shown && opened.open && left && fD - fC > 0
         && beside.gap >= 0 && beside.gap <= 8.5,
         'mini-stops-loop', { expanded1s: fB - fA, mini1s: f1 - f0, back1s: fD - fC, island: g.island, strip, opened, beside, left });
+    }
+
+    // ---- Task 29: another app fullscreen, injected (AUTO never probes the real screen). 1: main's 300 ms watcher hides
+    // the island within 500 ms, the renderer hears 'hidden' once, no scene frames for 1 s. 0: shown once, the loop moves
+    // again, the window never took the focus ----
+    {
+      const t0 = Date.now(), v0 = await js('__t.vis()');
+      fullscreen.inject(true);
+      const hideAt = await waitLog(/ hide fullscreen$/, t0, 2000); await sleep(200);
+      const hid = { opacity: win.getOpacity(), vis: await js('__t.vis()') };
+      const f0 = await js('__t.frames()'); await sleep(1000); const f1 = await js('__t.frames()');
+      const t1 = Date.now();
+      fullscreen.inject(false);
+      const showAt = await waitLog(/ show fullscreen$/, t1, 2000);
+      const fC = await js('__t.frames()'); await waitFor(`__t.frames() > ${fC}`, 4000); const fD = await js('__t.frames()');
+      const back = { opacity: win.getOpacity(), vis: await js('__t.vis()') };
+      const focus = { focused: win.isFocused(), focusable: win.isFocusable() };
+      check(!!hideAt && hideAt - t0 < 500 && hid.opacity === 0 && hid.vis.hidden === v0.hidden + 1 && f1 === f0
+        && !!showAt && back.opacity === 1 && back.vis.shown === v0.shown + 1 && fD > fC && !focus.focused && !focus.focusable,
+        'fullscreen-hides', { hideMs: hideAt ? hideAt - t0 : null, showMs: showAt ? showAt - t1 : null, hidden: hid, hidden1s: f1 - f0, back, back4s: fD - fC, focus });
     }
 
     // ---- Task 26c: Ctrl+wheel over the terminal: 3 notches change the font live, then ONE PTY resize (150 ms after the

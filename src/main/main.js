@@ -10,6 +10,7 @@ import { applyPatch } from './patch.js';
 import { createOverlay, geometry, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays } from './overlay.js';
 import { reconcile, defaultPlace, key as keyOf } from './placement.js';
 import * as win32 from './win32.js';
+import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
@@ -78,6 +79,9 @@ let win = null, ov = null, hook = null, pending = 0, saveTimer = null, closing =
 let need = { minW: 360, minH: 176 }, fake = null, geo = null, lastG = null, screenTimer = null;
 // the renderer's panel (Task 26a), cached: main can't ask it. Tasks 23b and 28a read it
 let panelState = { open: false, active: null, focused: false };
+// another app fullscreen on the island's monitor (Task 29). AUTO never probes the real screen (a real fullscreen app on
+// the test monitor broke Forgeline's self-test): the value is ALDEA_FS at boot, then the driver's inject()
+let fsWatch = null, fsInjected = process.env.ALDEA_FS === '1';
 let gripping = false; // a panel grip drag in progress (renderer's gripDrag): the clip makes room for the biggest panel
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empty = yes: AUTO never asks)
@@ -475,9 +479,24 @@ async function createWindow() {
   });
   // nothing closes the window but quit(): Alt+F4 on the focused panel or in window mode asks it, never closes on its own
   win.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } });
+  watchFs();
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }) });
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }),
+    fullscreen: { inject: (v) => { fsInjected = !!v; } } });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
+}
+
+// overlay mode only (a window-mode island is a normal window: the game covers it) and only with ui.hideFullscreen. The
+// panel state is untouched; hiding drops the focus only back to us (overlay.hideOverlay)
+function watchFs() {
+  const h = win32.handle(win);
+  const read = AUTO ? () => fsInjected : () => { const p = win32.probe(h); return isFullscreen(p, p.ours); };
+  fsWatch = watchFullscreen({
+    read, enabled: () => ov.mode() === 'overlay' && data.ui.hideFullscreen !== false,
+    onChange: (on) => { log(`fullscreen ${on ? 1 : 0}`); if (on) ov.hideOverlay('fullscreen'); else ov.showOverlay('fullscreen'); },
+    onError: (e) => logErr(`fullscreen off ${e.message}`),
+  });
+  win.on('closed', () => fsWatch.stop());
 }
 
 // the AUTO driver's way out: every PTY gone, the store written, then the exit code it decided
