@@ -458,6 +458,7 @@ async function createWindow() {
   win.on('closed', dragEnd);
   win.webContents.on('render-process-gone', (_e, d) => {
     dragEnd();
+    if (gripping) { gripping = false; reshape(); } // a dead renderer never sends the grip drag's end
     logErr(`renderer-gone ${d?.reason}`);
     ptys.resetFlow();
     const now = Date.now();

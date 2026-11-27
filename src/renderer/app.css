@@ -4,20 +4,24 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 body { user-select: none; cursor: default; }
 
 /* ---- the panel (overlay spec §7): main's geometry.panel (layout.js sets the variables), opaque on the transparent page.
-   From its free edge toward the island: grip, title bar, terminal, strip (the strip on the island's side). side = where
-   it sits (data-side): 'down' (below the island) mirrors it; over the island (body.over) the grip is its inner edge.
+   The title bar is ALWAYS the top row, whatever the dock (Facu's UX call, 26c review): only the strip moves to stay on
+   the island's side, and the grip is the far edge (the inner one over the island). side (data-side) = where it sits:
+   'up' grip, title bar, terminal, strip; 'down' title bar, strip, terminal, grip; over: the grip on the island's inside.
    Closed = visibility: hidden, never display: none (xterm must measure; opening is no reflow) ---- */
 /* the frame: one --px line all around, so the panel's edges hold on a dark desktop too */
 #panel { position: absolute; left: var(--panel-x, 0); top: var(--panel-y, 0); width: var(--panel-w, 100%); height: var(--panel-h, 100%);
   box-sizing: border-box; display: flex; flex-direction: column; background: var(--bg); visibility: hidden; z-index: 1;
   border: var(--px) solid var(--border); }
 body.open #panel { visibility: visible; }
-body[data-side='down'] #panel { flex-direction: column-reverse; }
 #grip { order: -1; }
-body.over #grip { order: 3; }
 #titlebar { order: 0; }
-#terms { order: 1; flex: 1; min-height: 0; position: relative; border-block: var(--px) solid var(--border); }
-#strip { order: 2; }
+#terms { order: 2; flex: 1; min-height: 0; position: relative; border-block: var(--px) solid var(--border); }
+#strip { order: 3; }
+body[data-side='down']:not(.over) #strip { order: 1; border-top: var(--px) solid var(--border); } /* one line per seam, as 'up' */
+body[data-side='down']:not(.over) #grip, body.over[data-side='up'] #grip { order: 4; }
+/* the terminal's bottom line never doubles the frame: against it (the isla mini's strip is out of the flow) or 6 px
+   from it (the grip band; the frame draws that edge, as on top) */
+body.collapsed #terms, body[data-side='down']:not(.over) #terms { border-bottom: 0; }
 /* over the island in landscape: a right column, the grip its left edge */
 body.over[data-side='right'] #panel { padding-left: 6px; }
 body.over[data-side='right'] #grip { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; height: auto; }
@@ -66,6 +70,8 @@ body.unroll #panel { animation: unroll var(--unroll-ms, 120ms) steps(4, jump-sta
 .grip.side { display: none; position: absolute; top: 0; bottom: 0; width: 6px; z-index: 2; cursor: col-resize; }
 body.landscape:not(.over) .grip.side { display: block; }
 body.landscape:not(.over) #terms { margin-inline: 6px; } /* the side grips sit in this margin, never over xterm's scrollbar or last column */
+/* nor over the × or the strip's count: the rows they cross keep 8 px clear at each end */
+body.landscape:not(.over) #titlebar, body.landscape:not(.over) #strip { padding-right: 8px; }
 #grip-l { left: 0; }
 #grip-r { right: 0; }
 .grip.side::before { top: calc(50% - 8 * var(--px)); height: calc(16 * var(--px)); left: calc(50% - var(--px) / 2); width: var(--px); background: none; }

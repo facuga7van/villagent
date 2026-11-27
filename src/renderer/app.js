@@ -227,7 +227,11 @@ const raw = {
     if (!id || !(await stopOk(id, 'confirm.close'))) return;
     await api.invoke('close', id); // the view goes away on 'removed'
   },
-  toggleCollapse: () => set('layout', { collapsed: !snap.layout.collapsed }),
+  toggleCollapse: () => {
+    if (hit.dragging()) return null; // never in the middle of an island drag (its rect would change under it)
+    document.body.classList.remove('unroll'); // the isla mini's strip sits outside the panel: no clip over it
+    return set('layout', { collapsed: !snap.layout.collapsed });
+  },
   // a grip's release (layout.js): the panel's size as fractions of its maximum, stored for this display; main re-applies
   // the geometry and sends it back
   setPanel: async (panel) => { const g = await api.invoke('setPlace', { panel }); if (g?.panel) onGeometry(g); },
@@ -362,18 +366,25 @@ document.addEventListener('keydown', (ev) => {
   if (k) { ev.preventDefault(); if (fires(ev, k)) run(k); }
 });
 // Ctrl+wheel over the terminal (spec §8, Task 26c): the font size, live on every view, 8-32; the fit (= the one PTY
-// resize) and the patch wait for 150 ms without a notch. Capture phase: xterm never scrolls on it, Chromium never zooms
-let fontTimer = 0;
+// resize) and the patch wait for 150 ms without a notch. Capture phase: xterm never scrolls on it, Chromium never zooms.
+// A trackpad pinch arrives as Ctrl+wheel too, in many small deltas: they add up and one step is taken per 50 (a mouse
+// notch, ~100, is one step); a delta of 0 (a sideways swipe) does nothing
+let fontTimer = 0, fontAcc = 0;
 document.getElementById('terms').addEventListener('wheel', (e) => {
   if (!e.ctrlKey || !snap) return;
   e.preventDefault(); e.stopPropagation();
-  const n = Math.max(8, Math.min(32, T.fontSize() + (e.deltaY < 0 ? 1 : -1)));
+  if (!e.deltaY) return;
+  fontAcc += e.deltaY;
+  if (Math.abs(fontAcc) < 50) return;
+  const n = Math.max(8, Math.min(32, T.fontSize() + (fontAcc < 0 ? 1 : -1)));
+  fontAcc = 0;
   if (n === T.fontSize()) return;
-  T.setDragging(true);
+  T.setDragging(true, 'font');
   T.setFontSize(n);
   clearTimeout(fontTimer);
   fontTimer = setTimeout(() => {
-    T.setDragging(false); // one fit at the new cell size
+    fontAcc = 0;
+    T.setDragging(false, 'font'); // one fit at the new cell size
     set('ui', { fontSize: n }).catch((err) => console.error(err));
   }, 150);
 }, { capture: true, passive: false });

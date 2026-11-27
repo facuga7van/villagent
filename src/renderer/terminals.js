@@ -26,8 +26,14 @@ export function init(o) {
 
 export const active = () => activeId;
 export const view = (id) => views.get(id);
-// ponytail: nothing calls it while the grip is inert (Tasks 24-26a); kept for Task 26b's grip (the size applies on release)
-export const setDragging = (b) => { dragging = !!b; if (!dragging) fitVisible(); };
+// fits held back while someone resizes (who: 'grip' = a panel grip drag, 'font' = the Ctrl+wheel debounce): one fit when
+// the last one lets go, and one ending never releases the other
+const holds = new Set();
+export const setDragging = (b, who = 'grip') => {
+  if (b) holds.add(who); else holds.delete(who);
+  dragging = holds.size > 0;
+  if (!dragging) fitVisible();
+};
 export const focusActive = () => views.get(activeId)?.term.focus();
 // Ctrl+wheel (Task 26c): every view at once, without a fit (app.js holds the fit back until the last notch)
 export const fontSize = () => opts.fontSize;

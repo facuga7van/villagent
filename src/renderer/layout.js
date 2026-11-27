@@ -38,7 +38,8 @@ function applyLayout() {
   body.classList.toggle('collapsed', !!layout.collapsed);
   body.classList.toggle('still', ui.motion === false);
   body.classList.toggle('full', !!g?.full);
-  // where the panel sits: 'down' (below the island) mirrors its order; over the island the grip is its inner edge
+  // where the panel sits: 'down' (below the island) moves the strip and the grip, never the title bar (app.css); over the
+  // island the grip is its inner edge
   body.classList.toggle('over', !!g?.over);
   body.classList.toggle('landscape', !!g && !g.vertical); // beside a landscape island the side edges are grips too
   // a grip drag measures against panelMax and side: when they change under it, it ends unapplied

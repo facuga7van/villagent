@@ -837,7 +837,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await waitLog(/^\d+ menu /, s0, 5000); await sleep(300);
       return (since(s0).find((l) => /^\d+ menu /.test(l)) ?? '').split(' ').slice(1).join(' ');
     };
-    const mv = await rightClick(await js('__t.villager(5)'));
+    // villager 5's point once it really hits it (it may stand behind its house a moment: villagers wander)
+    let v5p = null;
+    for (let k = 0; k < 50 && !v5p; k++, await sleep(100)) { const p = await js('__t.villager(5)'); if (p && (await js(`__t.hitAt(${p.x}, ${p.y})`))?.id === ids[5]) v5p = p; }
+    const mv = await rightClick(v5p ?? await js('__t.villager(5)'));
     const mi = await rightClick(await js('__t.island()'));
     const mh = await rightClick(await js(`__t.house('g1')`));
     check(mv === `menu terminal ${ids[5]} null` && mi === 'menu island null null' && mh === 'menu group g1 null' && (await focusOk()),
@@ -1027,15 +1030,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await click(await rect(`.mark[data-id="${await active()}"]`)); // closed -> open, beside the strip
       const opened = await js('__t.panel()');
       await sleep(300); await sceneShot('mini-open');
+      // the panel beside the strip, as beside an island: no overlap, a gap of at most 8 (placement's GAP)
+      const beside = await js(`(() => { const p = document.getElementById('panel').getBoundingClientRect(), s = document.getElementById('strip').getBoundingClientRect();
+        return { gap: Math.round(Math.max(s.top - p.bottom, p.top - s.bottom) * 10) / 10, panel: { top: p.top, bottom: p.bottom }, strip: { top: s.top, bottom: s.bottom } }; })()`);
       // a group name that's on screen (a narrow strip scrolls the first ones away), else the count
       const spot = await js(`(() => { const s = document.getElementById('strip').getBoundingClientRect();
         const e = [...document.querySelectorAll('#strip .gname')].find((g) => { const r = g.getBoundingClientRect(); return r.left >= s.left && r.right <= s.right; }) ?? document.querySelector('#strip .pend');
         const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
       await click(spot, 1); await click(spot, 2); await sleep(500);
       const left = !(await fromMain()).layout.collapsed;
-      const fC = await js('__t.frames()'); await sleep(1000); const fD = await js('__t.frames()');
-      check(mini && fB - fA > 0 && f1 - f0 === 0 && g.island.height === 28 && near(strip, g.island) && strip.shown && opened.open && left && fD - fC > 0,
-        'mini-stops-loop', { expanded1s: fB - fA, mini1s: f1 - f0, back1s: fD - fC, island: g.island, strip, opened, left });
+      // the loop is back: a frame within 4 s (it sleeps while nothing moves, so a fixed second can be empty)
+      const fC = await js('__t.frames()'); await waitFor(`__t.frames() > ${fC}`, 4000); const fD = await js('__t.frames()');
+      check(mini && fB - fA > 0 && f1 - f0 === 0 && g.island.height === 28 && near(strip, g.island) && strip.shown && opened.open && left && fD - fC > 0
+        && beside.gap >= 0 && beside.gap <= 8.5,
+        'mini-stops-loop', { expanded1s: fB - fA, mini1s: f1 - f0, back1s: fD - fC, island: g.island, strip, opened, beside, left });
     }
 
     // ---- Task 26c: Ctrl+wheel over the terminal: 3 notches change the font live, then ONE PTY resize (150 ms after the

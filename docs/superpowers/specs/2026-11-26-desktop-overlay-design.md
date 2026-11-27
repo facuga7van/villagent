@@ -60,7 +60,7 @@ Isla a pantalla completa (monitor apaisado dedicado): ventana normal, panel enci
 └──────────────────────────────────────────────┘
 ```
 
-Barra arriba: todo espejado (isla pegada arriba, panel hacia abajo, agarre en el borde de abajo). Barra a un costado u oculta: borde inferior del monitor.
+Barra arriba: isla pegada arriba, panel hacia abajo, agarre en el borde de abajo y la tira arriba, al lado de la isla. **La barra de título queda siempre arriba del panel**, sea cual sea el borde: no se espeja (decisión de UX en la revisión de la Tarea 26c; antes decía "todo espejado"). Barra a un costado u oculta: borde inferior del monitor.
 
 ## 2. Modelo de ventana
 
@@ -197,7 +197,7 @@ Por qué anclado y no un cajón que empuja: re-generar la aldea en el espacio qu
 
   Por defecto el máximo; mínimo 160 px. Lo elegido se guarda por monitor, como fracción del máximo. 960 px ≈ 115 columnas: más ancho cansa de leer, pero quien quiera más lo estira.
 - **Cambiar el tamaño**: arrastrando el borde opuesto a la isla (alto) o un borde lateral (ancho, en apaisado). Es el divisor de hoy, reusado: línea guía y un solo resize de PTY al soltar. Doble click en el agarre alterna entre el máximo y el último tamaño elegido.
-- **Adentro**, desde el borde libre hacia la isla: barra de título (`grupo · etiqueta · cwd · estado`, silencio, botón **≡** con el menú de Aldea, **botón ×**; todo en pixel art), terminal, tira. El ≡ existe para que Opciones y "Nuevo grupo" no dependan de descubrir el click derecho ni de encontrar el ícono de bandeja.
+- **Adentro**: arriba de todo, siempre, la barra de título (`grupo · etiqueta · cwd · estado`, silencio, botón **≡** con el menú de Aldea, **botón ×**; todo en pixel art); después la terminal; la tira va del lado de la isla (abajo con el panel arriba de la isla; arriba, justo debajo de la barra de título, con el panel abajo). El agarre es el borde opuesto a la isla (el de adentro cuando va encima). Solo se mueven la tira y el agarre: la barra de título nunca, porque es donde se busca el ×, el ≡ y de donde se arrastra cualquier ventana. El ≡ existe para que Opciones y "Nuevo grupo" no dependan de descubrir el click derecho ni de encontrar el ícono de bandeja.
 - **Apertura**: el panel se despliega desde la isla en 4 pasos de píxeles enteros (~120 ms, `steps()`, sin curvas de suavizado). El teclado ya está en la terminal desde el primer paso: se puede escribir mientras termina. No se redimensiona nada durante el despliegue (es un recorte). Con movimiento reducido, aparece de una.
 - **La tira sigue existiendo**: es el resumen exacto (nombres, números, estados por forma, contador) y el ancla de renombrar. Se ve con el panel abierto y es, sola, la "isla mini". Con el panel cerrado y la isla visible se oculta: la isla ya dice lo mismo.
 - **Isla mini** (`Ctrl+Shift+H`, menú de la isla): reemplaza a "colapsar". Queda solo la tira, opaca, pegada a la barra; se arrastra y se imanta igual que la isla. Click en una marca abre el panel; doble click en la tira vuelve a la isla. Para cuando la isla tapa algo que hace falta ver.
@@ -438,6 +438,7 @@ Trampa: `RESUME_FAILED` hoy es un texto y se compara por igualdad. Pasa a ser un
 | Tamaño a medida | Agarrar el borde (con 150 ms de espera) y también "Ajustar tamaño" con marco visible; guía con imán y placa | Lo directo para quien lo busca, lo visible para quien no; la espera evita comerse clicks del escritorio |
 | Mover | Arrastrar suelo o barra de título, guía de imán, "Mover a ▸" y "Volver al lugar por defecto" | La barra de título es donde todo el mundo agarra una ventana |
 | Panel | Alto y ancho ajustables; doble click en el agarre; se despliega en 4 pasos de píxeles | 960 px es un buen defecto, no una imposición |
+| Barra de título | Siempre arriba del panel, con cualquier borde; solo la tira (y el agarre) cambian de lado para quedar junto a la isla | Es donde todo el mundo busca el ×, el ≡ y de donde arrastra; espejarla con la barra de tareas arriba la dejaba abajo, contra el agarre |
 | Menú ≡ y atajos de menú | Botón en la barra de título, `Ctrl+Shift+E`, `Ctrl+Shift+,` | Nada importante depende del click derecho ni del mouse |
 | Notificación de Windows | Solo `attn`, solo si la isla no se ve | Sin isla a la vista hace falta otro canal; con isla sería ruido |
 | Cerrar al perder el foco, silenciar en pantalla completa | Opciones, apagadas por defecto | Hay dos tipos de usuario; el defecto es el que no pierde nada |
