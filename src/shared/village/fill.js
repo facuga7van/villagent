@@ -5,7 +5,7 @@
 //
 // world: { profile, sil, ys, lots: [{ group, x, w }], placed: [{ group, x, y, e }], objects, paths, pens, labels, decals,
 //          spots, sleep } (absolute); each filler returns new objects (with `slot` = 'kind:row:index') and adds nothing to world
-import { hit, grow, boxAt, place, rngFor, BODY, BUBBLE } from './geom.js';
+import { hit, grow, boxAt, place, rngFor, BODY, BUBBLE, discHits } from './geom.js';
 import { inside } from './island.js';
 import { spotSpan } from './regions.js';
 
@@ -45,8 +45,8 @@ export function forest(world, seed, measure) {
   const drawn = world.objects.filter((o) => o.kind !== 'flat' && o.kind !== 'forest').map((o) => [o.y, sprite(o, measure)]);
   const standing = [...world.spots, ...world.sleep].map((t) => [t.y, boxAt(BODY, t.x, t.y)]);
   const roots = [...world.labels, ...B.map((b) => sprite(b, measure))], fixed = [...world.pens.map((p) => grow(p.rect, 2)), ...world.objects.filter((o) => o.door).flatMap((o) => [o.door.rect, o.door.apron])];
-  const hubs = world.objects.filter((o) => o.kind === 'blades').map((o) => { const r = sprite(o, measure); return [o.x, r.y + (r.h >> 1)]; });
-  const swept = (r) => hubs.some(([x, y]) => Math.hypot(Math.max(r.x - x, 0, x - (r.x + r.w - 1)), Math.max(r.y - y, 0, y - (r.y + r.h - 1))) < 48);   // lint M1
+  const hubs = world.objects.filter((o) => o.kind === 'blades').map((o) => { const r = sprite(o, measure); return { x: o.x, y: r.y + (r.h >> 1) }; });
+  const swept = (r) => hubs.some((h) => discHits(h, r));   // lint M1
   const behind = (o, s) => !swept(s) && g.ok({ ...o }, { x: 0, y: -1e6, w: 0, h: 0 }) && !roots.some((r) => hit(r, o.footprint)) && !fixed.some((r) => hit(r, s))
     && ![...drawn, ...standing].some(([y, r]) => y < o.y && hit(r, s));
   for (const lot of world.lots) {

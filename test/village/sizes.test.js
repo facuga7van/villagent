@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { sizer, chimneyCol } from '../../src/shared/village/sizes.js';
+import { sizer, chimneyCol, chimneyFault } from '../../src/shared/village/sizes.js';
 
 const M = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8'));
 const size = sizer(M);
@@ -34,6 +34,16 @@ test('a sprite carries its faces and kind', () => {
   assert.deepEqual(['faces', 'kind'].map((k) => size('prop.signRed')[k]), ['down', 'sign']);
   assert.deepEqual(['faces', 'kind'].map((k) => size('prop.bench')[k]), ['down', 'bench']);
   assert.equal(size('prop.barrel').kind, undefined);
+});
+
+test('chimneyFault: what rule 9 and lint H1/H2 read (a 64 px flat-3x2 at x 100: columns at 84, 100, 116; door in column 0)', () => {
+  const m = { size: size }, b = (wall) => ({ name: 'bld.flat-3x2.orange', x: 100, wall, door: { x: 84 } });
+  assert.equal(chimneyFault(b('dwp'), 116, m), null);
+  assert.deepEqual(chimneyFault(b('dwp'), 84, m).faults, ['door', 'nearer']);
+  assert.deepEqual(chimneyFault(b('dwp'), 100, m).faults, ['window', 'nearer']);
+  assert.deepEqual(chimneyFault(b('dpw'), 116, m).faults, ['window']);
+  assert.deepEqual(chimneyFault(b('dwp'), 140, m).faults, ['off']);
+  assert.deepEqual(chimneyFault({ ...b(undefined), name: 'bld.hut-door.orange' }, 100, m).faults, ['nowall']);
 });
 
 test('a strip: one frame', () => {

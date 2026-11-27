@@ -16,7 +16,7 @@ import { branches, exits, tiles } from './paths.js';
 import { region, spots, contains } from './regions.js';
 import { forest, groves, flats, neighbors, extraPens, fields, extraProps, lanes, coverage } from './fill.js';
 import { pen, stock } from './pens.js';
-import { boxAt, bucket, BUBBLE, BODY, BENCH } from './geom.js';
+import { boxAt, bucket, discHits, BUBBLE, BODY, BENCH } from './geom.js';
 import { hash } from '../villagers.js';
 
 export const MIN_HEIGHT = 176, MAX = { w: 1024, h: 640 };
@@ -100,8 +100,8 @@ function build(groups, counts, W, H, seed, measure, catalog, profile, full) {
     const w = Math.min(measure.text(name), lot.w), l = { group: p.group, name, x: Math.max(lot.x, Math.min(lot.x + lot.w - w, b.x - (w >> 1))), y: s.y - 7, w, h: 13 };
     // a mill's blades turn over a 96 px disc: the label slides off it, away from the hub, inside its lot (lint M1)
     for (const o of M[i].objects.filter((q) => q.kind === 'blades')) {
-      const d = sprite(o), hx = d.x + 48, hy = d.y + 48, near = () => Math.hypot(Math.max(l.x - hx, 0, hx - (l.x + l.w - 1)), Math.max(l.y - hy, 0, hy - (l.y + l.h - 1))) < 48;
-      if (near()) l.x = Math.max(lot.x, Math.min(lot.x + lot.w - w, l.x + (w >> 1) >= hx ? hx + 48 : hx - 48 - w));
+      const d = sprite(o), hub = { x: d.x + 48, y: d.y + 48 };
+      if (discHits(hub, l)) l.x = Math.max(lot.x, Math.min(lot.x + lot.w - w, l.x + (w >> 1) >= hub.x ? hub.x + 48 : hub.x - 48 - w));
     }
     return l;
   });

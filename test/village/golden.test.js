@@ -12,3 +12,11 @@ for (const [name, [gs, cs, w, h, opts]] of Object.entries(CASES)) {
     assert.deepEqual(trim(village(gs, cs, w, h, 7, opts)), want);
   });
 }
+
+// a regenerated golden can hide a big loss of fill: the crops of facu-1024x640 have a floor. 347 before the realism lint
+// (Tasks 60b-c), 319 after it (lanes keep 4 px apart, no crop under a crown); under 280 is a loss to look at, not noise
+test('golden: facu-1024x640 keeps its fields (a coarse crop count)', () => {
+  const [gs, cs, w, h, opts] = CASES['facu-1024x640'], L = village(gs, cs, w, h, 7, opts);
+  const n = L.objects.filter((o) => o.kind === 'crop').length;
+  assert.ok(n >= 280, `${n} crops`);
+});

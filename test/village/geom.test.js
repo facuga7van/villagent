@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hit, touch, grow, move, bucket, BUBBLE, BODY, boxAt, rngFor, shuffled } from '../../src/shared/village/geom.js';
+import { hit, touch, grow, move, bucket, BUBBLE, BODY, boxAt, rngFor, shuffled, discHits } from '../../src/shared/village/geom.js';
 
 test('hit is false on a shared edge, touch is true', () => {
   const a = { x: 0, y: 0, w: 16, h: 16 }, b = { x: 16, y: 0, w: 16, h: 16 };
@@ -34,4 +34,13 @@ test('shuffled keeps every item and is stable for a seed', () => {
 test('bubble and body boxes hang from the feet', () => {
   assert.deepEqual(boxAt(BUBBLE, 100, 100), { x: 91, y: 53, w: 18, h: 26 });
   assert.deepEqual(boxAt(BODY, 100, 100), { x: 92, y: 79, w: 17, h: 34 });
+});
+
+test('discHits: a rect any pixel of which is under 48 px from the hub', () => {
+  const hub = { x: 100, y: 100 };
+  assert.equal(discHits(hub, { x: 147, y: 95, w: 10, h: 10 }), true);    // its nearest pixel 47 px to the right
+  assert.equal(discHits(hub, { x: 148, y: 95, w: 10, h: 10 }), false);
+  assert.equal(discHits(hub, { x: 135, y: 135, w: 10, h: 10 }), false);  // a corner: 35·√2 = 49.5
+  assert.equal(discHits(hub, { x: 90, y: 90, w: 4, h: 4 }), true);       // inside it
+  assert.equal(discHits(hub, { x: 120, y: 95, w: 4, h: 4 }, 16), false);
 });

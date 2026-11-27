@@ -5,24 +5,22 @@
 // { stamps, manifest } (either may be missing: that half of the rule is skipped).
 //
 // RULES: [{ id, structure, why, check(L, measure, catalog) -> [{ id, msg, at }] }]; lint() = all of them.
-import { hit, grow, boxAt, FEET, BUBBLE, BENCH } from './geom.js';
+import { hit, grow, boxAt, discHits, FEET, BUBBLE, BENCH } from './geom.js';
 import { inside } from './island.js';
-import { chimneyCol, wallCol, blueprint } from './sizes.js';
+import { chimneyFault, wallCol, blueprint } from './sizes.js';
 import { NEED, room, interior } from './pens.js';
 import { PALETTE } from '../palette.js';
 
 const within = (outer, r) => r.x >= outer.x && r.y >= outer.y && r.x + r.w <= outer.x + outer.w && r.y + r.h <= outer.y + outer.h;
 const key = (o) => o.id ?? `${o.name}@${o.x},${o.y}`;
+const z = (o) => o.z ?? o.y;   // draw order (invariants.js reads it the same way)
 const sprite = (o, measure) => { const s = measure.size(o.name); return { x: o.x - (s.w >> 1), y: o.y - s.foot - (o.lift ?? 0), w: s.w, h: s.h }; };
 const buildings = (L) => L.objects.filter((o) => o.kind === 'building');
 const soil = (L) => (L.decals ?? []).filter((d) => d.name.startsWith('decal.soil')).map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 }));
 const standing = (L) => [...Object.values(L.walkAreas ?? {}).flatMap((w) => w.spots), ...(L.lots ?? []).flatMap((l) => l.sleep ?? [])];
 
-// a flat house's wall: its columns as sizes.js counts them, the door's and any x's (-1 / n = off the wall)
-function wallOf(b, measure) {
-  const { w } = measure.size(b.name.replace('{roof}', measure.roof(PALETTE[0]))), n = b.wall.length;
-  return { n, col: (x) => wallCol(b.x, w, n, x), door: wallCol(b.x, w, n, b.door.x) };
-}
+// a flat house's door column, as sizes.js counts columns (a catalog name keeps its '{roof}': any kit has the same size)
+const doorCol = (b, measure) => wallCol(b.x, measure.size(b.name.replace('{roof}', measure.roof(PALETTE[0]))).w, b.wall.length, b.door.x);
 const chimneysOn = (L) => L.objects.filter((o) => o.name.startsWith('part.chimney')).map((c) => [c, buildings(L).find((b) => b.id === c.grp)]);
 
 // a pen's fences by cell (cx, cy) and what each perimeter cell should hold
@@ -72,15 +70,13 @@ const rule = (id, structure, why, check) => ({ id, structure, why, check: (...a)
 export const RULES = [
   // ---- houses. H1 + H2 together are rule 9 (invariants.js chimneys): not the door, not a window, the farthest plain column
   rule('H1', 'Casa', 'Sale del hogar, lejos de la entrada', (L, measure) => chimneysOn(L).flatMap(([c, b]) => {
-    if (!b?.wall || !b.door) return [[`chimney ${key(c)} on ${b ? key(b) : 'nothing'}: no wall columns to stand on`, key(c)]];
-    const w = wallOf(b, measure), col = w.col(c.x), best = chimneyCol(b.wall, w.door);
-    const bad = col < 0 || col >= w.n || col === w.door || (best !== null && Math.abs(col - w.door) < Math.abs(best - w.door));
-    return bad ? [[`chimney of ${key(b)} over column ${col} of '${b.wall}' (door in ${w.door}, hearth in ${best})`, key(b)]] : [];
+    const f = chimneyFault(b, c.x, measure), why = f?.faults.filter((k) => k !== 'window') ?? [];
+    if (why[0] === 'nowall') return [[`chimney ${key(c)} on ${b ? key(b) : 'nothing'}: no wall columns to stand on`, key(c)]];
+    return why.length ? [[`chimney of ${key(b)} over column ${f.col} of '${b.wall}' (${why.join(', ')}; door in ${f.door}, hearth in ${f.best})`, key(b)]] : [];
   })),
   rule('H2', 'Casa', 'Debajo de una chimenea hay un hogar, no un vidrio', (L, measure) => chimneysOn(L).flatMap(([c, b]) => {
-    if (!b?.wall || !b.door) return [];
-    const col = wallOf(b, measure).col(c.x);
-    return b.wall[col] === 'w' ? [[`chimney of ${key(b)} over the window in column ${col} of '${b.wall}'`, key(b)]] : [];
+    const f = chimneyFault(b, c.x, measure);
+    return f?.faults.includes('window') ? [[`chimney of ${key(b)} over the window in column ${f.col} of '${b.wall}'`, key(b)]] : [];
   })),
   // ponytail: there is no water in the village yet; when a pond lands it joins the list of what an apron can't hold
   rule('H3', 'Casa', 'Una puerta que no lleva a ningún lado no la construye nadie', (L) => {
@@ -94,7 +90,7 @@ export const RULES = [
     });
   }),
   rule('H4', 'Casa', 'En esa columna está la puerta', (L, measure, catalog = {}) => {
-    const bad = (b) => b.wall && b.door?.side === 'front' && b.wall[wallOf(b, measure).door] === 'w';
+    const bad = (b) => b.wall && b.door?.side === 'front' && b.wall[doorCol(b, measure)] === 'w';
     return [
       ...buildings(L).filter(bad).map((b) => [`window in the door's column of ${key(b)} ('${b.wall}')`, key(b)]),
       ...(catalog.stamps ?? []).flatMap((s) => s.buildings.filter(bad).map((b) => [`stamp ${s.id}: window in the door's column of ${b.name} at x ${b.x} ('${b.wall}')`, s.id])),
@@ -215,14 +211,13 @@ export const RULES = [
     const fronts = buildings(L).filter((b) => b.door?.side === 'front');
     return L.objects.filter((o) => o.kind === 'prop').flatMap((o) => [
       ...(o.footprint ? ways.filter(([, r]) => hit(o.footprint, r)).map(([what]) => [`${key(o)} in ${what}`, key(o)]) : []),
-      ...fronts.filter((b) => o.y > b.y && hit(sprite(o, measure), b.door.rect)).map((b) => [`${key(o)} in front of the door of ${key(b)}`, key(o)]),
+      ...fronts.filter((b) => z(o) > z(b) && hit(sprite(o, measure), b.door.rect)).map((b) => [`${key(o)} in front of the door of ${key(b)}`, key(o)]),
     ]);
   }),
 
   // ---- the mill
   rule('M1', 'Molino', 'Las aspas tienen que poder girar', (L, measure) => L.objects.filter((o) => o.kind === 'blades').flatMap((o) => {
-    const r = sprite(o, measure), hx = o.x, hy = r.y + (r.h >> 1);
-    const near = (q) => Math.hypot(Math.max(q.x - hx, 0, hx - (q.x + q.w - 1)), Math.max(q.y - hy, 0, hy - (q.y + q.h - 1))) < 48;
+    const r = sprite(o, measure), hub = { x: o.x, y: r.y + (r.h >> 1) }, near = (q) => discHits(hub, q);
     const what = [...buildings(L).filter((b) => b.id !== o.grp).map((b) => [key(b), sprite(b, measure)]),
       ...L.objects.filter((q) => q.kind === 'tree' || q.kind === 'forest').map((q) => [key(q), sprite(q, measure)]),
       ...L.labels.map((l) => [`label ${l.name}`, l])];
@@ -236,11 +231,11 @@ export const RULES = [
       .map((t) => [`the trunk of ${key(t)} on a path or a field`, key(t)]);
   }),
   rule('T2', 'Árboles', 'Lo que hay que leer no queda detrás de un árbol', (L, measure) => {
-    const marks = [...buildings(L).filter((b) => b.door?.side === 'front').map((b) => [b.y, b.door.rect, `the door of ${key(b)}`]),
+    const marks = [...buildings(L).filter((b) => b.door?.side === 'front').map((b) => [z(b), b.door.rect, `the door of ${key(b)}`]),
       ...L.pens.map((p) => [p.gate.y + 14, p.gate, `the gate of ${p.id}`]),
-      ...props(L, measure, 'sign').map(([o]) => [o.y, sprite(o, measure), key(o)]),
+      ...props(L, measure, 'sign').map(([o]) => [z(o), sprite(o, measure), key(o)]),
       ...spotsOf(L).map((s) => [s.y, boxAt(BUBBLE, s.x, s.y), `the bubble at (${s.x},${s.y})`])];   // behind = drawn before: a crown rooted lower
-    return trees(L).flatMap((t) => { const r = sprite(t, measure); return marks.filter(([y, m]) => t.y > y && hit(r, m)).map(([, , n]) => [`${key(t)} covers ${n}`, key(t)]); });
+    return trees(L).flatMap((t) => { const r = sprite(t, measure); return marks.filter(([y, m]) => z(t) > y && hit(r, m)).map(([, , n]) => [`${key(t)} covers ${n}`, key(t)]); });
   }),
 
   // ---- villagers' spots

@@ -5,7 +5,8 @@
 // stamp: { id, type, role?, level, needs?, w, back, front,      back / front: px behind y = 0 / in front of y = 16
 //   buildings: [{ name: 'bld.<recipe>.{roof}', x, y, main?, wall?, cross?, chimney?, smoke?, door: { side: 'front' | 'back', x, color?: 'kit' } }],
 //   paths:  [{ x, y, w, h, far?, end: { kind: 'door' | 'gate' | 'edge' | 'path', ref?: building / pen index } }],
-//   pens:   [{ x, y, cols, rows, gate: { side: 'top' | 'bottom', col }, animals: ['cow', …] }],
+//   pens:   [{ x, y, cols, rows, gate: { side: 'top' | 'bottom', col }, animals: ['cow', …], shallowAnimals? }],   the 2-row
+//           shallow pen holds 260 px² (pens.js room): a stamp whose animals need more says what goes there instead (lint F7)
 //   parts:  [{ name, x, y, lift?, on?: building index, smoke?, only? }],     x = center, y = foot (like every sprite)
 //   crops:  [{ x, y, w, kinds: [one per row], stage?, soil?, only? }],     columns every 11 px (odd rows +3), rows every 12
 //   spots:  [{ x, y, side, kind, only? }], sleep: [{ x, y, facing, on?, only? }] }   expanded, a sleep spot with `on` keeps `of`: its building's id
@@ -15,7 +16,7 @@
 // A mill is `bld.mill.{roof}` + a `mill.blades` part on it at the foot + 3 (hub 10 px under the roof top), and the stamp
 // declares `needs: { clear: 96 }`; without that room it is fallback(stamp): a hut-door, no blades.
 import { hit, grow, boxAt, place, FEET } from './geom.js';
-import { pen, fit, room } from './pens.js';
+import { pen } from './pens.js';
 import { silhouette } from './island.js';
 import { check } from './invariants.js';
 import { PALETTE } from '../palette.js';
@@ -61,11 +62,10 @@ function building(b, i, measure, color) {
   } });
 }
 
-// a stamp's pen (pens.js) with the animals it lists along the inner diagonal (World.enclosure in scene3.py), none on another;
-// as many as its room holds (fit: a 2-row pen keeps chickens)
+// a stamp's pen (pens.js) with the animals it lists along the inner diagonal (World.enclosure in scene3.py), none on another
 function stampPen(p, i, measure) {
-  const { objects, ...q } = pen({ ...p, id: `pen${i}` }, measure), { inner } = q, animals = fit(p.animals, room(q.rect)), n = animals.length;
-  animals.forEach((a, k) => {
+  const { objects, ...q } = pen({ ...p, id: `pen${i}` }, measure), { inner } = q, n = p.animals.length;
+  p.animals.forEach((a, k) => {
     const t = n === 1 ? 0.5 : 0.25 + (0.5 * k) / (n - 1);
     const o = place(`animal.${a}`, inner.x + Math.round(inner.w * t), inner.y + Math.round(inner.h * (1 - t)), measure, { pen: q.id });
     if (!objects.some((r) => r.kind === 'animal' && hit(r.footprint, o.footprint))) objects.push(o);
@@ -168,7 +168,7 @@ export function expand(stamp, measure, color, profile = 'deep') {
     }
   }
   stamp.pens.forEach((p, i) => {
-    const q = stampPen({ ...p, y: SHALLOW.pen, rows: 2, gate: { side: 'top', col: p.gate.col } }, i, measure);
+    const q = stampPen({ ...p, animals: p.shallowAnimals ?? p.animals, y: SHALLOW.pen, rows: 2, gate: { side: 'top', col: p.gate.col } }, i, measure);
     take({ objects: q.objects, pens: [q.pen], paths: [{ id: `p.pen${i}`, x: q.pen.gate.x, y: STREET, w: 16, h: SHALLOW.pen - STREET + 8, far: 'bottom', end: { kind: 'gate', ref: q.pen.id } }] });
   });
   stamp.paths.forEach((p, i) => { if (p.end.kind === 'edge') take({ paths: [path(p, `p${i}`, sil)] }); });   // door and link paths were remade above

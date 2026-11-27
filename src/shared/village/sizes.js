@@ -36,6 +36,18 @@ export function chimneyCol(wall, doorCol) {
   const plain = [...wall].map((c, i) => (c === 'p' ? i : -1)).filter((i) => i >= 0 && i !== doorCol);
   return plain.length ? plain.reduce((a, b) => (Math.abs(b - doorCol) > Math.abs(a - doorCol) ? b : a)) : null;
 }
+// what is wrong with a chimney at x on building b (spec §8 rule 9) -> null, or { col, door, best, faults }: 'nowall' (a
+// house with no wall columns), 'off' (past its wall), 'door' (over a door), 'window', 'nearer' (a plain column farther from
+// the door exists). Rule 9 (invariants.js) is any fault; lint H2 is 'window', H1 the rest
+export function chimneyFault(b, x, measure) {
+  if (!b?.wall || !b.door) return { faults: ['nowall'] };
+  const { w } = measure.size(b.name), n = b.wall.length, col = wallCol(b.x, w, n, x), door = wallCol(b.x, w, n, b.door.x), best = chimneyCol(b.wall, door);
+  const faults = col < 0 || col >= n ? ['off'] : [
+    ...(col === door || b.wall[col] === 'd' ? ['door'] : []), ...(b.wall[col] === 'w' ? ['window'] : []),
+    ...(best !== null && Math.abs(col - door) < Math.abs(best - door) ? ['nearer'] : []),
+  ];
+  return faults.length ? { col, door, best, faults } : null;
+}
 // a flat house's wall column under x (its center x0, w px wide, n columns between two equal beams); -1 / n = off the wall
 export const wallCol = (x0, w, n, x) => Math.floor((x - (x0 - (w >> 1)) - (w - 16 * n) / 2) / 16);
 export const colX = (x0, w, n, i) => x0 - (w >> 1) + (w - 16 * n) / 2 + 16 * i + 8;
