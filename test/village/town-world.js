@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import { measure } from './measure.js';
 import { load } from '../../src/shared/village/stamps.js';
-import { town, build, PLAZA } from '../../src/shared/village/town.js';
+import { town, build, ahead, PLAZA } from '../../src/shared/village/town.js';
+import { townFill } from '../../src/shared/village/fill.js';
 import { roads } from '../../src/shared/village/roads.js';
 import { hull } from '../../src/shared/village/island.js';
 import { townLabels, townRegion, townSpots } from '../../src/shared/village/regions.js';
@@ -27,4 +28,17 @@ export function townWorld(seed, groups) {
   }
   for (const l of lots) l.sleep = townSpots(t.groups.find((g) => g.id === l.group), walkAreas[l.group].rects, objects, labels).sleep;
   return { town: t, core, ground: { island: sil }, paths, objects, pens, lots, labels, walkAreas, decals: [] };
+}
+
+// what the fill must leave alone: the plaza, the roads, every plot in use and the next 2 free ones, the closings, the labels
+export const aheadOf = (L) => ahead(L.town, catalog, measure);
+export const blockedOf = (L) => [...L.core, ...aheadOf(L)];
+
+// the layout with the fill (fill.js townFill), its walk regions recut around it (spots and sleepers stay: the fill never
+// reaches a reserve)
+export function withFill(L, seed) {
+  const next = aheadOf(L), f = townFill(L, [...L.core, ...next], seed, measure, next), objects = [...L.objects, ...f.objects], decals = [...L.decals, ...f.decals];
+  const soil = decals.map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 })), walkAreas = {};
+  for (const g of L.town.groups) walkAreas[g.id] = { ...L.walkAreas[g.id], rects: townRegion(L.town, g, L.ground.island, objects, L.pens, L.paths, measure, soil) };
+  return { ...L, objects, decals, walkAreas };
 }

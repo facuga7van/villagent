@@ -135,11 +135,13 @@ export const neighborCount = (count, stamp) => Math.max(0, (count <= 1 ? 0 : cou
 
 // density = visible coverage: the share of walkable grass (the island minus its paths) under some sprite, on a 4 px grid
 export function coverage(L, measure) {
-  const s = L.ground.island, C = 4, cols = Math.ceil((s.x0 + CELL * s.cols + 64) / C), rows = Math.ceil((s.yb + 8) / C), on = new Uint8Array(cols * rows);
+  // the grid starts at or before the island (a town has negative coordinates), on a multiple of C: same cells either way
+  const s = L.ground.island, C = 4, ox = Math.min(0, C * Math.floor((s.x0 - 64) / C)), oy = Math.min(0, C * Math.floor((s.yb - CELL * s.rows - 64) / C));
+  const cols = Math.ceil((s.x0 + CELL * s.cols + 64 - ox) / C), rows = Math.ceil((s.yb + 8 - oy) / C), on = new Uint8Array(cols * rows);
   for (const o of L.objects) {
     const r = sprite(o, measure);
-    for (let cy = Math.max(0, Math.floor(r.y / C)); cy < Math.min(rows, Math.ceil((r.y + r.h) / C)); cy++)
-      for (let cx = Math.max(0, Math.floor(r.x / C)); cx < Math.min(cols, Math.ceil((r.x + r.w) / C)); cx++) on[cy * cols + cx] = 1;
+    for (let cy = Math.max(0, Math.floor((r.y - oy) / C)); cy < Math.min(rows, Math.ceil((r.y + r.h - oy) / C)); cy++)
+      for (let cx = Math.max(0, Math.floor((r.x - ox) / C)); cx < Math.min(cols, Math.ceil((r.x + r.w - ox) / C)); cx++) on[cy * cols + cx] = 1;
   }
   let grass = 0, covered = 0;
   for (let c = 0; c < s.cols; c++) {
@@ -147,7 +149,7 @@ export function coverage(L, measure) {
     for (let y = y0 + 2; y < y1; y += C) for (let x = s.x0 + CELL * c + 2; x < s.x0 + CELL * (c + 1); x += C) {
       if (L.paths.some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h)) continue;
       grass++;
-      if (on[Math.floor(y / C) * cols + Math.floor(x / C)]) covered++;
+      if (on[Math.floor((y - oy) / C) * cols + Math.floor((x - ox) / C)]) covered++;
     }
   }
   return covered / grass;
@@ -349,5 +351,89 @@ export function lanes(world, seed, measure) {
       y += placed ? 12 * placed + 16 : 12;   // the next plot after a strip of grass, or a step down to look again
     }
   });
+  return { objects, decals };
+}
+
+// ---- the organic town (spec §5, Task 66): what grows around the town. Every piece sits on its own fixed lattice in town
+// coordinates, spaced so two pieces can never overlap, and is present only while it clears `blocked` (the plaza, the roads,
+// the plots in use and the next free ones, the closings, the labels) and the island: it never looks at another piece. So a
+// bigger town only removes the pieces under what is new and adds the ones its bigger island makes room for; nothing moves.
+//   gap    a garden on each side of the east-west street, from a cross street's gap toward the plaza (up to 4 columns of 2
+//          rows, each column its own piece), until that street is built
+//   field  a crop plot within 16 px of a road (lint C4), one in a 72 x 56 cell
+//   tree   a tree in a 20 x 18 cell: dense in grove blocks (4 x 4 cells), sparse elsewhere; never in a cross street's gap
+//   flat   a flower or a tuft in a 16 px cell
+// townFill(L, blocked, seed, measure, soft) -> { objects (each with its slot), decals }. soft: blocked rects a crop or a
+// flower may still take (the next free plots: a house that comes takes them away; a tree never stands there)
+const GROVE = 0.5, DENSE = 0.75, SPARSE = 0.25, FIELD = 0.25, FLOWER = 0.25;
+function townPlot(x, y, cols, rows, kinds, measure, slot) {
+  const pl = plot(x, y, cols, rows, kinds, measure, {});
+  pl.objects.forEach((o, i) => { o.slot = `${slot}:${i}`; });
+  const rs = [...pl.decals.map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 })), ...pl.objects.map((o) => sprite(o, measure))];
+  const x0 = Math.min(...rs.map((r) => r.x)), y0 = Math.min(...rs.map((r) => r.y));
+  return { ...pl, area: grow({ x: x0, y: y0, w: Math.max(...rs.map((r) => r.x + r.w)) - x0, h: Math.max(...rs.map((r) => r.y + r.h)) - y0 }, 2), rs };
+}
+export function townFill(L, blocked, seed, measure, soft = []) {
+  const sil = L.ground.island, X0 = sil.x0, X1 = sil.x0 + CELL * sil.cols, Y0 = sil.yb - CELL * sil.rows, Y1 = sil.yb;
+  // a field is reached from a road that never moves (lint C4): a street (they only grow), a stub, the plaza; not a pen's link
+  const fixed = L.paths.filter((p) => !p.id.startsWith('link.'));
+  const clear = (r) => !blocked.some((q) => hit(q, r)), near = (r) => fixed.some((p) => hit(grow(r, 16), p));
+  const soft_ = (r) => !blocked.some((q) => !soft.includes(q) && hit(q, r));   // a next free plot is no obstacle (crops, flowers)
+  const objects = [], decals = [], gardens = [];
+  const take = (pl) => { objects.push(...pl.objects); decals.push(...pl.decals); };
+  const fits = (pl) => pl.rs.every((r) => inside(sil, r) && soft_(r)) && pl.decals.some((d) => near({ x: d.x, y: d.y, w: 16, h: 12 }));
+  // the gardens of the cross streets' gaps, and those gaps themselves (no tree there: the street comes through)
+  const gaps = [];
+  for (const s of L.town.sites.filter((q) => q.axis === 'h')) {
+    const mid = s.sx * (s.cross + 8);
+    gaps.push({ x: mid - 12, y: -1e4, w: 24, h: 2e4 });
+    // one column at a time from the gap toward the plaza: each its own piece, so a house that comes later takes columns away
+    for (const [side, y] of [['up', -26], ['down', 20]]) {
+      const rng = rngFor(seed, 'gap', s.dir, side), kinds = [0, 1].map(() => CROPS[Math.floor(rng() * CROPS.length)]);
+      for (let c = 0; c < 4; c++) {
+        const pl = townPlot(mid - 2 - s.sx * 11 * c, y, 1, 2, kinds, measure, `gap:${s.dir}:${side}:${c}`);
+        gardens.push(pl.area);
+        if (fits(pl)) take(pl);
+      }
+    }
+  }
+  // fields: one candidate per cell, a pure function of the cell (built or not, it keeps trees and flowers off its place)
+  const cand = new Map(), field = (i, j) => {
+    const key = `${i}:${j}`;
+    if (!cand.has(key)) {
+      const rng = rngFor(seed, 'field', i, j);
+      let pl = null;
+      if (rng() < FIELD) {
+        const kinds = [0, 1].map(() => CROPS[Math.floor(rng() * CROPS.length)]), cols = 2 + Math.floor(rng() * 2);
+        pl = townPlot(i * 72 + 10 + Math.floor(rng() * 20), j * 56 + 14 + Math.floor(rng() * 16), cols, 2, kinds, measure, `field:${i}:${j}`);
+        if (gardens.some((a) => hit(a, pl.area))) pl = null;   // a gap's garden has the place, built or not
+      }
+      cand.set(key, pl);
+    }
+    return cand.get(key);
+  };
+  const onCrops = (r) => gardens.some((a) => hit(a, r)) || (() => {
+    for (let i = Math.floor((r.x - 72) / 72); i <= Math.floor((r.x + r.w) / 72); i++) for (let j = Math.floor((r.y - 56) / 56); j <= Math.floor((r.y + r.h) / 56); j++) {
+      const pl = field(i, j);
+      if (pl && hit(pl.area, r)) return true;
+    }
+    return false;
+  })();
+  for (let i = Math.floor(X0 / 72); i * 72 < X1; i++) for (let j = Math.floor(Y0 / 56); j * 56 < Y1; j++) { const pl = field(i, j); if (pl && fits(pl)) take(pl); }
+  // trees: their crowns keep off every crop's place (lint C3) and the gaps
+  for (let i = Math.floor(X0 / 20); i * 20 < X1; i++) for (let j = Math.floor(Y0 / 18); j * 18 < Y1; j++) {
+    const rng = rngFor(seed, 'tree', i, j), grove = rngFor(seed, 'grove', Math.floor(i / 4), Math.floor(j / 4))() < GROVE;
+    if (rng() >= (grove ? DENSE : SPARSE)) continue;
+    const o = place(TREES[Math.floor(rng() * TREES.length)], i * 20 + 7 + Math.floor(rng() * 7), j * 18 + 9 + Math.floor(rng() * 7), measure, { kind: 'forest', slot: `tree:${i}:${j}` });
+    const s = sprite(o, measure);
+    if (inside(sil, o.footprint) && clear(s) && !gaps.some((a) => hit(a, s)) && !onCrops(s)) objects.push(o);
+  }
+  // flowers and tufts: flat, under everything
+  for (let i = Math.floor(X0 / 16); i * 16 < X1; i++) for (let j = Math.floor(Y0 / 16); j * 16 < Y1; j++) {
+    const rng = rngFor(seed, 'flat', i, j);
+    if (rng() >= FLOWER) continue;
+    const o = place(FLATS[Math.floor(rng() * FLATS.length)], i * 16 + 4 + Math.floor(rng() * 8), j * 16 + 6 + Math.floor(rng() * 8), measure, { z: 0, slot: `flat:${i}:${j}` }), s = sprite(o, measure);
+    if (inside(sil, s) && soft_(s) && !onCrops(s)) objects.push(o);
+  }
   return { objects, decals };
 }

@@ -130,7 +130,8 @@ function shape(seed, s, k, kind, measure) {
 // slot `upto`, slid out along the street -> { plots (lane frame), cur: the outward distance free from there on }
 function lane(seed, s, parity, upto, catalog, measure, type) {
   const every = 3 + (H(seed, s.site, parity, 'break') % 2), out = [];
-  let cur = s.axis === 'h' ? U0 : V0[s.sy < 0 ? 'N' : 'S'];
+  // a vertical street's sides start 0, 16 or 32 px further out (per site and side): neighboring streets' rows don't line up
+  let cur = s.axis === 'h' ? U0 : V0[s.sy < 0 ? 'N' : 'S'] + 16 * (H(seed, s.site, parity, 'start') % 3);
   for (let j = 0; j <= upto; j++) {
     const k = 2 * j + parity;
     if (j && j % every === 0) cur += STREET;   // a break: a cell of grass every 3-4 houses (spec §3)
@@ -169,6 +170,16 @@ export function plot(seed, site, k, catalog, measure, type) {
   return final(s, lane(seed, s, k % 2, k >> 1, catalog, measure, type).plots.at(-1));
 }
 
+// ahead(town, catalog, measure, n = 2) -> the reserves of each neighborhood's next n free plots: the fill leaves them
+// alone, so a new house almost never has to take a tree away (spec §5)
+export function ahead(town, catalog, measure, n = 2) {
+  return town.groups.flatMap((g) => {
+    const used = new Set(g.plots.map((p) => p.k)), out = [];
+    for (let k = 0; out.length < n; k++) if (!used.has(k)) out.push(plot(town.seed, g.site, k, catalog, measure, g.type).reserve);
+    return out;
+  });
+}
+
 // closing(seed, site, plots, catalog, measure, type) -> the neighborhood's pen (its type's animals) or yard (its type's
 // props) right after its last plot, or null with no plots. East-west: in the shorter row, the gate on the street by a link;
 // vertical: across the street's end, the gate on it (the street runs to it). It moves out as the neighborhood grows.
@@ -191,14 +202,15 @@ export function closing(seed, site, plots, catalog, measure, type) {
   }
   const pens = lead(catalog, type, (q) => q.pens.length > 0);
   if (pens) return { kind: 'pen', id, pen: { id, x: rect.x, y: rect.y, cols: 3, rows: 3, gate: { side: gate, col: 1 }, animals: [...pens.pens[0].animals] }, ...(link && { path: link }), reserve: link ? bbox([rect, link]) : rect };
-  // a yard: the type's loose props in a row across the middle, as many as fit
+  // a yard: the type's loose props in two rows, as many as fit
   const names = [...new Set(catalog.filter((q) => q.type === type).flatMap((q) => q.parts.filter((p) => p.on === undefined && /^prop\.(?!well)/.test(p.name)).map((p) => p.name)))];   // the well is the plaza's
   const props = [];
-  let x = rect.x + 4;
+  let x = rect.x + 2, row = 0;
   for (const name of names.sort((p, q) => H(seed, site, p) - H(seed, site, q))) {
     const { w } = measure.size(name);
-    if (x + w > rect.x + rect.w - 4) continue;
-    props.push({ name, x: x + (w >> 1), y: rect.y + 32 });
+    if (x + w > rect.x + rect.w - 2) { if (row) continue; row = 1; x = rect.x + 2; }   // two rows, as many as fit
+    if (x + w > rect.x + rect.w - 2) continue;
+    props.push({ name, x: x + (w >> 1), y: rect.y + 22 + 20 * row });
     x += w + 2;
   }
   return { kind: 'yard', id, props, reserve: rect };
