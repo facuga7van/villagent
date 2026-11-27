@@ -1,0 +1,129 @@
+// The island's custom size (overlay spec §5 "A medida", Task 27b): a pixel frame with grips on the free edges (never the
+// docked one). Two ways in, the same drag:
+// - by menu ("Ajustar tamaño"): the whole frame shows until Enter, Esc or a click outside (it takes the keyboard for
+//   Enter/Esc; losing it is a click outside too);
+// - direct: the pointer resting 150 ms inside the 6 px band of a free edge shows that edge's grip (hit.js calls track()),
+//   and only then the band takes the mouse (zone 'frame'): a click passing through sooner still reaches the desktop.
+// A drag moves only a guide (snapped to the presets and the work area's edges, shared/frame.js) and a plate naming what
+// will apply; the release stores it (one setPlace = one bake). While a frame shows, main spans the window over the work
+// area ('frame' on), so the guide can go anywhere there. Never imports app.js.
+import { freeEdges, edgeAt, frameRect, placeOfRect } from '../shared/frame.js';
+import { t as tr } from '../shared/i18n.js';
+
+const body = document.body;
+const box = document.getElementById('frame');
+const guide = document.getElementById('frame-guide');
+const plate = document.getElementById('frame-plate');
+const grips = [...box.querySelectorAll('.fgrip')];
+let M, api, redecide = () => {};
+let menuMode = false, hadFocus = false, gotFocus = false;
+let armed = null, waiting = null, armTimer = 0; // direct mode: the edge shown, the edge being waited on
+let drag = null; // { edge, el, id, off: the edge minus the pointer at the press, last }
+let expanded = false; // this file asked main for the work-area window
+
+const geo = () => M().geometry;
+const free = () => { const g = geo(); return g ? freeEdges(g.dock, g.docked) : []; };
+const expand = (on) => { if (on !== expanded) { expanded = on; api.send('frame', on); } };
+
+function render() {
+  const f = free();
+  body.classList.toggle('framing', menuMode);
+  for (const el of grips) {
+    el.classList.toggle('free', f.includes(el.dataset.edge));
+    el.classList.toggle('on', el.dataset.edge === armed || el.dataset.edge === drag?.edge);
+  }
+  redecide(); // the band under a still pointer is ours (or not) from now
+}
+
+// ---- menu mode ----
+export function enter() {
+  if (menuMode || !geo() || M().layout.collapsed) return;
+  menuMode = true;
+  hadFocus = gotFocus = document.hasFocus();
+  expand(true);
+  api.send('panelFocus', true); // Enter and Esc must reach us (and never the terminal: the capture handler below)
+  render();
+}
+export function leave() {
+  if (!menuMode) return;
+  menuMode = false;
+  end(false);
+  expand(false);
+  if (!hadFocus) api.send('panelFocus', false); // the app that had the keyboard gets it back
+  render();
+}
+
+// ---- direct mode: hit.js reports the pointer (null = it left) and the zone under it ----
+export function track(x, y, zone) {
+  if (menuMode || drag) return;
+  const g = geo();
+  const edge = x != null && g && !M().layout.collapsed && ['canvas', 'none', 'frame'].includes(zone) ? edgeAt(g.island, x, y, free()) : null;
+  if (edge === armed) return;
+  if (armed) { armed = null; render(); }
+  if (edge === waiting) return;
+  clearTimeout(armTimer);
+  waiting = edge;
+  if (edge) armTimer = setTimeout(() => { waiting = null; armed = edge; render(); }, 150);
+}
+export const zoneArmed = () => armed;
+
+// ---- the drag ----
+function down(e) {
+  if (e.button !== 0 || drag) return;
+  e.preventDefault(); e.stopPropagation(); // never an island drag, never the terminal's focus
+  const el = e.currentTarget, edge = el.dataset.edge, i = geo().island;
+  try { el.setPointerCapture(e.pointerId); } catch {}
+  // the grip is 6 px wide: the edge keeps its distance to the pointer (never a jump on the first move). Client coords may
+  // shift when the window grows (expand), but the pointer and the edge shift together
+  const off = { top: i.y - e.clientY, bottom: i.y + i.height - e.clientY, left: i.x - e.clientX, right: i.x + i.width - e.clientX }[edge];
+  drag = { edge, el, id: e.pointerId, off, last: null };
+  expand(true);
+  render();
+}
+function move(e) {
+  if (!drag) return;
+  const g = geo();
+  // the island never moves on screen while the window grows: its rect and the pointer are read in the same window
+  const r = frameRect(g.island, drag.edge, { x: e.clientX + drag.off, y: e.clientY + drag.off }, g.area, g.presets);
+  drag.last = r;
+  body.classList.add('framedrag');
+  Object.assign(guide.style, { left: `${r.rect.x}px`, top: `${r.rect.y}px`, width: `${r.rect.width}px`, height: `${r.rect.height}px` });
+  plate.textContent = r.preset ? tr(`size.${r.preset}`) : `${r.pct} %`;
+  Object.assign(plate.style, { left: `${Math.round(r.rect.x + r.rect.width / 2 - plate.offsetWidth / 2)}px`, top: `${Math.round(r.rect.y + r.rect.height / 2 - plate.offsetHeight / 2)}px` });
+}
+// commit = store what the guide shows; else it just ends. Main hears the frame end after the place is stored: one bake
+async function end(commit) {
+  if (!drag) return;
+  const d = drag, g = geo();
+  drag = null;
+  body.classList.remove('framedrag');
+  try { d.el.releasePointerCapture(d.id); } catch {}
+  armed = null;
+  if (commit && d.last) {
+    const r = d.last, place = r.preset === 'full' ? { preset: 'full' } : { ...placeOfRect(r.rect, g.area, g.vertical, g.docked), preset: r.preset };
+    try { await api.invoke('setPlace', place); } catch (e) { console.error(e); }
+  }
+  if (!menuMode) expand(false);
+  render();
+}
+
+export function init({ model, api: a, redecide: r }) {
+  M = model; api = a; redecide = r;
+  for (const el of grips) el.addEventListener('pointerdown', down);
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', () => end(true));
+  addEventListener('pointercancel', () => end(false));
+  // capture phase: Enter and Esc end the menu mode (Esc first cancels a drag) and never reach the terminal
+  addEventListener('keydown', (e) => {
+    if (!(drag && e.key === 'Escape') && !(menuMode && (e.key === 'Enter' || e.key === 'Escape'))) return;
+    e.preventDefault(); e.stopPropagation();
+    if (drag && e.key === 'Escape') end(false); else leave();
+  }, true);
+  // a press anywhere but a grip leaves the menu mode (the press itself goes on); so does losing the keyboard
+  document.addEventListener('pointerdown', (e) => { if (menuMode && !e.target.closest('.fgrip')) leave(); }, true);
+  // only a blur after we really had the keyboard: the island menu's own hand-back may land just after enter()
+  addEventListener('focus', () => { if (menuMode) gotFocus = true; });
+  addEventListener('blur', () => { if (drag) end(false); if (gotFocus) leave(); });
+}
+
+export const state = () => ({ menu: menuMode, armed, dragging: !!drag, expanded });

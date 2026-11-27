@@ -116,6 +116,30 @@ body.settle-top #scene { animation: settle-top 250ms steps(2, end); }
 @keyframes settle-bottom { from { translate: 0 calc(-2 * var(--px)); } to { translate: 0 0; } }
 @keyframes settle-top { from { translate: 0 calc(2 * var(--px)); } to { translate: 0 0; } }
 
+/* ---- the island's size frame (resize.js, Task 27b): by menu the whole box gets a line and its free edges a grip;
+   directly, one edge's grip shows after 150 ms of rest in its 6 px band. While dragging, a guide box (same line) and a
+   plate with what will apply. Lines are two-tone (a light --px line in a dark --px outline, like the sprites' ink): they
+   sit over any desktop. Square, flat, the chrome's colors ---- */
+#frame { position: fixed; z-index: 35; left: var(--island-x, 0); top: var(--island-y, 0); width: var(--island-w, 0); height: var(--island-h, 0);
+  pointer-events: none; }
+body.framing #frame { box-sizing: border-box; border: var(--px) solid var(--text-strong); outline: var(--px) solid var(--bg); }
+.fgrip { position: absolute; display: none; pointer-events: auto; }
+body.framing .fgrip.free, .fgrip.on { display: block; }
+.fgrip[data-edge='top'], .fgrip[data-edge='bottom'] { left: 0; right: 0; height: 6px; cursor: ns-resize; }
+.fgrip[data-edge='left'], .fgrip[data-edge='right'] { top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.fgrip[data-edge='top'] { top: 0; }
+.fgrip[data-edge='bottom'] { bottom: 0; }
+.fgrip[data-edge='left'] { left: 0; }
+.fgrip[data-edge='right'] { right: 0; }
+.fgrip::before { content: ''; position: absolute; background: var(--text-strong); outline: var(--px) solid var(--bg); }
+.fgrip[data-edge='top']::before, .fgrip[data-edge='bottom']::before { left: calc(50% - 8 * var(--px)); width: calc(16 * var(--px)); top: calc(50% - var(--px) / 2); height: var(--px); }
+.fgrip[data-edge='left']::before, .fgrip[data-edge='right']::before { top: calc(50% - 8 * var(--px)); height: calc(16 * var(--px)); left: calc(50% - var(--px) / 2); width: var(--px); }
+#frame-guide { position: fixed; z-index: 40; pointer-events: none; display: none; box-sizing: border-box; border: var(--px) solid var(--text-strong);
+  outline: var(--px) solid var(--bg); }
+#frame-plate { position: fixed; z-index: 41; pointer-events: none; display: none; white-space: nowrap; padding: 4px 6px; font: 12px/1 var(--chrome-font);
+  color: var(--text-strong); background: var(--surface); border: var(--px) solid var(--border); }
+body.framedrag #frame-guide, body.framedrag #frame-plate { display: block; }
+
 #strip { flex: none; height: 28px; box-sizing: border-box; padding: 0 4px 0 12px; display: flex; align-items: stretch; gap: 16px; background: var(--bg); }
 #strip .groups { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 20px; overflow-x: auto; scrollbar-width: none; }
 .grp { flex: none; display: flex; align-items: stretch; gap: 2px; }

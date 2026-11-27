@@ -99,7 +99,12 @@
 // never tiny, window mode only for full; no frames once the pops end), resize-one-bake (one layout per change),
 // full-is-window-mode (the logged setters), size-per-monitor (Grande on 1 survives a trip to 2), size-wheel (Ctrl+wheel
 // on the island: one step per 200 ms, both ways); geo-27a-<orientation>-<preset> shots (a vertical fake runs on a real
-// vertical monitor when there is one).
+// vertical monitor when there is one). Task 27b (display 2): frame-release-one-bake ("Ajustar tamaño": the frame on its free edges,
+// the window over the work area, a guide and a % plate while dragging the left grip, one layout on release, x stays
+// null in the corner), frame-snaps-to-preset (a release 8 px from Normal stores 'normal'), frame-leave (Esc ends it,
+// never reaches a PTY, the window is island + panel again), edge-band-waits (resting on an edge's 6 px band: not ours
+// at 50 ms, the grip and zone 'frame' after 150 ms; the point there is transparent ground, so zone 'canvas' before);
+// geo-27b-frame / -drag shots.
 //
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless the host is the notebook, MORAPC) the AUTO protections are off: really topmost, transparent, focusable when asked.
@@ -132,7 +137,7 @@ import { app, clipboard, nativeImage, screen } from 'electron';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import * as menus from './menus.js';
 import * as win32 from './win32.js';
-import { fakeDisplays, geometry, shapeOf, NEED0 } from './overlay.js';
+import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0 } from './overlay.js';
 import { pickScale, floorScale } from '../shared/scale.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox } from './placement.js';
 
@@ -740,7 +745,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'en-chrome', { lang: s.lang, setting: s.ui.language, hint, none, pend });
     const labels = (target, id) => menus.build(target, id, s, os.homedir()).map((i) => i.label ?? '-');
     const island = labels('island', null), group = labels('group', s.groups[0].id);
-    check(q(island) === q(['New group', 'Mute', '-', 'Size', 'Move to', 'Back to the default place']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
+    check(q(island) === q(['New group', 'Mute', '-', 'Size', 'Adjust size', 'Move to', 'Back to the default place']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
     const r = await js(`__t.create({ group: ${q(s.groups[0].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
       ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
@@ -1346,9 +1351,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await sleep(300);
     const w0 = wants(T0).at(-1), e0 = await expected(need0);
     const s0 = await fromMain();
-    const { island, panel, panelMax, side, over, dock, full, scaleFactor, vertical } = geometry(s0.layout, ds, ds[0].id, need0, { figureH, size: s0.ui.villagerSize });
+    const g0 = forRenderer(geometry(s0.layout, ds, ds[0].id, need0, { figureH, size: s0.ui.villagerSize })), { island } = g0;
     const rend = await js('__t.geometry()');
-    check(ds.length >= 2 && !!w0 && q(w0) === q(e0) && q(rend) === q({ island, panel, panelMax, side, over, dock, full, scaleFactor, vertical }) && q(s0.geometry) === q(rend),
+    check(ds.length >= 2 && !!w0 && q(w0) === q(e0) && q(rend) === q(g0) && q(s0.geometry) === q(rend),
       'geometry-want', { displays: ds.length, need: need0, want: w0, expected: e0, renderer: rend });
 
     // a bigger minH: on the vertical the island eats the panel's room, then the panel goes over it (window = island)
@@ -1588,6 +1593,59 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         await pickSize({ action: 'size', value: 'normal' });
       }
       await pickSize({ action: 'resetPlace' });
+    }
+
+    // ---- Task 27b: the island's custom size, on display 2 (its work area fits the real screen; dock top: the free edges
+    // are bottom, left and right). By menu: the frame, the window over the work area, a guide and a plate while
+    // dragging, one bake on release, a release 8 px from Normal stores Normal, Esc leaves. Directly: the band waits ----
+    {
+      const viaMenu = async (choice) => { menuQueue.push(choice); await js(`window.api.invoke('menu', { target: 'island', id: null })`); await sleep(500); };
+      await viaMenu({ action: 'moveTo', value: ds[1].id });
+      await js(`window.api.invoke('setPlace', { docked: true, x: null, y: null, preset: 'normal' })`);
+      await js('__t.panel(false)'); await sleep(500);
+      const s1 = Date.now();
+      menuQueue.push({ action: 'frame' }); await js(`__t.menu('island', null)`); await sleep(500); // a renderer action: the real path
+      const fr0 = await js('__t.frame()'), wantF = wants(s1).at(-1);
+      const shown = await js(`[...document.querySelectorAll('.fgrip')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.dataset.edge)`);
+      await shot('27b-frame', 'geo');
+      const gripAt = (edge) => js(`(() => { const r = document.querySelector('.fgrip[data-edge=${edge}]').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+      const dragGrip = async (edge, dx, dy, name) => {
+        const p = await gripAt(edge), b0 = (await js('__t.scene()')).bakes;
+        ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+        for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: p.x + (dx * k) / 6, y: p.y + (dy * k) / 6, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(40); }
+        const during = { guide: await js(`getComputedStyle(document.getElementById('frame-guide')).display`), plate: await js(`document.getElementById('frame-plate').textContent`) };
+        if (name) await shot(name, 'geo');
+        ev({ type: 'mouseUp', x: p.x + dx, y: p.y + dy, button: 'left', clickCount: 1 });
+        await sleep(800);
+        const sn = await fromMain();
+        return { during, place: sn.layout.places[sn.layout.display], bakes: (await js('__t.scene()')).bakes - b0, frame: await js('__t.frame()') };
+      };
+      const a = await dragGrip('left', -40, 0, '27b-drag');
+      check(fr0.menu && fr0.expanded && q(wantF) === q(ds[1].workArea) && q(shown) === q(['bottom', 'left', 'right']) && a.during.guide === 'block' && /^\d+ %$/.test(a.during.plate)
+        && a.place.preset === null && Math.abs(a.place.w * ds[1].workArea.width - 904) <= 1 && a.place.x === null && a.bakes === 1 && a.frame.menu && a.frame.expanded,
+      'frame-release-one-bake', { entered: fr0, want: wantF, shown, ...a });
+      const b = await dragGrip('left', 32, 0); // 904 wide -> 872: 8 px from Normal's 864
+      check(b.place.preset === 'normal' && b.during.plate === 'Normal' && b.bakes === 1, 'frame-snaps-to-preset', b);
+      const s2 = Date.now();
+      press('Escape'); await sleep(500);
+      const out = await js('__t.frame()'), wantOut = wants(s2).at(-1), eOut = await expected(need0);
+      check(!out.menu && !out.expanded && !!wantOut && q(wantOut) === q(eOut) && !(await js(`document.body.classList.contains('framing')`))
+        && !lines(s2).some((l) => l.startsWith('input ') && l.endsWith(' "\\u001b"')), 'frame-leave', { frame: out, want: wantOut, expected: eOut });
+
+      // direct: resting on the left edge's 6 px band shows its grip only after 150 ms; before that the point isn't ours
+      const g = await js('__t.geometry()'), band = { x: g.island.x + 2, y: g.island.y + Math.round(g.island.height / 2) };
+      const clear = await js('__t.clear()');
+      if (clear) { ev({ type: 'mouseMove', x: clear.x, y: clear.y }); await sleep(300); }
+      ev({ type: 'mouseMove', x: band.x, y: band.y }); await sleep(50);
+      const early = { at: await js(`__t.decideAt(${band.x}, ${band.y})`), frame: await js('__t.frame()') };
+      await sleep(300);
+      const late = { at: await js(`__t.decideAt(${band.x}, ${band.y})`), frame: await js('__t.frame()') };
+      const mid = { x: g.island.x + Math.round(g.island.width / 2), y: band.y }; // no band there
+      ev({ type: 'mouseMove', x: mid.x, y: mid.y }); await sleep(300);
+      const gone = await js('__t.frame()');
+      check(early.at?.zone !== 'frame' && !early.frame.armed && late.at?.zone === 'frame' && late.at.on === true && late.frame.armed === 'left' && !gone.armed,
+        'edge-band-waits', { band, early, late, after: gone });
+      await viaMenu({ action: 'resetPlace' });
     }
 
     // ---- Task 23b: confirm is async in main; the driver's canned answers ----

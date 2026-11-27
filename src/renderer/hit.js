@@ -3,6 +3,7 @@
 // only when the answer changes. Main moves the window during a drag; this file only says when it starts and ends.
 import { decide } from '../shared/hit-rule.js';
 import * as scene from './scene/scene.js';
+import * as frame from './resize.js';
 
 const body = document.body;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -16,6 +17,7 @@ let pending = null, moving = false, swallow = false; // the island drag: pressed
 function zoneOf(el) {
   if (!el || el === body || el === document.documentElement) return 'none';
   if (el.closest('.rename')) return 'rename';
+  if (el.closest('#frame')) return 'frame'; // a size grip (only hit once it shows: resize.js)
   if (el.closest('#strip')) return 'strip';
   if (el.closest('#scene')) return 'canvas';
   if (el.closest('#panel')) return 'panel'; // grip, title bar, terminal (the strip is its own zone, above)
@@ -33,6 +35,7 @@ export function at(x, y) {
 export function redecide() {
   if (!last) return;
   const r = at(last.x, last.y);
+  if (!pressed && !moving) frame.track(last.x, last.y, r.zone); // the size grip of an edge band, after 150 ms of rest
   scene.hover(r.sceneHit); // the hover outline follows the same answer: one scene hit per move
   if (isWindow()) return; // window mode: always interactive, main isn't ignoring (a rearm on the way back resets hitOn)
   if (r.on !== hitOn) { hitOn = r.on; api.send('hit', r.on); }
@@ -79,6 +82,7 @@ export function init(o) {
   document.addEventListener('mouseleave', () => {
     last = null;
     scene.hover(null);
+    frame.track(null);
     if (!isWindow() && hitOn && !pressed && !moving) { hitOn = false; api.send('hit', false); }
   });
   document.addEventListener('mousedown', () => { pressed = true; }, true);

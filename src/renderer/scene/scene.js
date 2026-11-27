@@ -438,7 +438,11 @@ function scan(ok) {
 }
 // a client point on bare island ground (the island menu), and one where nothing is drawn (click-through)
 export const islandPoint = () => scan((h) => h?.kind === 'island');
-export const clearPoint = () => scan((h, p) => h === null && alphaAt(p.x, p.y) === 0);
+// (clear of the box's 6 px edge bands too: resting there shows a size grip, Task 27b)
+export const clearPoint = () => {
+  const b = wrap.getBoundingClientRect(), inner = (p) => p.x >= b.left + 8 && p.x < b.right - 8 && p.y >= b.top + 8 && p.y < b.bottom - 8;
+  return scan((h, p) => h === null && inner(p) && alphaAt(p.x, p.y) === 0);
+};
 // the canvas's own alpha at a client point (0..255; null off the canvas): the overlay's see-through proof
 export function alphaAt(cx, cy) {
   const r = cv.getBoundingClientRect(), x = Math.floor((cx - r.left) * dpr), y = Math.floor((cy - r.top) * dpr);

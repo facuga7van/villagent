@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, fakeDisplays, geometry, placeFor, dropPlace, shapeOf, TIP, dragTick, setRect, clampInto } from '../src/main/overlay.js';
+import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, dragTick, setRect, clampInto } from '../src/main/overlay.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox } from '../src/main/placement.js';
 import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
@@ -294,6 +294,21 @@ test('geometry: a bigger need grows the island and changes the window', () => {
   const wide = geometry(lay({ display: '1', places: { 1: { preset: 'chica' } } }), ds, 1, { minW: 700, minH: 176 }, SC23);
   assert.equal(wide.want.width, 1400);
   assert.equal(wide.side, 'up');
+});
+
+test('geometry while the size frame shows (Task 27b): the window is the work area, the island where it was; presets and area for the guide', () => {
+  const ds = fakeDisplays(V2), l = lay({ display: '2' }); // 2: landscape, x 864, work area y 48 1920x1032, dock top
+  const g = geometry(l, ds, 1, NEED23, SC23), f = geometry(l, ds, 1, NEED23, SC23, true);
+  assert.deepEqual(f.want, ds[1].workArea);
+  assert.deepEqual(f.area, { x: 0, y: 0, width: 1920, height: 1032 });
+  const abs = (w, r) => ({ x: w.x + r.x, y: w.y + r.y, width: r.width, height: r.height });
+  assert.deepEqual(abs(f.want, f.island), abs(g.want, g.island)); // the island never moves on screen
+  assert.deepEqual(abs(f.want, f.panel), abs(g.want, g.panel));
+  assert.deepEqual(f.presets, { chica: { width: 720, height: 619 }, normal: { width: 864, height: 877 }, grande: { width: 1152, height: 1032 }, full: { width: 1920, height: 1032 } });
+  assert.equal(f.framing, true);
+  assert.equal(f.docked, true);
+  assert.deepEqual(shapeOf(f), [{ x: 0, y: 0, width: 1920, height: 1032 }]); // no clip: the guide goes anywhere
+  assert.deepEqual(Object.keys(forRenderer(f)).filter((k) => k === 'want' || k === 'r'), []);
 });
 
 test('dropPlace: the display under the island, that display\'s own place moved there, docked inside the magnet', () => {

@@ -7,7 +7,7 @@ import { load, save, pushRecent, newId, setPlace, freeSite, freePlot } from './s
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
-import { createOverlay, geometry, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays, NEED0 } from './overlay.js';
+import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays, NEED0 } from './overlay.js';
 import { reconcile, defaultPlace, stepPreset, key as keyOf } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
@@ -87,6 +87,7 @@ let panelState = { open: false, active: null, focused: false };
 // the test monitor broke Forgeline's self-test): the value is ALDEA_FS at boot, then the driver's __t.fs()
 let fsWatch = null, fsInjected = process.env.ALDEA_FS === '1';
 let gripping = false; // a panel grip drag in progress (renderer's gripDrag): the clip makes room for the biggest panel
+let framing = false; // the island's size frame is on screen (Task 27b): the window spans the work area
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empty = yes: AUTO never asks)
 
@@ -118,7 +119,7 @@ function updatePending(force = false) {
 
 // ---- geometry (overlay spec §2, §4) ----
 const displays = () => (fake ? { list: fake, primary: fake[0].id } : { list: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
-const computeGeometry = () => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize }); };
+const computeGeometry = () => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize }, framing); };
 const fmt = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
 // fake displays: the log keeps the fake rect, the real window stays on the real screen: the primary when it fits whole,
 // else the first real display it fits (a vertical fake on a real vertical monitor: its shots aren't cut), else the primary
@@ -141,8 +142,7 @@ function applyGeometry() {
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   lastG = g;
   ov?.shape(shapeOf(g, panelState.open, gripping), g.scaleFactor); // after the bounds: the clip is relative to the window
-  const { island, panel, panelMax, side, over, dock, full, scaleFactor, vertical } = g;
-  geo = { island, panel, panelMax, side, over, dock, full, scaleFactor, vertical };
+  geo = forRenderer(g);
   send('geometry', geo);
   return g;
 }
@@ -439,6 +439,14 @@ ipcMain.on('panelState', (_e, s) => {
 });
 // the clip again from the last geometry (not during an island drag: there is no clip until its drop)
 function reshape() { if (lastG && !drag) ov?.shape(shapeOf(lastG, panelState.open, gripping), lastG.scaleFactor); }
+// the island's size frame shows / goes (Task 27b): the window spans the work area while it shows, so its guide can go
+// anywhere there (a corner box's window is barely bigger than the island)
+ipcMain.on('frame', (_e, on) => {
+  if (!!on === framing || (on && (drag || data.layout.collapsed))) return;
+  framing = !!on;
+  log(`frame ${framing ? 1 : 0}`);
+  applyGeometry();
+});
 // a panel grip drag starts / ends: room for the guide past the panel's current edge while it lasts
 ipcMain.on('gripDrag', (_e, on) => { if (!!on === gripping) return; gripping = !!on; log(`grip ${gripping ? 'start' : 'end'}`); reshape(); });
 ipcMain.on('focus', (_e, id) => {

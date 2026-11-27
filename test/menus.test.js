@@ -37,7 +37,10 @@ test('terminal menu: Mover a lists the other groups only', () => {
 });
 
 test('island menu shows the other sound state; no "Aldea arriba/abajo" (the taskbar side decides, overlay spec §11)', () => {
-  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Silenciar', '-', 'Tamaño', 'Mover a', 'Volver al lugar por defecto']);
+  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Silenciar', '-', 'Tamaño', 'Ajustar tamaño', 'Mover a', 'Volver al lugar por defecto']);
+  // the isla mini has no island to frame
+  assert.equal(build('island', null, D({ layout: { collapsed: true } }), '').find((x) => x.key === 'menu.frame').enabled, false);
+  assert.deepEqual(pick(build('island', null, D(), ''), { action: 'frame' }), { action: 'frame', value: undefined });
   assert.deepEqual(labels(build('island', null, D({ ui: { muted: true } }), '')).slice(0, 2), ['Nuevo grupo', 'Activar sonido']);
 });
 

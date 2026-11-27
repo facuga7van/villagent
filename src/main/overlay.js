@@ -2,25 +2,35 @@
 // setIgnoreMouseEvents, setFocusable, setSkipTaskbar, setAlwaysOnTop and setMinimizable are called here and nowhere else.
 // control() is pure over the window object and the win32 module (unit-tested with fakes); createOverlay() builds the real one.
 import * as win32 from './win32.js';
-import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop, stripBox } from './placement.js';
+import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop, stripBox, SIZES } from './placement.js';
 
 // ---- geometry (overlay spec §2, §4; Task 23a): pure, main only applies the rect ----
-// everything for now: `want` = the window (absolute DIP: the island + the BIGGEST panel, spec §2), island, the CHOSEN
-// panel and the biggest one (panelMax: the grips size against it) relative to it, vertical = the work area's orientation
-// (landscape panels get side grips), `r` = reconcile's answer (setPlace writes to r.key). need = the renderer's minW/minH
 // the renderer's need until it reports one (logical px): about the cut island of a 9-house town (village.js ladder)
 export const NEED0 = { minW: 384, minH: 416 };
 
-export function geometry(layout, displays, primaryId, need, scale) {
-  const r = reconcile(layout, displays, primaryId), d = r.display;
+// everything for now: `want` = the window (absolute DIP: the island + the BIGGEST panel, spec §2), island, the CHOSEN
+// panel and the biggest one (panelMax: the grips size against it) relative to it, vertical = the work area's orientation
+// (landscape panels get side grips), `r` = reconcile's answer (setPlace writes to r.key). need = the renderer's minW/minH.
+// The size frame (Task 27b): area = the work area and presets = each preset's island size now (need included), both for
+// its guide; framing = a frame is on screen: the window is the whole work area (a guide may go anywhere in it)
+export function geometry(layout, displays, primaryId, need, scale, framing = false) {
+  const r = reconcile(layout, displays, primaryId), d = r.display, a = d.workArea;
   // the isla mini (layout.collapsed, Task 26c): the strip alone, at the island's dock edge (placement.stripBox); the
   // panel goes beside it as beside an island
   const island = layout.collapsed ? { ...stripBox(d, r.place), full: false } : islandBox(d, r.place, need, scale);
-  const p = panelRect(d, island, r.place.panel), w = windowRect(d, island, panelRect(d, island, { w: 1, h: 1 }).rect);
-  const rel = (q) => ({ x: q.x - w.rect.x, y: q.y - w.rect.y, width: q.width, height: q.height });
-  return { r, want: w.rect, island: w.island, panel: rel(p.rect), panelMax: w.panel, side: p.side, over: p.over, dock: dock(d),
-    full: island.full, scaleFactor: d.scaleFactor, vertical: d.workArea.height > d.workArea.width };
+  const p = panelRect(d, island, r.place.panel), max = panelRect(d, island, { w: 1, h: 1 }).rect;
+  const want = framing ? { x: a.x, y: a.y, width: a.width, height: a.height } : windowRect(d, island, max).rect;
+  const rel = (q) => ({ x: q.x - want.x, y: q.y - want.y, width: q.width, height: q.height });
+  const presets = Object.fromEntries(SIZES.map((preset) => {
+    const b = islandBox(d, { ...r.place, preset }, need, scale);
+    return [preset, { width: b.width, height: b.height }];
+  }));
+  return { r, want, island: rel(island), panel: rel(p.rect), panelMax: rel(max), side: p.side, over: p.over, dock: dock(d),
+    full: island.full, scaleFactor: d.scaleFactor, vertical: a.height > a.width, area: rel(a), presets, docked: !!r.place.docked, framing };
 }
+
+// what the renderer gets (the 'geometry' event and the snapshot): everything but main's own want and r
+export const forRenderer = ({ r, want, ...g }) => g;
 
 // what setPlace stores: the whole place it was reconciled from, the change over it, and the display's bounds (so the
 // by-bounds fallback works). Never the bare partial: found by bounds, r.key has no place of its own yet
@@ -49,7 +59,7 @@ export const TIP = 48;
 // panel's room is its maximum, or the guide line of a panel being grown is cut at the current edge
 export function shapeOf(g, open = true, gripping = false) {
   const { island: i, panel: p } = g;
-  if (g.full) return [{ x: 0, y: 0, width: g.want.width, height: g.want.height }];
+  if (g.full || g.framing) return [{ x: 0, y: 0, width: g.want.width, height: g.want.height }]; // framing: the guide goes anywhere
   const top = g.dock === 'top' ? i.y : Math.max(0, i.y - TIP);
   const end = g.dock === 'top' ? Math.min(g.want.height, i.y + i.height + TIP) : i.y + i.height;
   const grown = { x: i.x, y: top, width: i.width, height: end - top };

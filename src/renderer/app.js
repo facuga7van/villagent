@@ -20,6 +20,7 @@ import * as badge from './badge.js';
 import * as menu from './menu.js';
 import * as scene from './scene/scene.js';
 import * as hit from './hit.js';
+import * as resize from './resize.js';
 import { setLang, t as tr } from '../shared/i18n.js';
 import { pick as panelPick } from '../shared/panel-rule.js';
 
@@ -182,6 +183,7 @@ const choose = {
     if (r?.error) flash = r.error; else snap.groups = snap.groups.filter((x) => x.id !== g);
   },
   newGroup: async () => { const r = await api.invoke('createGroup'); if (r?.group) snap.groups.push(r.group); },
+  frame: () => resize.enter(), // "Ajustar tamaño": the size frame until Enter, Esc or a click outside (Task 27b)
   rename: async (id) => {
     const t = snap.terminals.find((x) => x.id === id), shown = t && label(t, list);
     if (t) openPanel(); // its anchor: the title bar or its strip mark
@@ -288,6 +290,8 @@ window.__t = {
   groundAt: (x, y) => scene.groundAt(x, y), // a logical point: the canvas pixel, the ground's pixel, covered by a sprite?
   decideAt: (x, y) => hit.at(x, y), // click-through's answer there: { zone, sceneHit, on } (Task 25)
   dragging: () => hit.dragging(),
+  menu: (target, id) => actions.menu(target, id), // the real menu action (its choice from main's canned queue in AUTO)
+  frame: () => resize.state(), // the size frame: menu mode, the armed edge, a drag, the work-area window asked (Task 27b)
   at: (x, y) => scene.clientOf(x, y), // a logical scene point (as villagers() reports it) as a client point
   house: (gid) => scene.housePoint(gid),
   frames: () => scene.frameCount(),
@@ -422,6 +426,7 @@ try {
   relist();
   layout.init({ model, onChange, actions, T, closePanel }); // the × closes straight, never through the villager rule
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer
+  resize.init({ model, api, redecide: hit.redecide });
   menu.init({ model, actions });
   if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the hint lives in the panel
   if (boot.ui.active) await actions.wake(boot.ui.active); else changed();
