@@ -7,7 +7,8 @@
 // The desktop overlay (overlay spec §3, §5): the scene is an island. Its box is #scene, placed by layout.js at main's
 // geometry.island; nothing outside what the layout paints is drawn (transparent), and a 1-bit mask of the baked
 // ground tells click-through where the island is.
-import { prepare, ladder, place } from '../../shared/village.js';
+import { townView } from './town-view.js';
+import { zees } from './zees.js';
 import STAMPS from '../../../assets/stamps.json' with { type: 'json' };
 import * as mask from '../../shared/mask.js';
 import * as B from '../../shared/villagers.js';
@@ -27,7 +28,7 @@ const bx = buf.getContext('2d');
 const tip = document.getElementById('scene-tip');
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
-let M, A, art = null, measure = null, T = null, F = null, townSig = '';   // the town (once per groups and terminals), its fit
+let M, A, art = null, measure = null, view = null, F = null;   // the town (town-view.js: once per groups and terminals), its fit
 let W = 0, H = 0, S = 2, dpr = 1, cssW = 0, cssH = 0, watchedDpr = 0, scrollX = 0, scrollW = 0, tiny = false;
 // three layers (generator spec §10): back = the ground and the objects whose foot is above every walk region, baked;
 // middle = villagers and every other object (animated ones included), y-sorted per frame; front = the labels, baked
@@ -48,6 +49,7 @@ export async function init({ model, onChange, actions }) {
   art = await sprites.load({ missing: M().art === 'missing' });
   // text = a label plate's width (the name + its color chip and ends, plate() below); catalog = the generator's stamps
   measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) + 16, roof: (c) => art.roof(c), catalog: STAMPS };
+  view = townView(measure);
   reportNeed();
   new ResizeObserver(resize).observe(wrap);
   window.api.on('hidden', () => { minimized = true; stop(); });
@@ -87,8 +89,7 @@ function resize() {
 }
 // the scale, the canvas and the layout for a scene of cssW x cssH at dpr. false = too short: strip only
 function fit(cw, ch, d) {
-  prepareTown();
-  const p = F = T ? ladder({ boxW: cw, boxH: ch, scaleFactor: d, figureH: art.figureH, size: M().ui.villagerSize }, T) : { S: 2, w: Math.floor(cw * d / 2), h: Math.floor(ch * d / 2) };
+  const p = F = view.fit(M(), { boxW: cw, boxH: ch, scaleFactor: d, figureH: art.figureH, size: M().ui.villagerSize }) ?? { S: 2, w: Math.floor(cw * d / 2), h: Math.floor(ch * d / 2) };
   tiny = p.S === 0;
   wrap.classList.toggle('tiny', tiny);
   if (tiny) { stop(); tip.hidden = true; return false; }
@@ -112,23 +113,15 @@ export function reflow() {
   else { align(); wake(); }
 }
 
-// the town, generated again only when its groups or terminals change (organic town spec §7: the box only re-runs the ladder)
-function prepareTown() {
-  const { groups, list } = M(), gs = [...groups].sort((a, b) => a.order - b.order);
-  const sig = JSON.stringify([gs.map((g) => [g.id, g.name, g.color, g.building, g.site]), list.map((x) => [x.id, x.group, x.plot])]);
-  if (sig === townSig) return;
-  townSig = sig;
-  T = gs.length ? prepare(gs, list, 7, measure) : null;
-}
 function layout() {
   if (!art || !W) return;
-  prepareTown();
-  // full: grass under the whole window (spec §6). pan: the active terminal's neighborhood in the middle (Task 68 follows it)
-  const prev = L, focus = M().terminals?.find((t) => t.id === M().active)?.group;
-  L = T ? place(T, { ...F, w: W, h: H }, { focus, full: full(), measure }) : EMPTY(W);
+  // the town (generated again only when its groups or terminals change: the box only re-runs the ladder), placed in the
+  // box; full: grass under the whole window (spec §6)
+  const prev = L, v = view.layout(M(), F, W, H, full());
+  L = v?.L ?? EMPTY(W);
   scrollW = L.width;
   scrollX = Math.min(scrollX, Math.max(0, scrollW - W));
-  colorOf = new Map(gs.map((g) => [g.id, g.color]));
+  colorOf = v?.colorOf ?? new Map();
   // villagers don't jump on a re-layout (generator spec §5.9): each walks to the same point of its new lot
   if (prev?.lots.length && L.lots.length) B.relocate(world, prev, L, env()); else B.useLayout(world, L);
   // the layers: an object goes to the back when its foot is above the top of every walk region (no villager can stand
@@ -172,10 +165,9 @@ function sync() {
 
 // main sizes the window from this (Task 23a), deduped: the generator's real minimums for these groups and counts
 let needSent = '';
-// the island cut to one cell of meadow (the ladder's 2nd step): main grows the box to it at the floor scale (3rd step)
+// the island cut to what is built (the ladder's 2nd step): main grows the box to it at the floor scale (3rd step)
 function need() {
-  prepareTown();
-  const n = T ? T.cut().need : { w: 64, h: 64 };
+  const n = view?.town(M())?.cut().need ?? { w: 64, h: 64 };
   return { minW: n.w, minH: n.h };
 }
 const full = () => !!M().geometry?.full;
@@ -310,24 +302,11 @@ function number(o, n, on) {
   art.text(bx, s, x + 3, y + 9, on ? INK : '#c0cbdc');
 }
 
-// "z z z", looping while it sleeps: a 5 px Z, a 4 px z and a 3 px z rise from the head one after another (a new one
-// every half second, so the next starts while the others still climb: no gap), each stepping down the grey ramp
-// (3 frames a shade) until it's gone. At the sprite's 8 fps, 12 frames a cycle (1.5 s), out of step between sleepers.
-// Reduced motion: one still z
-const SHADES = ['#ffffff', '#c0cbdc', '#8b9bb4'];
-const ZSTEP = [[0, 0], [7, -7], [13, -13]]; // where each z starts, from the first one (a staircase behind the head)
+// "z z z", looping while it sleeps: a 5 px Z, a 4 px z and a 3 px z rise over the head one after another, each stepping
+// down the grey ramp (zees.js: where each one goes, over the sleeper's own head)
 function zzz(o, t, still) {
-  // behind the head: a sleeper faces its house, so the z's drift away from the house and its sign
-  const dir = o.flip ? 1 : -1, hx = o.X + (dir > 0 ? 3 : -8), hy = o.Y - 27;
-  const z = (k, x, y, shade) => { if (clearOfNames(x - 1, y - 1, 7 - k, 7 - k)) art.zee(bx, k, x, y, shade); };
-  if (still) return z(0, hx, hy, SHADES[0]);
-  const t0 = (B.hash(o.v.id) % 12) / 8, f = fr(t, t0, 8) % 12;
-  for (let k = 0; k < 3; k++) {
-    const age = (f - k * 4 + 12) % 12;
-    if (age > 8) continue;
-    const [dx, dy] = ZSTEP[k], size = 5 - k;
-    z(k, hx + dir * dx - (dir < 0 ? size : 0), hy + dy - Math.floor((age * 2) / 3), SHADES[Math.floor(age / 3)]);
-  }
+  const f = fr(t, (B.hash(o.v.id) % 12) / 8, 8) % 12;
+  for (const z of zees(o.X, o.Y, o.flip, f, still)) if (clearOfNames(z.x - 1, z.y - 1, 7 - z.k, 7 - z.k)) art.zee(bx, z.k, z.x, z.y, z.shade);
 }
 
 // a pack bubble with an icon over the head: pops in from 3 px low, 2 px of overshoot, then in place (2 frames at
@@ -465,4 +444,5 @@ export function sceneAt(cw, ch, d) {
   } finally { snapping = false; }
 }
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking }));
-export const info = () => ({ W, H, S, dpr, tiny, need: T?.need ?? null, minH: T ? T.cut().need.h : 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer) });
+const town = () => (view && M ? view.town(M()) : null);
+export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer) });

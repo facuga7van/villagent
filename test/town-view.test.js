@@ -1,0 +1,31 @@
+// The scene's town and its sleepers' z's, without the DOM (src/renderer/scene/town-view.js, zees.js).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { townView } from '../src/renderer/scene/town-view.js';
+import { zees } from '../src/renderer/scene/zees.js';
+import { FACU, BOX, sceneMeasure as measure, terminalsOf } from './village/village.js';
+import { boxAt, BODY } from '../src/shared/village/geom.js';
+
+const model = () => ({ groups: FACU.groups.map((g, i) => ({ ...g, site: i })), list: terminalsOf(FACU.groups, FACU.counts), terminals: [], active: null });
+
+test('a fresh view lays the town out with no earlier state: every group colored, every villager a spot', () => {
+  const v = townView(measure), m = model(), f = v.fit(m, BOX), { L, colorOf } = v.layout(m, f, f.w, f.h, false);   // layout first, nothing prepared
+  assert.equal(L.lots.length, 4);
+  assert.deepEqual([...colorOf.keys()], m.groups.map((g) => g.id));
+  for (const g of m.groups) assert.equal(L.walkAreas[g.id].spots.length, FACU.counts[g.id]);
+});
+
+test('the town is generated again only when its groups or terminals change', () => {
+  const v = townView(measure), m = model(), a = v.town(m);
+  assert.equal(v.town({ ...m, ui: { motion: false } }), a);
+  assert.notEqual(v.town({ ...m, list: m.list.slice(1) }), a);
+  assert.equal(v.layout({ ...m, groups: [] }, { S: 2, w: 100, h: 100 }, 100, 100, false), null);
+});
+
+test("a sleeper's z's rise over its own head, inside its body's width, never 20 px past it", () => {
+  for (const flip of [false, true]) for (let f = 0; f < 12; f++) for (const still of [false, true]) {
+    const body = boxAt(BODY, 100, 200), Z = zees(100, 200, flip, f, still);
+    assert.ok(Z.length >= 1 && Z.length <= 3);
+    for (const z of Z) assert.ok(z.x >= body.x - 2 && z.x + 6 <= body.x + body.w + 2 && z.y < 200 - 21 && z.y >= 200 - 21 - 20, `${flip} ${f}: ${JSON.stringify(z)}`);
+  }
+});
