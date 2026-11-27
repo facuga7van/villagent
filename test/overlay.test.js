@@ -584,3 +584,17 @@ test('nudge: the grown box keeps its far edge (toward the lean); a corner or the
   const layout = loose, g0 = geometry(layout, ds, 1, NEED23, SC23);
   assert.deepEqual(geometry(layout, ds, 1, NEED23, SC23, false, { place: 'other', x: 300, y: 0 }).island, g0.island);
 });
+
+test('a release timer that fires after the window is destroyed touches nothing and throws nothing', () => {
+  const win = fake(); // like Electron's: every call on a destroyed window throws "Object has been destroyed"
+  const timers = [];
+  const ov = control(win, { auto: false, log: () => {}, w32: { foreground: () => null, setForeground: () => false }, later: (fn) => timers.push(fn) });
+  ov.takeFocus();
+  ov.releaseFocus({ restore: false });
+  let dead = true;
+  win.isDestroyed = () => dead;
+  for (const k of ['setIgnoreMouseEvents', 'setFocusable', 'setSkipTaskbar', 'setAlwaysOnTop', 'setMinimizable']) win[k] = () => { throw new TypeError('Object has been destroyed'); };
+  win.webContents.send = () => { throw new TypeError('Object has been destroyed'); };
+  assert.equal(timers.length, 1);
+  assert.doesNotThrow(() => { timers.forEach((fn) => fn()); ov.rearm('late'); ov.onTop(); });
+});

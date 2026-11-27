@@ -139,6 +139,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   // AUTO never forwards the REAL mouse to the renderer: the driver's input is sendInputEvent, and the person using the
   // PC would steer its captured drags and hover waits (seen: the size frame's guide following Facu's cursor)
   const fwd = { forward: !auto };
+  const dead = () => !!win.isDestroyed?.(); // timers outlive the window at quit: no setter may touch a destroyed one
   const set = {
     ignore: (on) => (on ? win.setIgnoreMouseEvents(true, fwd) : win.setIgnoreMouseEvents(false)),
     focusable: (on) => win.setFocusable(on),
@@ -151,6 +152,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   const state = { focusable: false, skipTaskbar: true, alwaysOnTop: true, minimizable: false };
   // force: made again even when the state says it is already so (always-on-top after a show or a resume)
   function apply(name, on, force = false) {
+    if (dead()) return;
     on = !!on;
     if (state[name] === on && !force) return;
     state[name] = on;
@@ -167,7 +169,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
 
   // re-installs the WH_MOUSE_LL hook `forward` needs: Windows drops it silently when the main thread stalls
   function rearm(why) {
-    if (mode !== 'overlay') return;
+    if (mode !== 'overlay' || dead()) return;
     log(`rearm ${why}`);
     state.ignore = true;
     win.setIgnoreMouseEvents(true);
@@ -176,7 +178,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   }
 
   // main is ignoring again: the renderer drops its cached hit and re-decides at the last pointer position
-  const resync = () => win.webContents?.send('rearm');
+  const resync = () => { if (!dead()) win.webContents?.send('rearm'); };
 
   // the renderer says whether the pointer is over something of ours (a hidden island never takes the mouse)
   const hit = (on) => { if (mode === 'overlay' && !hidden.size) apply('ignore', !on); };
@@ -207,7 +209,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     // on a timer (a takeFocus before it cancels it), and the saved window is put back once more if the taskbar took it
     const g = ++gen;
     later(() => {
-      if (g !== gen) return;
+      if (g !== gen || dead()) return;
       apply('focusable', false);
       const b = again; again = 0; // kept past the blur's own release, which comes before this timer
       if (b && w32.foreground()?.hwnd !== b) log(`restore again ${w32.setForeground(b) ? 'ok' : 'refused'}`);
