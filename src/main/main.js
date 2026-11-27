@@ -32,9 +32,10 @@ const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
 // AUTO scene phase (the visual review gate) and perf phase (its cost alone): boot on a fixed village of 4 groups and 9 shells
 const SCENE = AUTO && ['scene', 'perf'].includes(process.env.ALDEA_AUTO_PHASE);
 // ALDEA_AUTO_REAL=1 (Task 30 Step 5): AUTO without its protections, a really topmost, transparent window over the desktop,
-// to measure its cost. It takes focus and covers the screen: the notebook (MORAPC) only, refused anywhere else
+// to measure its cost. It takes focus and covers the screen: only on the machine ALDEA_REAL_HOST names (the notebook),
+// refused when it's unset or names another host
 const REAL = AUTO && process.env.ALDEA_AUTO_REAL === '1';
-if (REAL && os.hostname().toUpperCase() !== 'MORAPC') { console.error(`ALDEA_AUTO_REAL refused on ${os.hostname()}: the notebook (MORAPC) only`); process.exit(2); }
+if (REAL && os.hostname().toUpperCase() !== (process.env.ALDEA_REAL_HOST || '').toUpperCase()) { console.error(`ALDEA_AUTO_REAL refused on ${os.hostname()}: ALDEA_REAL_HOST must name this machine`); process.exit(2); }
 // AUTO English phase: boots on { ui: { language: 'en' } }, so the setting (not the pin) decides the language
 const EN = AUTO && process.env.ALDEA_AUTO_PHASE === 'en';
 // AUTO pins the language (the driver's text asserts are Spanish): ALDEA_LANG, else es; the English phase never pins

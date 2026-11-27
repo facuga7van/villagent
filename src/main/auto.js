@@ -111,7 +111,7 @@
 // the island shows: none; hidden from the tray: one, and the tray menu says Mostrar).
 //
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
-// unless the host is the notebook, MORAPC) the AUTO protections are off: really topmost, transparent, focusable when asked.
+// unless ALDEA_REAL_HOST names this machine) the AUTO protections are off: really topmost, transparent, focusable when asked.
 //
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
@@ -151,7 +151,8 @@ import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0 } from './overlay.j
 import { pickScale, floorScale } from '../shared/scale.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox } from './placement.js';
 
-const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
+// the terminals' folder: ALDEA_SANDBOX, else villagent-sandbox in the temp folder (not aldea-auto-*: every AUTO start deletes those)
+const SANDBOX = process.env.ALDEA_SANDBOX || path.join(os.tmpdir(), 'villagent-sandbox');
 // screenshots go to the log dir; docs/screens/ only when asked (ALDEA_SCREENS=1), so a plain run leaves git clean
 const SCREENS = process.env.ALDEA_SCREENS === '1' ? fileURLToPath(new URL('../../docs/screens/', import.meta.url)) : null;
 const WATCHDOG_MS = 8 * 60 * 1000;
@@ -173,6 +174,7 @@ const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no 
 
 export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden }) {
   const wc = win.webContents;
+  fs.mkdirSync(SANDBOX, { recursive: true });
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
   const AUTO_LOG = path.join(logDir, 'auto.log');
