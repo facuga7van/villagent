@@ -220,7 +220,7 @@ import * as menus from './menus.js';
 import * as win32 from './win32.js';
 import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0 } from './overlay.js';
 import { pickScale, floorScale } from '../shared/scale.js';
-import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox } from './placement.js';
+import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
 
 // the terminals' folder: ALDEA_SANDBOX, else villagent-sandbox in the temp folder (not aldea-auto-*: every AUTO start deletes those)
 const SANDBOX = process.env.ALDEA_SANDBOX || path.join(os.tmpdir(), 'villagent-sandbox');
@@ -2257,8 +2257,13 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         const closed = await fitNow(), island = (await js('__t.geometry()'))?.island;
         await cap(`full-${o}-closed`);
         await js('__t.panel(true)'); await sleep(900);
-        const p = (await js('__t.panel()')).rect, open = await fitNow();
+        const p = (await js('__t.panel()')).rect, open = await fitNow(), gOpen = await js('__t.geometry()');
         await cap(`full-${o}-open`);
+        // stream r (Facu, 2026-11-27): vertical, the panel lowers so the town fits whole below it (no pan), never under
+        // the smallest usable panel; landscape keeps its column as it was (the biggest one, h 1)
+        const pmin = termMin((await fromMain()).ui.fontSize), inBox = open.town && open.box && near(clip(open.town, open.box), open.town);
+        if (o === 'vertical') check(!open.pan && inBox && gOpen.panel.height >= pmin && gOpen.panel.height < gOpen.panelMax.height, 'full-fit-vertical', { panel: gOpen.panel, panelMax: gOpen.panelMax, pmin, open });
+        else check(near(gOpen.panel, gOpen.panelMax), 'full-fit-landscape-same', { panel: gOpen.panel, panelMax: gOpen.panelMax });
         const seen = open.town && open.box && clip(open.town, open.box), bx = open.box;
         // full = grass under the whole box, a panned view too (never the window's background beside the town)
         const corners = bx ? await js(`[${[[bx.x + 4, bx.y + 4], [bx.x + bx.width - 5, bx.y + 4], [bx.x + 4, bx.y + bx.height - 5], [bx.x + bx.width - 5, bx.y + bx.height - 5]].map(([x, y]) => `__t.alphaAt(${Math.round(x)}, ${Math.round(y)})`)}]`) : [];
@@ -2325,6 +2330,22 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         await cap(`8x3-${orient(d)}-${p}`);
         facts[`8x3-${orient(d)}-${p}`] = await info();
       }
+    }
+    // stream r: 8x3 in vertical full with the panel open (the panel lowers to the town's height; wider than the screen at
+    // the floor scale, it pans sideways either way), then a need too tall for even the smallest panel (main's need faked:
+    // the next change, the small town below, sends the real one again): the panel at its minimum, >= 12 rows, the town pans
+    if (vert) {
+      await pick({ action: 'moveTo', value: vert.id });
+      await pick({ action: 'size', value: 'full' });
+      await js('__t.panel(true)'); await sleep(1500);
+      await cap('8x3-vertical-full-open');
+      const pmin = termMin((await fromMain()).ui.fontSize), g = await js('__t.geometry()'), f = await info();
+      facts['8x3-vertical-full'] = { ...f, panel: g.panel, panelMax: g.panelMax, pmin };
+      check(g.panel.height >= pmin && g.panel.height <= g.panelMax.height, 'full-fit-8x3', facts['8x3-vertical-full']);
+      await js(`window.api.send('need', { minW: ${f.need?.w ?? 600}, minH: 2000 })`); await sleep(1500);
+      const gt = await js('__t.geometry()'), ft = await info(), rows = (await js('__t.fit()'))?.rows ?? 0;
+      await cap('tall-vertical-full-open');
+      check(gt.panel.height === pmin && rows >= 12 && ft.pan, 'full-fit-tall-min', { panel: gt.panel, pmin, rows, pan: ft.pan });
     }
     const need24 = (await js('__t.scene()')).need;
     png('8x3-town', await js(`__t.sceneAt(${2 * need24.w}, ${2 * need24.h}, 1)`));

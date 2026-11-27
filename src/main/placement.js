@@ -17,6 +17,10 @@ const bottom = (r) => r.y + r.height, bottomX = (r) => r.x + r.width;
 
 export const key = (d) => String(d.id);
 
+// the smallest panel the town-fit rule (panelRect) may leave: 12 xterm rows (a cell is ~1.2 em of the font size) plus
+// the title bar, grip, strip and borders (32 art px, ~80 DIP at 125 %)
+export const termMin = (font = 14) => 12 * Math.ceil(font * 1.2) + 80;
+
 // the taskbar side: top only when the top gap is the bigger one and more than 1 px; left, right or hidden -> bottom
 export function dock({ bounds: b, workArea: a }) {
   const top = a.y - b.y, low = bottom(b) - bottom(a);
@@ -98,8 +102,11 @@ export function reconcile(layout, displays, primaryId) {
 //   vertical -> a block up to 70 % tall on the side away from the dock (spec §1: a top dock mirrors everything):
 //   bottom dock -> side 'up' at the island's top (grip on its bottom edge); top dock -> side 'down' at its bottom
 //   (grip on its top edge).
+//   Full + vertical (Facu, 2026-11-27): a panel never resized (h 1) is lowered so the rect it leaves fits the town whole
+//   (town.h DIP: the need at the floor scale), never under town.min (a usable terminal: a town too tall for that pans,
+//   as before) and never over the 70 %. A size the person chose (h < 1, a fraction of the 70 %) stays theirs.
 // panel.w/h are fractions of the maximum; never under PANEL_MIN and never outside the work area.
-export function panelRect(d, island, panel) {
+export function panelRect(d, island, panel, town = null) {
   const a = d.workArea;
   const up = island.y - a.y, down = bottom(a) - bottom(island);
   const first = dock(d) === 'top' ? 'down' : 'up', other = first === 'up' ? 'down' : 'up';
@@ -127,7 +134,9 @@ export function panelRect(d, island, panel) {
     return { x: clamp(x, a.x, bottomX(a) - width), y: clamp(y, a.y, bottom(a) - height), width, height };
   };
   if (vertical(d)) {
-    const width = size(island.width, panel.w), height = size(Math.round(island.height * 0.7), panel.h);
+    const width = size(island.width, panel.w);
+    let height = size(Math.round(island.height * 0.7), panel.h);
+    if (island.full && town && panel.h >= 1) height = clamp(island.height - town.h, Math.min(town.min, height), height);
     const s = dock(d) === 'top' ? 'down' : 'up';
     const x = Math.round(island.x + (island.width - width) / 2), y = s === 'up' ? island.y : bottom(island) - height;
     return { rect: inside(x, y, width, height), side: s, over: true };

@@ -2,7 +2,8 @@
 // setIgnoreMouseEvents, setFocusable, setSkipTaskbar, setAlwaysOnTop and setMinimizable are called here and nowhere else.
 // control() is pure over the window object and the win32 module (unit-tested with fakes); createOverlay() builds the real one.
 import * as win32 from './win32.js';
-import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop, stripBox, SIZES } from './placement.js';
+import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop, stripBox, termMin, SIZES } from './placement.js';
+import { floorScale } from '../shared/scale.js';
 
 // ---- geometry (overlay spec §2, §4; Task 23a): pure, main only applies the rect ----
 // the renderer's need until it reports one (logical px): about the cut island of a 9-house town (village.js ladder)
@@ -26,7 +27,10 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
     const c = (v, lo, n) => Math.round(Math.max(lo, Math.min(lo + n, v)));
     island = { ...island, x: c(island.x + nudge.x, a.x, a.width - island.width), y: c(island.y + nudge.y, a.y, a.height - island.height) };
   }
-  const p = panelRect(d, island, r.place.panel), max = panelRect(d, island, { w: 1, h: 1 }).rect;
+  // the town's height at the floor scale (DIP) and the smallest usable panel: a full vertical island's panel leaves it
+  // room (panelRect); panelMax stays the 70 % (the grips size against it)
+  const town = { h: Math.ceil(need.minH * floorScale(d.scaleFactor, scale.figureH, scale.size) / d.scaleFactor), min: termMin(scale.font) };
+  const p = panelRect(d, island, r.place.panel, town), max = panelRect(d, island, { w: 1, h: 1 }).rect;
   const want = framing ? { x: a.x, y: a.y, width: a.width, height: a.height } : windowRect(d, island, max).rect;
   const rel = (q) => ({ x: q.x - want.x, y: q.y - want.y, width: q.width, height: q.height });
   const presets = Object.fromEntries(SIZES.map((preset) => {

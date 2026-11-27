@@ -148,7 +148,7 @@ function updatePending(force = false) {
 
 // ---- geometry (overlay spec §2, §4) ----
 const displays = () => (fake ? { list: fake, primary: fake[0].id } : { list: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
-const computeGeometry = (n = nudge) => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize }, framing, n, !!data.ui.windowMode); };
+const computeGeometry = (n = nudge) => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize, font: data.ui.fontSize }, framing, n, !!data.ui.windowMode); };
 const fmt = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
 // fake displays: the log keeps the fake rect, the real window stays on the real screen: the primary when it fits whole,
 // else the first real display it fits (a vertical fake on a real vertical monitor: its shots aren't cut), else the primary
@@ -369,14 +369,15 @@ function close(id) {
 }
 
 function patch(p) {
-  const size = data.ui.villagerSize, mini = data.layout.collapsed, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates;
+  const size = data.ui.villagerSize, font = data.ui.fontSize, mini = data.layout.collapsed, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates;
   applyPatch(data, p);
   scheduleSave();
   // a language chosen in Opciones applies now, the AUTO pin included (the pin is the boot's): main's own words and the tray
   if (data.ui.language !== language) { lang = resolveLang(data.ui.language, app.getLocale()); setLang(lang); log(`lang ${lang} setting=${data.ui.language}`); }
   refreshTray(); // Silenciar / Activar sonido, the window mode check, the language
-  // the preset floor scale follows the villager size; the isla mini is the strip's rect (Task 26c); window mode (Task 33a)
-  if (data.ui.villagerSize !== size || data.layout.collapsed !== mini || data.ui.windowMode !== wm) applyGeometry();
+  // the preset floor scale follows the villager size; the isla mini is the strip's rect (Task 26c); window mode (Task 33a);
+  // the font size sets the smallest panel a full vertical island's town may leave (placement.termMin)
+  if (data.ui.villagerSize !== size || data.ui.fontSize !== font || data.layout.collapsed !== mini || data.ui.windowMode !== wm) applyGeometry();
   // the opt-out (Acerca de, Task 33b): off stops the 4 h checks now; on starts them (packaged, not portable)
   // ponytail: the updater can't be made twice (electron-updater is one object: its listeners would double), so an opt-in
   // after an opt-out in the same session checks once and the 4 h poll comes back on the next launch

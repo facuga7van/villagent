@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dock, islandBox, presetSize, defaultPlace, placeOnDrop, reconcile, panelRect, stripBox, windowRect, key, snapGuide, stepPreset, SIZES } from '../src/main/placement.js';
+import { dock, islandBox, presetSize, defaultPlace, placeOnDrop, reconcile, panelRect, stripBox, windowRect, key, snapGuide, stepPreset, termMin, SIZES } from '../src/main/placement.js';
 import { pickScale } from '../src/shared/scale.js';
 
 // a display in DIP; the taskbar (t DIP) on one side, or none
@@ -212,6 +212,38 @@ test('panelRect: beside the island when a free side has 320, else over it (each 
   // panel.w/h are fractions of the maximum, 160 at least, centered on the island
   assert.deepEqual(p(L, 'chica', { w: 0.5, h: 0.5 })[2], { x: 1320, y: 202, width: 480, height: 203 });
   assert.deepEqual(p(L, 'chica', { w: 0.01, h: 0.01 })[2], { x: 1480, y: 245, width: 160, height: 160 });
+});
+
+test('panelRect, full + vertical (Facu, 2026-11-27): the panel lowers so the town fits whole below it, never under termMin', () => {
+  // the town's height in DIP at the floor scale S 2 on 125 % (overlay.geometry passes it)
+  const town = (minH, font) => ({ h: Math.ceil(minH * 2 / 1.25), min: termMin(font) });
+  const full = at(V, 'full'), P = { w: 1, h: 1 };
+  assert.equal(termMin(14), 284); // 12 rows of 17 px + ~80 of title bar, grip and strip
+  // Facu's 9 houses (cut need 421x432): 692 DIP of town, the panel 1488 - 692 = 796 (was the 70 %, 1042), at the top
+  const nine = panelRect(V, full, P, town(432)).rect;
+  assert.deepEqual(nine, { x: 0, y: 0, width: 864, height: 796 });
+  // the free rect below it holds the town whole at S 2: no crop past the cut, no pan
+  assert.deepEqual(pickScale({ boxW: 864, boxH: full.height - nine.height, scaleFactor: 1.25, figureH: 18, size: 'normal', need: { minW: 421, minH: 432 } }), { S: 2, w: 540, h: 432 });
+  // a small town leaves the 70 % as it was (never a bigger panel than before)
+  assert.equal(panelRect(V, full, P, town(150)).rect.height, 1042);
+  // a town too tall for even the smallest panel: the panel at its minimum (the town pans in what is left)
+  assert.equal(panelRect(V, full, P, town(900)).rect.height, 284);
+  assert.equal(panelRect(V, full, P, town(900, 20)).rect.height, termMin(20)); // the minimum follows the font
+  // a size the person chose (h < 1) stays theirs, the town or not
+  assert.equal(panelRect(V, full, { w: 1, h: 0.5 }, town(432)).rect.height, panelRect(V, full, { w: 1, h: 0.5 }).rect.height);
+  // top dock: mirrored, the lowered panel sits at the bottom and the town above it
+  const VT = D(12, 864, 1536, 1.25, 'top'), vt = panelRect(VT, at(VT, 'full'), P, town(432));
+  assert.deepEqual(vt, { rect: { x: 0, y: 48 + 1488 - 796, width: 864, height: 796 }, side: 'down', over: true });
+});
+
+test('panelRect: the town-fit rule never touches landscape full or any non-full preset', () => {
+  const town = { h: 900, min: termMin(14) };
+  for (const d of [V, L, SMALL, D(9, 1920, 1080, 1, 'top')]) for (const preset of ['chica', 'normal', 'grande', ...(d === V ? [] : ['full'])]) {
+    for (const panel of [{ w: 1, h: 1 }, { w: 0.4, h: 0.6 }]) {
+      const b = at(d, preset);
+      assert.deepEqual(panelRect(d, b, panel, town), panelRect(d, b, panel), JSON.stringify({ id: d.id, preset, panel }));
+    }
+  }
 });
 
 test('windowRect: the island + the biggest panel, with both relative to it; full = the work area', () => {
