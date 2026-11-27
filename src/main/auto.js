@@ -140,7 +140,8 @@
 //
 // Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
 // settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
-// settings-from-tray, settings-from-menu (each one described at phaseSettings). It saves seed-settings.json in the log
+// settings-from-tray, settings-from-menu; Task 33b: hotkey-capture, settings-island, settings-about (each one described
+// at phaseSettings). It saves seed-settings.json in the log
 // dir; then ALDEA_AUTO_PHASE=settings2 with the SAME ALDEA_LOGDIR boots on it: settings-restart (the round trip).
 //
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
@@ -210,7 +211,7 @@ const DSF = Number(process.env.ALDEA_DSF) || 1;
 const PLACE2 = { docked: false, x: 40, y: 40, preset: 'chica', panel: { w: 0.8, h: 0.6 } };
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken }) {
   const wc = win.webContents;
   fs.mkdirSync(SANDBOX, { recursive: true });
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
@@ -842,7 +843,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     press('Up'); await sleep(150);
     const t3 = await tabNow();
     check(t1 === 'island' && t2 === 'general' && r1 === 'language' && t3 === 'general', 'settings-keys', { right: t1, left: t2, down: r1, up: t3 });
-    for (const tab of ['general', 'sound']) await shotSettings(tab, 'es');
+    for (const tab of ['general', 'island', 'sound', 'about']) await shotSettings(tab, 'es');
     await js(`document.querySelector('.st-tab[data-tab="general"]').click()`); await sleep(150);
 
     // the language, live: End on Idioma = English
@@ -854,14 +855,14 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const after = { word: await word(), tab: await tabName(), lang: (await fromMain()).lang, tray: tray.menu.find((i) => i.action === 'settings')?.label, focus: await rowNow() };
     check(before.word === 'libre' && after.word === 'idle' && before.tab === 'Sonido' && after.tab === 'Sound' && before.lang === 'es' && after.lang === 'en'
       && before.tray === 'Opciones…' && after.tray === 'Settings…' && after.focus === 'language', 'settings-lang', { before, after });
-    for (const tab of ['general', 'sound']) await shotSettings(tab, 'en');
+    for (const tab of ['general', 'island', 'sound', 'about']) await shotSettings(tab, 'en');
     await js(`document.querySelector('.st-tab[data-tab="general"]').click()`); await sleep(150);
     press('Down'); await sleep(100);
     press('Left'); await sleep(500); // English -> Español
     const back = { lang: (await fromMain()).lang, word: await word() };
 
-    // a toggle with Space: the login row is greyed out here (not packaged), so Down goes from Idioma to closeOnBlur
-    press('Down'); await sleep(150);
+    // a toggle with Space: the login row is greyed out here (not packaged), so Down goes Idioma, Atajo, closeOnBlur
+    press('Down'); await sleep(150); press('Down'); await sleep(150);
     const on = await rowNow();
     press(' '); await sleep(400);
     const cob = (await fromMain()).ui.closeOnBlur;
@@ -919,6 +920,72 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       && wmOff.ui === false && wmOff.mode === 'overlay' && wmOff.logged && wmOff.row === false && wmOff.renderer === 'false' && wmOff.tray === false && wmOff.bg === 'rgba(0, 0, 0, 0)',
     'window-mode', { on: wmOn, off: wmOff });
 
+    // ---- Task 33b: the hotkey capture, Isla, Acerca de ----
+    // hotkey-capture: Enter listens (main let go of every shortcut); Ctrl+Alt+K is refused (AltGr) and the old one is
+    // back; Ctrl+Shift+M (an Aldea key: mute) becomes the hotkey and never mutes; a combination another program holds
+    // (the driver's fake) leaves the current one with a note; Esc while listening cancels and Opciones stays
+    const hk = async () => { const x = await st(); return { rec: x.recording, row: x.rows.find((y) => y.id === 'hotkey'), ui: (await fromMain()).ui.hotkey, open: x.open }; };
+    await js(`document.querySelector('[data-row="hotkey"] [data-stop]').focus()`);
+    t0 = Date.now();
+    press('Enter'); await sleep(300);
+    const h1 = { ...(await hk()), paused: since(t0).some((l) => l.endsWith(' hotkey pause')) };
+    await shotSettings('general-hotkey', 'es', false);
+    press('K', ['control', 'alt']); await sleep(400);
+    const h2 = await hk();
+    press('Enter'); await sleep(300);
+    press('M', ['control', 'shift']); await sleep(500);
+    const h3 = { ...(await hk()), muted: (await fromMain()).ui.muted, main: (await fromMain()).hotkey };
+    hotkeyTaken.add('Ctrl+Shift+J');
+    press('Enter'); await sleep(300);
+    press('J', ['control', 'shift']); await sleep(500);
+    const h4 = await hk();
+    press('Enter'); await sleep(300);
+    press('Escape'); await sleep(300);
+    const h5 = await hk();
+    check(h1.rec && h1.paused && h1.row.note === 'set.hotkey.recording'
+      && !h2.rec && h2.row.note === 'set.hotkey.altgr' && h2.ui === 'Ctrl+Shift+Space'
+      && !h3.rec && h3.ui === 'Ctrl+Shift+M' && h3.muted === false && h3.main?.accel === 'Ctrl+Shift+M' && h3.main?.ok
+      && h4.row.note === 'set.hotkey.taken' && q(h4.row.noteArgs) === q(['Ctrl+Shift+J', 'Ctrl+Shift+M']) && h4.ui === 'Ctrl+Shift+M'
+      && !h5.rec && h5.open && h5.ui === 'Ctrl+Shift+M', 'hotkey-capture', { h1, h2, h3, h4, h5 });
+
+    // Isla: the island's size live (main's geometry follows), villager size, hide on fullscreen, reduce motion, font size
+    await js(`document.querySelector('.st-tab[data-tab="island"]').click()`); await sleep(500);
+    const isl = () => js('__t.settings().rows');
+    const islandH = async () => (await js('__t.geometry()'))?.island?.height;
+    const h0 = await islandH();
+    await js(`document.querySelector('[data-row="islandSize"] [data-stop]').focus()`);
+    press('Right'); await sleep(600);
+    const big = { preset: (await isl()).find((x) => x.id === 'islandSize').value, h: await islandH(), focus: await rowNow() };
+    press('Left'); await sleep(600);
+    const back2 = { preset: (await isl()).find((x) => x.id === 'islandSize').value, h: await islandH() };
+    press('Down'); await sleep(100); press('Left'); await sleep(400); // villagers: normal -> chico
+    const vs = (await fromMain()).ui.villagerSize;
+    press('Down'); await sleep(100); press(' '); await sleep(400); // hide on fullscreen: off
+    const hf = (await fromMain()).ui.hideFullscreen;
+    press('Down'); await sleep(100); press(' '); await sleep(400); // reduce motion: on
+    const mo = { ui: (await fromMain()).ui.motion, still: await js(`document.body.classList.contains('still')`) };
+    press('Down'); await sleep(100);
+    const fr = await rowNow();
+    press('Right'); await sleep(60); press('Right'); await sleep(700); // font 14 -> 16, one patch
+    const fs2 = { ui: (await fromMain()).ui.fontSize, fit: await js('__t.fit()') };
+    check(big.preset === 'grande' && big.h > h0 && big.focus === 'islandSize' && back2.preset === 'normal' && back2.h === h0 && vs === 'chico' && hf === false
+      && mo.ui === false && mo.still && fr === 'fontSize' && fs2.ui === 16 && fs2.fit?.fit?.cols === fs2.fit?.cols, 'settings-island', { h0, big, back: back2, villagers: vs, hideFullscreen: hf, motion: mo, font: fs2 });
+
+    // Acerca de: the version, the update row (AUTO = no updater: greyed out with why), the opt-out greyed out too, the
+    // data folder (logged, never opened in AUTO), the tips button empties ui.tipsSeen and greys itself out
+    await js(`__t.setUi({ tipsSeen: ['first-attn'] })`); // as Task 34's tips will (the renderer's path)
+    await js(`document.querySelector('.st-tab[data-tab="about"]').click()`); await sleep(600);
+    const ab = await isl(), get = (x) => ab.find((y) => y.id === x);
+    const version = await js(`document.querySelector('[data-row="version"] .st-name')?.textContent`);
+    t0 = Date.now();
+    await js(`document.querySelector('[data-row="data"] button').click()`); await sleep(300);
+    await js(`document.querySelector('[data-row="tips"] button').click()`); await sleep(400);
+    const ab2 = { tips: (await fromMain()).ui.tipsSeen, tipsOff: (await isl()).find((x) => x.id === 'tips').disabled, data: since(t0).some((l) => l.endsWith('open data auto-skip')) };
+    check(version === `Villagent v${app.getVersion()}` && get('update').label === 'set.upd.dev' && get('update').disabled && get('updates').disabled
+      && q(ab2.tips) === '[]' && ab2.tipsOff && ab2.data, 'settings-about', { version, update: get('update'), updates: get('updates'), after: ab2 });
+    await js(`document.querySelector('.st-tab[data-tab="general"]').click()`); await sleep(200);
+    await js(`document.querySelector('[data-row="windowMode"] [data-stop]').focus()`);
+
     // Esc: Opciones goes, the keyboard is back in the shell, nothing reached its PTY
     t0 = Date.now();
     press('Escape'); await sleep(400);
@@ -944,8 +1011,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   }
 
   // the screenshot of Opciones on `tab` (the panel's rect only)
-  async function shotSettings(tab, lang) {
-    await js(`document.querySelector('.st-tab[data-tab="${tab.split('-')[0]}"]').click()`); await sleep(250);
+  async function shotSettings(tab, lang, click = true) {
+    if (click) { await js(`document.querySelector('.st-tab[data-tab="${tab.split('-')[0]}"]').click()`); await sleep(250); }
     const r = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; })()`);
     const dir = SCREENS ?? logDir;
     try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `settings-${tab}-${lang}.png`), (await wc.capturePage(r)).toPNG()); }
@@ -959,8 +1026,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js('__t.ready');
     await sleep(300);
     const s = await fromMain(), u = s.ui;
-    const got = { lang: s.lang, language: u.language, volume: u.volume, notify: u.notify, muteFullscreen: u.muteFullscreen, closeOnBlur: u.closeOnBlur, windowMode: u.windowMode, mode: await js('__t.mode()') };
-    check(isDeepStrictEqual(got, { lang: 'en', language: 'en', volume: 85, notify: false, muteFullscreen: true, closeOnBlur: true, windowMode: false, mode: 'overlay' }), 'settings-restart', got);
+    const got = { lang: s.lang, language: u.language, volume: u.volume, notify: u.notify, muteFullscreen: u.muteFullscreen, closeOnBlur: u.closeOnBlur, windowMode: u.windowMode,
+      mode: await js('__t.mode()'), hotkey: u.hotkey, villagerSize: u.villagerSize, motion: u.motion, fontSize: u.fontSize, hideFullscreen: u.hideFullscreen, tipsSeen: u.tipsSeen };
+    check(isDeepStrictEqual(got, { lang: 'en', language: 'en', volume: 85, notify: false, muteFullscreen: true, closeOnBlur: true, windowMode: false, mode: 'overlay',
+      hotkey: 'Ctrl+Shift+M', villagerSize: 'chico', motion: false, fontSize: 16, hideFullscreen: false, tipsSeen: [] }), 'settings-restart', got);
     completed = true;
   }
 

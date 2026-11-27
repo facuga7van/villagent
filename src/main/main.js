@@ -8,10 +8,11 @@ import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
 import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
-import { reconcile, defaultPlace, stepPreset, key as keyOf } from './placement.js';
+import { reconcile, defaultPlace, stepPreset, key as keyOf, SIZES } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
-import { createUpdates, updatedTo, freeInstallDir } from './updates.js';
+import { createUpdates, updatedTo, freeInstallDir, RELEASES_URL } from './updates.js';
+import { validAccel } from '../shared/accel.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
@@ -362,7 +363,7 @@ function close(id) {
 }
 
 function patch(p) {
-  const size = data.ui.villagerSize, mini = data.layout.collapsed, wm = data.ui.windowMode, language = data.ui.language;
+  const size = data.ui.villagerSize, mini = data.layout.collapsed, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates;
   applyPatch(data, p);
   scheduleSave();
   // a language chosen in Opciones applies now, the AUTO pin included (the pin is the boot's): main's own words and the tray
@@ -370,6 +371,14 @@ function patch(p) {
   refreshTray(); // Silenciar / Activar sonido, the window mode check, the language
   // the preset floor scale follows the villager size; the isla mini is the strip's rect (Task 26c); window mode (Task 33a)
   if (data.ui.villagerSize !== size || data.layout.collapsed !== mini || data.ui.windowMode !== wm) applyGeometry();
+  // the opt-out (Acerca de, Task 33b): off stops the 4 h checks now; on starts them (packaged, not portable)
+  // ponytail: the updater can't be made twice (electron-updater is one object: its listeners would double), so an opt-in
+  // after an opt-out in the same session checks once and the 4 h poll comes back on the next launch
+  if (data.ui.updates !== upd) {
+    if (!data.ui.updates) { updates?.stop(); onUpdate({ status: 'idle' }); log('updates off opted-out'); }
+    else if (updates) updates.check();
+    else startUpdates();
+  }
   return { ok: true, lang }; // lang: what 'auto' resolved to, for the renderer's setLang
 }
 
@@ -383,7 +392,7 @@ function setHidden(reason, on) {
   refreshTray();
 }
 const sendReasons = () => send('reasons', REASONS.filter((r) => ov.hiddenFor(r)));
-const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, windowMode: !!data?.ui.windowMode, n: pending, update: updates?.state() ?? null });
+const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, windowMode: !!data?.ui.windowMode, n: pending, update: data?.ui.updates === false ? null : updates?.state() ?? null });
 function trayChoose(action) {
   if (action === 'toggle') setHidden('tray', !ov.hiddenFor('tray'));
   else if (action === 'data') shell.openPath(USER);
@@ -438,12 +447,18 @@ function summon(why) {
 
 // one global shortcut (spec §8). Never in AUTO (the driver calls summon). A combination another program holds fails:
 // the island says so once (a plate, at the renderer's boot) and the settings row reads the flag
-function registerHotkey() {
+// accel: a new one to try (Opciones' capture, Task 33b); taken -> false and `hotkey` untouched (the caller puts the old one
+// back). AUTO registers nothing: the driver's hotkeyTaken set stands in for another program
+const hotkeyTaken = new Set();
+function registerHotkey(accel = data.ui.hotkey) {
   globalShortcut.unregisterAll();
-  hotkey = { accel: data.ui.hotkey, ok: true };
-  if (AUTO || !hotkey.accel) return;
-  try { hotkey.ok = globalShortcut.register(hotkey.accel, () => summon('hotkey')); } catch { hotkey.ok = false; }
-  log(`hotkey ${hotkey.accel} ${hotkey.ok ? 'ok' : 'busy'}`);
+  let ok = true;
+  if (AUTO) ok = !hotkeyTaken.has(accel);
+  else if (accel) try { ok = globalShortcut.register(accel, () => summon('hotkey')); } catch { ok = false; }
+  log(`hotkey ${accel} ${ok ? 'ok' : 'busy'}`);
+  if (!ok && accel !== data.ui.hotkey) return false;
+  hotkey = { accel, ok };
+  return ok;
 }
 
 // the user's choice from the native menu; AUTO answers from the driver's queue and never pops a real one (it takes focus)
@@ -507,20 +522,43 @@ function deleteGroup(id) {
 // "Iniciar con Windows" is never stored: Windows' own setting is read each time (overlay spec §14.2). Only the installed
 // build has it: run from the code it would register electron.exe, and the portable's exe moves with its folder
 const loginAvailable = () => !AUTO && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR;
-function settingsInfo() {
+let checked = false; // Acerca de's "Buscar ahora" ran this session: idle then reads "no hay versiones nuevas"
+function settingsInfo(result) {
   const available = loginAvailable();
-  return { login: { available, on: available && app.getLoginItemSettings().openAtLogin }, hotkey };
+  return {
+    login: { available, on: available && app.getLoginItemSettings().openAtLogin }, hotkey,
+    version: app.getVersion(), preset: computeGeometry().r.place.preset ?? null, fullscreen: !!fsWatch?.available(),
+    updates: { off: updatesOff(), ...(updates?.state() ?? { status: 'idle', version: null, percent: 0, error: null, notes: null }), checked },
+    ...(result && { result }),
+  };
 }
-async function settingsOp(op, arg) {
-  if (op === 'info') return settingsInfo();
-  if (op === 'login') {
-    if (!loginAvailable() || typeof arg !== 'boolean') return settingsInfo();
-    app.setLoginItemSettings({ openAtLogin: arg });
-    log(`login ${arg ? 1 : 0}`);
+// every op answers with the info, plus `result` for the hotkey ('ok' | 'taken' | 'invalid')
+const SETTINGS_OPS = {
+  info: () => settingsInfo(),
+  login: (on) => {
+    if (loginAvailable() && typeof on === 'boolean') { app.setLoginItemSettings({ openAtLogin: on }); log(`login ${on ? 1 : 0}`); }
     return settingsInfo();
-  }
-  return { error: `op: ${op}` };
-}
+  },
+  // the hotkey capture (Task 33b): nothing registered while the row listens; then the new one, or the old one back
+  hotkeyPause: () => { globalShortcut.unregisterAll(); log('hotkey pause'); return settingsInfo(); },
+  hotkeyCancel: () => { registerHotkey(); return settingsInfo(); },
+  hotkeySet: (accel) => {
+    if (!validAccel(accel)) { registerHotkey(); return settingsInfo('invalid'); } // the renderer's accelOf never sends one
+    if (!registerHotkey(accel)) { registerHotkey(); return settingsInfo('taken'); }
+    data.ui.hotkey = accel;
+    saveNow();
+    send('ui', { hotkey: accel }); // the renderer's model (the row, the first-terminal tip) follows
+    return settingsInfo('ok');
+  },
+  preset: (p) => { if (SIZES.includes(p)) placeIpc({ preset: p }); return settingsInfo(); }, // seen live on the island (Task 27a)
+  check: async () => { if (updates) { await updates.check(); checked = true; } return settingsInfo(); },
+  download: () => { updates?.download(); return settingsInfo(); }, // its progress: Acerca de reads the info every second
+  install: () => { updates?.install(); return settingsInfo(); },
+  // AUTO never opens a browser or an Explorer window (they take the focus)
+  releases: () => { log(`open releases${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openExternal(RELEASES_URL); return settingsInfo(); },
+  data: () => { log(`open data${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openPath(USER); return settingsInfo(); },
+};
+const settingsOp = (op, arg) => (Object.hasOwn(SETTINGS_OPS, op) ? SETTINGS_OPS[op](arg) : { error: `op: ${op}` });
 
 const handlers = {
   snapshot,
@@ -659,7 +697,7 @@ async function createWindow() {
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
   if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
-    tray: tray.last, notified: () => notified, setHidden, trayChoose });
+    tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 
@@ -686,12 +724,14 @@ let updates = null, updated = null, updateFace = false;
 // the tray follows every change (its update item); the renderer only hears when the update face turns on or off
 function onUpdate(s) {
   refreshTray();
-  const on = s.status !== 'idle';
+  const on = s.status !== 'idle' && data.ui.updates !== false;
   if (on !== updateFace) { updateFace = on; send('update', on); }
 }
+// why there is no updater (Acerca de says it), or null
+const updatesOff = () => (AUTO ? 'auto' : !app.isPackaged ? 'dev' : process.env.PORTABLE_EXECUTABLE_DIR ? 'portable' : data.ui.updates === false ? 'opted-out' : null);
 async function startUpdates() {
-  const off = AUTO ? 'auto' : !app.isPackaged ? 'dev' : process.env.PORTABLE_EXECUTABLE_DIR ? 'portable' : data.ui.updates === false ? 'opted-out' : null;
-  if (off) return log(`updates off ${off}`);
+  const off = updatesOff();
+  if (off || updates) return log(`updates off ${off ?? 'running'}`);
   const { autoUpdater } = (await import('electron-updater')).default;
   const say = (m) => log(`updater ${m}`);
   autoUpdater.logger = { info: say, warn: say, error: say, debug: () => {} };

@@ -8,6 +8,10 @@ const UI = { language: 'auto', hotkey: 'Ctrl+Shift+Space', closeOnBlur: false, n
 const INFO = { login: { available: true, on: false }, hotkey: { accel: 'Ctrl+Shift+Space', ok: true } };
 const by = (tab, ui = UI, info = INFO) => Object.fromEntries(rows(tab, ui, info).map((r) => [r.id, r]));
 
+const INFO_B = { ...INFO, version: '0.3.0', preset: 'normal', fullscreen: true, updates: { off: null, status: 'idle', version: null, percent: 0, error: null, checked: false, notes: null } };
+const ids = (tab, ui = UI, info = INFO_B) => rows(tab, ui, info).map((r) => r.id);
+const row = (tab, id, ui = UI, info = INFO_B) => rows(tab, ui, info).find((r) => r.id === id);
+
 test('four tabs; General and Sonido have their rows, with the values from ui and main', () => {
   assert.deepEqual(TABS, ['general', 'island', 'sound', 'about']);
   assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'login', 'closeOnBlur', 'notify', 'windowMode']);
@@ -17,6 +21,58 @@ test('four tabs; General and Sonido have their rows, with the values from ui and
   assert.deepEqual(g.language.options.map((o) => o.value), ['auto', 'es', 'en']);
   assert.equal(g.windowMode.note, 'set.windowMode.help');
   assert.deepEqual(by('sound', { ...UI, volume: 35 }).volume.value, 35);
+});
+
+// ---- Task 33b ----
+test('Isla: island size (the preset main reads, none chosen when custom), villager size, hide on fullscreen, reduce motion, font size', () => {
+  assert.deepEqual(ids('island'), ['islandSize', 'villagerSize', 'hideFullscreen', 'motion', 'fontSize']);
+  const size = row('island', 'islandSize');
+  assert.deepEqual([size.value, size.op, size.options.map((o) => o.value)], ['normal', 'preset', ['chica', 'normal', 'grande', 'full']]);
+  assert.equal(row('island', 'islandSize', UI, { ...INFO_B, preset: null }).value, null);
+  assert.deepEqual(row('island', 'villagerSize', { ...UI, villagerSize: 'chico' }).options.map((o) => o.value), ['chico', 'normal', 'grande']);
+  assert.equal(row('island', 'villagerSize', { ...UI, villagerSize: 'chico' }).value, 'chico');
+  // "Reducir movimiento" on = motion off
+  const motion = row('island', 'motion', { ...UI, motion: false });
+  assert.deepEqual([motion.value, motion.invert, motion.ui], [true, true, 'motion']);
+  assert.equal(row('island', 'motion').value, false);
+  const fs = row('island', 'hideFullscreen', UI, { ...INFO_B, fullscreen: false });
+  assert.deepEqual([fs.disabled, fs.note], [true, 'set.hideFullscreen.off']);
+  assert.equal(row('island', 'hideFullscreen').disabled, false);
+  const font = row('island', 'fontSize', { ...UI, fontSize: 31 });
+  assert.deepEqual([font.kind, font.value, stepValue(font, 'ArrowRight'), stepValue({ ...font, value: 32 }, 'ArrowRight'), stepValue({ ...font, value: 8 }, 'ArrowLeft')], ['stepper', 31, 32, 32, 8]);
+});
+
+test('the hotkey row: recording, then what main answered (taken: which one stays; a refused combination: why)', () => {
+  const rec = row('general', 'hotkey', UI, { ...INFO_B, recording: true });
+  assert.deepEqual([rec.recording, rec.note, rec.warn], [true, 'set.hotkey.recording', false]);
+  const taken = row('general', 'hotkey', UI, { ...INFO_B, hotkeyNote: { key: 'set.hotkey.taken', args: ['Ctrl+Shift+J', 'Ctrl+Shift+Space'] } });
+  assert.deepEqual([taken.note, taken.noteArgs, taken.warn], ['set.hotkey.taken', ['Ctrl+Shift+J', 'Ctrl+Shift+Space'], true]);
+  assert.equal(row('general', 'hotkey', UI, { ...INFO_B, hotkey: { ok: false } }).note, 'set.hotkey.busy');
+});
+
+test('Acerca de: version, the update row by state, the opt-out, data folder, tips, credits, the non-affiliation line', () => {
+  assert.deepEqual(ids('about'), ['version', 'update', 'updates', 'data', 'tips', 'creditArt', 'creditFont', 'affiliation']);
+  assert.deepEqual(row('about', 'version').labelArgs, ['0.3.0']);
+  const upd = (u) => row('about', 'update', UI, { ...INFO_B, updates: { ...INFO_B.updates, ...u } });
+  assert.deepEqual([upd({}).label, upd({}).op, upd({}).disabled], ['set.upd.idle', 'check', false]);
+  assert.equal(upd({ checked: true }).label, 'set.upd.none');
+  assert.deepEqual([upd({ status: 'available', version: '0.4.0' }).label, upd({ status: 'available', version: '0.4.0' }).labelArgs, upd({ status: 'available' }).op], ['set.upd.available', ['0.4.0'], 'download']);
+  assert.deepEqual([upd({ status: 'downloading', version: '0.4.0', percent: 40 }).labelArgs, upd({ status: 'downloading' }).disabled], [['0.4.0', 40], true]);
+  assert.deepEqual([upd({ status: 'downloaded' }).op, upd({ status: 'downloaded' }).button], ['install', 'set.upd.restart']);
+  assert.deepEqual([upd({ status: 'available', error: 'net' }).note, upd({ status: 'available', error: 'net' }).noteArgs], ['set.upd.error', ['net']]);
+  for (const off of ['dev', 'auto']) assert.deepEqual([upd({ off }).label, upd({ off }).disabled], ['set.upd.dev', true]);
+  assert.deepEqual([upd({ off: 'opted-out' }).label, upd({ off: 'opted-out' }).disabled], ['set.upd.off', true]);
+  // the portable build: the releases page instead of a check, and no opt-out (it never checks)
+  const portable = { ...INFO_B, updates: { ...INFO_B.updates, off: 'portable' } };
+  assert.deepEqual([row('about', 'update', UI, portable).op, row('about', 'update', UI, portable).label], ['releases', 'set.upd.portable']);
+  assert.ok(!ids('about', UI, portable).includes('updates'));
+  assert.equal(row('about', 'updates', UI, { ...INFO_B, updates: { ...INFO_B.updates, off: 'dev' } }).disabled, true);
+  assert.equal(row('about', 'updates', { ...UI, updates: false }).value, false);
+  // tips: nothing to show again = greyed out; else the button empties the list
+  assert.equal(row('about', 'tips', { ...UI, tipsSeen: [] }).disabled, true);
+  assert.deepEqual(row('about', 'tips', { ...UI, tipsSeen: ['first-attn'] }).put, { tipsSeen: [] });
+  // the release notes of an available version, as they come (data, never translated)
+  assert.equal(rows('about', UI, { ...INFO_B, updates: { ...INFO_B.updates, status: 'available', version: '0.4.0', notes: 'Fixes' } }).find((r) => r.id === 'notes')?.text, 'Fixes');
 });
 
 test('Iniciar con Windows: greyed out with its reason when main says it is unavailable (dev, portable)', () => {
@@ -32,8 +88,8 @@ test('the hotkey row says when another program holds the combination', () => {
 });
 
 test('every label, option and note is an i18n key in both languages', () => {
-  for (const tab of TABS) for (const r of rows(tab, UI, INFO)) {
-    for (const k of [r.label, r.note, ...(r.options ?? []).map((o) => o.label)].filter(Boolean)) assert.ok(has(k, 'es') && has(k, 'en'), k);
+  for (const tab of TABS) for (const info of [INFO_B, { ...INFO_B, recording: true }, { ...INFO_B, updates: { ...INFO_B.updates, status: 'downloaded' } }, { ...INFO_B, updates: { ...INFO_B.updates, off: 'portable' } }]) for (const r of rows(tab, { ...UI, tipsSeen: [] }, info)) {
+    for (const k of [r.label, r.note, r.button, ...(r.options ?? []).map((o) => o.label)].filter(Boolean)) assert.ok(has(k, 'es') && has(k, 'en'), k);
     assert.ok(has(`set.tab.${tab}`, 'es') && has(`set.tab.${tab}`, 'en'));
   }
 });

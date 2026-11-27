@@ -162,6 +162,7 @@ async function set(section, o) {
 async function setUi(o) {
   const r = await set('ui', o);
   if (Object.hasOwn(o, 'language') && r?.lang) { setLang(r.lang); layout.relabel(); }
+  if (Object.hasOwn(o, 'fontSize')) fontTo(o.fontSize); // live on every view, then one fit (= one PTY resize)
   changed();
   return r;
 }
@@ -345,6 +346,7 @@ window.__t = {
   geometry: () => snap?.geometry ?? null, // main's last geometry (Task 23a)
   mode: () => (snap?.geometry?.window ? 'window' : 'overlay'), // a full island, or ui.windowMode at any size (spec §2, §6; Task 33a)
   settings: () => settings.state(), // Opciones: open, tab, the keyboard inside it, its rows (Task 33a)
+  setUi: (o) => setUi(o), // a ui patch through the renderer's own path (Task 33b: tipsSeen before "Volver a mostrarlos")
   fs: (v) => window.api.send('fs', !!v), // another app fullscreen or not: main's injected value (AUTO never probes, Task 29)
   setGeometry: (g) => onGeometry(g), // a fake one through the real path (main sends the real one again on its next change)
   vis: () => ({ ...vis }), // how many hidden / shown events arrived (Task 23b)
@@ -446,6 +448,12 @@ document.addEventListener('keydown', (ev) => {
 // A trackpad pinch arrives as Ctrl+wheel too, in many small deltas: they add up and one step is taken per 50 (a mouse
 // notch, ~100, is one step); a delta of 0 (a sideways swipe) does nothing
 let fontTimer = 0, fontAcc = 0;
+// the font size on every view; fit = refit now (Opciones), else the wheel's timer refits once the notches stop
+function fontTo(n, fit = true) {
+  T.setDragging(true, 'font');
+  T.setFontSize(n);
+  if (fit) T.setDragging(false, 'font');
+}
 document.getElementById('terms').addEventListener('wheel', (e) => {
   if (!e.ctrlKey || !snap) return;
   e.preventDefault(); e.stopPropagation();
@@ -455,8 +463,7 @@ document.getElementById('terms').addEventListener('wheel', (e) => {
   const n = Math.max(8, Math.min(32, T.fontSize() + (fontAcc < 0 ? 1 : -1)));
   fontAcc = 0;
   if (n === T.fontSize()) return;
-  T.setDragging(true, 'font');
-  T.setFontSize(n);
+  fontTo(n, false);
   clearTimeout(fontTimer);
   fontTimer = setTimeout(() => {
     fontAcc = 0;

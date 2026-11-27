@@ -26,12 +26,11 @@
    Scrolls when the panel is short; no scrollbar shows (the focused row scrolls into view) */
 .st-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: calc(4 * var(--px)) calc(8 * var(--px)); }
 .st-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: calc(8 * var(--px));
-  row-gap: calc(2 * var(--px)); max-width: calc(320 * var(--px)); min-height: calc(14 * var(--px)); padding: calc(2 * var(--px)) 0; }
+  row-gap: calc(2 * var(--px)); max-width: calc(380 * var(--px)); min-height: calc(14 * var(--px)); padding: calc(2 * var(--px)) 0; }
 .st-label { display: flex; flex-direction: column; gap: var(--px); min-width: 0; }
 .st-note { color: var(--muted); }
 .st-note.warn { color: var(--error); }
 .st-row.off .st-name { color: var(--muted); }
-.st-soon { color: var(--muted); }
 
 /* a toggle: the 7x7 box glyph, muted off, strong on */
 #settings .st-toggle { display: flex; padding: calc(2 * var(--px)); color: var(--muted); }
@@ -55,5 +54,20 @@
 .st-thumb { position: absolute; top: 0; left: calc((var(--vol) - 1) * var(--px)); width: calc(3 * var(--px)); height: calc(7 * var(--px)); background: var(--text-strong); }
 .st-num { min-width: calc(15 * var(--px)); text-align: right; color: var(--text-strong); }
 
-/* the hotkey as text (Task 33b turns it into a capture button) */
-.st-key { color: var(--text-strong); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); line-height: calc(9 * var(--px)); }
+/* the hotkey (Task 33b): the combination in a --px frame; listening = the frame and the word strong */
+#settings .st-key, #settings .st-btn { height: calc(11 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); color: var(--text-strong); }
+#settings .st-key:hover, #settings .st-btn:hover:not(:disabled) { background: var(--surface); }
+#settings .st-key.rec { border-color: var(--text-strong); background: var(--surface); }
+#settings .st-btn:disabled { color: var(--muted); cursor: default; }
+
+/* the font size: [-] n [+], the steps on the glyph grid */
+.st-stepper { display: flex; align-items: center; gap: calc(2 * var(--px)); }
+#settings .st-step { display: flex; padding: calc(2 * var(--px)); color: var(--muted); }
+#settings .st-step:hover:not(:disabled) { background: var(--surface); color: var(--text-strong); }
+#settings .st-step:disabled { color: var(--dim); cursor: default; }
+.st-stepper .st-num { min-width: calc(10 * var(--px)); text-align: center; }
+
+/* Acerca de: text rows (credits, the non-affiliation line muted), the release notes as they come */
+.st-row.k-text { min-height: 0; }
+.st-row.muted .st-name { color: var(--muted); }
+.st-raw { color: var(--muted); white-space: pre-wrap; max-height: calc(45 * var(--px)); overflow: hidden; }

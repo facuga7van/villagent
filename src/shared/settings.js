@@ -1,26 +1,71 @@
 // Opciones (overlay spec §14.2; Tasks 33a/33b), pure: which rows each tab has, their values, and what a key does to
 // them. renderer/settings.js draws these rows and sends the changes. A row:
-//   { id, kind: 'toggle' | 'choice' | 'slider' | 'hotkey', label: i18n key, value, note: i18n key | null, ... }
+//   { id, kind: 'toggle' | 'choice' | 'slider' | 'stepper' | 'hotkey' | 'button' | 'text', label: i18n key, labelArgs,
+//     value, note: i18n key | null, noteArgs, ... }
 //   ui: the ui key a change patches (invert: the toggle shows the opposite, "Reducir movimiento" = motion false)
-//   op: main's settings op instead of a patch (login)
+//   op: main's settings op instead of a patch (login, preset, check, download, install, releases, data)
+//   put: the patch a button sends (tips)
+//   button: a button row's own word; text: a text row's raw text (release notes: data, never translated)
 //   disabled: shown but greyed out; note says why
 export const TABS = ['general', 'island', 'sound', 'about'];
 
 const opt = (value, label) => ({ value, label });
 const toggle = (id, label, value, o = {}) => ({ id, kind: 'toggle', label, value: !!value, note: null, disabled: false, ui: id, ...o });
 
-// ui = the store's ui; info = main's settingsInfo() ({ login: { available, on }, hotkey: { accel, ok } })
+// the update row (Acerca de): what the updater is doing and the one thing to do next (Task 35's updates.state())
+function updateRow(u = {}) {
+  const r = (label, button, o = {}) => ({ id: 'update', kind: 'button', label, button, labelArgs: [], note: null, disabled: false, ...o });
+  if (u.off === 'portable') return r('set.upd.portable', 'set.upd.releases', { op: 'releases' }); // it can't replace itself
+  if (u.off === 'dev' || u.off === 'auto') return r('set.upd.dev', 'set.check', { disabled: true });
+  if (u.off === 'opted-out') return r('set.upd.off', 'set.check', { disabled: true });
+  const err = u.error ? { note: 'set.upd.error', noteArgs: [u.error], warn: true } : {};
+  if (u.status === 'available') return r('set.upd.available', 'set.upd.get', { labelArgs: [u.version], op: 'download', ...err });
+  if (u.status === 'downloading') return r('set.upd.downloading', 'set.upd.get', { labelArgs: [u.version, u.percent], disabled: true });
+  if (u.status === 'downloaded') return r('set.upd.ready', 'set.upd.restart', { labelArgs: [u.version], op: 'install' });
+  return r(u.checked ? 'set.upd.none' : 'set.upd.idle', 'set.check', { op: 'check' });
+}
+
+const text = (id, label, o = {}) => ({ id, kind: 'text', label, note: null, disabled: false, ...o });
+
+// ui = the store's ui; info = main's settingsInfo() ({ login, hotkey: { accel, ok }, version, preset, fullscreen,
+// updates }) plus the renderer's own: recording (the hotkey row is listening), hotkeyNote ({ key, args }: main's answer)
 export function rows(tab, ui, info = {}) {
   if (tab === 'general') return [
     { id: 'language', kind: 'choice', label: 'set.language', value: ui.language, ui: 'language', note: null, disabled: false,
       options: [opt('auto', 'set.lang.auto'), opt('es', 'set.lang.es'), opt('en', 'set.lang.en')] },
-    // the flag main's registration left (snapshot.hotkey, Task 28a): another program holds it
-    { id: 'hotkey', kind: 'hotkey', label: 'set.hotkey', value: ui.hotkey, note: info.hotkey?.ok === false ? 'set.hotkey.busy' : null, warn: true, disabled: false },
+    // listening (Task 33b), else the last capture's answer, else the flag main's registration left (Task 28a)
+    { id: 'hotkey', kind: 'hotkey', label: 'set.hotkey', value: ui.hotkey, recording: !!info.recording, disabled: false, warn: !info.recording,
+      note: info.recording ? 'set.hotkey.recording' : info.hotkeyNote?.key ?? (info.hotkey?.ok === false ? 'set.hotkey.busy' : null), noteArgs: info.hotkeyNote?.args },
     toggle('login', 'set.login', info.login?.on, { ui: null, op: 'login', disabled: !info.login?.available, note: info.login?.available ? null : 'set.login.off' }),
     toggle('closeOnBlur', 'set.closeOnBlur', ui.closeOnBlur),
     toggle('notify', 'set.notify', ui.notify),
     toggle('windowMode', 'set.windowMode', ui.windowMode, { note: 'set.windowMode.help' }),
   ];
+  if (tab === 'island') return [
+    // the island's size on its display (Task 27a's presets, applied by main and seen live); a custom size chooses none
+    { id: 'islandSize', kind: 'choice', label: 'set.islandSize', value: info.preset ?? null, op: 'preset', note: null, disabled: false,
+      options: ['chica', 'normal', 'grande', 'full'].map((p) => opt(p, `size.${p}`)) },
+    { id: 'villagerSize', kind: 'choice', label: 'set.villagerSize', value: ui.villagerSize, ui: 'villagerSize', note: null, disabled: false,
+      options: ['chico', 'normal', 'grande'].map((p) => opt(p, `set.vsize.${p}`)) },
+    // the fullscreen watcher stopped (no koffi, a Win32 call failed): the row can't do anything (Task 29)
+    toggle('hideFullscreen', 'set.hideFullscreen', ui.hideFullscreen, info.fullscreen === false ? { disabled: true, note: 'set.hideFullscreen.off' } : {}),
+    toggle('motion', 'set.motion', ui.motion === false, { invert: true }),
+    { id: 'fontSize', kind: 'stepper', label: 'set.fontSize', value: ui.fontSize, ui: 'fontSize', min: 8, max: 32, step: 1, note: null, disabled: false },
+  ];
+  if (tab === 'about') {
+    const u = info.updates ?? {};
+    return [
+      text('version', 'set.version', { labelArgs: [info.version] }),
+      updateRow(u),
+      ...(u.status === 'available' && u.notes ? [text('notes', null, { text: u.notes })] : []),
+      ...(u.off === 'portable' ? [] : [toggle('updates', 'set.updates', ui.updates, { disabled: u.off === 'dev' || u.off === 'auto' })]),
+      { id: 'data', kind: 'button', label: 'set.data', button: 'set.open', op: 'data', note: null, disabled: false },
+      { id: 'tips', kind: 'button', label: 'set.tips', button: 'set.tips.again', put: { tipsSeen: [] }, note: null, disabled: !ui.tipsSeen?.length },
+      text('creditArt', 'set.credit.art'),
+      text('creditFont', 'set.credit.font'),
+      text('affiliation', 'set.affiliation', { muted: true }),
+    ];
+  }
   if (tab === 'sound') return [
     toggle('muted', 'set.muted', ui.muted),
     { id: 'volume', kind: 'slider', label: 'set.volume', value: ui.volume, ui: 'volume', min: 0, max: 100, step: 5, note: null, disabled: false },
@@ -38,7 +83,7 @@ export function stepValue(row, key) {
     if (key === 'Home') return vs[0];
     if (key === 'End') return vs.at(-1);
   }
-  if (row.kind === 'slider') {
+  if (row.kind === 'slider' || row.kind === 'stepper') {
     const clamp = (v) => Math.max(row.min, Math.min(row.max, v));
     if (key === 'ArrowRight') return clamp(row.value + row.step);
     if (key === 'ArrowLeft') return clamp(row.value - row.step);
