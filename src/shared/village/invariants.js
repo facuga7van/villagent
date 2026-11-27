@@ -7,7 +7,7 @@
 //             x, y = the foot; z = draw order (default y); grp = composition group (same grp may overlap);
 //             kind: building | part | prop | tree | forest | crop | fence | animal | flat | blades;
 //             building.door = { side: 'front' | 'back', rect, apron }; animal.pen = its pen id; fence.grp = its pen id
-//   paths     [{ id, x, y, w, h, far, end: { kind: 'door' | 'gate' | 'edge' | 'path', ref } }], one with id 'street'
+//   paths     [{ id, x, y, w, h, far, end: { kind: 'door' | 'gate' | 'edge' | 'path', ref } }], the root's id 'plaza' (or 'street')
 //   pens      [{ id, rect, inner, gate, front }]
 //   lots      [{ group, sleep: [{ x, y, facing }] }]
 //   walkAreas { [group]: { rects: [rect], spots: [{ x, y, side, kind }] } }
@@ -76,14 +76,15 @@ function beyond(p) {
   return { x, y, w: 1, h: 1 };
 }
 
-// 3: every path reachable from the street; each far end touches what it declares
+// 3: every path reachable from the root (the town's plaza; the old generator's street until Task 67); each far end touches
+// what it declares
 export function network(L) {
-  const out = [], street = L.paths.find((p) => p.id === 'street');
-  if (!street) return [v('network', 'no street')];
+  const out = [], street = L.paths.find((p) => p.id === 'plaza') ?? L.paths.find((p) => p.id === 'street');
+  if (!street) return [v('network', 'no plaza')];
   const seen = new Set([street]), todo = [street];
   while (todo.length) { const a = todo.pop(); for (const p of L.paths) if (!seen.has(p) && touch(a, p)) { seen.add(p); todo.push(p); } }
   for (const p of L.paths) {
-    if (!seen.has(p)) out.push(v('network', `path ${p.id} not connected to the street`, p.id));
+    if (!seen.has(p)) out.push(v('network', `path ${p.id} not connected to ${street.id === 'plaza' ? 'the plaza' : 'the street'}`, p.id));
     if (p === street) continue;
     const { kind, ref } = p.end ?? {}, far = p.far && farEnd(p);
     let ok = false;
