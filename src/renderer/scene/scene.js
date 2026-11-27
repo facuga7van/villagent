@@ -840,7 +840,8 @@ export function groundAt(lx, ly) {
   const p = clientOf(lx, ly), r = cv.getBoundingClientRect(), x = Math.floor((p.x - r.left) * dpr), y = Math.floor((p.y - r.top) * dpr);
   const rectOf = (o) => { const z = art.size(o.name); return { x: o.x - (z.w >> 1), y: o.y - z.foot - (o.lift ?? 0), w: z.w, h: z.h }; };
   const on = (q) => lx >= q.x && lx < q.x + q.w && ly >= q.y && ly < q.y + q.h;
-  const covered = statics.some((s) => on(rectOf(s.o))) || (L?.labels ?? []).some(on);
+  // the debug overlay paints over everything: where it does, the canvas isn't the ground (Task 69)
+  const covered = statics.some((s) => on(rectOf(s.o))) || (L?.labels ?? []).some(on) || !!dbg?.covers(lx, ly, Math.round(scrollX), Math.round(scrollY));
   return { canvas: [...ctx.getImageData(x, y, 1, 1).data], ground: back ? [...back.getContext('2d').getImageData(Math.floor(lx), Math.floor(ly), 1, 1).data] : null, covered };
 }
 export const frameCount = () => frames;

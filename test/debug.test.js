@@ -49,3 +49,32 @@ test('draw: whole pixels in the pack palette only; F9 off draws nothing', () => 
   d.draw(off, 0, 0);
   assert.equal(off.calls.length, 0);
 });
+
+test('covers: the pixels it paints (a region outline, a path, the plate) and none it leaves alone; F9 off covers nothing', () => {
+  const d = create({ art, measure }), L = windowLayout(FACU.groups, FACU.counts);
+  d.bake(L, { W: L.width, H: L.height, S: 2, seed: 7, fit: 'whole' });
+  const g = recorder();
+  d.draw(g, 0, 0);
+  const painted = new Set();
+  for (const [k, x, y, w, h] of g.calls) if (k === 'rect') for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) painted.add(`${x + i},${y + j}`);
+  const p = L.paths.find((q) => q.id !== 'plaza');
+  assert.ok(d.covers(p.x, p.y) && d.covers(2, 2), 'a path corner and the plate');
+  // every pixel of the island's box: covered exactly where a rect was drawn
+  const I = L.island, x0 = I.x0, y0 = I.yb - 16 * I.rows;
+  let n = 0;
+  for (let y = y0; y < I.yb; y += 3) for (let x = x0; x < x0 + 16 * I.cols; x += 3) { assert.equal(d.covers(x, y), painted.has(`${x},${y}`), `${x},${y}`); n++; }
+  assert.ok(n > 1000);
+  d.toggle();
+  assert.equal(d.covers(p.x, p.y), false);
+});
+
+test('calm: a walk region is drawn as its outline, never the inner edges of its rects', () => {
+  const d = create({ art, measure }), L = windowLayout(FACU.groups, FACU.counts);
+  d.bake(L, { W: L.width, H: L.height, S: 2, seed: 7, fit: 'whole' });
+  const g = recorder();
+  d.draw(g, 0, 0);
+  let color = null, green = 0;
+  for (const [k, ...a] of g.calls) { if (k === 'color') color = a[0]; else if (color === '#193c3e') green += a[2] * a[3]; }
+  const rects = Object.values(L.walkAreas).flatMap((a) => a.rects), every = rects.reduce((n, r) => n + 2 * (r.w + r.h), 0);
+  assert.ok(green < every / 2, `${green} px of outline vs ${every} for every rect`);
+});
