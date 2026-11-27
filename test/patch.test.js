@@ -21,7 +21,7 @@ test('valid keys are applied', () => {
   assert.deepEqual(d.layout, { collapsed: true, display: null, places: {} });
   assert.deepEqual([d.ui.muted, d.ui.motion, d.ui.fontSize, d.ui.active], [true, false, 16, 't1']);
   assert.deepEqual(d.groups[1], { id: 'g2', name: 'Westock', color: PALETTE[2], order: 5 });
-  assert.deepEqual(d.terminals[0], { id: 't1', group: 'g2', order: 3, label: 'api' });
+  assert.deepEqual(d.terminals[0], { id: 't1', group: 'g2', order: 3, label: 'api', plot: 0 });   // a move takes a plot there
   applyPatch(d, { ui: { active: null }, terminals: [{ id: 't1', label: null }] });
   assert.equal(d.ui.active, null); assert.equal(d.terminals[0].label, null);
 });
@@ -47,4 +47,21 @@ test('order is a whole number >= 0; a move to a missing group drops the whole en
   assert.equal(JSON.stringify(d), before);
   applyPatch(d, { terminals: [{ id: 't1', group: 'g2', order: 0 }] });
   assert.deepEqual([d.terminals[0].group, d.terminals[0].order], ['g2', 0]);
+});
+
+test('site and plot are main\'s: the renderer can never patch them', () => {
+  const d = D();
+  d.groups[0].site = 0; d.groups[1].site = 1; d.terminals[0].plot = 0;
+  const before = JSON.stringify(d);
+  applyPatch(d, { groups: [{ id: 'g1', site: 4 }, { id: 'g2', site: 0 }], terminals: [{ id: 't1', plot: 7 }] });
+  assert.equal(JSON.stringify(d), before);
+});
+
+test('a terminal moved to another group gets the lowest free plot there', () => {
+  const d = D();
+  d.terminals = [{ id: 't1', group: 'g1', order: 0, plot: 0 }, { id: 't2', group: 'g2', order: 0, plot: 0 }, { id: 't3', group: 'g2', order: 1, plot: 2 }];
+  applyPatch(d, { terminals: [{ id: 't1', group: 'g2', order: 2 }] });
+  assert.deepEqual(d.terminals.map((t) => [t.group, t.plot]), [['g2', 1], ['g2', 0], ['g2', 2]]);
+  applyPatch(d, { terminals: [{ id: 't1', group: 'g2', order: 2, label: 'x' }] });   // same group: keeps its plot
+  assert.equal(d.terminals[0].plot, 1);
 });

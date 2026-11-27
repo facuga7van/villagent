@@ -6,7 +6,7 @@ import { SIZES } from './placement.js';
 const defaults = () => ({
   version: 1,
   // the first group's name is created in the current language, then it's data
-  groups: [{ id: 'g1', name: tr('group.first'), color: PALETTE[0], building: 'granja', order: 0 }],
+  groups: [{ id: 'g1', name: tr('group.first'), color: PALETTE[0], building: 'granja', order: 0, site: 0 }],
   terminals: [],
   layout: { collapsed: false, display: null, places: {} }, // places: per display key (placement.js), only setPlace writes them
   ui: {
@@ -25,7 +25,7 @@ export function load(file) {
     // places go through setPlace's validators: a hand-edited file never reaches setBounds as NaN
     if (places && typeof places === 'object' && !Array.isArray(places)) for (const [k, v] of Object.entries(places)) setPlace(out, k, v);
     out.layout.display = typeof display === 'string' && Object.hasOwn(out.layout.places, display) ? display : null;
-    return out;
+    return town(out);
   } catch {
     const bad = `${file}.bad-${Date.now()}`; // never lose user data silently
     try { fs.renameSync(file, bad); } catch { fs.copyFileSync(file, bad); } // copy if the rename is locked; throws if that fails too
@@ -41,6 +41,26 @@ export function save(file, data) {
 export function pushRecent(data, cwd) {
   const rest = data.ui.recentCwds.filter((c) => c.toLowerCase() !== cwd.toLowerCase());
   return { ...data, ui: { ...data.ui, recentCwds: [cwd, ...rest].slice(0, 8) } };
+}
+
+// The town's two stable numbers (organic town spec §2): a group's site (0-7) and a terminal's plot inside its group, each the
+// lowest free one, given once and stored. Closing a terminal or deleting a group frees its number and moves nobody else.
+export const SITES = 8;
+const lowest = (used) => { let n = 0; while (used.has(n)) n++; return n; };
+export function freeSite(groups) { const n = lowest(new Set(groups.map((g) => g.site))); return n < SITES ? n : null; }   // null: all 8 taken (no 9th color)
+export const freePlot = (terminals, group) => lowest(new Set(terminals.filter((t) => t.group === group).map((t) => t.plot)));
+
+// a file from before the town (or hand-edited): every missing, invalid or repeated number is given by order (groups, then
+// each group's terminals), the first valid one stays. Idempotent
+function town(data) {
+  const fix = (list, key, ok, cap = Infinity) => {
+    const seen = new Set(), bad = [];
+    for (const x of [...list].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) if (ok(x[key]) && !seen.has(x[key])) seen.add(x[key]); else bad.push(x);
+    for (const x of bad) { const n = lowest(seen); x[key] = n < cap ? n : null; seen.add(n); }
+  };
+  fix(data.groups, 'site', (v) => Number.isInteger(v) && v >= 0 && v < SITES, SITES);
+  for (const g of data.groups) fix(data.terminals.filter((t) => t.group === g.id), 'plot', (v) => Number.isInteger(v) && v >= 0);
+  return data;
 }
 
 // only [a-z0-9]: ids must match the hook server's [a-z0-9]+

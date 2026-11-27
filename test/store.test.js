@@ -15,7 +15,7 @@ test('load on missing file returns defaults with one group Personal', () => {
 });
 test('save then load round-trips', () => {
   const f = tmp(); const d = load(f);
-  d.terminals.push({ id: 'a1', group: 'g1', order: 0, kind: 'claude', cwd: 'D:\\x', label: null, sessionId: null });
+  d.terminals.push({ id: 'a1', group: 'g1', order: 0, plot: 0, kind: 'claude', cwd: 'D:\\x', label: null, sessionId: null });
   save(f, d);
   assert.deepEqual(load(f), d);
   assert.equal(fs.existsSync(f + '.tmp'), false);
@@ -35,7 +35,7 @@ test('pushRecent dedupes case-insensitively, max 8, newest first', () => {
 test('missing keys are filled from defaults', () => {
   const f = tmp(); fs.writeFileSync(f, JSON.stringify({ groups: [{ id: 'z', name: 'Z', color: '#fff', building: 'forja', order: 0 }] }));
   const d = load(f);
-  assert.equal(d.groups[0].id, 'z'); assert.equal(d.layout.collapsed, false); assert.equal(d.ui.fontSize, 14);
+  assert.equal(d.groups[0].id, 'z'); assert.equal(d.groups[0].site, 0); assert.equal(d.layout.collapsed, false); assert.equal(d.ui.fontSize, 14);
 });
 test('newId is [a-z0-9] with prefix', () => {
   assert.match(newId('t'), /^t[a-z0-9]+$/);
@@ -66,7 +66,7 @@ test('a v1 file loads without village, villageHeight and window, and keeps the r
   fs.writeFileSync(f, JSON.stringify(v1));
   const d = load(f);
   assert.deepEqual(d.layout, { collapsed: true, display: null, places: {} });
-  assert.deepEqual(d.groups, v1.groups); assert.deepEqual(d.terminals, v1.terminals);
+  assert.deepEqual(d.groups, [{ ...v1.groups[0], site: 0 }]); assert.deepEqual(d.terminals, [{ ...v1.terminals[0], plot: 0 }]);
   assert.deepEqual([d.ui.active, d.ui.muted, d.ui.fontSize, d.ui.recentCwds, d.ui.volume], ['a1', true, 16, ['D:/x'], 100]);
 });
 
@@ -127,4 +127,60 @@ test('places are validated on load: a bad file never gives a NaN rect', () => {
     fs.writeFileSync(f, JSON.stringify({ layout }));
     assert.deepEqual(load(f).layout, { collapsed: false, display: null, places: {} });
   }
+});
+
+test('a new group gets the lowest free site (0-7), null when all 8 are taken', async () => {
+  const { freeSite } = await import('../src/main/store.js');
+  assert.equal(freeSite([]), 0);
+  assert.equal(freeSite([{ site: 0 }, { site: 2 }]), 1);
+  assert.equal(freeSite([{ site: 1 }, { site: 0 }, { site: 2 }]), 3);
+  assert.equal(freeSite([0, 1, 2, 3, 4, 5, 6, 7].map((site) => ({ site }))), null);
+  assert.equal(load(tmp()).groups[0].site, 0);   // the first group of a new file
+});
+
+test('a new terminal gets the lowest free plot of its own group', async () => {
+  const { freePlot } = await import('../src/main/store.js');
+  const ts = [{ group: 'a', plot: 0 }, { group: 'a', plot: 2 }, { group: 'b', plot: 1 }];
+  assert.equal(freePlot(ts, 'a'), 1);
+  assert.equal(freePlot(ts, 'b'), 0);
+  assert.equal(freePlot(ts, 'c'), 0);
+});
+
+test('closing a terminal or deleting a group frees its number and changes nobody else', async () => {
+  const { freeSite, freePlot } = await import('../src/main/store.js');
+  const groups = [{ id: 'a', site: 0 }, { id: 'b', site: 1 }, { id: 'c', site: 2 }];
+  const left = groups.filter((g) => g.id !== 'b');
+  assert.deepEqual(left.map((g) => g.site), [0, 2]);
+  assert.equal(freeSite(left), 1);
+  const ts = [{ id: 't1', group: 'a', plot: 0 }, { id: 't2', group: 'a', plot: 1 }, { id: 't3', group: 'a', plot: 2 }];
+  const rest = ts.filter((t) => t.id !== 't2');
+  assert.deepEqual(rest.map((t) => t.plot), [0, 2]);
+  assert.equal(freePlot(rest, 'a'), 1);
+});
+
+test('a file without sites and plots gets them by order on load (idempotent), valid ones are kept', () => {
+  const f = tmp();
+  fs.writeFileSync(f, JSON.stringify({
+    groups: [{ id: 'b', name: 'B', order: 1 }, { id: 'a', name: 'A', order: 0 }, { id: 'c', name: 'C', order: 2 }],
+    terminals: [
+      { id: 't2', group: 'a', order: 1 }, { id: 't1', group: 'a', order: 0 }, { id: 't3', group: 'b', order: 0 },
+      { id: 't4', group: 'c', order: 0, plot: 3 }, { id: 't5', group: 'c', order: 1 },
+    ],
+  }));
+  const d = load(f);
+  assert.deepEqual(d.groups.map((g) => [g.id, g.site]), [['b', 1], ['a', 0], ['c', 2]]);
+  assert.deepEqual(d.terminals.map((t) => [t.id, t.plot]), [['t2', 1], ['t1', 0], ['t3', 0], ['t4', 3], ['t5', 0]]);
+  save(f, d);
+  assert.deepEqual(load(f), d);
+});
+
+test('bad or duplicate sites and plots in a file are reassigned, the first valid one stays', () => {
+  const f = tmp();
+  fs.writeFileSync(f, JSON.stringify({
+    groups: [{ id: 'a', order: 0, site: 5 }, { id: 'b', order: 1, site: 5 }, { id: 'c', order: 2, site: 9 }, { id: 'd', order: 3, site: '1' }],
+    terminals: [{ id: 't1', group: 'a', order: 0, plot: 1 }, { id: 't2', group: 'a', order: 1, plot: 1 }, { id: 't3', group: 'a', order: 2, plot: -1 }],
+  }));
+  const d = load(f);
+  assert.deepEqual(d.groups.map((g) => g.site), [5, 0, 1, 2]);
+  assert.deepEqual(d.terminals.map((t) => t.plot), [1, 0, 2]);
 });

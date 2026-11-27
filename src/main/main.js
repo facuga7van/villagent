@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { load, save, pushRecent, newId, setPlace } from './store.js';
+import { load, save, pushRecent, newId, setPlace, freeSite, freePlot } from './store.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager } from './pty.js';
 import { applyPatch } from './patch.js';
@@ -288,7 +288,7 @@ function create({ group, cwd, kind } = {}, cols, rows) {
   if (!data.groups.some((g) => g.id === group)) return { error: tr('err.noGroup', group) };
   if (kind !== 'claude' && kind !== 'shell') return { error: tr('err.badKind', kind) };
   if (typeof cwd !== 'string' || !cwd) return { error: tr('err.noCwd') };
-  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), kind, cwd, label: null, sessionId: null };
+  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: null, sessionId: null };
   data = pushRecent(data, cwd);
   data.terminals.push(t);
   live.set(t.id, record(t));
@@ -360,7 +360,7 @@ async function quit() {
 }
 
 function createGroup() {
-  const g = { id: newId('g'), ...nextGroup(data.groups) };
+  const g = { id: newId('g'), ...nextGroup(data.groups), site: freeSite(data.groups) };
   data.groups.push(g);
   saveNow();
   return { group: g };

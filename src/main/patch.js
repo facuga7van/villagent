@@ -1,5 +1,6 @@
 // Validated shallow patch of aldea.json data (renderer input = trust boundary). Mutates data; invalid keys are dropped silently.
 import { PALETTE } from '../shared/palette.js';
+import { freePlot } from './store.js';
 
 const bool = (v) => typeof v === 'boolean';
 const order = (v) => Number.isInteger(v) && v >= 0;
@@ -27,7 +28,10 @@ export function applyPatch(data, p) {
       if (!target) continue;
       // a move to a group that doesn't exist drops the whole entry: never an order without its group
       if (k === 'terminals' && Object.hasOwn(u, 'group') && !RULES.terminals.group(u.group, data)) continue;
+      const from = target.group;
       for (const [key, v] of Object.entries(u)) if (ok(RULES[k], key, v, data)) target[key] = v;
+      // site and plot have no rule (main gives them); a moved terminal takes the lowest free plot of its new group
+      if (k === 'terminals' && target.group !== from) target.plot = freePlot(data.terminals.filter((t) => t !== target), target.group);
     }
   }
 }
