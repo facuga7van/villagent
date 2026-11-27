@@ -223,6 +223,16 @@ test('geometry: reconcile -> islandBox -> panelRect -> windowRect; rects relativ
     { side: 'up', over: false, dock: 'bottom', full: false, scaleFactor: 1.25, key: '1' });
 });
 
+test('geometry: panelMax = the biggest panel (what the grips size against), vertical = the work area orientation', () => {
+  const ds = fakeDisplays(V2);
+  const small = geometry(lay({ display: '1', places: { 1: { panel: { w: 0.5, h: 0.5 } } } }), ds, 1, NEED23, SC23);
+  const big = geometry(lay(), ds, 1, NEED23, SC23);
+  assert.deepEqual(small.panelMax, big.panel);
+  assert.ok(small.panel.height < small.panelMax.height);
+  assert.equal(big.vertical, true);
+  assert.equal(geometry(lay({ display: '2' }), ds, 1, NEED23, SC23).vertical, false);
+});
+
 test('geometry: the chosen panel (a fraction of the max) is sent, the window still holds the biggest one', () => {
   const ds = fakeDisplays(V2), small = geometry(lay({ display: '1', places: { 1: { panel: { w: 0.5, h: 0.5 } } } }), ds, 1, NEED23, SC23);
   const big = geometry(lay(), ds, 1, NEED23, SC23);

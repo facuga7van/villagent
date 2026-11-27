@@ -68,11 +68,19 @@ let panelOpen = false, fakeFocus = null; // fakeFocus: the driver's stand-in for
 let hiddenNow = false; // main hid the island (tray, a fullscreen app): no WebGL context until 'shown' (spec §12)
 const hasFocus = () => fakeFocus ?? document.hasFocus();
 // focus: false = shown without taking the window's focus (the first run's panel at boot: launching never steals it)
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const panelEl = document.getElementById('panel');
+panelEl.addEventListener('animationend', (e) => { if (e.animationName === 'unroll') document.body.classList.remove('unroll'); });
 function openPanel({ focus = true } = {}) {
   if (!panelOpen) {
     const t0 = performance.now();
     panelOpen = true;
-    document.body.classList.add('open');
+    // the unroll (spec §7): a 4-step clip from the island's side; the panel is live from its first step. Reduced motion:
+    // it just appears
+    const b = document.body;
+    b.classList.remove('unroll');
+    if (!reduceMotion.matches && snap?.ui.motion !== false) { void panelEl.offsetWidth; b.classList.add('unroll'); }
+    b.classList.add('open');
     if (!hiddenNow) T.attachGL();
     requestAnimationFrame(() => { if (openMs.push(performance.now() - t0) > 50) openMs.shift(); });
     changed(); // hit.js re-decides under a still pointer; main hears panelState (the clip follows)
@@ -84,7 +92,7 @@ function closePanel() {
   if (!panelOpen) return;
   T.detachGL();
   panelOpen = false;
-  document.body.classList.remove('open');
+  document.body.classList.remove('open', 'unroll'); // closing is instant
   api.send('panelFocus', false); // main hands the foreground back to the app that had it
   changed();
 }
@@ -218,6 +226,9 @@ const raw = {
     await api.invoke('close', id); // the view goes away on 'removed'
   },
   toggleCollapse: () => set('layout', { collapsed: !snap.layout.collapsed }),
+  // a grip's release (layout.js): the panel's size as fractions of its maximum, stored for this display; main re-applies
+  // the geometry and sends it back
+  setPanel: async (panel) => { const g = await api.invoke('setPlace', { panel }); if (g?.panel) onGeometry(g); },
   toggleMute: () => set('ui', { muted: !snap.ui.muted }),
   // cancel included, it ends in the wrapper's focusActive (a rename resolves first: Enter / Esc / click away)
   menu: async (target, id, x, y) => {
@@ -353,7 +364,7 @@ try {
   for (const r of boot.states) states[r.id] = r;
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art };
   relist();
-  layout.init({ model, onChange, actions, T });
+  layout.init({ model, onChange, actions, T, closePanel }); // the × closes straight, never through the villager rule
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer
   menu.init({ model, actions });
   if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the hint lives in the panel

@@ -6,7 +6,8 @@
 //   hooks-settings  StopFailure/PostToolUseFailure load without a settings warning (Task 5 fix)
 //   1 listo-hidden  "say hi" reaches listo on the hidden claude
 //   2 shift-enter, paste-no-submit, ctrlc-copy
-//   3 focus-ctrl2, focus-strip-click, focus-divider-release (on the inert #grip until Task 26b)
+//   3 focus-ctrl2, focus-strip-click, panel-grip-release (Task 26b: the far grip, one resizeAll, focus back),
+//     panel-grip-dblclick (max <-> the chosen size), panel-grip-width (landscape: a side edge sets the width)
 //   + context menus (Task 12): a native menu can't be clicked by sendInputEvent, so main answers `menu` from
 //     menuQueue (AUTO only, the real popup is never shown); the right-click, the target, the action and the rename
 //     input are real. focus-menu-cancel, menu-rename-enter, menu-rename-esc (no Aldea key fires, no ESC in the PTY),
@@ -54,7 +55,9 @@
 //   fit: run the phase with ALDEA_DSF=1.25 too, where the metrics differ), panel-focus (xterm's textarea
 //   after a villager click, a mark click and a menu cancel), panel-closed-keeps-reading (a shell's output lands while
 //   closed), panel-state-cached (main's cache and the clip follow open/close/switch), panel-closed-click-through (the
-//   title bar's spot passes through once closed); scene-panel-open / -closed shots. scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
+//   title bar's spot passes through once closed); Task 26b: panel-x-closes (the × closes it straight),
+//   type-during-unroll (a key at the unroll's first step reaches the PTY), panel-unroll-steps (4 whole-pixel clip steps
+//   from the island side, nothing cut after); scene-panel-open / -closed / -unroll shots. scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
 //   scene-cpu (10 shells idle-wandering: renderer < 5% of one core over 30 s, GPU process reported, app.getAppMetrics),
 //   scene-exit-home (exit in a shell: walks into its house, then dormido), scene-short-window (a 1440x236 island: the
 //   scale is capped by the height, every villager inside), scene-too-short (an island under minHeight at 1x: strip
@@ -315,16 +318,37 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'auto-setters-logged', { logged: set, made, real, ex: `0x${(ex >>> 0).toString(16)}` });
     await sleep(300);
 
-    // ---- 3c: a divider drag, released (pointer events through the real input path). Task 24: the divider is inert until
-    // it becomes the panel's grip (Task 26b's panel-grip-release replaces this): nothing resizes, the keyboard stays ----
-    const d = await rect('#grip');
-    const h0 = await js(`document.getElementById('scene').offsetHeight`);
-    ev({ type: 'mouseDown', x: d.x, y: d.y, button: 'left', clickCount: 1 });
-    for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: d.x, y: d.y - k * 10, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
-    ev({ type: 'mouseUp', x: d.x, y: d.y - 60, button: 'left', clickCount: 1 });
-    await sleep(600);
-    const h1 = await js(`document.getElementById('scene').offsetHeight`);
-    check(h1 === h0 && (await active()) === t2 && (await focusOk()), 'focus-divider-release', { scene: `${h0}->${h1}`, active: await active(), focus: await focusOk() });
+    // ---- 3c (Task 26b): the panel's grips. A drag of the far edge shows a guide and applies on release: one setPlace,
+    // one PTY resize, the keyboard back in xterm. Double click: the maximum <-> the size chosen. Landscape: a side edge
+    // sets the width (symmetric) ----
+    const placeNow = async () => { const sn = await fromMain(); return sn.layout.places[sn.layout.display ?? ''] ?? null; };
+    const gripDrag = async (sel, dx, dy) => {
+      const g = await rect(sel), s1 = Date.now();
+      ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: 1 });
+      for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: g.x + (dx * k) / 6, y: g.y + (dy * k) / 6, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
+      const guide = await js(`(() => { const e = document.getElementById('guide'); return e ? e.className : null; })()`);
+      ev({ type: 'mouseUp', x: g.x + dx, y: g.y + dy, button: 'left', clickCount: 1 });
+      await sleep(900); // setPlace, the geometry, then the refit's resizeAll (80 ms debounce)
+      return { guide, resizes: since(s1).filter((l) => / resizeAll /.test(l)).length, place: await placeNow(), focus: await focusOk() };
+    };
+    const geoP = await js('__t.geometry()');
+    const farDy = geoP.side === 'down' && !geoP.over ? -60 : 60; // toward the island: smaller
+    const gr = await gripDrag('#grip', 0, farDy);
+    check(gr.guide === 'h' && gr.resizes === 1 && gr.place?.panel?.h < 1 && gr.focus && (await active()) === t2 && !(await js(`!!document.getElementById('guide')`)),
+      'panel-grip-release', gr);
+    const dbl = async (sel) => {
+      const g = await rect(sel);
+      for (const n of [1, 2]) { ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: n }); ev({ type: 'mouseUp', x: g.x, y: g.y, button: 'left', clickCount: n }); }
+      await sleep(700);
+      return (await placeNow())?.panel;
+    };
+    const chosen = gr.place?.panel?.h, toMax = await dbl('#grip'), backTo = await dbl('#grip'), max2 = await dbl('#grip');
+    check(toMax?.h === 1 && backTo?.h === chosen && max2?.h === 1 && (await focusOk()), 'panel-grip-dblclick', { chosen, toMax, back: backTo, max2 });
+    if (!geoP.vertical && !geoP.over) {
+      const gw = await gripDrag('#grip-r', -100, 0);
+      const wBack = await dbl('#grip-r');
+      check(gw.guide === 'w' && gw.resizes === 1 && gw.place?.panel?.w < 1 && gw.focus && wBack?.w === 1, 'panel-grip-width', { ...gw, back: wBack });
+    }
     await sleep(500); // the refit's resizeAll (80 ms debounce) lands before check 5 starts counting
 
     // ---- 4: scroll kept across switches (shell) ----
@@ -908,6 +932,35 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       check(cached.every((c, i) => c.open === (i % 2 === 0) && c.active === a) && switched.open && switched.active === other
         && clips.length === 8 && clips.every((n, i) => n === (i % 2 === 0 ? 2 : 1)),
         'panel-state-cached', { cached, switched, clips });
+
+      // ---- Task 26b: the × closes the panel straight (not the villager rule: no focus flag involved) ----
+      await click(await rect('.tb-close'));
+      const xClosed = { panel: await P(), cache: panelCache() };
+      check(!xClosed.panel.open && xClosed.panel.gl === 0 && !xClosed.cache.open, 'panel-x-closes', xClosed);
+
+      // the unroll, slowed to 2 s so it can be watched: a key typed at its first step reaches the PTY; the clip steps in
+      // 4 whole sprite pixels from the island's side and nothing is cut once it ends
+      const act = await active(), clipAt = () => js(`getComputedStyle(document.getElementById('panel')).clipPath`);
+      await js(`document.body.style.setProperty('--unroll-ms', '2000ms')`);
+      s0 = Date.now();
+      await js('__t.panel(true)');
+      await type('q');
+      const typedDuring = await js(`document.body.classList.contains('unroll')`);
+      const steps = [await clipAt()];
+      await sleep(600); steps.push(await clipAt()); await sceneShot('panel-unroll');
+      await sleep(500); steps.push(await clipAt());
+      await sleep(500); steps.push(await clipAt());
+      await sleep(700);
+      const after = { unroll: await js(`document.body.classList.contains('unroll')`), clip: await clipAt() };
+      await js(`document.body.style.removeProperty('--unroll-ms')`);
+      const typed = await waitLog(new RegExp(`input ${act} "q"`), s0, 3000);
+      press('Backspace'); await sleep(200);
+      check(typedDuring && !!typed && (typed - s0) < 1000, 'type-during-unroll', { typedDuring, ms: typed ? typed - s0 : null });
+      const px = await js(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px'))`);
+      const cuts = steps.map((c) => Math.max(...(c.match(/[\d.]+(?=px)/g) ?? ['NaN']).map(Number)));
+      const whole = (n) => Math.abs(n / px - Math.round(n / px)) < 0.01;
+      check(cuts.every((n, i) => whole(n) && (i === 0 || n < cuts[i - 1])) && cuts[0] > 0 && cuts.at(-1) === 0 && !after.unroll && after.clip === 'none',
+        'panel-unroll-steps', { steps, cuts, px, after });
       await js('__t.fakeFocus(null)');
       if (clear) await move(clear);
       await sleep(300);
@@ -1054,9 +1107,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await sleep(300);
     const w0 = wants(T0).at(-1), e0 = await expected(need0);
     const s0 = await fromMain();
-    const { island, panel, side, over, dock, full, scaleFactor } = geometry(s0.layout, ds, ds[0].id, need0, { figureH, size: s0.ui.villagerSize });
+    const { island, panel, panelMax, side, over, dock, full, scaleFactor, vertical } = geometry(s0.layout, ds, ds[0].id, need0, { figureH, size: s0.ui.villagerSize });
     const rend = await js('__t.geometry()');
-    check(ds.length >= 2 && !!w0 && q(w0) === q(e0) && q(rend) === q({ island, panel, side, over, dock, full, scaleFactor }) && q(s0.geometry) === q(rend),
+    check(ds.length >= 2 && !!w0 && q(w0) === q(e0) && q(rend) === q({ island, panel, panelMax, side, over, dock, full, scaleFactor, vertical }) && q(s0.geometry) === q(rend),
       'geometry-want', { displays: ds.length, need: need0, want: w0, expected: e0, renderer: rend });
 
     // a bigger minH: on the vertical the island eats the panel's room, then the panel goes over it (window = island)
@@ -1175,14 +1228,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const gx = geometry({ ...sn.layout, display: '2', places: { 2: { preset: 'full' } } }, ds, ds[0].id, need0, { figureH, size: sn.ui.villagerSize });
       const { island: ii, panel: pp } = gx;
       await js('__t.panel(true)');
-      await js(`__t.setGeometry(${q({ island: ii, panel: pp, side: gx.side, over: gx.over, dock: gx.dock, full: gx.full, scaleFactor: gx.scaleFactor })})`);
+      await js(`__t.setGeometry(${q({ island: ii, panel: pp, panelMax: gx.panelMax, side: gx.side, over: gx.over, dock: gx.dock, full: gx.full, scaleFactor: gx.scaleFactor, vertical: gx.vertical })})`);
       await sleep(300);
       const dom = await js(`(() => { const f = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
-        return { panel: f('#panel'), grip: f('#grip'), over: document.body.classList.contains('over'), side: document.body.dataset.side }; })()`);
+        return { panel: f('#panel'), grip: f('#grip'), over: document.body.classList.contains('over'), side: document.body.dataset.side,
+          px: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) }; })()`);
       const near = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
       check(gx.full && gx.over && gx.side === 'right' && pp.x + pp.width === ii.x + ii.width && pp.y === ii.y && pp.height === ii.height
         && pp.width === Math.min(960, Math.round(ii.width / 2)) && near(dom.panel, pp) && dom.over && dom.side === 'right'
-        && Math.abs(dom.grip.x - pp.x) < 1 && dom.grip.width === 6 && Math.abs(dom.grip.height - pp.height) < 1,
+        // the grip sits inside the panel's one --px frame (Task 26b)
+        && Math.abs(dom.grip.x - pp.x - dom.px) < 1 && dom.grip.width === 6 && Math.abs(dom.grip.height - (pp.height - 2 * dom.px)) < 1,
         'over-island-anchor', { island: ii, panel: pp, side: gx.side, dom });
       await js(`__t.setGeometry(${q(g0)})`); await sleep(200);
     }

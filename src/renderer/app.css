@@ -7,8 +7,10 @@ body { user-select: none; cursor: default; }
    From its free edge toward the island: grip, title bar, terminal, strip (the strip on the island's side). side = where
    it sits (data-side): 'down' (below the island) mirrors it; over the island (body.over) the grip is its inner edge.
    Closed = visibility: hidden, never display: none (xterm must measure; opening is no reflow) ---- */
+/* the frame: one --px line all around, so the panel's edges hold on a dark desktop too */
 #panel { position: absolute; left: var(--panel-x, 0); top: var(--panel-y, 0); width: var(--panel-w, 100%); height: var(--panel-h, 100%);
-  box-sizing: border-box; display: flex; flex-direction: column; background: var(--bg); visibility: hidden; z-index: 1; }
+  box-sizing: border-box; display: flex; flex-direction: column; background: var(--bg); visibility: hidden; z-index: 1;
+  border: var(--px) solid var(--border); }
 body.open #panel { visibility: visible; }
 body[data-side='down'] #panel { flex-direction: column-reverse; }
 #grip { order: -1; }
@@ -19,7 +21,18 @@ body.over #grip { order: 3; }
 /* over the island in landscape: a right column, the grip its left edge */
 body.over[data-side='right'] #panel { padding-left: 6px; }
 body.over[data-side='right'] #grip { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; height: auto; }
-body.over[data-side='right'] #grip::before { top: 0; bottom: 0; left: calc(50% - var(--px) / 2); right: auto; width: var(--px); height: auto; }
+body.over[data-side='right'] #grip { cursor: col-resize; }
+body.over[data-side='right'] #grip::before { top: calc(50% - 8 * var(--px)); left: calc(50% - var(--px) / 2); width: var(--px); height: calc(16 * var(--px)); }
+
+/* the unroll (spec §7): opening reveals the panel from the island's side (from its anchored edge when over) in 4 whole
+   sprite-pixel steps, ~120 ms, no easing; it's a clip, nothing resizes and the keyboard is live from the first step.
+   app.js adds .unroll on open (never under reduced motion); closing is instant */
+@property --cut { syntax: '<length>'; inherits: false; initial-value: 0px; }
+#panel { --unroll-len: var(--panel-h, 0px); --c: round(down, var(--cut), var(--px)); --clip: inset(var(--c) 0 0 0); }
+body[data-side='down']:not(.over) #panel, body.over[data-side='up'] #panel { --clip: inset(0 0 var(--c) 0); }
+body.over[data-side='right'] #panel { --unroll-len: var(--panel-w, 0px); --clip: inset(0 0 0 var(--c)); }
+body.unroll #panel { animation: unroll var(--unroll-ms, 120ms) steps(4, jump-start); clip-path: var(--clip); }
+@keyframes unroll { from { --cut: var(--unroll-len); } to { --cut: 0px; } }
 
 /* ---- title bar: grupo · etiqueta · cwd · estado ---- */
 #titlebar {
@@ -35,14 +48,30 @@ body.over[data-side='right'] #grip::before { top: 0; bottom: 0; left: calc(50% -
 .tb-mute { display: flex; color: var(--muted); }
 #titlebar > .tb-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .tb-mute[hidden], .tb-note[hidden], .tb-none { display: none; }
-#titlebar.empty > :not(.tb-none, .tb-fill, .tb-mute) { display: none; }
+#titlebar.empty > :not(.tb-none, .tb-fill, .tb-mute, .tb-btn) { display: none; }
+/* ≡ and ×: pixel glyphs on the 7x7 grid, flat hover (no focus ring: they never take the keyboard) */
+#titlebar { padding-right: 2px; }
+.tb-btn { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0; padding: 0; border: 0;
+  border-radius: 0; background: none; color: var(--muted); cursor: pointer; outline: none; }
+.tb-btn:hover { color: var(--text-strong); background: var(--surface); }
 #titlebar.empty .tb-none { display: inline; color: var(--muted); }
 #titlebar.renaming > :not(.tb-group, .tb-group + .sep, .tb-fill, .tb-mute) { visibility: hidden; } /* menu.js's rename box sits there */
 .sep { color: var(--dim); }
 
-/* ---- grip: one --px line in a 6 px band on the panel's far edge (opaque). Inert until Task 26b ---- */
-#grip { flex: none; height: 6px; position: relative; background: var(--bg); }
-#grip::before { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - var(--px) / 2); height: var(--px); background: var(--border); }
+/* ---- grips (layout.js): the far edge's 6 px band with a centered 16 px handle (the frame draws the edge itself), and
+   in landscape the two side edges (bare until hovered). The guide line shows where the edge goes; it applies on release */
+#grip { flex: none; height: 6px; position: relative; background: var(--bg); cursor: row-resize; }
+.grip::before { content: ''; position: absolute; background: var(--border); }
+#grip::before { left: calc(50% - 8 * var(--px)); width: calc(16 * var(--px)); top: calc(50% - var(--px) / 2); height: var(--px); }
+.grip.side { display: none; position: absolute; top: 0; bottom: 0; width: 6px; z-index: 2; cursor: col-resize; }
+body.landscape:not(.over) .grip.side { display: block; }
+#grip-l { left: 0; }
+#grip-r { right: 0; }
+.grip.side::before { top: calc(50% - 8 * var(--px)); height: calc(16 * var(--px)); left: calc(50% - var(--px) / 2); width: var(--px); background: none; }
+.grip:hover::before { background: var(--muted); }
+#guide { position: fixed; z-index: 40; pointer-events: none; background: var(--text-strong); }
+#guide.h { height: var(--px); }
+#guide.w { width: var(--px); }
 
 /* ---- the island: #village holds only the scene ---- */
 /* the scene (scene.js): a canvas in device pixels, blitted at an integer scale, in the island's own box. Transparent:

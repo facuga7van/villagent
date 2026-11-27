@@ -126,8 +126,8 @@ function applyGeometry() {
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   lastG = g;
   ov?.shape(shapeOf(g, panelState.open), g.scaleFactor); // after the bounds: the clip is relative to the window
-  const { island, panel, side, over, dock, full, scaleFactor } = g;
-  geo = { island, panel, side, over, dock, full, scaleFactor };
+  const { island, panel, panelMax, side, over, dock, full, scaleFactor, vertical } = g;
+  geo = { island, panel, panelMax, side, over, dock, full, scaleFactor, vertical };
   send('geometry', geo);
   return g;
 }

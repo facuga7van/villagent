@@ -5,16 +5,18 @@ import { label } from '../shared/order.js';
 import * as strip from './strip.js';
 import * as scene from './scene/scene.js';
 import { t as tr } from '../shared/i18n.js';
+import { gripSize, toggleFrac } from '../shared/grip.js';
 
 const body = document.body;
 const bar = document.getElementById('titlebar');
-let M, A, T;
+let M, A, T, closePanel;
 const tb = {};
 
-export function init({ model, onChange, actions, T: t }) {
-  M = model; A = actions; T = t;
+export function init({ model, onChange, actions, T: t, closePanel: close }) {
+  M = model; A = actions; T = t; closePanel = close;
   snapPx();
   buildBar();
+  grips();
   strip.init({ model, onChange, actions });
   scene.init({ model, onChange, actions }).catch((e) => console.error(e)); // the art loads in the background: the terminal never waits on it
   // one line: cheap enough on every change; a state change only matters here for the active terminal
@@ -38,6 +40,7 @@ function applyLayout() {
   body.classList.toggle('full', !!g?.full);
   // where the panel sits: 'down' (below the island) mirrors its order; over the island the grip is its inner edge
   body.classList.toggle('over', !!g?.over);
+  body.classList.toggle('landscape', !!g && !g.vertical); // beside a landscape island the side edges are grips too
   if (g?.side) body.dataset.side = g.side;
   for (const [k, r] of [['island', g?.island], ['panel', g?.panel]]) {
     if (!r) continue;
@@ -62,8 +65,20 @@ function buildBar() {
   tb.mute = span('tb-mute');
   tb.mute.title = tr('tb.muted');
   tb.mute.append(svg('mute'));
+  // ≡ = the island menu at the button (Opciones and "Nuevo grupo" never depend on a right click); × = close the panel,
+  // straight, never through the villager rule. They never take the keyboard (it stays in xterm)
+  const btn = (name, title, fn) => {
+    const b = document.createElement('button');
+    b.className = `tb-btn tb-${name}`; b.tabIndex = -1; b.title = title;
+    b.append(svg(name));
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', fn);
+    return b;
+  };
+  tb.menuBtn = btn('menu', tr('tb.menu'), () => { const r = tb.menuBtn.getBoundingClientRect(); A.menu('island', null, r.left, r.bottom); });
+  tb.closeBtn = btn('close', tr('tb.close'), () => closePanel());
   bar.replaceChildren(span('tb-none', tr('tb.none')), tb.group, span('sep', '·'), tb.label, span('sep', '·'), tb.cwd,
-    span('sep', '·'), tb.state, span('tb-fill'), tb.note, tb.mute);
+    span('sep', '·'), tb.state, span('tb-fill'), tb.note, tb.mute, tb.menuBtn, tb.closeBtn);
 }
 
 // a short notice for terminal `id`, at the right of the title bar: gone for good after `ms` or once another terminal is active
@@ -93,4 +108,54 @@ function renderBar() {
   if (st !== tb.st) { const n = svg(st); tb.glyph.replaceWith(n); tb.glyph = n; tb.st = st; }
   tb.state.className = `tb-state s-${st}`;
   tb.word.textContent = stateWord(s);
+}
+// ---- the panel's grips (overlay spec §7, Task 26b): a guide line while dragging, the size applies on release (one
+// setPlace, then one fit = one PTY resize). Double click: the maximum <-> the last size chosen. Esc cancels ----
+const last = { h: null, w: null }; // the size a double click goes back to, per axis (this session)
+function grips() {
+  let drag = null; // { el, grip, guide, size }
+  const end = async (commit) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    d.guide.remove();
+    try { if (commit && d.size) await A.setPanel({ [d.size.axis]: d.size.frac }); } // main re-applies the geometry
+    finally { T.setDragging(false); } // one fit at the new size (no-op when nothing changed), then the keyboard: actions
+  };
+  for (const el of document.querySelectorAll('.grip')) {
+    el.addEventListener('pointerdown', (e) => {
+      const g = M().geometry;
+      if (e.button !== 0 || drag || !g?.panelMax) return;
+      el.setPointerCapture(e.pointerId);
+      T.setDragging(true);
+      const guide = document.createElement('div');
+      guide.id = 'guide';
+      body.append(guide);
+      drag = { el, grip: el.dataset.grip, guide, size: null, x: e.clientX, y: e.clientY };
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!drag || drag.el !== el || (e.clientX === drag.x && e.clientY === drag.y && !drag.size)) return;
+      const g = M().geometry, s = gripSize(g, drag.grip, e.clientX, e.clientY), p = g.panel;
+      drag.size = s;
+      // the guide: a --px line on the moving edge, as long as the panel's side
+      drag.guide.className = s.axis;
+      Object.assign(drag.guide.style, s.axis === 'h'
+        ? { left: `${p.x}px`, width: `${p.width}px`, top: `${s.line}px`, height: '' }
+        : { top: `${p.y}px`, height: `${p.height}px`, left: `${s.line}px`, width: '' });
+    });
+    el.addEventListener('pointerup', () => end(true));
+    el.addEventListener('lostpointercapture', () => end(false));
+    el.addEventListener('dblclick', () => {
+      const g = M().geometry;
+      if (!g?.panelMax) return;
+      const axis = el.dataset.grip === 'far' && !(g.over && g.side === 'right') ? 'h' : 'w';
+      const cur = axis === 'h' ? g.panel.height / g.panelMax.height : g.panel.width / g.panelMax.width;
+      const t = toggleFrac(cur, last[axis]);
+      last[axis] = t.last;
+      if (t.to !== null) A.setPanel({ [axis]: Math.round(t.to * 1000) / 1000 });
+    });
+  }
+  addEventListener('blur', () => end(false));
+  // capture phase: the Esc that cancels a grip drag never reaches the terminal
+  addEventListener('keydown', (e) => { if (drag && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(false); } }, true);
 }

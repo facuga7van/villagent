@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { gripSize, toggleFrac } from '../src/shared/grip.js';
+
+// a panel 600 tall above the island (side up, beside): its bottom (y 700) stays, the top edge is the grip
+const up = { side: 'up', over: false, panel: { x: 100, y: 100, width: 800, height: 600 }, panelMax: { x: 100, y: 0, width: 960, height: 700 } };
+
+test('beside, above the island: the top edge sets the height, the bottom (island side) stays', () => {
+  assert.deepEqual(gripSize(up, 'far', 500, 300), { axis: 'h', size: 400, frac: 0.571, line: 300 });
+  assert.deepEqual(gripSize(up, 'far', 500, -50), { axis: 'h', size: 700, frac: 1, line: 0 }, 'never past the maximum');
+  assert.deepEqual(gripSize(up, 'far', 500, 690), { axis: 'h', size: 160, frac: 0.229, line: 540 }, 'never under 160');
+});
+
+test('beside, below the island (side down): the bottom edge sets the height, the top stays', () => {
+  const down = { ...up, side: 'down' };
+  assert.deepEqual(gripSize(down, 'far', 0, 450), { axis: 'h', size: 350, frac: 0.5, line: 450 });
+});
+
+test('over the island: the inner edge. Up = anchored at the top (grip at the bottom), down = anchored at the bottom', () => {
+  assert.equal(gripSize({ ...up, over: true, side: 'up' }, 'far', 0, 400).size, 300);
+  assert.equal(gripSize({ ...up, over: true, side: 'down' }, 'far', 0, 400).size, 300);
+});
+
+test('over a landscape island (right column): the left edge sets the width, the right edge stays', () => {
+  const col = { side: 'right', over: true, panel: { x: 960, y: 0, width: 960, height: 1032 }, panelMax: { x: 960, y: 0, width: 960, height: 1032 } };
+  assert.deepEqual(gripSize(col, 'far', 1400, 0), { axis: 'w', size: 520, frac: 0.542, line: 1400 });
+});
+
+test('side edges beside a landscape island: the width, symmetric around the center (the panel stays centered)', () => {
+  assert.deepEqual(gripSize(up, 'right', 750, 0), { axis: 'w', size: 500, frac: 0.521, line: 750 });
+  assert.deepEqual(gripSize(up, 'left', 250, 0), { axis: 'w', size: 500, frac: 0.521, line: 250 });
+  assert.equal(gripSize(up, 'right', 2000, 0).size, 960);
+});
+
+test('double click: to the maximum remembering the size, back to it from the maximum', () => {
+  assert.deepEqual(toggleFrac(0.5, null), { to: 1, last: 0.5 });
+  assert.deepEqual(toggleFrac(1, 0.5), { to: 0.5, last: 0.5 });
+  assert.deepEqual(toggleFrac(1, null), { to: null, last: null });
+});

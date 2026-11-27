@@ -19,6 +19,8 @@ export const TABLE = {
     // title bar and strip
     'tb.none': 'sin terminal activa',
     'tb.muted': 'silenciado · Ctrl+Shift+M',
+    'tb.menu': 'Menú de la aldea',
+    'tb.close': 'Cerrar el panel',
     'pending': ['pendiente', 'pendientes'],
     'pending.count': ['{0} pendiente', '{0} pendientes'],
     'pending.next': 'ir al próximo · Ctrl+Shift+A',
@@ -84,6 +86,8 @@ export const TABLE = {
     'err.close': 'Ctrl+Shift+W to close',
     'tb.none': 'no active terminal',
     'tb.muted': 'muted · Ctrl+Shift+M',
+    'tb.menu': 'Village menu',
+    'tb.close': 'Close the panel',
     'pending': ['pending', 'pending'],
     'pending.count': ['{0} pending', '{0} pending'],
     'pending.next': 'go to the next one · Ctrl+Shift+A',

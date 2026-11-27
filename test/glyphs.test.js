@@ -23,3 +23,13 @@ test('state words: never color alone', () => {
   assert.equal(markTitle('Personal', 'aldea', { state: 'error', error: 'exit 1' }), 'Personal · aldea · error: exit 1');
   assert.equal(markTitle('Personal', 'aldea', { state: 'attn' }), 'Personal · aldea · te necesita');
 });
+
+test('title-bar buttons: menu (≡) and close (×) on the same 7x7 grid; the × is not the error glyph', () => {
+  for (const k of ['menu', 'close']) {
+    assert.equal(SPRITES[k]?.length, 7, k);
+    assert.ok(SPRITES[k].every((r) => r.length === 7), k);
+  }
+  assert.deepEqual(SPRITES.menu.filter((r) => r.includes('#')).length, 3); // three bars
+  assert.notDeepEqual(SPRITES.close, SPRITES.error);
+  assert.ok(SPRITES.close.every((r, y) => r[y] === '#' && r[6 - y] === '#'), 'both full diagonals');
+});

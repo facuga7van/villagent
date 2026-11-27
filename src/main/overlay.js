@@ -5,14 +5,16 @@ import * as win32 from './win32.js';
 import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop } from './placement.js';
 
 // ---- geometry (overlay spec §2, §4; Task 23a): pure, main only applies the rect ----
-// everything for now: `want` = the window (absolute DIP: the island + the BIGGEST panel, spec §2), island and the
-// CHOSEN panel relative to it, `r` = reconcile's answer (setPlace writes to r.key). need = the renderer's minW/minH
+// everything for now: `want` = the window (absolute DIP: the island + the BIGGEST panel, spec §2), island, the CHOSEN
+// panel and the biggest one (panelMax: the grips size against it) relative to it, vertical = the work area's orientation
+// (landscape panels get side grips), `r` = reconcile's answer (setPlace writes to r.key). need = the renderer's minW/minH
 export function geometry(layout, displays, primaryId, need, scale) {
   const r = reconcile(layout, displays, primaryId), d = r.display;
   const island = islandBox(d, r.place, need, scale);
   const p = panelRect(d, island, r.place.panel), w = windowRect(d, island, panelRect(d, island, { w: 1, h: 1 }).rect);
   const rel = (q) => ({ x: q.x - w.rect.x, y: q.y - w.rect.y, width: q.width, height: q.height });
-  return { r, want: w.rect, island: w.island, panel: rel(p.rect), side: p.side, over: p.over, dock: dock(d), full: island.full, scaleFactor: d.scaleFactor };
+  return { r, want: w.rect, island: w.island, panel: rel(p.rect), panelMax: w.panel, side: p.side, over: p.over, dock: dock(d),
+    full: island.full, scaleFactor: d.scaleFactor, vertical: d.workArea.height > d.workArea.width };
 }
 
 // what setPlace stores: the whole place it was reconciled from, the change over it, and the display's bounds (so the
