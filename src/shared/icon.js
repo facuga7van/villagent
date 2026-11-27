@@ -155,13 +155,29 @@ const ARROW = {
   9: ['....#....', '...###...', '..#####..', '.#######.', '#########', '...###...', '...###...', '...###...', '...###...'],
 };
 
-// per tray size: the digit set and its whole scale, the arrow and its whole scale
-export const TRAY = {
-  16: { digits: 3, k: 1, arrow: 5, ak: 1 },
-  20: { digits: 3, k: 1, arrow: 7, ak: 1 },
-  24: { digits: 5, k: 1, arrow: 7, ak: 1 },
-  32: { digits: 3, k: 2, arrow: 9, ak: 1 },
+// the muted mark: a speaker (s, white) and an x (x, red) (fill only; the painter rings it in ink like the arrow)
+const MUTE = {
+  5: ['..s....', 'sss.x.x', 'sss..x.', 'sss.x.x', '..s....'],
+  7: ['...s......', '..ss.x...x', 'ssss..x.x.', 'ssss...x..', 'ssss..x.x.', '..ss.x...x', '...s......'],
+  9: ['....s........', '...ss.x.....x', 'sssss..x...x.', 'sssss...x.x..', 'sssss....x...', 'sssss...x.x..', 'sssss..x...x.', '...ss.x.....x', '....s........'],
 };
+const MUTE_PAL = { s: '#ffffff', x: '#e43b44' };
+
+// per tray size: the digit set and its whole scale, the arrow and its whole scale, the muted mark and its whole scale.
+// tight: a two-character badge ("9+") as ink with attn digits and no padding (at 16 the attn pill covered half the cottage)
+export const TRAY = {
+  16: { digits: 3, k: 1, arrow: 5, ak: 1, mute: 5, mk: 1, tight: true },
+  20: { digits: 3, k: 1, arrow: 7, ak: 1, mute: 7, mk: 1 },
+  24: { digits: 5, k: 1, arrow: 7, ak: 1, mute: 7, mk: 1 },
+  32: { digits: 3, k: 2, arrow: 9, ak: 1, mute: 9, mk: 1 },
+};
+
+// a badge's box at `size` for `chars` characters: { w, h, pad (ring + attn around the digits), fill, ink }
+export function badgeBox(size, chars) {
+  const { digits, k, tight } = TRAY[size], t = tight && chars > 1, pad = t ? 1 : 2;
+  const gw = digits * k, gh = DIGITS[digits][0].length * k;
+  return { w: 2 * pad + chars * gw + (chars - 1) * k, h: 2 * pad + gh, pad, gw, gh, fill: t ? PAL.o : PAL.Y, ink: t ? PAL.Y : PAL.o };
+}
 export const TRAY_SIZES = [16, 20, 24, 32];
 
 // what the badge says: 1-9, then 9+
@@ -169,22 +185,29 @@ export const badgeText = (n) => (n > 9 ? '9+' : String(n));
 
 // the tray face `face` (normal, count, muted, update) at `size` px, n pending: rows of hex colors, null = transparent
 export function trayGrid(face, size, n = 0) {
-  const { digits, k, arrow, ak } = TRAY[size];
+  const { digits, k, arrow, ak, mute, mk } = TRAY[size];
   const g = rows(size).map((r) => [...r].map((c) => (face === 'muted' && MUTED[c]) || PAL[c]));
   const set = (x, y, c) => { if (y >= 0 && y < size && x >= 0 && x < size) g[y][x] = c; };
   if (face === 'count') {
     // a pill in the bottom-right corner: ink ring, 1 px of attn around the ink digits. A corner is cut only where the
     // cottage has nothing (over the walls a cut corner would show a stray pixel of them)
     const glyphs = [...badgeText(n)].map((ch) => DIGITS[digits][ch]);
-    const gw = digits * k, gh = DIGITS[digits][0].length * k;
-    const w = 4 + glyphs.length * gw + (glyphs.length - 1) * k, h = 4 + gh, x0 = size - w, y0 = size - h;
+    const { w, h, pad, gw, fill, ink } = badgeBox(size, glyphs.length), x0 = size - w, y0 = size - h;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1, corner = (x === 0 || x === w - 1) && (y === 0 || y === h - 1);
-      if (!corner || g[y0 + y][x0 + x]) set(x0 + x, y0 + y, edge ? PAL.o : PAL.Y);
+      if (!corner || g[y0 + y][x0 + x]) set(x0 + x, y0 + y, edge ? PAL.o : fill);
     }
     glyphs.forEach((rs, i) => rs.forEach((r, y) => [...r].forEach((c, x) => {
-      if (c === '#') for (let j = 0; j < k; j++) for (let q = 0; q < k; q++) set(x0 + 2 + i * (gw + k) + x * k + q, y0 + 2 + y * k + j, PAL.o);
+      if (c === '#') for (let j = 0; j < k; j++) for (let q = 0; q < k; q++) set(x0 + pad + i * (gw + k) + x * k + q, y0 + pad + y * k + j, ink);
     })));
+  } else if (face === 'muted') {
+    // the speaker with an x in the badge's corner, ringed in ink (4-neighbours): muted, not "the app is off"
+    const m = MUTE[mute], mw = m[0].length * mk, mh = m.length * mk, x0 = size - mw - 1, y0 = size - mh - 1;
+    const at = (x, y) => (x >= 0 && y >= 0 && x < mw && y < mh ? m[Math.floor(y / mk)][Math.floor(x / mk)] : '.');
+    for (let y = -1; y <= mh; y++) for (let x = -1; x <= mw; x++) {
+      if (at(x, y) !== '.') set(x0 + x, y0 + y, MUTE_PAL[at(x, y)]);
+      else if ([at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].some((c) => c !== '.')) set(x0 + x, y0 + y, PAL.o);
+    }
   } else if (face === 'update') {
     // the arrow in the badge's corner (bottom-right: the chimney stays whole), ringed in ink (4-neighbours: the stairs
     // stay one pixel)

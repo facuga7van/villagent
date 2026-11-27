@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trayGrid, TRAY_SIZES, TRAY, DIGITS, ART, rows, badgeText } from '../src/shared/icon.js';
+import { trayGrid, TRAY_SIZES, TRAY, DIGITS, ART, rows, badgeText, badgeBox } from '../src/shared/icon.js';
 
 // ENDESGA 32, the pack's palette (visual-direction §4.1): the one truth the faces are checked against
 const ENDESGA = new Set(['#be4a2f', '#d77643', '#ead4aa', '#e4a672', '#b86f50', '#733e39', '#3e2731', '#a22633', '#e43b44', '#f77622',
@@ -48,17 +48,17 @@ test('tray faces: an ink rim for the light taskbar, fills that read on the dark 
   }
 });
 
-// reads the badge back: the ink pixels inside its attn box, cut into glyphs and matched against the digit set
+// reads the badge back: the digit-colored pixels inside its box (ink on attn; attn on ink for a tight one), cut into
+// glyphs and matched against the digit set
 function readBadge(s, n) {
-  const g = trayGrid('count', s, n), { digits, k } = TRAY[s], set = DIGITS[digits];
-  const gw = digits * k, gh = set[0].length * k, chars = badgeText(n).length;
-  const w = 4 + chars * gw + (chars - 1) * k, x0 = s - w + 2, y0 = s - gh - 2;
+  const g = trayGrid('count', s, n), { digits, k } = TRAY[s], set = DIGITS[digits], chars = badgeText(n).length;
+  const { w, h, pad, gw, ink } = badgeBox(s, chars), x0 = s - w + pad, y0 = s - h + pad;
   let text = '';
   for (let i = 0; i < chars; i++) {
     const glyph = Array.from({ length: set[0].length }, (_, y) => Array.from({ length: digits }, (_, x) => {
       const px = Array.from({ length: k * k }, (_, j) => g[y0 + y * k + (j / k | 0)][x0 + i * (gw + k) + x * k + (j % k)]);
       assert.ok(px.every((c) => c === px[0]), `${n} @${s}: a scaled digit pixel is whole`);
-      return px[0] === INK ? '#' : '.';
+      return px[0] === ink ? '#' : '.';
     }).join(''));
     text += Object.keys(set).find((ch) => set[ch].join() === glyph.join()) ?? '?';
   }
@@ -71,11 +71,25 @@ test('tray count badge: 1-9 read back as themselves, 10 and up as 9+, at every s
   for (const set of Object.values(DIGITS)) assert.equal(new Set(Object.values(set).map((g) => g.join())).size, 11); // no two glyphs alike
 });
 
-test('tray faces: muted greys the cottage out, update adds a blue mark, normal is the icon itself', () => {
+test('tray count badge: 9+ at 16 px is a tight pill, at most 9x7 (the attn one covered half the cottage)', () => {
+  const b = badgeBox(16, 2);
+  assert.ok(b.w <= 9 && b.h <= 7, `${b.w}x${b.h}`);
+  const g = trayGrid('count', 16, 10), box = g.slice(16 - b.h).map((r) => r.slice(16 - b.w));
+  assert.ok(box.flat().includes('#feae34'), 'the digits stay attn');
+  for (const s of [20, 24, 32]) assert.deepEqual([badgeBox(s, 2).fill, badgeBox(s, 1).fill], ['#feae34', '#feae34'], `${s}: the attn pill`);
+  assert.equal(badgeBox(16, 1).fill, '#feae34', '1-9 at 16 keep the attn pill');
+});
+
+test('tray faces: muted greys the cottage out with a speaker-and-x mark, update adds a blue mark, normal is the icon itself', () => {
   for (const s of TRAY_SIZES) {
-    const normal = trayGrid('normal', s).flat(), muted = trayGrid('muted', s).flat(), upd = trayGrid('update', s).flat();
-    assert.deepEqual(muted.map((c) => !!c), normal.map((c) => !!c)); // same silhouette
-    assert.ok(!muted.some((c) => ['#feae34', '#f77622', '#63c74d', '#fee761'].includes(c)), `muted @${s} keeps no warm color`);
-    assert.ok(upd.includes('#0099db') && !normal.includes('#0099db'));
+    const normal = trayGrid('normal', s), muted = trayGrid('muted', s), upd = trayGrid('update', s).flat();
+    // the mark: the white and red pixels, all in the bottom-right corner; outside its box the silhouette is the icon's
+    const mark = muted.flatMap((r, y) => r.map((c, x) => (c === '#ffffff' || c === '#e43b44' ? [x, y] : null))).filter(Boolean);
+    assert.ok(mark.length && mark.every(([x, y]) => x >= s * 0.4 && y >= s / 2), `muted @${s}: a corner mark`);
+    assert.ok(muted.flat().includes('#e43b44') && muted.flat().includes('#ffffff'), `muted @${s}: speaker and x`);
+    const x0 = Math.min(...mark.map((p) => p[0])) - 1, y0 = Math.min(...mark.map((p) => p[1])) - 1;
+    muted.forEach((r, y) => r.forEach((c, x) => { if (x < x0 || y < y0) assert.equal(!!c, !!normal[y][x], `muted @${s}: ${x},${y}`); }));
+    assert.ok(!muted.flat().some((c) => ['#feae34', '#f77622', '#63c74d', '#fee761'].includes(c)), `muted @${s} keeps no warm color`);
+    assert.ok(upd.includes('#0099db') && !normal.flat().includes('#0099db'));
   }
 });
