@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pen, stock, hop } from '../../src/shared/village/pens.js';
+import { pen, stock, hop, room, fit, NEED } from '../../src/shared/village/pens.js';
 import { fences, animals, footprints } from '../../src/shared/village/invariants.js';
 import { hit, rngFor } from '../../src/shared/village/geom.js';
 import { measure } from './measure.js';
@@ -59,4 +59,22 @@ test('hop: 1000 hops stay inside the inner rect, 4-10 px each, never onto a rail
     }
     if (p.inner.w >= 28 && p.inner.h >= 18) assert.ok(moved > 300, `${JSON.stringify(o)}: ${moved} of 1000 hops moved`);
   });
+});
+
+// Task 60b (lint F7): 300 px² per cow, pig or sheep, 120 per chicken or duck, in the room between the rails
+test('room and fit: a 3x3 pen holds a cow and a chicken; a 3x2 one turns its big animals into chickens', () => {
+  const R = (cols, rows) => room({ x: 0, y: 0, w: 16 * cols, h: 16 * rows });
+  assert.deepEqual([R(3, 3), R(3, 2), R(4, 3)], [676, 260, 1092]);
+  assert.deepEqual(fit(['cow', 'chicken'], R(3, 3)), ['cow', 'chicken']);
+  assert.deepEqual(fit(['cow', 'chicken'], R(3, 2)), ['chicken', 'chicken']);
+  assert.deepEqual(fit(['sheep', 'sheep', 'sheep'], R(3, 3)), ['sheep', 'sheep']);   // the third finds no room at all: 600 + 120 > 676
+  assert.deepEqual(fit(['duck'], 100), []);
+});
+
+test('stock never puts more animals in a pen than its room holds', () => {
+  for (const rows of [2, 3]) for (const cols of [3, 4]) for (let seed = 1; seed <= 40; seed++) {
+    const pn = pen({ id: 'p', x: 0, y: 0, cols, rows, gate: { side: 'top', col: 1 } }, measure);
+    const need = stock(pn, undefined, seed, measure).reduce((s, a) => s + NEED[a.name.split('.')[1]], 0);
+    assert.ok(need <= room(pn.rect), `${cols}x${rows} seed ${seed}: ${need} > ${room(pn.rect)}`);
+  }
 });

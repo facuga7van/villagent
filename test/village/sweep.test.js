@@ -8,7 +8,9 @@ import { minWidth } from '../../src/shared/village/generate.js';
 import { rngFor } from '../../src/shared/village/geom.js';
 import { BUILDINGS, PALETTE } from '../../src/shared/palette.js';
 import { hash } from '../../src/shared/villagers.js';
-import { village, checkAll } from './village.js';
+import { village, checkAll, catalog } from './village.js';
+import { lint } from '../../src/shared/village/lint.js';
+import { M, measure } from './measure.js';
 
 const FULL = process.env.npm_lifecycle_event === 'test:village' || process.env.VILLAGE_SWEEP === 'full';
 const SEEDS = FULL ? +(process.env.VILLAGE_SWEEP_SEEDS ?? 20) : 0;
@@ -28,7 +30,10 @@ function cases() {
   return out;
 }
 
-test(`sweep: check() is clean ${FULL ? `at every size, seeds 1-${SEEDS}` : 'on a sample of sizes'}`, () => {
+// the realism lint (Tasks 60b-c) runs wherever check() does, with the same one-line repro
+const lintAll = (L) => lint(L, measure, { stamps: catalog, manifest: M }).map((x) => `${x.id} ${x.msg}`);
+
+test(`sweep: check() and lint() are clean ${FULL ? `at every size, seeds 1-${SEEDS}` : 'on a sample of sizes'}`, () => {
   const all = cases(), stride = FULL ? 1 : Math.ceil(all.length / 45);
   let done = 0, skipped = 0;
   const bad = [];
@@ -37,7 +42,7 @@ test(`sweep: check() is clean ${FULL ? `at every size, seeds 1-${SEEDS}` : 'on a
     for (const seed of seeds) {
       const gs = groupsOf(n, seed), cs = countsOf(gs, seed);
       if (w < minWidth(gs, cs)) { skipped++; continue; }
-      const L = village(gs, cs, w, h, seed), v = [...checkAll(L).map((x) => x.msg), ...farSleepers(L)];
+      const L = village(gs, cs, w, h, seed), v = [...checkAll(L).map((x) => x.msg), ...farSleepers(L), ...lintAll(L)];
       done++;
       if (v.length || L.dropped.length) bad.push(`village(groupsOf(${n}, ${seed}), countsOf(.., ${seed}), ${w}, ${h}, ${seed}): ${[...v, ...L.dropped.map((d) => `dropped ${d}`)].join(' | ')}`);
     }

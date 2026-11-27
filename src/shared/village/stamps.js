@@ -15,7 +15,7 @@
 // A mill is `bld.mill.{roof}` + a `mill.blades` part on it at the foot + 3 (hub 10 px under the roof top), and the stamp
 // declares `needs: { clear: 96 }`; without that room it is fallback(stamp): a hut-door, no blades.
 import { hit, grow, boxAt, place, FEET } from './geom.js';
-import { pen } from './pens.js';
+import { pen, fit, room } from './pens.js';
 import { silhouette } from './island.js';
 import { check } from './invariants.js';
 import { PALETTE } from '../palette.js';
@@ -61,10 +61,11 @@ function building(b, i, measure, color) {
   } });
 }
 
-// a stamp's pen (pens.js) with the animals it lists along the inner diagonal (World.enclosure in scene3.py), none on another
+// a stamp's pen (pens.js) with the animals it lists along the inner diagonal (World.enclosure in scene3.py), none on another;
+// as many as its room holds (fit: a 2-row pen keeps chickens)
 function stampPen(p, i, measure) {
-  const { objects, ...q } = pen({ ...p, id: `pen${i}` }, measure), { inner } = q, n = p.animals.length;
-  p.animals.forEach((a, k) => {
+  const { objects, ...q } = pen({ ...p, id: `pen${i}` }, measure), { inner } = q, animals = fit(p.animals, room(q.rect)), n = animals.length;
+  animals.forEach((a, k) => {
     const t = n === 1 ? 0.5 : 0.25 + (0.5 * k) / (n - 1);
     const o = place(`animal.${a}`, inner.x + Math.round(inner.w * t), inner.y + Math.round(inner.h * (1 - t)), measure, { pen: q.id });
     if (!objects.some((r) => r.kind === 'animal' && hit(r.footprint, o.footprint))) objects.push(o);
@@ -112,6 +113,12 @@ function violations(e, sil, measure) {
   const roads = layoutOf(e, sil).paths;
   for (const p of e.sleep) if (roads.some((r) => hit(boxAt(FEET, p.x, p.y), r))) out.push({ rule: 'spots', msg: `sleeper (${p.x},${p.y}) on a path` });
   return out;
+}
+
+// the layout of a stamp alone on its box island, as check() and lint() read it (the soil decals included)
+export function stampLayout(stamp, measure, color, profile) {
+  const e = expand(stamp, measure, color, profile);
+  return { ...layoutOf(e, e.island), decals: e.decals };
 }
 
 // the stamp without what it needs: the mill turns into a hut-door, its blades go

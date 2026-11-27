@@ -118,7 +118,7 @@
   "street 4,102 352x16  ",
   "g1.p0 44,88 16x14 door g1.b0",
   "g1.p1 76,90 16x12 door g1.b1",
-  "g1.p2 76,118 16x42 gate g1.pen0",
+  "g1.p2 54,118 16x42 gate g1.pen0",
   "g2.p0 134,14 16x88 edge ",
   "g2.p1 134,118 16x76 path ",
   "g2.p2 150,178 26x16 door g2.b0",
@@ -163,7 +163,6 @@
    "96,186 right",
    "30,78 left",
    "14,166 right",
-   "62,150 left",
    "32,192 left"
   ],
   "g2": [
@@ -186,9 +185,9 @@
   "part.chimney1 116,90 g1",
   "fence.tl 46,166 g1",
   "fence.bl 46,198 g1",
-  "fence.run 62,166 g1",
+  "fence.gate 62,166 g1",
   "fence.run 62,198 g1",
-  "fence.gate 78,166 g1",
+  "fence.tr 78,166 g1",
   "fence.br 78,198 g1",
   "fence.side 46,182 g1",
   "fence.side 78,182 g1",
@@ -248,6 +247,7 @@
   "tree.fir 207,47 g3",
   "flat.grass1 31,177 g1",
   "flat.grass2 119,127 g1",
+  "flat.blue2 88,163 g1",
   "flat.tuft2 114,182 g1",
   "flat.grass1 348,58 g4",
   "flat.clover1 293,143 g4"

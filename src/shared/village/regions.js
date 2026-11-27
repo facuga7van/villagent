@@ -1,7 +1,7 @@
 // Walk regions and workspots (spec §5.5). A group's region is its lot's column of the island, 6 px in from the edge,
 // minus footprints (grown by 2), whole building sprites and pens, as a union of rectangles. A villager walks a straight
 // segment only when it stays inside (sampled every 4 px): no pathfinder. Pure.
-import { hit, grow, boxAt, rngFor, shuffled, BODY, BUBBLE, BENCH } from './geom.js';
+import { hit, grow, boxAt, rngFor, shuffled, BODY, BUBBLE, BENCH, FEET } from './geom.js';
 import { inside } from './island.js';
 
 // a standing villager stays whole on the island: BODY (geom.js) is [x - 8, x + 9) x [y - 21, y + 13), so its feet keep
@@ -64,7 +64,7 @@ export function segmentInside(rects, a, b) {
 }
 
 // spots(lot, placed, region, labels, count, seed, world) -> count + 1 workspots [{ x, y, side, kind }].
-// placed = { group, x, y, e, a }: the stamp (e lot-local, a absolute) at its core; world = { sil, objects, paths, sleep,
+// placed = { group, x, y, e, a }: the stamp (e lot-local, a absolute) at its core; world = { sil, objects, paths, pens?, sleep,
 // spots: the other groups' spots so far }. The stamp's own spots come first, then seeded ones inside the stamp's box (so they
 // don't move when the island grows) farthest-first on y. Each stands in the region (so its feet are 2 px off every
 // footprint, the rule the stamps are validated with), keeps its body off aprons and doors,
@@ -80,6 +80,7 @@ export function spots(lot, placed, region, labels, count, seed, world) {
   const doors = B.map((b) => (b.door.side === 'front' ? [b.y, b.door.rect] : [-Infinity, b.door.apron]));   // what a villager standing lower would hide
   const boxes = (s) => s.box ?? (s.box = { body: boxAt(BODY, s.x, s.y), bubble: boxAt(BUBBLE, s.x, s.y), bench: boxAt(BENCH[s.side], s.x, s.y) });
   const sleepers = world.sleep.map((t) => boxAt(BODY, t.x, t.y)).filter(near);
+  const gateways = (world.pens ?? []).map((q) => q.front).filter(near);   // the cell outside a gate stays clear (lint F5)
   const any = (rs, r) => rs.some((q) => hit(q, r));
   // the region over the span as a bitmap: contains() for every candidate would scan all its rects
   const gy0 = y0, gw = bw, gh = e.back + 16 + e.front, inReg = new Uint8Array(gw * gh);
@@ -89,7 +90,7 @@ export function spots(lot, placed, region, labels, count, seed, world) {
     if (!inRegion(s)) return false;
     const { body, bubble, bench } = boxes(s);
     for (const [y, r] of doors) if (s.y > y && (hit(r, body) || hit(r, bubble))) return false;
-    return !any(F, bench) && !any(aprons, body) && !any(aprons, bench) && !any(roads, bench) && !any(marks, bubble) && !any(marks, body) && !any(sleepers, bubble)
+    return !any(F, bench) && !any(gateways, boxAt(FEET, s.x, s.y)) && !any(aprons, body) && !any(aprons, bench) && !any(roads, bench) && !any(marks, bubble) && !any(marks, body) && !any(sleepers, bubble)
       && inside(world.sil, body) && inside(world.sil, bubble) && inside(world.sil, bench);
   };
   const apart = (s, t) => { const p = boxes(s), q = boxes(t); return !hit(p.body, q.body) && !hit(p.bubble, q.body) && !hit(q.bubble, p.body) && !hit(p.bench, q.body) && !hit(q.bench, p.body) && !hit(p.bench, q.bench); };

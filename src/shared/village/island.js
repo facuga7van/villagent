@@ -91,11 +91,18 @@ function grass(sil, x, y) {
   return t === 't' || (t === 'tl' ? u >= TL[v] : u <= CELL - 1 - TL[v]);
 }
 
-// a rect on the grass: its 4 corners (moved in by inset) and its center, diagonal cut corners included (World.on)
+// a rect on the grass (moved in by inset), diagonal cut corners included (World.on). Every 16 px column it spans is checked
+// at its top and bottom rows, at both of its x ends inside the rect (a column's grass is one run, cut only by its top
+// tile's diagonal): a notch or a dip under any column fails it, not only under a corner or the center (spec §11 H7)
 export function inside(sil, r, inset = 0) {
   const x0 = Math.floor(r.x), y0 = Math.floor(r.y), w = Math.floor(r.w), h = Math.floor(r.h), x1 = x0 + w - 1, y1 = y0 + h - 1;
-  return [[x0 + inset, y0 + inset], [x1 - inset, y0 + inset], [x0 + inset, y1 - inset], [x1 - inset, y1 - inset], [x0 + (w >> 1), y0 + (h >> 1)]]
-    .every(([x, y]) => grass(sil, x, y));
+  if (!grass(sil, x0 + (w >> 1), y0 + (h >> 1))) return false;
+  const a = x0 + inset, b = x1 - inset, top = y0 + inset, bot = y1 - inset;
+  for (let c = col(sil, a); c <= col(sil, b); c++) {
+    const l = Math.max(a, sil.x0 + CELL * c), rr = Math.min(b, sil.x0 + CELL * c + CELL - 1);
+    if (![[l, top], [rr, top], [l, bot], [rr, bot]].every(([x, y]) => grass(sil, x, y))) return false;
+  }
+  return true;
 }
 
 // raise the profile wherever a keep rect would stick out: its columns and their neighbors (so no diagonal cuts it)

@@ -22,19 +22,38 @@ export function pen(p, measure) {
     gate, front: { ...gate, y: gy + (g.side === 'top' ? -16 : 16) }, objects };
 }
 
+// what an animal needs to turn around (organic town spec §11 F7), and a pen's room: the ground between its rails'
+// footprints (the runs' 6 px at the top and bottom, the sides' 6 px, 5 px in): 26x26 for a 3x3 pen, 26x10 for a 3x2
+export const NEED = { cow: 300, pig: 300, sheep: 300, chicken: 120, duck: 120 };
+export const interior = (rect) => ({ x: rect.x + 11, y: rect.y + 14, w: rect.w - 22, h: rect.h - 22 });
+export const room = (rect) => { const r = interior(rect); return Math.max(0, r.w) * Math.max(0, r.h); };
+// the animals a pen holds, in order: a big one that doesn't fit becomes a chicken; one that still doesn't is left out
+export function fit(animals, space) {
+  const out = [];
+  let used = 0;
+  for (const a of animals) {
+    const k = used + NEED[a] <= space ? a : used + NEED.chicken <= space ? 'chicken' : null;
+    if (k) { out.push(k); used += NEED[k]; }
+  }
+  return out;
+}
+
 // a foot is free when its footprint keeps off the rails and off the other animals
 const free = (pn, o, others) => !pn.objects.some((f) => hit(f.footprint, o.footprint)) && !others.some((r) => hit(r, o.footprint));
 
 // stock(pen, animals?, seed, measure) -> animal objects at seeded feet inside inner: the ones listed, else one per 600 px²
-// of inner (1-4) of a seeded kind. One that finds no free foot in 24 draws is left out
+// of inner (1-4) of a seeded kind, never more than its room holds (fit). One that finds no free foot in 24 draws is left out
 export function stock(pn, animals, seed, measure) {
   const n = animals?.length ?? Math.max(1, Math.min(4, Math.round((pn.inner.w * pn.inner.h) / 600)));
-  const out = [];
+  const out = [], space = room(pn.rect);
+  let used = 0;
   for (let k = 0; k < n; k++) {
-    const r = rngFor(seed, pn.id, 'stock', k), kind = animals?.[k] ?? ANIMALS[Math.floor(r() * ANIMALS.length)];
+    const r = rngFor(seed, pn.id, 'stock', k), drawn = animals?.[k] ?? ANIMALS[Math.floor(r() * ANIMALS.length)];
+    const [kind] = fit([drawn], space - used);
+    if (!kind) break;
     for (let t = 0; t < 24; t++) {
       const o = place(`animal.${kind}`, pn.inner.x + Math.floor(r() * pn.inner.w), pn.inner.y + Math.floor(r() * pn.inner.h), measure, { pen: pn.id });
-      if (free(pn, o, out.map((a) => a.footprint))) { out.push(o); break; }
+      if (free(pn, o, out.map((a) => a.footprint))) { out.push(o); used += NEED[kind]; break; }
     }
   }
   return out;

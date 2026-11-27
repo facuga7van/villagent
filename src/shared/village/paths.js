@@ -61,13 +61,15 @@ export function branches(placed, sil, seed, ways = exits(placed, sil, seed)) {
   const A = placed.map((p) => at(p.e, p.x, p.y, p.group));
   const F = A.flatMap((a) => a.objects).filter((o) => o.footprint && o.kind !== 'fence'), pens = A.flatMap((a) => a.pens);
   let paths = A.flatMap((a) => a.paths.map((q) => (q.end.kind === 'edge' ? toEdge(q, sil, ys) : q)));
-  // crossroads: a gate's branch within 8 px of a back door's branch takes its x, when it still meets the gate
+  // crossroads: a gate's branch within 8 px of a back door's branch takes its x, when it still meets the gate and cuts no
+  // fence post beside it (lint F6)
   const up = paths.filter((p) => p.end.kind === 'door' && p.far === 'top');
+  const posts = A.flatMap((a) => a.objects).filter((o) => o.kind === 'fence' && o.name !== 'fence.gate');
   paths = paths.map((p) => {
     const d = p.end.kind === 'gate' && p.far === 'bottom' && up.find((q) => q.x !== p.x && Math.abs(q.x - p.x) < 8);
     if (!d) return p;
     const pen = pens.find((e) => e.id === p.end.ref), q = { ...p, x: d.x };
-    return pen && touch(q, pen.gate) && hit(q, pen.front) && !F.some((o) => hit(o.footprint, q)) ? q : p;
+    return pen && touch(q, pen.gate) && hit(q, pen.front) && !F.some((o) => hit(o.footprint, q)) && !posts.some((o) => hit(o.footprint, q)) ? q : p;
   });
   ways.forEach((x, k) => paths.push(toEdge({ id: `exit${k}`, x: x.x, y: ys, w: 16, h: 16, far: x.far, end: { kind: 'edge' } }, sil, ys)));
 

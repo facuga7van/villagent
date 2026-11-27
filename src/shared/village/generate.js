@@ -118,7 +118,7 @@ function build(groups, counts, W, H, seed, measure, catalog, profile, full) {
   const stampPaths = [...M.flatMap((a) => a.paths), { id: 'street', x: x0, y: ys, w: 16 * cols, h: 16 }];
   const need = Array(cols).fill(1);
   for (const r of [...stampObjects.map(sprite), ...M.flatMap((a) => a.spots.map((t) => boxAt(BUBBLE, t.x, t.y)))]) if (r.y < cTop + 16) for (let c = Math.floor((r.x - x0) / 16) - 1; c <= Math.floor((r.x + r.w - 1 - x0) / 16) + 1; c++) if (c >= 0 && c < cols) need[c] = 0;
-  const under = { ...box, top: deep ? need : Array(cols).fill(0) }, world = { objects: stampObjects, paths: stampPaths, sleep, spots: [] };
+  const under = { ...box, top: deep ? need : Array(cols).fill(0) }, world = { objects: stampObjects, paths: stampPaths, pens: stampPens, sleep, spots: [] };
   const chosen = placed.map((p, i) => {
     const pick = (isl) => spots(lotOf(i), { ...p, a: M[i] }, region(lotOf(i), isl, stampObjects, stampPens, measure, soil(M.flatMap((a) => a.decals))), labels, counts[p.group] ?? 0, seed, { ...world, sil: isl });
     let S = pick(under);

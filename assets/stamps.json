@@ -10,9 +10,9 @@
       "paths": [
         { "x": 40, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } },
         { "x": 72, "y": -12, "w": 16, "h": 12, "end": { "kind": "door", "ref": 1 } },
-        { "x": 66, "y": 16, "w": 16, "h": 42, "end": { "kind": "gate", "ref": 0 } }
+        { "x": 50, "y": 16, "w": 16, "h": 42, "end": { "kind": "gate", "ref": 0 } }
       ],
-      "pens": [{ "x": 34, "y": 50, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 2 }, "animals": ["cow", "chicken"] }],
+      "pens": [{ "x": 34, "y": 50, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 1 }, "animals": ["cow", "chicken"] }],
       "crops": [{ "x": 8, "y": 28, "w": 24, "kinds": ["wheat", "pumpkin", "kale"] }],
       "spots": [
         { "x": 118, "y": 36, "side": "left", "kind": "yard" },
@@ -94,9 +94,9 @@
       ],
       "paths": [
         { "x": 48, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } },
-        { "x": 60, "y": 16, "w": 16, "h": 40, "end": { "kind": "gate", "ref": 0 } }
+        { "x": 76, "y": 16, "w": 16, "h": 40, "end": { "kind": "gate", "ref": 0 } }
       ],
-      "pens": [{ "x": 60, "y": 48, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 0 }, "animals": ["sheep", "sheep"] }],
+      "pens": [{ "x": 60, "y": 48, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 1 }, "animals": ["sheep", "sheep"] }],
       "parts": [
         { "name": "tree.pine", "x": 12, "y": -24 },
         { "name": "prop.bushRed", "x": 44, "y": 66 },
@@ -175,9 +175,9 @@
       ],
       "paths": [
         { "x": 28, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } },
-        { "x": 28, "y": 16, "w": 16, "h": 36, "end": { "kind": "gate", "ref": 0 } }
+        { "x": 44, "y": 16, "w": 16, "h": 36, "end": { "kind": "gate", "ref": 0 } }
       ],
-      "pens": [{ "x": 28, "y": 44, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 0 }, "animals": ["sheep", "sheep"] }],
+      "pens": [{ "x": 28, "y": 44, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 1 }, "animals": ["sheep", "sheep"] }],
       "parts": [
         { "name": "prop.crates1", "x": 60, "y": -18 },
         { "name": "prop.crates2", "x": 76, "y": -20 },
@@ -374,7 +374,7 @@
         { "x": 28, "y": 16, "w": 16, "h": 76, "end": { "kind": "path" } },
         { "x": 44, "y": 76, "w": 24, "h": 16, "far": "right", "end": { "kind": "door", "ref": 0 } }
       ],
-      "pens": [{ "x": 48, "y": -50, "cols": 3, "rows": 3, "gate": { "side": "bottom", "col": 0 }, "animals": ["chicken", "chicken"] }],
+      "pens": [{ "x": 48, "y": -50, "cols": 3, "rows": 3, "gate": { "side": "bottom", "col": 1 }, "animals": ["chicken", "chicken"] }],
       "crops": [{ "x": 10, "y": -46, "w": 30, "kinds": ["wheat", "wheat", "wheat"] }],
       "spots": [
         { "x": 14, "y": 52, "side": "right", "kind": "road" },

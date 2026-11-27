@@ -4,6 +4,6 @@
 import fs from 'node:fs';
 import { sizer } from '../../src/shared/village/sizes.js';
 
-const M = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8'));
+export const M = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8'));
 
 export const measure = { size: sizer(M), text: (s) => 6 * s.length + 17, roof: (color) => M.roofs[color]?.roof };

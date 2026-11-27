@@ -76,11 +76,15 @@ test('exits: one per ~250 px of width, the stamps own ways out counted', () => {
   assert.equal(exits([{ ...placed[0], e: e(100, true) }, ...placed.slice(1)], sil, 1).length, 1);
 });
 
-test('crossroads: a gate branch within 8 px of a back door branch is aligned with it', () => {
-  const s = catalog.find((x) => x.id === 'granja.casona');   // main door branch at x 72, the corral's gate branch at 66
-  const { L } = alone(s);
-  const door = L.paths.find((p) => p.end?.kind === 'door' && p.end.ref === 's.b1'), gate = L.paths.find((p) => p.end?.kind === 'gate');
-  assert.equal(gate.x, door.x);
+// granja.casona with its corral moved: the gate (column 1) 6 px beside the hut's door branch (x 40)
+test('crossroads: a gate branch within 8 px of a back door branch is aligned with it, unless that cuts a fence post', () => {
+  const base = catalog.find((x) => x.id === 'granja.casona');
+  const variant = (gateX, cols) => ({ ...base, pens: [{ ...base.pens[0], x: gateX - 16, cols }], paths: base.paths.map((p) => (p.end.kind === 'gate' ? { ...p, x: gateX } : p)) });
+  const branch = (s) => { const { L } = alone(s); return [L.paths.find((p) => p.end?.ref === 's.b0').x, L.paths.find((p) => p.end?.kind === 'gate').x]; };
+  const [door, gate] = branch(variant(34, 4));    // moved 6 px right: the run beside the gate sits lower than the branch's end
+  assert.equal(gate, door);
+  const [door2, gate2] = branch(variant(46, 3));  // moved 6 px left: it would cut the corner post
+  assert.equal(gate2, door2 + 6);
 });
 
 test('a branch on a footprint is dropped with what it serves', () => {

@@ -54,6 +54,15 @@ test('forced dips, hills and notches', () => {
   assert.equal(s.bottom[20], 1);
 });
 
+// Task 60b (rule H7): every column a rect spans is checked, not only its corners and its center
+test('inside: a notch under a column that is neither an end nor the middle', () => {
+  const s = { x0: 0, yb: 160, cols: 8, rows: 10, top: Array(8).fill(0), bottom: [0, 0, 0, 0, 0, 0, 0, 0], cliffRows: 2 };
+  const r = { x: 8, y: 100, w: 80, h: 40 };   // columns 0-5, center in column 3
+  assert.equal(inside(s, r), true);
+  for (const c of [1, 2, 4]) assert.equal(inside({ ...s, bottom: s.bottom.map((b, i) => (i === c ? 2 : b)) }, r), false, `bottom notch in column ${c}`);
+  for (const c of [1, 4]) assert.equal(inside({ ...s, top: s.top.map((t, i) => (i === c ? 7 : t)) }, r), false, `top dip in column ${c}`);
+});
+
 test('inside: false in a diagonal cut corner, true on the full tile next to it', () => {
   const s = { x0: 0, yb: 160, cols: 4, rows: 10, top: [1, 0, 0, 1], bottom: [0, 0, 0, 0], cliffRows: 2 };
   const pt = (x, y) => inside(s, { x, y, w: 1, h: 1 });
