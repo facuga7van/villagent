@@ -1,14 +1,15 @@
 {
  "need": {
-  "w": 304,
+  "w": 320,
   "h": 272
  },
  "island": {
   "x0": -192,
   "yb": 128,
-  "cols": 19,
+  "cols": 20,
   "rows": 15,
   "top": [
+   0,
    0,
    0,
    0,
@@ -48,7 +49,8 @@
    2,
    2,
    2,
-   3
+   3,
+   4
   ],
   "cliffRows": 2
  },
@@ -69,7 +71,7 @@
    "group": "g1",
    "site": 1,
    "buildings": [
-    "1.0 bld.flat-2x2.blue 56,-24 front"
+    "1.0 bld.flat-3x2.blue 64,-24 front"
    ],
    "pens": [
     "close.1 32,18 48x48"
@@ -92,7 +94,7 @@
  ],
  "labels": [
   "g0 -96,-87 65x13",
-  "g1 27,-87 59x13"
+  "g1 35,-87 59x13"
  ],
  "spots": {
   "g0": [
@@ -101,7 +103,7 @@
    "-148,-21 left"
   ],
   "g1": [
-   "72,-21 right"
+   "88,-21 right"
   ]
  },
  "objects": [
@@ -119,7 +121,8 @@
   "fence.side -140,48 g0",
   "fence.side -108,48 g0",
   "animal.cow -119,44 g0",
-  "bld.flat-2x2.blue 56,-24 g1",
+  "bld.flat-3x2.blue 64,-24 g1",
+  "part.chimney1 80,-24 g1",
   "fence.tl 40,32 g1",
   "fence.bl 40,64 g1",
   "fence.gate 56,32 g1",
@@ -141,6 +144,9 @@
   "tree.pine 13,82",
   "tree.pine 90,30",
   "tree.pineL 91,87",
+  "tree.oak 110,30",
+  "tree.oak 111,46",
+  "tree.pineL 109,63",
   "flat.redL -153,-104",
   "flat.tuft3 -123,-88",
   "flat.redL -58,122",
@@ -170,6 +176,8 @@
   "flat.grass2 85,55",
   "flat.redL 91,76",
   "flat.sprout 101,10",
-  "flat.sprout 103,76"
+  "flat.sprout 103,76",
+  "flat.sprout 119,-53",
+  "flat.red2 123,27"
  ]
 }

@@ -1,12 +1,12 @@
 {
  "need": {
-  "w": 413,
+  "w": 421,
   "h": 432
  },
  "island": {
   "x0": -288,
   "yb": 208,
-  "cols": 25,
+  "cols": 26,
   "rows": 25,
   "top": [
    5,
@@ -31,9 +31,10 @@
    0,
    0,
    0,
+   0,
+   0,
    1,
-   2,
-   3
+   2
   ],
   "bottom": [
    8,
@@ -49,6 +50,7 @@
    2,
    1,
    1,
+   0,
    0,
    0,
    0,
@@ -83,7 +85,7 @@
    "group": "g1",
    "site": 1,
    "buildings": [
-    "1.0 bld.flat-2x2.blue 56,-24 front"
+    "1.0 bld.flat-3x2.blue 64,-24 front"
    ],
    "pens": [
     "close.1 32,18 48x48"
@@ -93,7 +95,7 @@
    "group": "g2",
    "site": 2,
    "buildings": [
-    "2.0 bld.flat-2x2.green 20,171 front",
+    "2.0 bld.flat-3x2.green 28,171 front",
     "2.1 bld.flat-2x2.green -52,163 front"
    ],
    "pens": []
@@ -102,7 +104,7 @@
    "group": "g3",
    "site": 3,
    "buildings": [
-    "3.0 bld.hut-door.orange 12,-106 front"
+    "3.0 bld.flat-3x2.orange 28,-106 front"
    ],
    "pens": [
     "close.3 -76,-154 48x48"
@@ -133,9 +135,9 @@
  ],
  "labels": [
   "g0 -96,-87 65x13",
-  "g1 27,-87 59x13",
-  "g2 -3,108 47x13",
-  "g3 -20,-169 65x13"
+  "g1 35,-87 59x13",
+  "g2 5,108 47x13",
+  "g3 -4,-169 65x13"
  ],
  "spots": {
   "g0": [
@@ -146,14 +148,14 @@
    "-241,-25 left"
   ],
   "g1": [
-   "72,-21 right"
+   "88,-21 right"
   ],
   "g2": [
-   "36,174 right",
+   "52,174 right",
    "-68,166 left"
   ],
   "g3": [
-   "29,-103 right"
+   "52,-103 right"
   ]
  },
  "objects": [
@@ -173,7 +175,8 @@
   "fence.side -250,48 g0",
   "fence.side -218,48 g0",
   "animal.cow -229,44 g0",
-  "bld.flat-2x2.blue 56,-24 g1",
+  "bld.flat-3x2.blue 64,-24 g1",
+  "part.chimney1 80,-24 g1",
   "fence.tl 40,32 g1",
   "fence.bl 40,64 g1",
   "fence.gate 56,32 g1",
@@ -183,11 +186,13 @@
   "fence.side 40,48 g1",
   "fence.side 72,48 g1",
   "animal.sheep 57,49 g1",
-  "bld.flat-2x2.green 20,171 g2",
+  "bld.flat-3x2.green 28,171 g2",
+  "part.chimney1 44,171 g2",
   "bld.flat-2x2.green -52,163 g2",
   "prop.forge -65,203 g2",
   "prop.log -48,203 g2",
-  "bld.hut-door.orange 12,-106 g3",
+  "bld.flat-3x2.orange 28,-106 g3",
+  "part.chimney1 44,-106 g3",
   "fence.tl -68,-140 g3",
   "fence.bl -68,-108 g3",
   "fence.run -52,-140 g3",
@@ -220,21 +225,24 @@
   "tree.pineL 12,-41",
   "tree.pine 13,82",
   "tree.fir 12,101",
-  "prop.stump 67,-147",
-  "prop.bushS 68,-132",
-  "tree.pineL 70,-95",
-  "tree.pine 70,138",
-  "tree.pine 73,157",
-  "tree.pineL 70,194",
   "tree.pineL 88,-131",
-  "tree.oak 90,-112",
-  "tree.oak 89,-97",
   "tree.pine 90,30",
   "tree.pineL 91,87",
   "tree.pineL 93,141",
   "tree.pine 87,153",
   "tree.pine 88,176",
+  "tree.oak 107,-152",
+  "tree.fir 107,-130",
+  "prop.bushS 113,-117",
   "tree.pineL 107,-93",
+  "tree.oak 110,30",
+  "tree.oak 111,46",
+  "tree.pineL 109,63",
+  "prop.bushS 109,83",
+  "tree.pine 112,104",
+  "tree.pine 112,117",
+  "tree.oak 112,137",
+  "tree.oak 111,158",
   "flat.grass1 -283,-21",
   "flat.clover2 -281,-9",
   "flat.red2 -278,10",
@@ -265,24 +273,24 @@
   "flat.tuft4 37,-179",
   "flat.redL 40,93",
   "flat.daisy 41,202",
-  "flat.tuft3 69,-147",
-  "flat.tuft2 69,-136",
-  "flat.blue2 74,-117",
-  "flat.tuft2 71,-100",
   "flat.white2 69,72",
   "flat.tuft3 71,89",
-  "flat.sprout 75,141",
-  "flat.sprout 72,171",
   "flat.blue2 90,-106",
   "flat.clover2 90,38",
   "flat.grass2 85,55",
   "flat.redL 91,76",
   "flat.grass2 85,119",
   "flat.daisy 88,186",
+  "flat.daisyL 86,202",
   "flat.daisyL 102,-120",
   "flat.redL 105,-105",
   "flat.sprout 101,10",
   "flat.sprout 103,76",
-  "flat.grass1 102,137"
+  "flat.grass1 102,137",
+  "flat.sprout 106,189",
+  "flat.sprout 119,-53",
+  "flat.red2 123,27",
+  "flat.redL 123,109",
+  "flat.sprout 117,137"
  ]
 }

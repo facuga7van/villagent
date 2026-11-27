@@ -123,7 +123,13 @@ test('k = 0 is the group\'s hall, of its type; the rest are huts or 2x2 houses',
     for (const k of all(K).slice(1)) assert.match(P(seed, site, k).building.name, /^bld\.(hut|hut-door|flat-2x2)\./);
   }
   assert.match(plot(1, 0, 0, catalog, measure, 'granja').building.name, /^bld\.flat-3x2\./);
-  assert.match(plot(1, 0, 0, catalog, measure, 'correo').building.name, /^bld\.hut-door\./);
+  // Task 69: a hall is bigger than any house: a hut or 2x2 lead building grows to 3x2; a tower keeps its 3 rows where a
+  // vertical street allows them, on the east-west street it is a 3x2 too
+  assert.match(plot(1, 0, 0, catalog, measure, 'correo').building.name, /^bld\.flat-3x2\./);
+  assert.match(plot(1, 0, 0, catalog, measure, 'forja').building.name, /^bld\.flat-3x2\./);
+  const v = sites(1).find((s) => s.axis === 'v').site, h = sites(1).find((s) => s.axis === 'h').site;
+  assert.match(plot(1, v, 0, catalog, measure, 'torre').building.name, /^bld\.flat-1x3\./);
+  assert.match(plot(1, h, 0, catalog, measure, 'torre').building.name, /^bld\.flat-3x2\./);
 });
 
 test('a closing is the type\'s pen with its gate on the street, or a yard; it moves out as the neighborhood grows', () => {

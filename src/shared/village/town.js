@@ -85,6 +85,9 @@ function hallOf(catalog, type) {
   return m[1] ? `flat-${Math.min(3, +m[1])}x${m[2]}` : 'hut';   // ponytail: a mill hall is a hut until the town has room for blades
 }
 const roofs = (kind, s) => (s.axis === 'h' ? kind.replace(/x3$/, 'x2') : kind);   // the east-west band is one house tall
+// the hall reads as the group's building (Task 69): bigger than any of its houses (a hut 32x56, a 2x2 48x56), so at least
+// 3 columns, or 3 roof rows where its street allows them (a tower on a vertical street). A smaller lead building grows to 3x2
+const hall = (kind, s) => { const k = roofs(kind, s), m = /^flat-(\d)x(\d)$/.exec(k); return m && (+m[1] >= 3 || +m[2] === 3) ? k : 'flat-3x2'; };
 
 // ---- a house in its own frame: left edge x 0, foot y 0, the door at the left end (toward its street or the plaza)
 function house(kind, back, hall, measure) {
@@ -140,7 +143,7 @@ function lane(seed, s, parity, upto, catalog, measure, type) {
   for (let j = 0; j <= upto; j++) {
     const k = 2 * j + parity;
     if (j && j % every === 0) cur += STREET;   // a break: a cell of grass every 3-4 houses (spec §3)
-    const kind = k === 0 ? roofs(hallOf(catalog, type), s) : H(seed, s.site, k, 'kind') % 2 ? 'flat-2x2' : 'hut';
+    const kind = k === 0 ? hall(hallOf(catalog, type), s) :H(seed, s.site, k, 'kind') % 2 ? 'flat-2x2' : 'hut';
     let p = shape(seed, s, k, kind, measure);
     if (s.axis === 'h') {
       const before = (q) => cur + q.reserve.w <= s.cross;
