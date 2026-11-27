@@ -12,8 +12,9 @@
 // A plot's reserve is its whole box: sprite (+ a label's headroom over the hall), stub or spur, its villager's spot (body,
 // bubble, bench) and sleep spot. The reserves of all 8 x 12 plots never overlap each other, a street or the plaza
 // (test/village/town.test.js): whatever grows later is legal where it lands.
-import { boxAt, BODY, BUBBLE, BENCH } from './geom.js';
-import { chimneyCol } from './sizes.js';
+import { boxAt, place, BODY, BUBBLE, BENCH } from './geom.js';
+import { chimneyCol, wallCol, colX } from './sizes.js';
+import { pen, stock } from './pens.js';
 import { PALETTE } from '../palette.js';
 import { hash } from '../villagers.js';
 
@@ -27,9 +28,15 @@ const U0 = 32;            // the first east-west reserve, from x = 0 (the plaza'
 // a hall: a back view and its villager, 16 px under its foot), so nothing a vertical street grows can meet them
 const DOWN = STAND + BODY.dy + BODY.h;
 const V0 = { N: HALF + FRONT.at(-1) + TALL + LABEL + GAP, S: HALF + FRONT.at(-1) + HOUSE + DOWN + GAP };
+// the east-west band's edges: its plots' reserves are inside (top, bottom), a vertical street's are outside
+export const BAND = { top: -V0.N + GAP / 2, bottom: V0.S - GAP / 2 };
 // a cross street keeps clear of the cardinal street beside it: that street's widest reserve (a 3-column hall: 12 + 64 + 17)
 // plus the cross street's own houses on that side (77 - 8)
 const CLEAR = 166;
+// the border between a cardinal street's strip and a diagonal's quadrant (regions.js territory), from the street's center
+// outward. A hall is always on a street's right: east, the cross street's left houses reach 69 px in from it and the
+// cardinal's (its hall) stop 73 short; west, the cross street's hall reaches 85 in and the cardinal's left houses stop 89 short
+export const border = (seed, side) => cross(seed, side) - (side === 'E' ? 71 : 87);
 // BODY is x - 8 .. x + 9: a reserve takes it 1 px wider, so a mirrored plot's villager is still inside
 const BOTH = { ...BODY, dx: BODY.dx - 1, w: BODY.w + 1 };
 
@@ -185,7 +192,7 @@ export function closing(seed, site, plots, catalog, measure, type) {
   const pens = lead(catalog, type, (q) => q.pens.length > 0);
   if (pens) return { kind: 'pen', id, pen: { id, x: rect.x, y: rect.y, cols: 3, rows: 3, gate: { side: gate, col: 1 }, animals: [...pens.pens[0].animals] }, ...(link && { path: link }), reserve: link ? bbox([rect, link]) : rect };
   // a yard: the type's loose props in a row across the middle, as many as fit
-  const names = [...new Set(catalog.filter((q) => q.type === type).flatMap((q) => q.parts.filter((p) => p.on === undefined && p.name.startsWith('prop.')).map((p) => p.name)))];
+  const names = [...new Set(catalog.filter((q) => q.type === type).flatMap((q) => q.parts.filter((p) => p.on === undefined && /^prop\.(?!well)/.test(p.name)).map((p) => p.name)))];   // the well is the plaza's
   const props = [];
   let x = rect.x + 4;
   for (const name of names.sort((p, q) => H(seed, site, p) - H(seed, site, q))) {
@@ -197,11 +204,42 @@ export function closing(seed, site, plots, catalog, measure, type) {
   return { kind: 'yard', id, props, reserve: rect };
 }
 
-// town(seed, groups: [{ site, type, plots: [k] }], catalog, measure) -> { seed, groups: [{ ...site, type, plots, closing }] }
+// town(seed, groups: [{ id?, site, type, color?, plots: [k] }], catalog, measure) ->
+//   { seed, sites, plaza, band, borders: { E, W }, groups: [{ ...site, id, type, color, plots, closing }] }
+//   (id: the group's, else 's<site>'; color: its roof). The geometry rides along for regions.js (it can't import this file)
 export function town(seed, groups, catalog, measure) {
   const S = sites(seed);
-  return { seed, groups: groups.filter((g) => S[g.site]).map((g) => {
+  return { seed, sites: S, plaza: PLAZA, band: BAND, borders: { E: border(seed, 'E'), W: border(seed, 'W') }, groups: groups.filter((g) => S[g.site]).map((g) => {
     const ks = [...new Set(g.plots)].sort((a, b) => a - b);
-    return { ...S[g.site], type: g.type, plots: ks.map((k) => plot(seed, g.site, k, catalog, measure, g.type)), closing: closing(seed, g.site, ks, catalog, measure, g.type) };
+    return { ...S[g.site], id: g.id ?? `s${g.site}`, type: g.type, color: g.color ?? PALETTE[g.site], plots: ks.map((k) => plot(seed, g.site, k, catalog, measure, g.type)),
+      closing: closing(seed, g.site, ks, catalog, measure, g.type) };
   }) };
+}
+
+// build(town, measure, seed) -> what stands on the plaza and the plots, as check() and lint() read it: { objects, pens, lots }.
+// The plaza's well; a building (its roof and door in the group's color, the hall as `main`), its chimney over chimneyCol's column (spec §8
+// rule 9), each pen with its fences and its animals (as many as its room holds), each yard's props; lots carry the sleepers
+export function build(town, measure, seed) {
+  const objects = [place('prop.well', 0, 8, measure, { id: 'plaza.well' })], pens = [], lots = [];   // in the ring's middle cell
+  for (const g of town.groups) {
+    const roof = measure.roof(g.color);
+    for (const p of g.plots) {
+      const name = p.building.name.replace('{roof}', roof), { wall, hall } = p.building;
+      const b = place(name, p.x, p.y, measure, { id: p.id, group: g.id, ...(wall && { wall }), ...(hall && { main: true }), door: { ...p.door, color: g.color } });
+      objects.push(b);
+      if (p.building.chimney) {
+        const { w } = measure.size(name), n = wall.length, x = colX(p.x, w, n, chimneyCol(wall, wallCol(p.x, w, n, p.door.x)));
+        objects.push(place('part.chimney1', x, p.y, measure, { lift: 14, grp: p.id, z: p.y + 0.5, group: g.id }));
+      }
+    }
+    const c = g.closing;
+    if (c?.kind === 'pen') {
+      const pn = pen(c.pen, measure), { objects: fences, ...q } = pn;
+      objects.push(...fences.map((o) => ({ ...o, group: g.id })), ...stock(pn, c.pen.animals, seed, measure).map((o) => ({ ...o, group: g.id })));
+      pens.push({ ...q, group: g.id });
+    }
+    if (c?.kind === 'yard') objects.push(...c.props.map((q, i) => place(q.name, q.x, q.y, measure, { id: `${c.id}.${i}`, group: g.id })));
+    lots.push({ group: g.id, sleep: g.plots.map((p) => ({ ...p.sleep, of: p.id })) });
+  }
+  return { objects, pens, lots };
 }

@@ -7,11 +7,12 @@
 // roads(town) -> [{ id, x, y, w, h, far, end: null (the root) | { kind: 'door' | 'gate' | 'path', ref? } }]
 // town: town.js town(); a site with no plots has no street.
 
+// the well's footprint is 18 px wide: the ring's side cells leave it the middle 18 px
 const RING = [
   { id: 'plaza', x: -24, y: -24, w: 48, h: 16, far: 'top', end: null },
   { id: 'plaza.s', x: -24, y: 8, w: 48, h: 16, far: 'bottom', end: { kind: 'path' } },
-  { id: 'plaza.w', x: -24, y: -8, w: 16, h: 16, far: 'left', end: { kind: 'path' } },
-  { id: 'plaza.e', x: 8, y: -8, w: 16, h: 16, far: 'right', end: { kind: 'path' } },
+  { id: 'plaza.w', x: -24, y: -8, w: 15, h: 16, far: 'left', end: { kind: 'path' } },
+  { id: 'plaza.e', x: 9, y: -8, w: 15, h: 16, far: 'right', end: { kind: 'path' } },
 ];
 
 export function roads(town) {

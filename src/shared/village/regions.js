@@ -142,3 +142,60 @@ export function sleepSpots(b, measure) {
   const half = measure.size(b.name).w >> 1;
   return [{ x: b.x + half + 9, y: b.y - 2, facing: 'left' }, { x: b.x - half - 9, y: b.y - 2, facing: 'right' }];
 }
+
+// ---- the organic town (spec §6): a neighborhood's region is the free ground of its territory, its own roads and the plaza
+
+const FAR = 4096;
+// territory(town, site) -> [rect]: the east-west band's half for W and E, a strip above or below it for N and S (between the
+// two cross streets), a quadrant beyond them for the diagonals. Borders run between the reserves (town.js town(): band, borders)
+export function territory(town, site) {
+  const s = town.sites[site], { band, plaza } = town, e = town.borders.E, w = -town.borders.W;
+  if (s.axis === 'h') return [{ x: s.sx > 0 ? plaza.x + plaza.w : -FAR, y: band.top, w: FAR + plaza.x, h: band.bottom - band.top }];
+  const y = s.sy < 0 ? -FAR : band.bottom, h = s.sy < 0 ? FAR + band.top : FAR;
+  if (!s.cross) return [{ x: w, y, w: e - w, h }];
+  return [s.x > 0 ? { x: e, y, w: FAR, h } : { x: -FAR, y, w: FAR + w, h }];
+}
+
+// a group's roads: its street, stubs, spurs and link, the plaza ring, and (a diagonal) the east-west street up to its cross street
+function roadsOf(g, paths) {
+  const mine = paths.filter((p) => p.id.startsWith('plaza') || p.id === `street.${g.dir}` || p.id.startsWith(`stub.${g.site}.`) || p.id === `link.${g.site}`);
+  const ew = g.cross && paths.find((p) => p.id === `street.${g.dir[1]}`);
+  if (ew) mine.push(g.x > 0 ? { ...ew, w: Math.min(ew.w, g.cross + 16 - ew.x) } : { ...ew, x: Math.max(ew.x, -g.cross - 16), w: ew.x + ew.w - Math.max(ew.x, -g.cross - 16) });
+  return mine;
+}
+
+// townRegion(town, group, sil, objects, pens, paths, measure, keepOff) -> [rect]: region() over the territory's columns of the
+// island, cut to its rows, plus the group's roads
+export function townRegion(town, g, sil, objects, pens, paths, measure, keepOff = []) {
+  const free = territory(town, g.site).flatMap((t) => {
+    const x0 = Math.max(t.x, sil.x0), x1 = Math.min(t.x + t.w, sil.x0 + CELL * sil.cols);
+    if (x1 <= x0) return [];
+    return region({ x: x0, w: x1 - x0 }, sil, objects, pens, measure, keepOff).flatMap((r) => {
+      const y0 = Math.max(r.y, t.y), y1 = Math.min(r.y + r.h, t.y + t.h);
+      return y1 > y0 ? [{ ...r, y: y0, h: y1 - y0 }] : [];
+    });
+  });
+  return [...free, ...roadsOf(g, paths).map(({ x, y, w, h }) => ({ x, y, w, h }))];
+}
+
+// townSpots(group, rects, objects, labels) -> { spots, sleep }: each villager's own, the ones its plot reserved (town.js);
+// a plot whose spot was lost (off the region, on an apron, hiding a door, under a label) gets the nearest good place by its door
+const NEAR = [[22, 3], [-22, 3], [30, 9], [-30, 9], [22, 17], [-22, 17], [40, 3], [-40, 3], [0, 25], [36, 23], [-36, 23], [50, 7], [-50, 7]];
+export function townSpots(g, rects, objects, labels) {
+  const B = objects.filter((o) => o.door), aprons = B.map((b) => b.door.apron), doors = B.filter((b) => b.door.side === 'front').map((b) => [b.y, b.door.rect]);
+  const ok = (s, bubble) => contains(rects, s) && !aprons.some((a) => hit(a, boxAt(FEET, s.x, s.y)))
+    && !doors.some(([y, r]) => s.y > y && hit(r, boxAt(BODY, s.x, s.y))) && !labels.some((l) => hit(l, boxAt(BODY, s.x, s.y)) || (bubble && hit(l, boxAt(BUBBLE, s.x, s.y))));
+  const find = (p, s, bubble) => (ok(s, bubble) ? s : NEAR.map(([dx, dy]) => ({ ...s, x: p.door.x + dx, y: p.y + dy })).find((t) => ok(t, bubble)) ?? s);
+  return { spots: g.plots.map((p) => find(p, p.spot, true)), sleep: g.plots.map((p) => ({ ...find(p, p.sleep, false), of: p.id })) };
+}
+
+// townLabels(town, measure, names: { [group id]: name }) -> one label per neighborhood, on its hall's roof (7 px above its top:
+// the hall's reserve keeps that headroom), centered on it
+export function townLabels(town, measure, names) {
+  return town.groups.flatMap((g) => {
+    const h = g.plots.find((p) => p.building.hall);
+    if (!h) return [];
+    const name = names[g.id] ?? g.id, w = measure.text(name), s = measure.size(h.building.name.replace('{roof}', measure.roof(g.color)));
+    return [{ group: g.id, name, x: h.x - (w >> 1), y: h.y - s.foot - 7, w, h: 13 }];
+  });
+}
