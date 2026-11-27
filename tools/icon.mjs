@@ -1,114 +1,25 @@
-// The app icon (plan Task 36): a cottage on a floating island, drawn by hand on three grids (16, 24 and 32 px) in the
-// pack's palette (ENDESGA 32, visual-direction §4.1). Every size in the .ico is one of them at a WHOLE scale, never
-// resampled: 16, 24, 32, 48 = 24 x2, 64 = 32 x2, 128 = 32 x4, 256 = 32 x8. No dependencies (zlib only).
+// The app icon (plan Task 36): the cottage grids of src/shared/icon.js (16, 20, 24 and 32 px, the pack's palette).
+// Every size in the .ico is one of them at a WHOLE scale, never resampled: 16, 20, 24, 32, 48 = 24 x2, 64 = 32 x2,
+// 128 = 32 x4, 256 = 32 x8. No dependencies (zlib only).
 //   node tools/icon.mjs            -> build/icon.ico
-//   node tools/icon.mjs <dir>      -> also <dir>/icon-<size>.png and a contact sheet, for review
+//   node tools/icon.mjs <dir>      -> also <dir>/icon-<size>.png, a contact sheet and the tray faces' sheet, for review
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-
-const PAL = {
-  '.': null,
-  o: '#181425', // outline
-  Y: '#feae34', R: '#f77622', D: '#be4a2f', // roof: light, mid, shadow
-  w: '#ead4aa', W: '#e4a672', // walls, wall shade
-  d: '#733e39', b: '#3e2731', // door, door shadow
-  l: '#fee761', // lit window
-  s: '#8b9bb4', S: '#5a6988', // chimney stone
-  g: '#63c74d', G: '#3e8948', // grass, grass edge
-  e: '#b86f50', E: '#733e39', // island dirt, dirt shadow
-};
-
-const ART = {
-  16: `
-..........oo....
-......oo..oso...
-.....oYYo.oSo...
-....oYYRRooSo...
-...oYYRRRRRDo...
-..oYYRRRRRRRDo..
-.oooooooooooooo.
-..oooowwwwwwWo..
-..oddowwwllwWo..
-..oddowwwllwWo..
-..obdowwwwwwWo..
-.oggggggggggggo.
-oGgggggggggggGGo
-.oGGeeeeeeeeGGo.
-..ooEeeeeeeEoo..
-....ooEEEEoo....`,
-  24: `
-........................
-...............ooo......
-.........oo....oso......
-........oYYo...oso......
-.......oYYYRo..oSo......
-......oYYRRRRo.oSo......
-.....oYYRRRRRRooSo......
-....oYYDDDDDDDDDDo......
-...oYYRRRRRRRRRRRDo.....
-..oYYRRRRRRRRRRRRRDo....
-.ooooooooooooooooooooo..
-...oWWWWWWWWWWWWWWWo....
-...owoooowwwwwooooWo....
-...owoddowwwwwolloWo....
-...owoddowwwwwolloWo....
-...owobdowwwwwooooWo....
-...owobdowwwwwwwwwWo....
-..ogggggggggggggggggo...
-.oGgggggggggggggggggGo..
-.oGGgggggggggggggggGGo..
-..ooGGeeeeeeeeeeeGGoo...
-....ooEeeeeeeeeeeEoo....
-......ooEEeeeeEEoo......
-........ooooooooo.......`,
-  32: `
-................................
-................................
-....................oooo........
-.............oo.....osso........
-............oYYo....osSo........
-...........oYYYRo...osSo........
-..........oYYYRRRo..osSo........
-.........oYYYRRRRRo.osSo........
-........oYYYRRRRRRRoosSo........
-.......oYYYDDDDDDDDDDoSo........
-......oYYYRRRRRRRRRRRRRo........
-.....oYYYRRRRRRRRRRRRRRRo.......
-....oYYYDDDDDDDDDDDDDDDDDo......
-...oYYYRRRRRRRRRRRRRRRRRRDo.....
-..oooooooooooooooooooooooooo....
-....oWWWWWWWWWWWWWWWWWWWWo......
-....owwwwwwwwwwwwwwwwwwwWo......
-....owooooowwwwwoooooowwWo......
-....owodddowwwwwollllowwWo......
-....owodddowwwwwollllowwWo......
-....owodddowwwwwoooooowwWo......
-....owobddowwwwwwwwwwwwwWo......
-....owobddowwwwwwwwwwwwwWo......
-..oggggggggggggggggggggggggo....
-.oGgggggggggggggggggggggggggGo..
-.oGGggggggggggggggggggggggGGGo..
-..ooGGGeeeeeeeeeeeeeeeeeGGGoo...
-....ooEEeeeeeeeeeeeeeeeEEoo.....
-......ooEEEeeeeeeeeeeEEEoo......
-........ooEEEEeeeeEEEEoo........
-..........oooEEEEEEooo..........
-.............oooooo.............`,
-};
+import { PAL, rows, trayGrid, TRAY_SIZES } from '../src/shared/icon.js';
 
 const rgba = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), 255];
 
-// a grid (rows of palette keys) at a whole scale -> { w, h, px: RGBA bytes }
-function render(n, k) {
-  const rows = ART[n].trim().split('\n');
-  if (rows.length !== n || rows.some((r) => r.length !== n)) throw new Error(`grid ${n}: ${rows.length} rows, widths ${[...new Set(rows.map((r) => r.length))]}`);
-  const w = n * k, px = Buffer.alloc(w * w * 4);
-  rows.forEach((r, y) => [...r].forEach((c, x) => {
-    if (!(c in PAL)) throw new Error(`grid ${n}: unknown key "${c}" at ${x},${y}`);
-    if (!PAL[c]) return;
-    const v = rgba(PAL[c]);
+// a cottage grid at a whole scale -> { w, h, px: RGBA bytes }
+const render = (n, k) => paint(rows(n).map((r) => [...r].map((c) => PAL[c])), k);
+
+// rows of hex colors (null = transparent) at a whole scale -> { w, h, px: RGBA bytes }
+function paint(grid, k) {
+  const n = grid.length, w = n * k, px = Buffer.alloc(w * w * 4);
+  grid.forEach((r, y) => r.forEach((hex, x) => {
+    if (!hex) return;
+    const v = rgba(hex);
     for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) v.forEach((b, o) => { px[((y * k + j) * w + x * k + i) * 4 + o] = b; });
   }));
   return { w, h: w, px };
@@ -144,7 +55,7 @@ function ico(images) {
   return Buffer.concat([head, ...images.map((i) => i.data)]);
 }
 
-export const SIZES = { 16: [16, 1], 24: [24, 1], 32: [32, 1], 48: [24, 2], 64: [32, 2], 128: [32, 4], 256: [32, 8] };
+export const SIZES = { 16: [16, 1], 20: [20, 1], 24: [24, 1], 32: [32, 1], 48: [24, 2], 64: [32, 2], 128: [32, 4], 256: [32, 8] };
 
 // a review sheet: every size on the dark --bg and on white, at 4x (whole pixels), side by side
 function sheet(imgs) {
@@ -166,6 +77,41 @@ function sheet(imgs) {
   return { w: W, h: H, px };
 }
 
+// the tray faces' sheet: two bands side by side, the dark taskbar (#1f1f1f) and the light one (#f3f3f3). A row per face
+// (normal, 1, 7 and 10 pending, muted, update): its 16, 20, 24 and 32 px at x8, then the same at 1:1. Below, 1-9 and 10
+// pending at every size at x2 and 1:1
+const TRAY_ROWS = [['normal', 0], ['count', 1], ['count', 7], ['count', 10], ['muted', 0], ['update', 0]];
+function traySheet() {
+  const gap = 16, M = 8, sum = TRAY_SIZES.reduce((a, s) => a + s, 0);
+  const big = Math.max(...TRAY_SIZES), digitsW = gap + 10 * (big * 3 + 8) + gap * 2;
+  const bandW = Math.max(gap + sum * M + TRAY_SIZES.length * gap + gap * 2 + sum + TRAY_SIZES.length * gap, digitsW);
+  const digitsH = TRAY_SIZES.reduce((a, s) => a + s * 2 + gap, 0);
+  const W = bandW * 2, H = gap + TRAY_ROWS.length * (32 * M + gap) + digitsH + gap;
+  const px = Buffer.alloc(W * H * 4);
+  const fill = (x0, x1, c) => { for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) c.forEach((b, o) => { px[(y * W + x) * 4 + o] = b; }); };
+  const blit = (img, x0, y0) => { for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) { const s = (y * img.w + x) * 4; if (img.px[s + 3]) img.px.copy(px, ((y0 + y) * W + x0 + x) * 4, s, s + 4); } };
+  fill(0, bandW, rgba('#1f1f1f')); fill(bandW, W, rgba('#f3f3f3'));
+  for (const bx of [0, bandW]) {
+    let y = gap;
+    for (const [face, n] of TRAY_ROWS) {
+      let x = bx + gap;
+      for (const s of TRAY_SIZES) { blit(paint(trayGrid(face, s, n), M), x, y + (32 - s) * M); x += s * M + gap; }
+      x += gap;
+      for (const s of TRAY_SIZES) { blit(paint(trayGrid(face, s, n), 1), x, y + 32 * M - s); x += s + gap; }
+      y += 32 * M + gap;
+    }
+    for (const s of TRAY_SIZES) {
+      let x = bx + gap;
+      for (let n = 1; n <= 10; n++) { blit(paint(trayGrid('count', s, n), 2), x, y); x += s * 2 + 4; }
+      x = bx + gap + 10 * (big * 2 + 4) + gap;
+      x += gap;
+      for (let n = 1; n <= 10; n++) { blit(paint(trayGrid('count', s, n), 1), x, y + s); x += big + 4; }
+      y += s * 2 + gap;
+    }
+  }
+  return { w: W, h: H, px };
+}
+
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imgs = Object.entries(SIZES).map(([size, [n, k]]) => ({ size: +size, ...render(n, k) }));
 fs.writeFileSync(path.join(root, 'build', 'icon.ico'), ico(imgs.map((i) => ({ size: i.size, data: png(i) }))));
@@ -174,5 +120,6 @@ if (out) {
   fs.mkdirSync(out, { recursive: true });
   for (const i of imgs) fs.writeFileSync(path.join(out, `icon-${i.size}.png`), png(i));
   fs.writeFileSync(path.join(out, 'icon-sheet.png'), png(sheet(imgs)));
+  fs.writeFileSync(path.join(out, 'tray-sheet.png'), png(traySheet()));
 }
 console.log(`icon: ${imgs.map((i) => i.size).join(', ')} -> build/icon.ico${out ? ` + ${out}` : ''}`);
