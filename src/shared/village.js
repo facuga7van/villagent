@@ -1,6 +1,6 @@
 // Where things go in the village: THE layout interface the scene reads. The generator (village/generate.js) lays the town
 // once per groups and terminals; this file fits it to a box (the fit ladder, organic town spec §7) and moves it there.
-//   prepare(groups, terminals, seed, measure) -> the town (generate's result; .cut() = the same town with no meadow around
+//   prepare(groups, terminals, seed, measure, env) -> the town (env.season: its crops and flowers, Task 52) (generate's result; .cut() = the same town with no meadow around
 //              what is built: the town's meadow is already under a cell, so cutting it to one would cut nothing)
 //   ladder(box, T) -> { S, w, h, crop, pan, need }. box = pickScale's { boxW, boxH, scaleFactor, figureH, size }:
 //              1. the largest S in the villager-size range where the island fits;  2. else the cut island at such an S;
@@ -29,8 +29,8 @@ import { pickScale, floorScale } from './scale.js';
 const catalogs = new WeakMap();   // stamps.json data -> its frozen catalog, loaded once
 const catalogOf = (json) => { if (!catalogs.has(json)) catalogs.set(json, load(json)); return catalogs.get(json); };
 
-export function prepare(groups, terminals, seed, measure) {
-  const T = generate(groups, terminals, seed, measure, catalogOf(measure.catalog));
+export function prepare(groups, terminals, seed, measure, env = {}) {
+  const T = generate(groups, terminals, seed, measure, catalogOf(measure.catalog), env);
   let cut = null;
   return { ...T, cut: () => (cut ??= cropped(T, measure, 0)) };
 }

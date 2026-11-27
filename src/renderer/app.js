@@ -329,7 +329,10 @@ window.__t = {
   },
   homeSeen: (id) => homeWatch[id] ?? [],
   sceneAt: (w, h, d) => scene.sceneAt(w, h, d),
-  ambient: () => scene.ambientInfo(), // Task 51: the ambient actors and the next gust and bird
+  shotInfo: () => scene.shotInfo(), // the last sceneAt's scale, scroll, villagers and houses (Task 52)
+  ambient: () => scene.ambientInfo(),
+  ui: (o) => set('ui', o), // a ui setting through the real path (snap and main's patch), as a settings row would
+  clock: (iso) => scene.setClock(iso), // Task 52: the scene's clock fixed at an ISO time (null: the system's), its { moment, season } // Task 51: the ambient actors and the next gust and bird
   villageDebug: () => scene.debugTally(), // Task 53: every bake's check() and lint() faults (null without ALDEA_VILLAGE_DEBUG)
   shot: () => scene.shot(), // Task 68: the canvas now (no refit)
   seed: (n) => scene.reseed(n), // Task 68: the same town on another village seed (review renders)
@@ -450,7 +453,7 @@ try {
   setLang(boot.lang); // before anything renders a word
   T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run });
   for (const r of boot.states) states[r.id] = r;
-  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art, villageDebug: !!boot.villageDebug };
+  snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art, villageDebug: !!boot.villageDebug, clock: boot.clock ?? null };
   relist();
   layout.init({ model, onChange, actions, T, closePanel }); // the × closes straight, never through the villager rule
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer

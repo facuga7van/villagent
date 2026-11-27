@@ -88,9 +88,10 @@ function boundsOf(sil, objects, labels, measure) {
 }
 const needOf = (b) => ({ w: b.w, h: b.h });
 
-export function generate(groups, terminals, seed, measure, catalog) {
+// env.season (Task 52): the season's crops and flowers (manifest ambience.seasons[s]; none = stage 5, the goldens)
+export function generate(groups, terminals, seed, measure, catalog, env = {}) {
   const L = compose(groups, terminals, seed, measure, catalog);
-  const next = ahead(L.town, catalog, measure), f = townFill(L, [...L.built, ...next], seed, measure, next);
+  const next = ahead(L.town, catalog, measure), f = townFill(L, [...L.built, ...next], seed, measure, next, env.season);
   const G = walkRegions({ ...L, objects: [...L.objects, ...f.objects], decals: f.decals }, measure);
   const sil = G.ground.island, bounds = boundsOf(sil, G.objects, G.labels, measure);
   return { ...G, bounds, need: needOf(bounds), ground: { island: sil, tiles: [...cells(sil), ...tiles(G.paths)], decals: G.decals } };

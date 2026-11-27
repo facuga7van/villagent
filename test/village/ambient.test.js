@@ -118,3 +118,13 @@ test('trees are still but in a gust: one every 30-60 s sweeps left to right in 2
     for (let i = 1; i < xs.length; i++) assert.ok(first.get(xs[i]) >= first.get(xs[i - 1]) - 1e-9, 'left to right');
   }
 });
+
+test('at night a pair of eyes blinks between two back trees; by day nothing', () => {
+  const day = ambient(setup(L, measure, 7), 10, env()).state.actors.find((a) => a.kind === 'eyes');
+  const night = ambient(setup(L, measure, 7), 10, env({ night: true })).state.actors.find((a) => a.kind === 'eyes');
+  assert.ok(day && !day.on && night.on && night.raw);
+  const trees = L.objects.filter((o) => o.kind === 'forest'), near = trees.filter((t) => Math.abs(t.x - night.x) <= 15 && Math.abs(t.y - night.y) <= 10);
+  assert.ok(near.length >= 2, 'between two trees');
+  let s = setup(L, measure, 7);
+  for (let t = 0; t < 600;) { const r = ambient(s, t, env({ night: true })); assert.ok(!r.state.actors.find((a) => a.kind === 'bird').on, 'no bird at night'); s = r.state; t = r.next; }
+});

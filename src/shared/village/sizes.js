@@ -53,7 +53,7 @@ export const wallCol = (x0, w, n, x) => Math.floor((x - (x0 - (w >> 1)) - (w - 1
 export const colX = (x0, w, n, i) => x0 - (w >> 1) + (w - 16 * n) / 2 + 16 * i + 8;
 
 // What sprites.js draws for a recipe (Task 49): blueprint(M, name, { wall, cross, doorX }) -> { w, h, tiles: [{ sx, sy,
-// w, h, dx, dy }] (tileset rect -> place in the building), doors: [rect] (where the kit's red door is) } | null.
+// w, h, dx, dy }] (tileset rect -> place in the building), doors: [rect] (where the kit's red door is), windows: [rect] (their glass) } | null.
 // flat-NxR (houses.py in the mockups): the ridge (8 px), one flat row (plain, or the cross in the `cross` columns), R-1
 // rows of tiles, the wall (one char per column: p plain, w window, d door). A door rect is the wall tile's bottom 11 rows: the red kit's eaves above it are reds too. With no `wall`: windows, and the door in the
 // column of doorX (door.x relative to the building's center).
@@ -67,7 +67,7 @@ export function blueprint(M, name, { wall, cross = [], doorX = 0 } = {}) {
       tiles.push({ sx: p.x, sy: y0 + p.dy, w: p.w, h: p.h, dx: p.at[0], dy: p.at[1] });
       doors.push({ x: p.at[0], y: p.at[1], w: p.w, h: p.h });
     }
-    return { w: B.hut.w, h: B.hut.h, tiles, doors };
+    return { w: B.hut.w, h: B.hut.h, tiles, doors, windows: [] };
   }
   const m = /^flat-([1-4])x([23])$/.exec(id ?? '');
   if (!m) return null;
@@ -85,7 +85,9 @@ export function blueprint(M, name, { wall, cross = [], doorX = 0 } = {}) {
   for (let r = 1; r < R; r++) row(f.ridge.h + 16 * r, f.roof.tiles, 16, () => [mx, y0 + f.roof.tiles]);
   row(h - 16, f.wall.p, 16, (i) => [mx, y0 + (f.wall[wall[i]] ?? f.wall.p)]);
   [...wall].forEach((c, i) => { if (c === 'd') doors.push({ x: lw + mw * i, y: h - 11, w: mw, h: 11 }); });
-  return { w, h, tiles, doors };
+  // the glass of each window (the wall tile's 8x4 at 4, 6): what a lamp lights at night (Task 52)
+  const windows = [...wall].flatMap((c, i) => (c === 'w' ? [{ x: lw + mw * i + 4, y: h - 10, w: 8, h: 4 }] : []));
+  return { w, h, tiles, doors, windows };
 }
 
 // the palette swaps of a building: its group color's roof swap (manifest roofs) and its door color's ramp over the kit's

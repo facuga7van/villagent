@@ -55,6 +55,11 @@ test('overlay defaults: layout places per display, the new ui keys', () => {
   });
 });
 
+test('Task 52: time of day and seasons on by default, the hemisphere from the system', () => {
+  const d = load(tmp());
+  assert.deepEqual([d.ui.ambience, d.ui.hemisphere], [true, 'auto']);
+});
+
 test('a v1 file loads without village, villageHeight and window, and keeps the rest', () => {
   const f = tmp();
   const v1 = {

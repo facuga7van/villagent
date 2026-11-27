@@ -11,7 +11,7 @@ const defaults = () => ({
   layout: { collapsed: false, display: null, places: {} }, // places: per display key (placement.js), only setPlace writes them
   ui: {
     active: null, muted: false, motion: true, fontSize: 14, recentCwds: [], language: 'auto', volume: 100, hotkey: 'Ctrl+Shift+Space',
-    hideFullscreen: true, villagerSize: 'normal', updates: true, closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [],
+    hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [],
     lastVersion: null, // main writes it (Task 35)
   },
 });

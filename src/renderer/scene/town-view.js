@@ -8,16 +8,18 @@
 //              over it to the active terminal's neighborhood (Task 68 follows it)
 import { prepare, ladder, place } from '../../shared/village.js';
 
+// setSeason(name, spec): the season its fill grows (Task 52, manifest ambience.seasons; null: stage 5 crops)
 export function townView(measure, seed = 7) {
-  let sig = null, T = null;
+  let sig = null, T = null, season = null;
   const town = (model) => {
     const gs = [...model.groups].sort((a, b) => a.order - b.order);
-    const s = JSON.stringify([gs.map((g) => [g.id, g.name, g.color, g.building, g.site]), model.list.map((x) => [x.id, x.group, x.plot])]);
-    if (s !== sig) { sig = s; T = gs.length ? prepare(gs, model.list, seed, measure) : null; }
+    const s = JSON.stringify([gs.map((g) => [g.id, g.name, g.color, g.building, g.site]), model.list.map((x) => [x.id, x.group, x.plot]), season?.name]);
+    if (s !== sig) { sig = s; T = gs.length ? prepare(gs, model.list, seed, measure, { season: season?.spec }) : null; }
     return T;
   };
   return {
     town,
+    setSeason: (name, spec) => { if (season?.name === name) return false; season = name ? { name, spec } : null; return true; },
     fit: (model, box) => { const t = town(model); return t && ladder(box, t); },
     layout: (model, f, w, h, full, offset, T0) => {
       const t = T0 ?? town(model);

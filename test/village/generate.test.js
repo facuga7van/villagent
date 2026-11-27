@@ -1,6 +1,7 @@
 // The organic town generator (Task 67): groups and terminals in, the island out. The 9 invariants, the realism lint and
 // the reach rule (every spot and sleep spot walkable from the plaza) hold over sparse sites and plots.
 import { test } from 'node:test';
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { generate, cropped, EDGE } from '../../src/shared/village/generate.js';
 import { rngFor } from '../../src/shared/village/geom.js';
@@ -53,4 +54,23 @@ test("every villager's spot, sleep spot and home is its own terminal's plot, in 
   assert.deepEqual(G.walkAreas.g0.spots.map((s) => [s.x, s.y]), [own(3).spot, own(0).spot].map((s) => [s.x, s.y]));
   assert.deepEqual(lot.homes.map((h) => h.x), [own(3).door.x, own(0).door.x]);
   assert.deepEqual(lot.sleep.map((s) => s.of), ['0.3', '0.0']);
+});
+
+test('Task 52: a season changes only crops and flats; every season stays clean; same season, same town', () => {
+  const M = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8')), S = M.ambience.seasons;
+  const { groups, terminals } = input([[0, [0, 1, 2, 3, 4]], [1, [0]], [2, [0, 1]], [3, [0]]]);
+  const base = generate(groups, terminals, 7, measure, catalog), keep = (G) => G.objects.filter((o) => o.kind !== 'crop' && o.kind !== 'flat').map((o) => `${o.name}@${o.x},${o.y}`);
+  const by = {};
+  for (const [name, spec] of Object.entries(S)) {
+    const G = by[name] = generate(groups, terminals, 7, measure, catalog, { season: spec });
+    assert.deepEqual(faults(G), [], name);
+    assert.deepEqual(keep(G), keep(base), `${name}: nothing but crops and flats changes`);
+    assert.deepEqual(G.decals, base.decals, `${name}: the soil stays`);
+    assert.deepEqual(generate(groups, terminals, 7, measure, catalog, { season: spec }).objects, G.objects, `${name}: seeded`);
+    for (const o of G.objects.filter((q) => q.kind === 'crop')) assert.ok(spec.crops.includes(+o.name.split('.')[2]), `${name}: ${o.name}`);
+  }
+  const n = (G, kind) => G.objects.filter((o) => o.kind === kind).length;
+  assert.equal(n(by.winter, 'crop'), 0);
+  assert.ok(n(by.summer, 'crop') > 0 && n(by.summer, 'crop') === n(base, 'crop'));
+  assert.ok(by.autumn.objects.some((o) => o.name.startsWith('crop.pumpkin')) && n(by.spring, 'flat') > n(by.summer, 'flat') && n(by.winter, 'flat') < n(by.summer, 'flat'));
 });

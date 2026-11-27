@@ -55,7 +55,7 @@ function plot(x, y, cols, rows, kinds, measure, extra) {
 //   bush   a bush, a stump or a rock in a grove's cell that got no tree: the grove's edge
 //   bed    a garden in the next slot after each house in use (it yields to everything above)
 //   flat   a flower or a tuft in a 16 px cell
-// townFill(L, blocked, seed, measure, soft) -> { objects (each with its slot), decals }. soft: blocked rects a crop or a
+// townFill(L, blocked, seed, measure, soft, season) -> { objects (each with its slot), decals }. soft: blocked rects a crop or a
 // flower may still take (the next free plots: a house that comes takes them away; a tree never stands there). A tree
 // further out on a neighborhood's future ground stays until a house or a street is built where it stands
 const GROVE = 0.7, DENSE = 0.9, SPARSE = 0.55, BUSH = 0.1, FIELD = 0.15, FLOWER = 0.25;
@@ -67,7 +67,10 @@ function townPlot(x, y, cols, rows, kinds, measure, slot) {
   const x0 = Math.min(...rs.map((r) => r.x)), y0 = Math.min(...rs.map((r) => r.y));
   return { ...pl, area: grow({ x: x0, y: y0, w: Math.max(...rs.map((r) => r.x + r.w)) - x0, h: Math.max(...rs.map((r) => r.y + r.h)) - y0 }, 2), rs };
 }
-export function townFill(L, blocked, seed, measure, soft = []) {
+// season (Task 52, manifest ambience.seasons[s]): { crops: [stage], pumpkins, flats }: the fields are placed as at stage 5
+// (a season never moves or drops one), then each row grows the season's stage (seeded per row: same season, same town),
+// autumn's front rows are pumpkins, winter's soil is bare; flats = how many flowers and tufts (x2 in spring). None: stage 5
+export function townFill(L, blocked, seed, measure, soft = [], season = null) {
   const sil = L.ground.island, X0 = sil.x0, X1 = sil.x0 + CELL * sil.cols, Y0 = sil.yb - CELL * sil.rows, Y1 = sil.yb;
   // a field is reached from a road that never moves (lint C4): a street (they only grow), a stub, the plaza; not a pen's link
   const fixed = L.paths.filter((p) => !p.id.startsWith('link.'));
@@ -144,9 +147,24 @@ export function townFill(L, blocked, seed, measure, soft = []) {
   // flowers and tufts: flat, under everything
   for (let i = Math.floor(X0 / 16); i * 16 < X1; i++) for (let j = Math.floor(Y0 / 16); j * 16 < Y1; j++) {
     const rng = rngFor(seed, 'flat', i, j);
-    if (rng() >= FLOWER) continue;
+    if (rng() >= FLOWER * (season?.flats ?? 1)) continue;
     const o = place(FLATS[Math.floor(rng() * FLATS.length)], i * 16 + 4 + Math.floor(rng() * 8), j * 16 + 6 + Math.floor(rng() * 8), measure, { z: 0, slot: `flat:${i}:${j}` }), s = sprite(o, measure);
     if (inside(sil, s) && soft_(s) && !onCrops(s) && !beds.some((a) => hit(a, s))) objects.push(o);
   }
-  return { objects, decals };
+  return { objects: season ? grown(objects, season, seed, measure) : objects, decals };
+}
+
+// the crops of a season: per row (a plot's slot and its y) one stage of season.crops; autumn's front row of each plot
+// becomes pumpkins (lint C5: still one species per row); no stage (winter): the soil alone
+function grown(objects, season, seed, measure) {
+  const rowOf = (o) => `${o.slot.slice(0, o.slot.lastIndexOf(':'))}@${o.y}`, plotOf = (o) => o.slot.slice(0, o.slot.lastIndexOf(':'));
+  const front = new Map();
+  for (const o of objects) if (o.kind === 'crop') front.set(plotOf(o), Math.max(front.get(plotOf(o)) ?? -Infinity, o.y));
+  return objects.flatMap((o) => {
+    if (o.kind !== 'crop') return [o];
+    if (!season.crops?.length) return [];
+    const [, kind] = o.name.split('.'), stages = season.crops, stage = stages[Math.floor(rngFor(seed, 'stage', rowOf(o))() * stages.length)];
+    const k = season.pumpkins && o.y === front.get(plotOf(o)) ? 'pumpkin' : kind;
+    return [place(`crop.${k}.${stage}`, o.x, o.y, measure, { slot: o.slot })];
+  });
 }

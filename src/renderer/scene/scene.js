@@ -10,6 +10,8 @@
 import { townView } from './town-view.js';
 import * as G from './growth.js';
 import * as Amb from '../../shared/village/ambient.js';
+import { ambienceOf, nextChange } from '../../shared/village/ambience.js';
+import MANIFEST from '../../../assets/manifest.json' with { type: 'json' };
 import { offView } from '../strip.js';
 import { zees } from './zees.js';
 import STAMPS from '../../../assets/stamps.json' with { type: 'json' };
@@ -63,6 +65,9 @@ let waitBox = null, lastBox = null; // lastBox: how main grew the box for the la
 let dbg = null, refAt = 0, seed = 7;
 // Task 51: ambient life (ambient.js): its state on the scene's clock, and each animated object's actor (animals, trees)
 let amb = null, ambOf = new Map();
+// Task 52: the moment and season on screen (ambience.js), the timer to the next change, the clock the driver fixed
+// (ALDEA_NOW, __t.clock) and which groups have someone awake (their windows lit at night)
+let light = { moment: 'day', season: 'summer' }, lightTimer = 0, clockAt = null, awake = '';
 
 const now = () => performance.now() / 1000;
 const frozenMotion = () => reduce.matches || M().ui.motion === false;
@@ -76,6 +81,8 @@ export async function init({ model, onChange, actions }) {
   // text = a label plate's width (the name + its color chip and ends, plate() below); catalog = the generator's stamps
   measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) + 16, roof: (c) => art.roof(c), catalog: STAMPS };
   view = townView(measure);
+  clockAt = M().clock ?? null;
+  ambience(true);
   if (M().villageDebug) {
     dbg = (await import('./debug.js')).create({ art, measure });
     addEventListener('keydown', debugKey, true);
@@ -369,8 +376,39 @@ function follow(instant) {
   pan = { from: { x: scrollX, y: scrollY }, to, t0: now() };
 }
 
+// ---- time of day and seasons (Task 52) ----
+const clock = () => (clockAt ? new Date(clockAt) : new Date());
+// the groups with someone awake (not dormido): their windows are lit at night
+let awakeSet = new Set();
+const awakeOf = () => awakeSet;
+// the moment and season now: a new moment re-bakes the layers in its light (the old one's copies dropped), a new season
+// lays the town out again (its crops and flowers); then a timer to the next change. first: at init (no layout yet)
+function ambience(first = false) {
+  const ui = M().ui ?? {};
+  light = ambienceOf(clock(), ui);
+  const { list, states } = M(), on = new Set(list.filter((x) => states[x.id]?.state && states[x.id].state !== 'dormido').map((x) => x.group));
+  const lamps = [...on].sort().join(), lampsChanged = lamps !== awake;
+  awake = lamps; awakeSet = on;
+  const reseason = view.setSeason(light.season, MANIFEST.ambience?.seasons?.[light.season]);
+  const relit = art.ambience(light.moment, light.season);
+  clearTimeout(lightTimer);
+  if (!clockAt) lightTimer = setTimeout(() => { ambience(); }, Math.min(2 ** 31 - 1, nextChange(clock()) + 1000));
+  if (first || !W) return;
+  if (reseason) { layoutSig = ''; if (fit(cssW, cssH, dpr)) { align(); B.place(world, env()); } }
+  else if (relit || (lampsChanged && light.moment === 'night')) rebake();
+  if (reseason || relit || lampsChanged) redraw();
+}
+// the layers again in the current light (no new layout, no relocate): the town on screen, or a change's stage
+function rebake() {
+  if (!L) return;
+  if (grow) { const gt = now() - grow.t0; layers(grow.P.ground(gt), grow.P.labels(gt)); } else layers(L.ground, L.labels);
+}
+// AUTO: the clock fixed at an ISO time (null: the system's again), applied at once
+export function setClock(iso) { clockAt = iso; if (art && view) ambience(); return light; }
+
 function sync() {
   if (!art || !M) return;
+  if (view) ambience();
   if (waitBox && M().geometry !== waitBox.geo) boxed(); // main's answer for a waiting change
   reportNeed(); // before the W check: a scene too short to draw must still ask for room
   const { list, states } = M();
@@ -493,7 +531,7 @@ function draw(t) {
   if (pan) { const p = G.panAt(pan, t); scrollX = p.x; scrollY = p.y; nextAt = Math.min(nextAt, p.next); if (p.done) pan = null; }
   if (pan && grow && t - grow.t0 > -G.STEP) grow.t0 = t + G.STEP; // a slide before a build: the build waits for its last step
   if (grow) growAt(t);
-  const sx = Math.round(scrollX), sy = Math.round(scrollY), still = frozenMotion();
+  const sx = Math.round(scrollX), sy = Math.round(scrollY), still = frozenMotion() || snapping;
   ambientAt(t);
   bx.clearRect(0, 0, W, H); // the ground may go transparent (the desktop overlay): never leave last frame's pixels
   bx.drawImage(back, sx, sy, W, H, 0, 0, W, H);
@@ -521,7 +559,7 @@ function draw(t) {
   }
   if (F?.pan || offSig) offMarks(overlays);
   // Task 51: what ambient life draws on its own (smoke, fire, a glint, the bird), each just over what it sits on
-  for (const a of amb?.actors ?? []) if (a.on && !a.o) items.push({ y: a.z, draw: () => art.prop(bx, a.name, Math.round(a.x) - sx, Math.round(a.y) - sy - a.lift, !!a.flip, a.f) });
+  for (const a of amb?.actors ?? []) if (a.on && !a.o) items.push({ y: a.z, draw: () => art.prop(bx, a.name, Math.round(a.x) - sx, Math.round(a.y) - sy - a.lift, !!a.flip, a.f, a.raw) });
   crewDrawn = 0;
   for (const m of crew.values()) {
     // no plate, no bubble, no ring: a helper at the bench, facing it; walking in or out with the pack's walk
@@ -570,7 +608,7 @@ function drawObject(g, o, sx, t, sy = 0) {
   const a = grow?.P.anim.get(o), k = a ? grow.P.sinkAt(a, t - grow.t0) : 0;
   if (k === null) return;
   if (k) { g.save(); g.beginPath(); g.rect(0, 0, g.canvas.width, a.bottom - sy); g.clip(); }
-  if (o.kind === 'building') art.building(g, o, colorOf.get(o.group), o.x - sx, o.y - sy + k);
+  if (o.kind === 'building') art.building(g, o, colorOf.get(o.group), o.x - sx, o.y - sy + k, awakeOf().has(o.group));
   else if (ambOf.has(o)) { const a = ambOf.get(o); art.prop(g, o.name, Math.round(a.x) - sx, Math.round(a.y) - sy - a.lift + k, o.flip, a.f); }
   else art.prop(g, o.name, o.x - sx, o.y - sy - (o.lift ?? 0) + k, o.flip, o.anim ? fr(t, 0, o.anim.fps) : 0);
   if (k) g.restore();
@@ -580,7 +618,7 @@ function ambientAt(t) {
   if (!amb) return;
   const { list, states } = M(), busy = new Set(list.filter((x) => states[x.id]?.state === 'working').map((x) => x.group));
   const bubbles = [...world.V.values()].filter((v) => ['attn', 'listo', 'error'].includes(v.st) && v.sx !== undefined && v.home !== 'inside').map((v) => boxAt(BUBBLE, v.sx, v.sy));
-  const r = Amb.ambient(amb, t, { working: (g) => busy.has(g), motion: !frozenMotion(), bubbles });
+  const r = Amb.ambient(amb, t, { working: (g) => busy.has(g), motion: !frozenMotion(), bubbles, night: light.moment === 'night' });
   amb = r.state; ambOf = new Map(amb.actors.filter((a) => a.o).map((a) => [a.o, a]));
   nextAt = Math.min(nextAt, r.next);
 }
@@ -606,8 +644,8 @@ function prop(name, x, y, flip, pf, t, v) {
   const sink = [art.size(name).h - 3, 2][pf] ?? 0;
   bx.save();
   if (sink) { bx.beginPath(); bx.rect(x - 40, 0, 80, y + 1); bx.clip(); }
-  if (name === 'bird') art.prop(bx, 'bird', x, y + sink, !flip, fr(t, v.stAt, 4));
-  else art.prop(bx, name, x, y + sink, flip);
+  if (name === 'bird') art.prop(bx, 'bird', x, y + sink, !flip, fr(t, v.stAt, 4), true);
+  else art.prop(bx, name, x, y + sink, flip, 0, true); // a villager's bench keeps its colors at night (Task 52)
   bx.restore();
 }
 
@@ -797,12 +835,16 @@ export const frameCount = () => frames;
 export const apprentices = () => ({ drawn: crewDrawn, more: Object.fromEntries(more), crew: [...crew.values()].map((m) => ({ id: m.id, parent: m.parent, walking: !!m.path, leaving: !!m.leaving, x: Math.round(m.x), y: Math.round(m.y), at: clientOf(m.x, m.y - 8) })) });
 // the review gate: the scene as a scene of cssW x cssH at dpr would draw it (a PNG data URL), then back to the real
 // size. A window can't be taller than the screen; this canvas can
+let lastShot = null;
+export const shotInfo = () => lastShot;
 export function sceneAt(cw, ch, d) {
   snapping = true;
   try {
     if (!art || !fit(cw, ch, d)) { resize(); return null; }
     B.place(world, env()); draw(now());
     const url = cv.toDataURL('image/png');
+    // what the shot shows, for the driver: its scale and scroll, every villager and house in layout coordinates
+    lastShot = { S, scroll: { x: Math.round(scrollX), y: Math.round(scrollY) }, villagers: villagers(), houses: (L?.lots ?? []).flatMap((l) => l.buildings.map((b) => ({ id: b.id, name: b.name, group: l.group, rect: b.rect }))) };
     resize();
     return url;
   } finally { snapping = false; }

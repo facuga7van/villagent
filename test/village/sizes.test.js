@@ -72,7 +72,7 @@ const covers = (bp) => { // every pixel of the w x h box painted by exactly one 
 
 test('blueprint: a hut is its one rect, a hut-door adds the kit door over the window', () => {
   const y0 = M.buildings.y0.blue;
-  assert.deepEqual(blueprint(M, 'bld.hut.blue'), { w: 32, h: 56, tiles: [{ sx: 520, sy: y0 + 24, w: 32, h: 56, dx: 0, dy: 0 }], doors: [] });
+  assert.deepEqual(blueprint(M, 'bld.hut.blue'), { w: 32, h: 56, tiles: [{ sx: 520, sy: y0 + 24, w: 32, h: 56, dx: 0, dy: 0 }], doors: [], windows: [] });
   const d = blueprint(M, 'bld.hut-door.green'), g = M.buildings.y0.green;
   assert.deepEqual(d.tiles[1], { sx: 256, sy: g + 101, w: 16, h: 11, dx: 8, dy: 45 });
   assert.deepEqual(d.doors, [{ x: 8, y: 45, w: 16, h: 11 }]);
@@ -118,4 +118,10 @@ test('paints: the swapped blue roofs (#0072B2, #BBBBBB) remap every color of the
   const KIT = ['#a6f9ff', '#8bcbd3', '#21d4ee', '#2cb8c6', '#008bc7', '#1e68cc', '#125b95',
     '#a0ebf1', '#96dfe6', '#6de0e9', '#32dce8', '#2ad0dd', '#1bb8d6', '#26a5d3', '#209ab8', '#12a2d5', '#0099db', '#028ac6', '#1e63c1', '#125d98', '#12578e'];
   for (const c of ['#0072B2', '#BBBBBB']) for (const k of KIT) assert.ok(paints(M, c, c).roof[k], `${c} keeps ${k}`);
+});
+
+test("Task 52: a flat house's windows are the glass of its 'w' columns (what a lamp lights at night)", () => {
+  const b = blueprint(M, 'bld.flat-3x2.blue', { wall: 'dwp' });
+  assert.deepEqual(b.windows, [{ x: 8 + 16 + 4, y: b.h - 10, w: 8, h: 4 }]);
+  assert.deepEqual(blueprint(M, 'bld.flat-2x2.blue', { wall: 'pd' }).windows, []);
 });

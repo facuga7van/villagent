@@ -87,6 +87,27 @@ function dim(c) {
   return c;
 }
 
+// Task 52: every pixel whose nearest ENDESGA 32 color the map has takes the mapped one; the rest stay as they are (the
+// moment's light: dim() with any map, and the season's crowns)
+function remap(c, map) {
+  const to = new Map(Object.entries(map).map(([a, b]) => [hex(a), hex(b)]));
+  if (!to.size) return c;
+  const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height), p = d.data, memo = new Map();
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    const k = (p[i] << 16) | (p[i + 1] << 8) | p[i + 2];
+    if (!memo.has(k)) {
+      let best = EDG32[0], bd = Infinity;
+      for (const e of EDG32) { const dd = ((e >> 16) - p[i]) ** 2 + (((e >> 8) & 255) - p[i + 1]) ** 2 + ((e & 255) - p[i + 2]) ** 2; if (dd < bd) { bd = dd; best = e; } }
+      memo.set(k, to.get(best) ?? k);
+    }
+    const v = memo.get(k);
+    p[i] = v >> 16; p[i + 1] = (v >> 8) & 255; p[i + 2] = v & 255;
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
 // the z z z glyphs, hand-drawn on the grid (visual-direction §6.3): 5x5, 4x4, 3x3
 const ZEES = [['#####', '...#.', '..#..', '.#...', '#####'], ['####', '..#.', '.#..', '####'], ['###', '.#.', '###']];
 
@@ -137,6 +158,15 @@ export async function load({ missing = false } = {}) {
 function art(sheets, layers, missing) {
   const cache = new Map();
   const memo = (k, make) => { if (!cache.has(k)) cache.set(k, make()); return cache.get(k); };
+  // Task 52: the moment's light and the season's crowns (manifest ambience), applied to every static sprite through lit()
+  const AMB = M.ambience ?? { moments: {}, seasons: {} };
+  let moment = 'day', season = 'summer';
+  // tree: the sprite's name when it is a tree (its crown takes the season's map; spec.trees: only those, the evergreens stay)
+  const lit = (src, key, tree = null) => {
+    const spec = tree && AMB.seasons[season], crowns = spec && (!spec.trees || spec.trees.includes(tree)) ? spec.crowns : null, light = AMB.moments[moment];
+    if (!crowns && !Object.keys(light ?? {}).length) return src;
+    return memo(`${key}@${moment}@${tree ? season : ''}`, () => { const c = copy(src); if (crowns) remap(c, crowns); return remap(c, light ?? {}); });
+  };
 
   // a manifest sprite as its own canvas (so swaps and dims never touch the sheet)
   const sprite = (name) => memo(`s:${name}`, () => {
@@ -286,10 +316,11 @@ function art(sheets, layers, missing) {
     size: sizeOf,
     // every strip these looks will draw, built now: the palette swaps never cost a frame later
     prewarm(looks) { for (const v of looks) { for (const a of Object.keys(H.anims)) strip(v, a); strip(v, 'idle', true); } },
-    prop(ctx, name, x, y, flip, i = 0) {
-      const st = M.strips[name];
-      if (st) return frameAt(ctx, whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff')), i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip);
-      const s = M.sprites[name], c = sprite(name);
+    // raw: never remapped (a bench or tool a villager pulls out, a fire: they keep their colors at night)
+    prop(ctx, name, x, y, flip, i = 0, raw = false) {
+      const st = M.strips[name], tree = name.startsWith('tree.') ? name : null;
+      if (st) { const src = whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff')); return frameAt(ctx, raw ? src : lit(src, `w:${st.sheet}`, tree), i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip); }
+      const s = M.sprites[name], c = raw ? sprite(name) : lit(sprite(name), `s:${name}`, tree);
       frameAt(ctx, c, 0, c.width, c.height, c.width >> 1, s?.foot ?? c.height, x, y, flip);
     },
     // ground tiles and decorations, top-left; w/h/sx/sy = only that part of the tile (a path's grass fringe strip)
@@ -300,7 +331,7 @@ function art(sheets, layers, missing) {
         ctx.fillStyle = /cliff/.test(name) ? '#733e39' : /^island/.test(name) ? '#63c74d' : /^path\.(top|bottom|left|right)/.test(name) ? '#3e8948' : /^(path|decal)/.test(name) ? '#c28569' : '#8b9bb4';
         return ctx.fillRect(x, y, w ?? s.w, h ?? s.h);
       }
-      const c = sprite(name);
+      const c = lit(sprite(name), `s:${name}`);
       if (w === undefined) return ctx.drawImage(c, x, y);
       ctx.drawImage(c, sx, sy, Math.min(w, c.width - sx), Math.min(h, c.height - sy), x, y, Math.min(w, c.width - sx), Math.min(h, c.height - sy));
     },
@@ -309,8 +340,10 @@ function art(sheets, layers, missing) {
     // a generated building o ({ name: bld.<recipe>.<roof>, wall, cross, door }) of a group `color`, its foot at y,
     // centered on x: the recipe's tiles drawn once into its own canvas, then the roof swap of the group color and the
     // door ramp of door.color (inside the door rects only; 'kit' keeps the red). No pack: the Task 15 block in its color
-    building(ctx, o, color, x, y) {
-      const c = memo(`b:${o.name}:${o.wall ?? ''}:${o.cross ?? ''}:${color}:${o.door?.color}`, () => {
+    // lamp: its windows lit (#fee761) at night, someone of its group awake
+    building(ctx, o, color, x, y, lamp = false) {
+      const key = `b:${o.name}:${o.wall ?? ''}:${o.cross ?? ''}:${color}:${o.door?.color}`;
+      const base = memo(key, () => {
         const bp = blueprint(M, o.name, { wall: o.wall, cross: o.cross, doorX: o.door ? o.door.x - o.x : 0 });
         if (!bp || !sheets.tiles) { const z = sizeOf(o.name); if (bp) warn('tiles'); return block(z.w, z.h, color ?? '#8b9bb4'); }
         const b = canvas(bp.w, bp.h), g = b.getContext('2d');
@@ -318,11 +351,21 @@ function art(sheets, layers, missing) {
         const p = paints(M, color, o.door?.color);
         swap(b, p.roof);
         for (const r of bp.doors) swap(b, p.door, r);
+        b.windows = bp.windows;
         return b;
       });
+      let c = lit(base, key);
+      if (lamp && moment === 'night' && base.windows?.length) c = memo(`${key}@night@lamp`, () => { const k = copy(c); for (const r of base.windows) swap(k, { '#181425': '#fee761' }, r); return k; });
       ctx.drawImage(c, x - (c.width >> 1), y - c.height);
     },
     house(ctx, color, x, y) { ctx.drawImage(house(color), x, y); },
+    // Task 52: the light and the season every static sprite is drawn in from now on; the old moment's copies are dropped
+    ambience(m, s) {
+      if (m === moment && s === season) return false;
+      for (const k of [...cache.keys()]) if (k.includes(`@${moment}@`)) cache.delete(k);
+      moment = m; season = s;
+      return true;
+    },
     // the pack's wooden label, w wide (left + middle tiled + right), 13 px tall
     plate(ctx, x, y, w) {
       const l = sheets['plate.l'], m = sheets['plate.m'], r = sheets['plate.r'];

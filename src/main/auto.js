@@ -130,7 +130,11 @@
 //   grow-build-<which>-<k>.png (every stage of one change: a new neighborhood, a house in an old one).
 //
 // Life phase (ALDEA_AUTO_PHASE=life, Tasks 50-53; main boots on sceneSeed()): the review renders of village life, Facu's town
-//   at 3x with every state (life-town.png). With ALDEA_VILLAGE_DEBUG=1 (Task 53): village-debug-<town|short|1080|tall|wide>.png
+//   at 3x with every state (life-town.png). Task 50: life-markers.png ("!" and ✓ at 400 %). Task 51: ambient-working (smoke
+//   and fire only while their group works), ambient-bird; life-anim-*, life-anim-crop-*, life-gust-*, life-bird shots.
+//   Task 52: life-ambience-<season>-<moment>.png (4 x 4, the clock fixed through __t.clock), ambience-markers (the "!" and
+//   the ✓ the same pixels at night as at noon), ambience-houses (two houses of one recipe in different rows: the same night
+//   pixels), ambience-off (ui.ambience false: day and summer whatever the clock). With ALDEA_VILLAGE_DEBUG=1 (Task 53): village-debug-<town|short|1080|tall|wide>.png
 //   (the overlay at 3x and in debug.js's reference boxes), and in EVERY phase village-debug-clean (no layout any bake drew had
 //   a check() fault or a lint failure).
 //
@@ -2046,6 +2050,39 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const b = (await js('__t.ambient()')).actors.find((a) => a.kind === 'bird');
       png('life-bird', await js('__t.shot()'));
       check(true, 'ambient-bird', b);
+    }
+    // Task 52: every moment of every season (the hemisphere is the system's: the season is what the clock gives here)
+    {
+      const A2 = [['working', 'Bash'], ['idle'], ['idle'], ['attn'], ['idle'], ['listo'], ['working', 'Edit'], ['idle'], ['dormido']];
+      for (const [i, [st, tl]] of A2.entries()) await js(`__t.fakeState(${q(rec(ids[i], st, tl))})`);
+      await sleep(2500);
+      const hours = { morning: '07:30', day: '12:00', dusk: '19:00', night: '22:30' }, shots = {};
+      const shoot = async (iso) => { const l = await js(`__t.clock(${q(iso)})`); await sleep(300); const n = (await js('__t.scene()')).need; const url = await js(`__t.sceneAt(${3 * n.w}, ${3 * n.h}, 1)`); return { l, url, info: await js('__t.shotInfo()') }; };
+      for (const month of ['01', '04', '07', '10']) for (const [m, hm] of Object.entries(hours)) {
+        const r = await shoot(`2026-${month}-15T${hm}:00`);
+        png(`life-ambience-${r.l.season}-${m}`, r.url);
+        shots[`${r.l.season}-${m}`] = r;
+      }
+      // the bubbles: the ✓ box and the "!" box (inside their rims) are the same pixels at noon and at night
+      const bmp = (u) => { const im = nativeImage.createFromDataURL(u); return { b: im.toBitmap(), w: im.getSize().width }; };
+      const region = (r, x, y, w, h) => { const { b, w: W } = bmp(r.url), S = r.info.S, out = []; for (let j = 0; j < h * S; j++) for (let i = 0; i < w * S; i++) { const k = (((y - r.info.scroll.y) * S + j) * W + (x - r.info.scroll.x) * S + i) * 4; out.push(b[k], b[k + 1], b[k + 2], b[k + 3]); } return out; };
+      const season = Object.keys(shots)[0].split('-')[0], day = shots[`${season}-day`], night = shots[`${season}-night`];
+      const vAt = (r, i) => r.info.villagers.find((v) => v.id === ids[i]);
+      const boxes = (r) => { const a = vAt(r, 3), l = vAt(r, 5); return [[a.x - 9 + 3, a.y - 21 - 24 + 3 + 3, 12, 16], [l.x - 9 + 3, l.y - 21 - 17 + 3, 12, 11]]; };
+      const same = boxes(day).map((b, k) => { const n = boxes(night)[k]; return q(region(day, ...b)) === q(region(night, ...n)); });
+      check(same.every(Boolean) && q(region(day, ...boxes(day)[0])) !== q(region(day, ...boxes(day)[1])), 'ambience-markers', { season, same });
+      // two houses of the same recipe and group in different rows: the same pixels at night (whichever layer drew them)
+      const hs = night.info.houses.filter((h) => !night.info.villagers.some((v) => v.x > h.rect.x - 12 && v.x < h.rect.x + h.rect.w + 12 && v.y > h.rect.y - 30 && v.y < h.rect.y + 30));
+      const pairs = hs.flatMap((a) => hs.filter((b) => b.name === a.name && b.group === a.group && b.id > a.id && b.rect.y !== a.rect.y).map((b) => [a, b])).sort((p, r) => Math.abs(r[1].rect.y - r[0].rect.y) - Math.abs(p[1].rect.y - p[0].rect.y));
+      const roof = (h) => region(night, h.rect.x + 2, h.rect.y + 8, h.rect.w - 4, 16);   // under the ridge, where the bird never sits
+      const match = pairs.find(([a, b]) => q(roof(a)) === q(roof(b)));
+      check(pairs.length ? (match ? true : false) : 'KNOWN', 'ambience-houses', { pairs: pairs.map(([a, b]) => `${a.id}@${a.rect.y} ${b.id}@${b.rect.y}`), match: match?.map((h) => h.id) });
+      // off: day and summer whatever the clock
+      await js(`__t.ui({ ambience: false })`); await sleep(300);
+      const off = await js(`__t.clock('2026-07-15T22:30:00')`);
+      await js(`__t.ui({ ambience: true })`);
+      check(off.moment === 'day' && off.season === 'summer', 'ambience-off', off);
+      await js('__t.clock(null)');
     }
     if (VDEBUG) {
       const shots = [png('village-debug-town', await js(`__t.sceneAt(${3 * need.w}, ${3 * need.h}, 1)`))];

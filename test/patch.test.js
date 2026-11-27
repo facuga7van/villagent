@@ -65,3 +65,11 @@ test('a terminal moved to another group gets the lowest free plot there', () => 
   applyPatch(d, { terminals: [{ id: 't1', group: 'g2', order: 2, label: 'x' }] });   // same group: keeps its plot
   assert.equal(d.terminals[0].plot, 1);
 });
+
+test('Task 52: ui.ambience is a boolean, ui.hemisphere auto, south or north; anything else is dropped', () => {
+  const d = D();
+  applyPatch(d, { ui: { ambience: false, hemisphere: 'north' } });
+  assert.deepEqual([d.ui.ambience, d.ui.hemisphere], [false, 'north']);
+  applyPatch(d, { ui: { ambience: 'no', hemisphere: 'east' } });
+  assert.deepEqual([d.ui.ambience, d.ui.hemisphere], [false, 'north']);
+});

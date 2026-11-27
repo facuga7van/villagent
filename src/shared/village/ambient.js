@@ -15,9 +15,11 @@
 //   tree     still; a gust every 30-60 s sweeps the island left to right in 2 s, each tree playing its strip once
 //   glint    on an ore, every 20-40 s
 //   bird     every 1-3 min one lands for 10-20 s on a roof's ridge: never on a label, never within 24 px of a bubble
-//            (env.bubbles: the ones shown now; one that shows up near it sends it away)
-// With motion off only the smoke moves (a fire burns, still). Not here: the mill's blades (no mill is built yet), the
-// grove mushrooms (the fill plants none), the night eyes (Task 52).
+//            (env.bubbles: the ones shown now; one that shows up near it sends it away); none at night
+//   eyes     at night (env.night), a pair blinks in the dark between two trees at the back of the forest (never
+//            remapped: raw, like a fire)
+// With motion off only the smoke moves (a fire burns, still; the eyes stay open). Not here: the mill's blades (no mill is
+// built yet), the grove mushrooms (the fill plants none).
 import { hit, grow, rngFor } from './geom.js';
 import { hop } from './pens.js';
 import { hash } from '../villagers.js';
@@ -45,7 +47,7 @@ export function setup(L, measure, seed) {
       actors.push({ id: `smoke:${o.grp ?? o.x}`, kind: 'smoke', group: o.group, name: SMOKES[hash(`${o.grp}:${o.x},${o.y}`) % SMOKES.length], x: o.x, y: top + 3, f: 0, lift: 0, on: false, z: (o.z ?? o.y) + 0.01 });
     } else if (FIRES[o.name]) {
       const F = FIRES[o.name];
-      actors.push({ id: `fire:${o.id ?? `${o.x},${o.y}`}`, kind: 'fire', group: o.group, name: F.name, x: o.x + F.dx, y: o.y + F.dy, f: 0, lift: 0, on: false, z: (o.z ?? o.y) + 0.01 });
+      actors.push({ id: `fire:${o.id ?? `${o.x},${o.y}`}`, kind: 'fire', group: o.group, name: F.name, x: o.x + F.dx, y: o.y + F.dy, f: 0, lift: 0, on: false, raw: true, z: (o.z ?? o.y) + 0.01 });
     } else if (o.kind === 'animal') {
       actors.push({ id: `animal:${o.pen}:${o.x},${o.y}`, kind: 'animal', o, pen: o.pen, name: o.name, x: o.x, y: o.y, f: 0, lift: 0, footprint: o.footprint, ph: hash(`${o.x},${o.y}`) % 4, z: o.z ?? o.y });
     } else if (SWAYS.has(o.name)) {
@@ -66,6 +68,10 @@ export function setup(L, measure, seed) {
   // a fence post: on one the pack's bird reads as a loose duck by the pen (seen in the Task 51 renders)
   const perches = L.lots.flatMap((l) => l.buildings).flatMap((b) => [1, 2].map((k) => ({ x: b.rect.x + Math.round((b.rect.w * k) / 3), y: b.rect.y + 5, z: b.y + 0.6 })))
     .filter((p) => !L.labels.some((l) => hit(l, rectOf({ ...p, name: 'bird' }, measure))));
+  // the eyes: the backmost pair of forest trees side by side (14-30 px apart, feet within 6 px), at their trunks
+  const forest = L.objects.filter((o) => o.kind === 'forest').sort((a, b) => a.y - b.y);
+  const pair = forest.flatMap((a) => forest.filter((b) => b.x - a.x >= 14 && b.x - a.x <= 30 && Math.abs(b.y - a.y) <= 6).map((b) => [a, b]))[0];
+  if (pair) actors.push({ id: 'eyes', kind: 'eyes', name: 'eyes', x: Math.round((pair[0].x + pair[1].x) / 2), y: Math.min(pair[0].y, pair[1].y) - 3, f: 0, lift: 0, on: false, raw: true, z: Math.max(pair[0].y, pair[1].y) + 0.1 });
   actors.push({ id: 'bird', kind: 'bird', name: 'bird', x: 0, y: 0, f: 0, lift: 0, on: false, at: -1, flip: false, z: 0 });
   sched.bird = { k: 0, perches, at: between(rngFor(seed, 'bird', 0), 20, 60), until: 0 };
   return { actors, sched, measure };
@@ -140,8 +146,12 @@ export function ambient(state, t, env) {
       const g = glints.find((q) => q.id === a.id), k = Math.floor((t - g.at) * FPS + 1e-6);
       a.on = k >= 0 && k < 6; a.f = a.on ? k : 0;
       if (a.on) times.push(g.at + (k + 1) / FPS);
+    } else if (a.kind === 'eyes') {
+      a.on = !!env.night;
+      a.f = a.on && motion ? Math.floor(t * FPS + 1e-6) % 12 : 0;
+      if (a.on && motion) times.push(tickAfter(t));
     } else if (a.kind === 'bird') {
-      const p = bird.perch >= 0 ? bird.perches[bird.perch] : null, on = motion && !!p && bird.until > bird.at && t >= bird.at && t < bird.until;
+      const p = bird.perch >= 0 ? bird.perches[bird.perch] : null, on = motion && !env.night && !!p && bird.until > bird.at && t >= bird.at && t < bird.until;   // birds sleep at night
       a.on = on;
       if (on) { Object.assign(a, { x: p.x, y: p.y, z: p.z, at: bird.perch, flip: bird.flip }); a.f = Math.floor((t - bird.at) * FPS + 1e-6) % 4; times.push(tickAfter(t - bird.at) + bird.at); }
       else a.f = 0;

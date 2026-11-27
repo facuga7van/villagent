@@ -9,7 +9,7 @@ const str = (v) => typeof v === 'string' && v.length <= 60;
 // only keys with a validator are editable
 const RULES = {
   layout: { collapsed: bool }, // never display / places: only main's store.setPlace writes those
-  ui: { muted: bool, motion: bool, fontSize: (v) => Number.isInteger(v) && v >= 8 && v <= 32, active: (v, d) => v === null || d.terminals.some((t) => t.id === v) },
+  ui: { muted: bool, motion: bool, ambience: bool, hemisphere: (v) => ['auto', 'south', 'north'].includes(v), fontSize: (v) => Number.isInteger(v) && v >= 8 && v <= 32, active: (v, d) => v === null || d.terminals.some((t) => t.id === v) },
   groups: { name: (v) => str(v) && v.length > 0, color: (v) => PALETTE.includes(v), order },
   terminals: { label: (v) => v === null || str(v), group: (v, d) => d.groups.some((g) => g.id === v), order },
 };

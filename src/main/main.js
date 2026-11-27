@@ -306,6 +306,7 @@ const snapshot = () => ({
   lang, // resolved at boot: ui.language over the system locale
   art: process.env.ALDEA_ART || null, // 'missing': the scene draws its procedural stand-ins, as without the pack (Task 49)
   villageDebug: process.env.ALDEA_VILLAGE_DEBUG === '1', // Task 53: the village debug overlay (never DevTools)
+  clock: process.env.ALDEA_NOW || null, // Task 52: the scene's clock fixed (ALDEA_NOW=2026-07-01T22:00), for the driver
   geometry: geo, // the island, the panel and the rest, relative to the window (Task 23a)
   hotkey, // { accel, ok }: a hotkey another program holds is said once on the island (Task 28a)
   update: updateFace, // Task 35: an update found, downloading or ready: the tray shows its update face
