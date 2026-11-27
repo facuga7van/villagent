@@ -45,6 +45,9 @@
 #settings .st-opt:hover { background: var(--surface); color: var(--text-strong); }
 #settings .st-opt[aria-checked='true'] { background: var(--border); color: var(--text-strong); }
 #settings .st-opt:focus-visible { outline-offset: 0; }
+.st-row.off .st-choice { border-color: var(--surface); }
+#settings .st-opt:disabled, #settings .st-opt:disabled:hover { color: var(--dim); background: none; cursor: default; }
+#settings .st-opt[aria-checked='true']:disabled { background: var(--surface); }
 
 /* the volume: a --px track 100 sprite px long, the fill and a 3x7 thumb at --vol (0..100), all on the grid */
 .st-slider { --vol: 100; display: flex; align-items: center; gap: calc(6 * var(--px)); cursor: pointer; padding: calc(2 * var(--px)) 0; }

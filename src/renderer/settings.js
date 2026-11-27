@@ -140,11 +140,12 @@ function control(r) {
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(on));
       b.tabIndex = on ? 0 : -1; // one Tab stop per group; Left/Right move inside it
-      if (on) b.dataset.stop = '';
+      b.disabled = r.disabled;
+      if (on && !r.disabled) b.dataset.stop = '';
       b.addEventListener('click', () => change(r, o.value));
       g.append(b);
     }
-    if (!g.querySelector('[data-stop]')) { g.firstChild.tabIndex = 0; g.firstChild.dataset.stop = ''; } // none chosen (a custom size)
+    if (!r.disabled && !g.querySelector('[data-stop]')) { g.firstChild.tabIndex = 0; g.firstChild.dataset.stop = ''; } // none chosen (a custom size)
     return g;
   }
   if (r.kind === 'slider') return slider(r);

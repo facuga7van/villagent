@@ -47,6 +47,11 @@ export function rows(tab, ui, info = {}) {
       options: ['chica', 'normal', 'grande', 'full'].map((p) => opt(p, `size.${p}`)) },
     { id: 'villagerSize', kind: 'choice', label: 'set.villagerSize', value: ui.villagerSize, ui: 'villagerSize', note: null, disabled: false,
       options: ['chico', 'normal', 'grande'].map((p) => opt(p, `set.vsize.${p}`)) },
+    // Task 52 (stream G): the moment and season on the island; off = always day and summer. The hemisphere decides which
+    // months are which season ('auto': the system's time zone), so it greys out with the ambience off
+    toggle('ambience', 'set.ambience', ui.ambience !== false, { note: 'set.ambience.help' }),
+    { id: 'hemisphere', kind: 'choice', label: 'set.hemisphere', value: ui.hemisphere ?? 'auto', ui: 'hemisphere', note: null, disabled: ui.ambience === false,
+      options: [opt('auto', 'set.hemi.auto'), opt('south', 'set.hemi.south'), opt('north', 'set.hemi.north')] },
     // the fullscreen watcher stopped (no koffi, a Win32 call failed): the row can't do anything (Task 29)
     toggle('hideFullscreen', 'set.hideFullscreen', ui.hideFullscreen, info.fullscreen === false ? { disabled: true, note: 'set.hideFullscreen.off' } : {}),
     toggle('motion', 'set.motion', ui.motion === false, { invert: true }),

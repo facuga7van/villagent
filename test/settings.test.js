@@ -25,7 +25,7 @@ test('four tabs; General and Sonido have their rows, with the values from ui and
 
 // ---- Task 33b ----
 test('Isla: island size (the preset main reads, none chosen when custom), villager size, hide on fullscreen, reduce motion, font size', () => {
-  assert.deepEqual(ids('island'), ['islandSize', 'villagerSize', 'hideFullscreen', 'motion', 'fontSize']);
+  assert.deepEqual(ids('island'), ['islandSize', 'villagerSize', 'ambience', 'hemisphere', 'hideFullscreen', 'motion', 'fontSize']);
   const size = row('island', 'islandSize');
   assert.deepEqual([size.value, size.op, size.options.map((o) => o.value)], ['normal', 'preset', ['chica', 'normal', 'grande', 'full']]);
   assert.equal(row('island', 'islandSize', UI, { ...INFO_B, preset: null }).value, null);
@@ -40,6 +40,18 @@ test('Isla: island size (the preset main reads, none chosen when custom), villag
   assert.equal(row('island', 'hideFullscreen').disabled, false);
   const font = row('island', 'fontSize', { ...UI, fontSize: 31 });
   assert.deepEqual([font.kind, font.value, stepValue(font, 'ArrowRight'), stepValue({ ...font, value: 32 }, 'ArrowRight'), stepValue({ ...font, value: 8 }, 'ArrowLeft')], ['stepper', 31, 32, 32, 8]);
+});
+
+// Task 52's two settings (stream G): ui.ambience (time of day and seasons; off = always day and summer) and
+// ui.hemisphere ('auto' | 'south' | 'north': which months are which season), greyed out while ambience is off
+test('Isla: time of day and seasons, and the hemisphere its seasons follow', () => {
+  const amb = row('island', 'ambience', { ...UI, ambience: true, hemisphere: 'auto' });
+  assert.deepEqual([amb.kind, amb.ui, amb.value, amb.note], ['toggle', 'ambience', true, 'set.ambience.help']);
+  assert.equal(row('island', 'ambience', { ...UI, ambience: false }).value, false);
+  const hemi = row('island', 'hemisphere', { ...UI, ambience: true, hemisphere: 'south' });
+  assert.deepEqual([hemi.kind, hemi.ui, hemi.value, hemi.options.map((o) => o.value), hemi.disabled], ['choice', 'hemisphere', 'south', ['auto', 'south', 'north'], false]);
+  assert.equal(stepValue(hemi, 'ArrowRight'), 'north');
+  assert.equal(row('island', 'hemisphere', { ...UI, ambience: false, hemisphere: 'north' }).disabled, true);
 });
 
 test('the hotkey row: recording, then what main answered (taken: which one stays; a refused combination: why)', () => {

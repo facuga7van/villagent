@@ -140,7 +140,7 @@
 //
 // Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
 // settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
-// settings-from-tray, settings-from-menu; Task 33b: hotkey-capture, settings-island, settings-about (each one described
+// settings-from-tray, settings-from-menu; Task 33b: hotkey-capture, settings-island, settings-ambience, settings-about (each one described
 // at phaseSettings). It saves seed-settings.json in the log
 // dir; then ALDEA_AUTO_PHASE=settings2 with the SAME ALDEA_LOGDIR boots on it: settings-restart (the round trip).
 //
@@ -960,6 +960,23 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const back2 = { preset: (await isl()).find((x) => x.id === 'islandSize').value, h: await islandH() };
     press('Down'); await sleep(100); press('Left'); await sleep(400); // villagers: normal -> chico
     const vs = (await fromMain()).ui.villagerSize;
+    // settings-ambience (Task 52's rows): Space turns time of day and seasons off (the scene: day and summer, the
+    // hemisphere row greyed out), on again; then the hemisphere by arrows, auto -> south -> north
+    press('Down'); await sleep(100);
+    const ambRow = await rowNow();
+    press(' '); await sleep(500);
+    const ambOff = { ui: (await fromMain()).ui.ambience, light: await js('__t.clock(null)'), hemiOff: (await isl()).find((x) => x.id === 'hemisphere').disabled };
+    press(' '); await sleep(500);
+    const ambOn = (await fromMain()).ui.ambience;
+    press('Down'); await sleep(100);
+    const hemiRow = await rowNow();
+    press('Right'); await sleep(400);
+    const south = (await fromMain()).ui.hemisphere;
+    press('Right'); await sleep(400);
+    const north = { ui: (await fromMain()).ui.hemisphere, row: (await isl()).find((x) => x.id === 'hemisphere').value, focus: await rowNow() };
+    check(ambRow === 'ambience' && ambOff.ui === false && ambOff.light?.moment === 'day' && ambOff.light?.season === 'summer' && ambOff.hemiOff && ambOn === true
+      && hemiRow === 'hemisphere' && south === 'south' && north.ui === 'north' && north.row === 'north' && north.focus === 'hemisphere', 'settings-ambience',
+    { ambRow, off: ambOff, on: ambOn, hemiRow, south, north });
     press('Down'); await sleep(100); press(' '); await sleep(400); // hide on fullscreen: off
     const hf = (await fromMain()).ui.hideFullscreen;
     press('Down'); await sleep(100); press(' '); await sleep(400); // reduce motion: on
@@ -1027,9 +1044,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await sleep(300);
     const s = await fromMain(), u = s.ui;
     const got = { lang: s.lang, language: u.language, volume: u.volume, notify: u.notify, muteFullscreen: u.muteFullscreen, closeOnBlur: u.closeOnBlur, windowMode: u.windowMode,
-      mode: await js('__t.mode()'), hotkey: u.hotkey, villagerSize: u.villagerSize, motion: u.motion, fontSize: u.fontSize, hideFullscreen: u.hideFullscreen, tipsSeen: u.tipsSeen };
+      mode: await js('__t.mode()'), hotkey: u.hotkey, villagerSize: u.villagerSize, motion: u.motion, fontSize: u.fontSize, hideFullscreen: u.hideFullscreen, tipsSeen: u.tipsSeen,
+      ambience: u.ambience, hemisphere: u.hemisphere };
     check(isDeepStrictEqual(got, { lang: 'en', language: 'en', volume: 85, notify: false, muteFullscreen: true, closeOnBlur: true, windowMode: false, mode: 'overlay',
-      hotkey: 'Ctrl+Shift+M', villagerSize: 'chico', motion: false, fontSize: 16, hideFullscreen: false, tipsSeen: [] }), 'settings-restart', got);
+      hotkey: 'Ctrl+Shift+M', villagerSize: 'chico', motion: false, fontSize: 16, hideFullscreen: false, tipsSeen: [], ambience: true, hemisphere: 'north' }), 'settings-restart', got);
     completed = true;
   }
 
