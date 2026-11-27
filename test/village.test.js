@@ -38,7 +38,7 @@ test('ladder 3-4: else the floor scale, the cut island\'s need reported, and it 
   assert.equal(ladder(box(100, 90), T).S, 0, 'too small for anything: strip only');
 });
 
-test('place: what the town draws rests on the bottom of the box, centered; window mode puts grass under all of it', () => {
+test('place: what the town draws rests on the bottom of the box, centered; window mode puts the sea under all of it', () => {
   const f = ladder(BOX, T), L = place(T, f, { measure }), B = L.bounds;
   assert.equal(B.x, Math.round((f.w - T.need.w) / 2));
   assert.equal(B.y + B.h, f.h);
@@ -51,7 +51,11 @@ test('place: what the town draws rests on the bottom of the box, centered; windo
   const all = [...L.objects.map((o) => [o.x, o.y]), ...L.paths.map((p) => [p.x, p.y])];
   for (const [x, y] of all) assert.ok(x >= 0 && x < f.w && y >= 0 && y <= f.h, `${x},${y}`);
   const full = place(T, f, { measure, full: true });
-  assert.equal(full.ground.filter((t) => t.name === 'island.grass').length >= Math.ceil(f.w / 16) * Math.ceil(f.h / 16), true);
+  // Facu's gate: the sea under the whole window (a floating island), its 64 px tile covering every pixel, first in paint order
+  const sea = full.ground.filter((t) => t.name === 'island.sea'), covered = (x, y) => sea.some((t) => x >= t.x && x < t.x + 64 && y >= t.y && y < t.y + 64);
+  assert.ok([[0, 0], [f.w - 1, 0], [0, f.h - 1], [f.w - 1, f.h - 1], [f.w >> 1, f.h >> 1]].every(([x, y]) => covered(x, y)) && full.ground.slice(0, sea.length).every((t) => t.name === 'island.sea'));
+  assert.ok(sea.every((t) => (t.x - full.offset.x) % 64 === 0 && (t.y - full.offset.y) % 64 === 0), 'the sea is laid from the town origin');
+  assert.ok(!full.ground.some((t) => t.name === 'island.grass' && !L.ground.some((q) => q.name === t.name && q.x === t.x && q.y === t.y)), 'no grass but the island');
   assert.deepEqual(layout(groups, terminals, BOX, 22, measure).objects, L.objects);
 });
 

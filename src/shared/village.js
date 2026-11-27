@@ -75,9 +75,10 @@ export function place(T0, f, opts = {}) {
   const halls = new Map(lots.map((l) => [l.group, l.buildings.find((b) => b.main)]));
   const labels = T.labels.map((l) => ({ ...r(l), name: fit(l.name, l.w, opts.measure.text), foot: (halls.get(l.group)?.y ?? l.y + dy) + 0.5 }));
   const island = { ...T.ground.island, x0: T.ground.island.x0 + dx, yb: T.ground.island.yb + dy };
-  // window mode: grass under the whole window first
+  // window mode (Facu's gate: a floating island, never on a field): the pack's sea under the whole window first, its 64 px
+  // tile laid from the town's origin so it never slides under the town
   const under = [];
-  if (opts.full) for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) under.push({ name: 'island.grass', x, y });
+  if (opts.full) for (let y = (dy % 64) - 64; y < h; y += 64) for (let x = (dx % 64) - 64; x < w; x += 64) under.push({ name: 'island.sea', x, y });
   const ground = [...under, ...T.ground.tiles.flatMap((t) => (t.over ? [r(t), { name: t.over, x: t.x + dx, y: t.y + dy }] : [r(t)])), ...T.ground.decals.map(r)];
   return {
     width: w, height: h, ground, objects: T.objects.map(obj), lots, labels, island, backdrop: !!opts.full,

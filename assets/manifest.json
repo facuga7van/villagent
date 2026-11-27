@@ -167,6 +167,7 @@
     "island.cliff2.m": { "sheet": "tiles", "x": 32, "y": 512, "w": 16, "h": 17 },
     "island.cliff2.r": { "sheet": "tiles", "x": 48, "y": 512, "w": 16, "h": 17 },
     "island.grass": { "sheet": "tiles", "x": 32, "y": 16, "w": 16, "h": 16 },
+    "island.sea": { "sheet": "tiles", "x": 176, "y": 288, "w": 64, "h": 64 },
     "island.grass1": { "sheet": "tiles", "x": 16, "y": 32, "w": 16, "h": 16 },
     "island.grass2": { "sheet": "tiles", "x": 32, "y": 32, "w": 16, "h": 16 },
     "island.grass3": { "sheet": "tiles", "x": 48, "y": 32, "w": 16, "h": 16 },

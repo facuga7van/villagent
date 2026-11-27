@@ -65,7 +65,7 @@ test('every sprite and strip fits inside its sheet, and so does every recipe til
 });
 
 test('the island, path and fence tiles are all there, and the cliff rows per profile', () => {
-  for (const c of ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br', 'cliff1.l', 'cliff1.m', 'cliff1.r', 'cliff2.l', 'cliff2.m', 'cliff2.r', 'grass', 'grass1', 'grass2', 'grass3']) assert.ok(M.sprites[`island.${c}`], c);
+  for (const c of ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br', 'cliff1.l', 'cliff1.m', 'cliff1.r', 'cliff2.l', 'cliff2.m', 'cliff2.r', 'grass', 'grass1', 'grass2', 'grass3', 'sea']) assert.ok(M.sprites[`island.${c}`], c);
   for (const c of ['dirt1', 'dirt2', 'dirt3', 'dirt4', 'dirt5', 'dirt6', 'top', 'bottom', 'left', 'right']) assert.ok(M.sprites[`path.${c}`], c);
   for (const c of ['gate', 'run', 'side', 'tl', 'tr', 'bl', 'br']) assert.ok(M.sprites[`fence.${c}`] && measure.size(`fence.${c}`).footprint, c);
   assert.deepEqual(M.island.cliffRows, { deep: 2, shallow: 1 });

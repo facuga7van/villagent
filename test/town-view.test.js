@@ -22,13 +22,13 @@ test('the town is generated again only when its groups or terminals change', () 
   assert.equal(v.layout({ ...m, groups: [] }, { S: 2, w: 100, h: 100 }, 100, 100, false), null);
 });
 
-test('full and panned (a free rect too short for the town): grass under the whole view, the town centered across an axis it fits', () => {
+test('full and panned (a free rect too short for the town): the sea under the whole view, the town centered across an axis it fits', () => {
   const v = townView(measure), m = model(), t = v.town(m), need = t.cut().need;
   const f = { S: 2, w: need.w + 120, h: need.h - 100, crop: true, pan: true, need };   // wider than the cut island, shorter
   const { L } = v.layout(m, f, f.w, f.h, true);
   assert.ok(L.width >= f.w && L.height >= f.h, `${L.width}x${L.height} under a ${f.w}x${f.h} view`);
-  const grass = L.ground.filter((g) => g.name === 'island.grass' && g.x < 16 && g.y < 16);
-  assert.ok(grass.length > 0);
+  const sea = L.ground.filter((g) => g.name === 'island.sea' && g.x <= 0 && g.y <= 0 && g.x + 64 > 0 && g.y + 64 > 0);
+  assert.ok(sea.length > 0);
   assert.ok(Math.abs(L.bounds.x - (f.w - L.bounds.x - L.bounds.w)) <= 1, JSON.stringify(L.bounds));   // centered across
   const o = v.layout(m, f, f.w, f.h, false).L;   // the overlay's pan is as it was: the layout is the cut island
   assert.equal(o.width, need.w);
