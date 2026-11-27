@@ -45,7 +45,9 @@ export function forest(world, seed, measure) {
   const drawn = world.objects.filter((o) => o.kind !== 'flat' && o.kind !== 'forest').map((o) => [o.y, sprite(o, measure)]);
   const standing = [...world.spots, ...world.sleep].map((t) => [t.y, boxAt(BODY, t.x, t.y)]);
   const roots = [...world.labels, ...B.map((b) => sprite(b, measure))], fixed = [...world.pens.map((p) => grow(p.rect, 2)), ...world.objects.filter((o) => o.door).flatMap((o) => [o.door.rect, o.door.apron])];
-  const behind = (o, s) => g.ok({ ...o }, { x: 0, y: -1e6, w: 0, h: 0 }) && !roots.some((r) => hit(r, o.footprint)) && !fixed.some((r) => hit(r, s))
+  const hubs = world.objects.filter((o) => o.kind === 'blades').map((o) => { const r = sprite(o, measure); return [o.x, r.y + (r.h >> 1)]; });
+  const swept = (r) => hubs.some(([x, y]) => Math.hypot(Math.max(r.x - x, 0, x - (r.x + r.w - 1)), Math.max(r.y - y, 0, y - (r.y + r.h - 1))) < 48);   // lint M1
+  const behind = (o, s) => !swept(s) && g.ok({ ...o }, { x: 0, y: -1e6, w: 0, h: 0 }) && !roots.some((r) => hit(r, o.footprint)) && !fixed.some((r) => hit(r, s))
     && ![...drawn, ...standing].some(([y, r]) => y < o.y && hit(r, s));
   for (const lot of world.lots) {
     const p = world.placed.find((q) => q.group === lot.group);
@@ -217,7 +219,7 @@ export function neighbors(ctx) {
 }
 
 // extra pens: one per 64 px of margin (cap 2), 3-4 columns, 2-3 rows (deep), at a drawn depth (a second one 40 px deeper), in front of
-// the street with their branch from it, stocked, and a crop plot beside them on the side away from the core
+// the street with their branch from it, stocked, and a crop plot against them on the side away from the core (when one fits)
 export function extraPens(ctx, taken, exitsAt = []) {
   const out = [], { measure } = ctx;
   for (const lot of ctx.lots) {
@@ -226,22 +228,23 @@ export function extraPens(ctx, taken, exitsAt = []) {
     const core = coreOf(ctx, p), margin = lot.w - (core[1] - core[0]) - taken.filter((q) => q.owner === lot.group).reduce((a, q) => a + q.e.w, 0);
     for (let k = 0; k < Math.min(2, Math.floor(margin / 64)); k++) {
       const rng = rngFor(ctx.seed, lot.group, 'xpen', k), deep = ctx.profile === 'deep';
-      const cols = 3 + (rng() < 0.4 ? 1 : 0), rows = deep ? 2 + Math.floor(rng() * 2) : 2, y = deep ? 40 + 16 * Math.floor(rng() * 4) + 40 * k : 24, W = 16 * cols, gc = cols >> 1;
+      const cols = 3 + (rng() < 0.4 ? 1 : 0), rows = deep ? 2 + Math.floor(rng() * 2) : 2, y = deep ? 40 + 16 * Math.floor(rng() * 4) + 40 * k : 24, W = 16 * cols;
       const pc = 2 + Math.floor(rng() * 2), pr = Math.max(2, Math.floor((16 * rows - 4) / 12)), pw = 11 * (pc - 1) + 19, kinds = kindsOf(p.stamp, rng);
-      // the plot beside the pen on the side away from the core, or below it (in front, away from the street)
+      // the plot against the pen on the side away from the core (its soil 2 px under the rail's cell), the gate in the
+      // straight run next to it: the branch passes 14 px from the soil, so the plot is reached (lint C4). Where neither
+      // fits, the pen alone: a plot below it would be 30 px from any branch
       const shape = (where) => {
-        const pn = ctx.pen({ id: `xp${k}`, x: where === 'left' ? pw + 6 : 0, y, cols, rows, gate: { side: 'top', col: gc } }), animals = ctx.stock(pn, undefined, ctx.seed, lot.group);
-        const pl = where === 'below' ? plot(10, y + 16 * rows + 12, Math.floor((W - 8) / 11), 2, kinds, measure, { slot: `xpen:1:${k}` })
-          : plot(where === 'right' ? W + 14 : 8, y + 14, pc, pr, kinds, measure, { slot: `xpen:1:${k}` });
-        return { w: W + (where === 'below' ? 0 : pw + 6), back: 0, front: y + 16 * rows + (where === 'below' ? 36 : 0), below: where === 'below', decals: pl.decals,
+        const pn = ctx.pen({ id: `xp${k}`, x: where === 'left' ? pw - 2 : 0, y, cols, rows, gate: { side: 'top', col: where === 'left' ? 1 : cols - 2 } }), animals = ctx.stock(pn, undefined, ctx.seed, lot.group);
+        const pl = where === 'alone' ? { objects: [], decals: [] } : plot(where === 'right' ? W + 6 : 8, y + 14, pc, pr, kinds, measure, { slot: `xpen:1:${k}` });
+        return { w: where === 'alone' ? W : W + pw - 2, back: 0, front: y + 16 * rows, alone: where === 'alone', decals: pl.decals,
           objects: [...pn.objects, ...animals].map((o) => ({ ...o, slot: `xpen:0:${k}` })).concat(pl.objects),
           pens: [{ id: pn.id, rect: pn.rect, inner: pn.inner, gate: pn.gate, front: pn.front }],
           paths: [{ id: `to.xp${k}`, x: pn.gate.x, y: 16, w: 16, h: y - 16 + 8, far: 'bottom', end: { kind: 'gate', ref: pn.id } }], spots: [], sleep: [] };
       };
       const marks = [core, ...[...taken, ...out].filter((q) => q.owner === lot.group).map((q) => [q.x, q.x + q.e.w])];
-      for (const e of [shape('right'), shape('left'), shape('below')]) {   // a pen always comes with its plot
+      for (const e of [shape('right'), shape('left'), shape('alone')]) {
         const ok = slots(lot, core, e.w, marks).some((x) => {
-          if (!e.below && (x < core[0]) === (e.objects.at(-1).x > e.pens[0].rect.x)) return false;   // a plot beside goes on the far side
+          if (!e.alone && (x < core[0]) === (e.objects.at(-1).x > e.pens[0].rect.x)) return false;   // the plot goes on the far side
           const cand = { group: lot.group, owner: lot.group, x, y: ctx.ys, e }, g = preGuard(ctx, [...taken, ...out]), a = ctx.at(e, x, ctx.ys, cand.group);
           const keep = [a.pens[0].rect, a.paths[0], ...a.decals.map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 }))];
           if (keep.some((r) => [...g.F, ...g.S, ...g.P, ...g.A, ...exitsAt].some((t) => hit(t, r)) || !inside(ctx.box, r))) return false;
@@ -322,8 +325,10 @@ export function extraProps(ctx, extra, exitsAt, world, pass = 1) {
 // 2-4 columns, 2-4 rows each, shrinking to 2x2 before giving up on that spot. -> { objects, decals }
 export function lanes(world, seed, measure) {
   const { sil, ys } = world, g = guard(world, measure), objects = [], decals = [];
+  g.crowns.push(...world.objects.filter((o) => o.kind === 'forest').map((o) => sprite(o, measure)));   // no crop under a crown (lint C3)
   const boxes = world.placed.map((p) => ({ x: p.x, y: p.y - p.e.back, w: p.e.w, h: p.e.back + 16 + p.e.front }));
-  const block = [...(world.decals ?? []).map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 })), ...world.objects.filter((o) => o.door).map((o) => grow(o.door.apron, 4)),
+  // soil keeps 4 px from other soil: two plots that touch read as one field with mixed furrows (lint C2, C5)
+  const block = [...(world.decals ?? []).map((d) => grow({ x: d.x, y: d.y, w: 16, h: 12 }, 4)), ...world.objects.filter((o) => o.door).map((o) => grow(o.door.apron, 4)),
     ...world.paths, ...world.pens.map((q) => grow(q.rect, 2)), ...boxes, ...world.labels];
   world.paths.filter((q) => q.id !== 'street' && q.w === 16 && q.h >= 28 && (q.y >= ys + 16 || q.y + q.h <= ys)).forEach((q, i) => {
     for (const side of [-1, 1]) for (let y = q.y + 20, n = 0; y + 12 <= q.y + q.h - 4; n++) {
@@ -336,7 +341,7 @@ export function lanes(world, seed, measure) {
           && pl.objects.every((o) => { const r = sprite(o, measure); return inside(sil, r) && g.ok(o, r); });
         if (!ok) continue;
         objects.push(...pl.objects); decals.push(...pl.decals);
-        block.push(...pl.decals.map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 })));
+        block.push(...pl.decals.map((d) => grow({ x: d.x, y: d.y, w: 16, h: 12 }, 4)));
         for (const o of pl.objects) g.add(o);
         placed = rows;
         break;

@@ -134,16 +134,21 @@ test('density: visible coverage at least 12 % at every size, with 1, 4 and 8 gro
   }
 });
 
-test('extra pens: each lot\'s at its own depth, sizes vary, each with a crop plot beside or below it', () => {
+// a plot below a pen is out of any branch's reach (lint C4): where no plot fits beside it, the pen stands alone
+test("extra pens: each lot's at its own depth, sizes vary, a crop plot beside the ones that have room for it", () => {
   const L = village(groups, counts, 1024, 640), pens = L.pens.filter((p) => p.id.includes('.xp'));
   assert.ok(pens.length >= 3, `${pens.length} extra pens`);
   assert.ok(new Set(pens.map((p) => p.rect.y)).size >= 2, 'every extra pen at the same depth');
   assert.ok(new Set(pens.map((p) => `${p.rect.w}x${p.rect.h}`)).size >= 2, 'every extra pen the same size');
+  let withPlot = 0;
   for (const p of pens) {
     const k = p.id.split('.xp')[1], plot = L.objects.filter((o) => o.slot === `xpen:1:${k}` && o.group === p.id.split('.')[0]);
-    assert.ok(plot.length >= 4, `${p.id}: no plot beside it`);
-    assert.ok(plot.every((o) => o.y > p.rect.y && o.y < p.rect.y + p.rect.h + 40 && Math.abs(o.x - (p.rect.x + p.rect.w / 2)) < p.rect.w + 40), `${p.id}: its plot is not beside or below it`);
+    if (!plot.length) continue;
+    withPlot++;
+    assert.ok(plot.length >= 4, `${p.id}: a plot of ${plot.length}`);
+    assert.ok(plot.every((o) => o.y > p.rect.y && o.y < p.rect.y + p.rect.h && Math.abs(o.x - (p.rect.x + p.rect.w / 2)) < p.rect.w / 2 + 40), `${p.id}: its plot is not beside it`);
   }
+  assert.ok(withPlot >= 1, 'no extra pen with its plot');
 });
 
 test('groves are clusters: 3-7 trees each, their middles 64 px apart, meadows between', () => {

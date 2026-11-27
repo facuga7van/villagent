@@ -97,8 +97,13 @@ function build(groups, counts, W, H, seed, measure, catalog, profile, full) {
   // provisional labels (Task 47a makes the real ones): on the main roof, 6 px into it, cut to the lot
   const labels = placed.map((p, i) => {
     const b = M[i].objects.find((o) => o.main) ?? M[i].objects.find((o) => o.kind === 'building'), s = sprite(b), lot = lotOf(i), name = groups.find((g) => g.id === p.group).name ?? p.group;
-    const w = Math.min(measure.text(name), lot.w);
-    return { group: p.group, name, x: Math.max(lot.x, Math.min(lot.x + lot.w - w, b.x - (w >> 1))), y: s.y - 7, w, h: 13 };
+    const w = Math.min(measure.text(name), lot.w), l = { group: p.group, name, x: Math.max(lot.x, Math.min(lot.x + lot.w - w, b.x - (w >> 1))), y: s.y - 7, w, h: 13 };
+    // a mill's blades turn over a 96 px disc: the label slides off it, away from the hub, inside its lot (lint M1)
+    for (const o of M[i].objects.filter((q) => q.kind === 'blades')) {
+      const d = sprite(o), hx = d.x + 48, hy = d.y + 48, near = () => Math.hypot(Math.max(l.x - hx, 0, hx - (l.x + l.w - 1)), Math.max(l.y - hy, 0, hy - (l.y + l.h - 1))) < 48;
+      if (near()) l.x = Math.max(lot.x, Math.min(lot.x + lot.w - w, l.x + (w >> 1) >= hx ? hx + 48 : hx - 48 - w));
+    }
+    return l;
   });
 
   // (before anything reads them) a label with a corner off the island's rows moves down up to 6 px, then toward the middle of its lot (spec 5.7)

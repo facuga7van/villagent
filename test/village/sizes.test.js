@@ -29,6 +29,13 @@ test('chimneyCol: the plain wall column farthest from the door; none -> null', (
   assert.equal(chimneyCol('pdwp', 1), 3);
 });
 
+// Task 60c (lint P2-P4): which way a sign or a bench faces, and what a prop is, come from its manifest entry
+test('a sprite carries its faces and kind', () => {
+  assert.deepEqual(['faces', 'kind'].map((k) => size('prop.signRed')[k]), ['down', 'sign']);
+  assert.deepEqual(['faces', 'kind'].map((k) => size('prop.bench')[k]), ['down', 'bench']);
+  assert.equal(size('prop.barrel').kind, undefined);
+});
+
 test('a strip: one frame', () => {
   const s = size('mill.blades');
   assert.deepEqual([s.w, s.h], [M.strips['mill.blades'].w, M.strips['mill.blades'].h]);

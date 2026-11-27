@@ -40,6 +40,12 @@ export function base() {
 const obj = (L, id) => L.objects.find((o) => o.id === id);
 const named = (L, name) => L.objects.find((o) => o.name === name);
 const fence = (L, x, y) => L.objects.find((o) => o.kind === 'fence' && o.x === x && o.y === y);   // the pen's cell centers: x 104/120/136, y 142/158/174
+// a crop, and a field of them with their soil (a decal under each foot, as stamps.js lays them)
+const crop = (kind, x, y) => place(`crop.${kind}.5`, x, y, measure);
+const field = (L, cs) => { for (const [k, x, y] of cs) { L.objects.push(crop(k, x, y)); L.decals.push({ name: 'decal.soil0', x: x - 8, y: y - 9 }); } };
+// P4: no cart in today's catalog, so a fixture sprite (spec §11: P4 covers carts when they land)
+const CART = { ...measure, size: (n) => (n === 'prop.cart' ? { w: 24, h: 16, foot: 16, kind: 'cart', footprint: { dx: -11, dy: -6, w: 22, h: 6 } } : measure.size(n)) };
+const withCart = (y) => { const L = base(); L.objects.push(place('prop.cart', 220, y, CART)); return L; };
 // a case: change(L) on base() for bad, fix(L) after it for good (default: base() untouched)
 const pair = (bad, good = () => {}) => ({ bad: () => { const L = base(); bad(L); return { L }; }, good: () => { const L = base(); good(L); return { L }; } });
 
@@ -68,6 +74,34 @@ export const CASES = {
   F9: pair((L) => { L.objects.push(place('prop.trough', 120, 176, measure, { pen: 'pen' })); },   // a trough on the fence
     (L) => { L.objects.push(place('prop.bucket', 124, 164, measure, { pen: 'pen' })); }),          // a pail inside
   F10: pair((L) => { L.decals.push({ name: 'decal.soil0', x: 112, y: 150 }); }),
+
+  // ---- fields (the street's bottom is y 112: a soil cell at 115 is 3 px from it)
+  C1: pair((L) => { L.objects.push(crop('wheat', 20, 124)); }, (L) => { field(L, [['wheat', 20, 124]]); }),
+  C2: pair((L) => { field(L, [['wheat', 16, 124], ['wheat', 27, 124], ['wheat', 19, 136], ['wheat', 30, 138]]); },   // a row out of its furrow
+    (L) => { field(L, [['wheat', 16, 124], ['wheat', 27, 124], ['wheat', 19, 136], ['wheat', 30, 136]]); }),
+  C3: pair((L) => { field(L, [['wheat', 27, 136]]); L.objects.push(place('tree.pine', 30, 150, measure, { kind: 'tree' })); },
+    (L) => { field(L, [['wheat', 27, 136]]); L.objects.push(place('tree.pine', 70, 150, measure, { kind: 'tree' })); }),
+  C4: pair((L) => { field(L, [['wheat', 20, 190]]); }, (L) => { field(L, [['wheat', 20, 124]]); }),
+  C5: pair((L) => { field(L, [['wheat', 16, 124], ['kale', 27, 124]]); }, (L) => { field(L, [['kale', 16, 124], ['kale', 27, 124]]); }),
+
+  // ---- plaza and props
+  P1: pair((L) => { L.objects.push(place('prop.well', 20, 190, measure)); }, (L) => { L.objects.push(place('prop.well', 20, 132, measure)); }),
+  P2: pair((L) => { L.objects.push(place('prop.signRed', 120, 60, measure)); }, (L) => { L.objects.push(place('prop.signRed', 120, 92, measure)); }),
+  P3: pair((L) => { L.objects.push(place('prop.bench', 225, 150, measure), place('prop.crates1', 225, 166, measure)); },   // a crate stack in its front cell
+    (L) => { L.objects.push(place('prop.bench', 225, 150, measure), place('prop.crates1', 225, 190, measure)); }),
+  P4: { bad: () => ({ L: withCart(150), measure: CART }), good: () => ({ L: withCart(118), measure: CART }) },
+  P5: pair((L) => { L.objects.push(place('prop.barrel', 44, 92, measure)); }, (L) => { L.objects.push(place('prop.barrel', 70, 92, measure)); }),
+
+  // ---- the mill (blades alone: their hub is 49 px under the foot)
+  M1: pair((L) => { L.objects.push(place('mill.blades', 130, 105, measure)); }, (L) => { L.objects.push(place('mill.blades', 220, 105, measure)); }),
+
+  // ---- trees
+  T1: pair((L) => { L.objects.push(place('tree.pine', 200, 108, measure, { kind: 'tree' })); }, (L) => { L.objects.push(place('tree.pine', 200, 92, measure, { kind: 'tree' })); }),
+  T2: pair((L) => { L.objects.push(place('tree.oak', 60, 92, measure)); }, (L) => { L.objects.push(place('tree.oak', 80, 92, measure)); }),   // its crown over the door
+
+  // ---- villagers' spots
+  V1: pair((L) => { L.walkAreas.g1.spots.push({ x: 60, y: 92, side: 'left', kind: 'street' }); }, (L) => { L.walkAreas.g1.spots.push({ x: 60, y: 92, side: 'right', kind: 'street' }); }),
+  V2: pair((L) => { L.lots[0].sleep.push({ x: 200, y: 60, facing: 'left', of: 'h' }); }, (L) => { L.lots[0].sleep.push({ x: 61, y: 84, facing: 'left', of: 'h' }); }),
 };
 
 // H6 also reads the manifest's recipes: a kit whose wall tiles come from another color's band

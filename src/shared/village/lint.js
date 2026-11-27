@@ -1,10 +1,11 @@
 // The realism lint (organic town spec §11). The invariants (invariants.js) say the village is legal; this says it is
 // believable: one composition rule per structure, each with its why (the spec's, verbatim). Pure. It reads the layout
-// check() reads, plus L.decals (the soil: { name: 'decal.soil*', x, y }, 16x12) and, for H4 and H6, the catalog
+// check() reads, plus L.decals (the soil: { name: 'decal.soil*', x, y }, 16x12), the manifest's faces and kind through
+// measure.size (signs, benches, carts) and, for H4 and H6, the catalog
 // { stamps, manifest } (either may be missing: that half of the rule is skipped).
 //
 // RULES: [{ id, structure, why, check(L, measure, catalog) -> [{ id, msg, at }] }]; lint() = all of them.
-import { hit, boxAt, FEET } from './geom.js';
+import { hit, grow, boxAt, FEET, BUBBLE, BENCH } from './geom.js';
 import { inside } from './island.js';
 import { chimneyCol, wallCol, blueprint } from './sizes.js';
 import { NEED, room, interior } from './pens.js';
@@ -42,6 +43,29 @@ function cellsOf(L, p) {
 }
 // inside a pen: between its rails and off every board (the corner posts reach 4 px further in than the runs)
 const penned = (L, p, r) => within(interior(p.rect), r) && !L.objects.some((o) => o.kind === 'fence' && o.grp === p.id && hit(o.footprint, r));
+
+const inRect = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+const crops = (L) => L.objects.filter((o) => o.kind === 'crop');
+const soilOf = (c) => ({ x: c.x - 8, y: c.y - 9, w: 16, h: 12 });   // the soil decal under a crop's foot (stamps.js crops())
+// the fields: crops whose feet are neighbors (11 px apart in a row, rows 12 apart), joined
+function fields(L) {
+  const C = crops(L), seen = new Set(), out = [];
+  for (const c of C) if (!seen.has(c)) {
+    const f = [c];
+    seen.add(c);
+    for (let i = 0; i < f.length; i++) for (const d of C) if (!seen.has(d) && Math.abs(d.x - f[i].x) <= 14 && Math.abs(d.y - f[i].y) <= 12) { seen.add(d); f.push(d); }
+    out.push(f);
+  }
+  return out;
+}
+const props = (L, measure, kind) => L.objects.filter((o) => o.footprint).map((o) => [o, measure.size(o.name)]).filter(([, s]) => s.kind === kind);
+const trees = (L) => L.objects.filter((o) => (o.kind === 'tree' || o.kind === 'forest') && o.footprint);
+const spotsOf = (L) => Object.values(L.walkAreas ?? {}).flatMap((w) => w.spots);
+// the 16 px slab at a path's far end: its mouth, where it meets what it leads to (invariants.js farEnd)
+function farEnd(p) {
+  const h = Math.min(16, p.h), w = Math.min(16, p.w);
+  return { top: { x: p.x, y: p.y, w: p.w, h }, bottom: { x: p.x, y: p.y + p.h - h, w: p.w, h }, left: { x: p.x, y: p.y, w, h: p.h }, right: { x: p.x + p.w - w, y: p.y, w, h: p.h } }[p.far];
+}
 
 const rule = (id, structure, why, check) => ({ id, structure, why, check: (...a) => check(...a).map(([msg, at]) => ({ id, msg, at })) });
 
@@ -143,6 +167,93 @@ export const RULES = [
     const S = [...soil(L), ...L.objects.filter((o) => o.kind === 'crop' && o.footprint).map((o) => o.footprint)];
     return L.pens.filter((p) => S.some((r) => hit(r, interior(p.rect)))).map((p) => [`the inside of pen ${p.id} on crop soil`, p.id]);
   }),
+  // ---- fields: a field = crops whose feet are neighbors (11 px apart in a row, rows 12 apart)
+  rule('C1', 'Huerta', 'No se siembra en el pasto', (L) => {
+    const S = soil(L);
+    return crops(L).filter((c) => !S.some((r) => inRect(r, c))).map((c) => [`${key(c)} on bare grass`, key(c)]);
+  }),
+  rule('C2', 'Huerta', 'Se siembra en surcos', (L) => fields(L).flatMap((f) => {
+    const ys = [...new Set(f.map((c) => c.y))].sort((a, b) => a - b), out = [];
+    for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] < 12) out.push([`a field with rows at y ${ys[i - 1]} and ${ys[i]}`, key(f[0])]);
+    const steps = new Set(ys.flatMap((y) => { const xs = f.filter((c) => c.y === y).map((c) => c.x).sort((a, b) => a - b); return xs.slice(1).map((x, i) => x - xs[i]); }));
+    if (steps.size > 1) out.push([`a field with steps ${[...steps].join(', ')} between plants`, key(f[0])]);
+    return out;
+  })),
+  rule('C3', 'Huerta', 'Ahí no da el sol', (L, measure) => {
+    const over = L.objects.filter((o) => ['tree', 'forest', 'building'].includes(o.kind)).map((o) => [o, sprite(o, measure)]);
+    return crops(L).flatMap((c) => over.filter(([, r]) => inRect(r, c)).map(([o]) => [`${key(c)} under ${key(o)}`, key(c)]));
+  }),
+  rule('C4', 'Huerta', 'Hay que poder llegar a cosechar', (L) => fields(L).filter((f) => {
+    const near = f.some((c) => L.paths.some((p) => hit(grow(soilOf(c), 16), p)));
+    const penned = L.pens.some((p) => f.every((c) => inRect(interior(p.rect), c)));
+    return !near && !penned;
+  }).map((f) => [`a field of ${f.length} at (${f[0].x},${f[0].y}) no path reaches`, key(f[0])])),
+  rule('C5', 'Huerta', 'Cada surco se siembra de una cosa', (L) => fields(L).flatMap((f) => [...new Set(f.map((c) => c.y))]
+    .filter((y) => new Set(f.filter((c) => c.y === y).map((c) => c.name.split('.')[1])).size > 1)
+    .map((y) => [`a row at y ${y} of two kinds`, key(f[0])]))),
+
+  // ---- plaza and props. faces and kind come from the manifest (sizes.js passes them)
+  // ponytail: no plaza in the current village; when Task 62 lands it, P1 also reads its ring
+  rule('P1', 'Plaza', 'Al agua va todo el pueblo', (L) => L.objects.filter((o) => /^prop\.well/.test(o.name) && o.footprint)
+    .filter((o) => !L.paths.some((p) => hit(grow(o.footprint, 16), p))).map((o) => [`${key(o)}: no path within 16 px`, key(o)])),
+  rule('P2', 'Props', 'Un cartel es para el que pasa', (L, measure) => props(L, measure, 'sign').filter(([o, s]) => {
+    const ahead = s.faces === 'down' ? { x: o.footprint.x, y: o.y, w: o.footprint.w, h: 12 } : grow(o.footprint, 12);
+    return !L.paths.some((p) => hit(ahead, p));
+  }).map(([o]) => [`${key(o)} faces no street within 12 px`, key(o)])),
+  rule('P3', 'Props', 'Nadie se sienta a mirar un muro', (L, measure) => props(L, measure, 'bench').filter(([o, s]) => s.faces === 'down').flatMap(([o]) => {
+    const r = sprite(o, measure), ahead = { x: r.x, y: o.y, w: r.w, h: 16 };
+    const walls = [...L.objects.filter((q) => q !== o && q.footprint && q.kind !== 'flat').map((q) => [key(q), q.footprint]),
+      ...buildings(L).map((b) => [key(b), sprite(b, measure)]), ...L.pens.map((p) => [`pen ${p.id}`, p.rect])];
+    return walls.filter(([, w]) => hit(w, ahead)).map(([what]) => [`${key(o)} faces ${what}`, key(o)]);
+  })),
+  rule('P4', 'Props', 'Un carro anda por donde hay camino', (L, measure) => props(L, measure, 'cart')
+    .filter(([o]) => !L.paths.some((p) => hit(grow(o.footprint, 2), p))).map(([o]) => [`${key(o)} off the roads`, key(o)])),
+  rule('P5', 'Props', 'Lo que estorba el paso se corre', (L, measure) => {
+    const ways = [...buildings(L).filter((b) => b.door).map((b) => [`the door of ${key(b)}`, b.door.apron]),
+      ...L.pens.flatMap((p) => [[`the gate of ${p.id}`, p.gate], [`the gate of ${p.id}`, p.front]]),
+      ...L.paths.filter((p) => p.far).map((p) => [`the mouth of ${p.id}`, farEnd(p)])];
+    const fronts = buildings(L).filter((b) => b.door?.side === 'front');
+    return L.objects.filter((o) => o.kind === 'prop').flatMap((o) => [
+      ...(o.footprint ? ways.filter(([, r]) => hit(o.footprint, r)).map(([what]) => [`${key(o)} in ${what}`, key(o)]) : []),
+      ...fronts.filter((b) => o.y > b.y && hit(sprite(o, measure), b.door.rect)).map((b) => [`${key(o)} in front of the door of ${key(b)}`, key(o)]),
+    ]);
+  }),
+
+  // ---- the mill
+  rule('M1', 'Molino', 'Las aspas tienen que poder girar', (L, measure) => L.objects.filter((o) => o.kind === 'blades').flatMap((o) => {
+    const r = sprite(o, measure), hx = o.x, hy = r.y + (r.h >> 1);
+    const near = (q) => Math.hypot(Math.max(q.x - hx, 0, hx - (q.x + q.w - 1)), Math.max(q.y - hy, 0, hy - (q.y + q.h - 1))) < 48;
+    const what = [...buildings(L).filter((b) => b.id !== o.grp).map((b) => [key(b), sprite(b, measure)]),
+      ...L.objects.filter((q) => q.kind === 'tree' || q.kind === 'forest').map((q) => [key(q), sprite(q, measure)]),
+      ...L.labels.map((l) => [`label ${l.name}`, l])];
+    return what.filter(([, q]) => near(q)).map(([n]) => [`the blades of ${key(o)} sweep ${n}`, key(o)]);
+  })),
+
+  // ---- trees
+  rule('T1', 'Árboles', 'Un árbol en el camino se tala', (L) => {
+    const S = [...soil(L), ...crops(L).map((c) => c.footprint)];
+    return trees(L).filter((t) => L.paths.some((p) => hit(p, t.footprint)) || S.some((r) => hit(r, t.footprint)))
+      .map((t) => [`the trunk of ${key(t)} on a path or a field`, key(t)]);
+  }),
+  rule('T2', 'Árboles', 'Lo que hay que leer no queda detrás de un árbol', (L, measure) => {
+    const marks = [...buildings(L).filter((b) => b.door?.side === 'front').map((b) => [b.y, b.door.rect, `the door of ${key(b)}`]),
+      ...L.pens.map((p) => [p.gate.y + 14, p.gate, `the gate of ${p.id}`]),
+      ...props(L, measure, 'sign').map(([o]) => [o.y, sprite(o, measure), key(o)]),
+      ...spotsOf(L).map((s) => [s.y, boxAt(BUBBLE, s.x, s.y), `the bubble at (${s.x},${s.y})`])];   // behind = drawn before: a crown rooted lower
+    return trees(L).flatMap((t) => { const r = sprite(t, measure); return marks.filter(([y, m]) => t.y > y && hit(r, m)).map(([, , n]) => [`${key(t)} covers ${n}`, key(t)]); });
+  }),
+
+  // ---- villagers' spots
+  rule('V1', 'Aldeanos', 'Nadie arma el taller en la entrada', (L) => {
+    const ways = [...buildings(L).filter((b) => b.door).flatMap((b) => [[b.door.rect, `the door of ${key(b)}`], [b.door.apron, `the door of ${key(b)}`]]),
+      ...L.pens.flatMap((p) => [[p.gate, `the gate of ${p.id}`], [p.front, `the gate of ${p.id}`]])];
+    return spotsOf(L).flatMap((s) => { const r = boxAt(BENCH[s.side], s.x, s.y); return ways.filter(([w]) => hit(w, r)).map(([, n]) => [`the bench at (${s.x},${s.y}) in ${n}`, `${s.x},${s.y}`]); });
+  }),
+  rule('V2', 'Aldeanos', 'Cada uno duerme en su casa', (L) => (L.lots ?? []).flatMap((l) => (l.sleep ?? []).filter((s) => {
+    const mine = buildings(L).filter((b) => b.door && (b.group === undefined || b.group === l.group));
+    const own = s.of === undefined ? mine : mine.filter((b) => b.id === s.of || b.id === `${l.group}.${s.of}`);
+    return !own.some((b) => Math.hypot(s.x - b.door.x, s.y - (b.door.side === 'front' ? b.y : b.door.apron.y + 8)) <= 28);
+  }).map((s) => [`a sleeper of ${l.group} at (${s.x},${s.y}) beside no door of ${s.of ?? 'its lot'}`, l.group]))),
 ];
 
 export const lint = (L, measure, catalog = {}) => RULES.flatMap((r) => r.check(L, measure, catalog));

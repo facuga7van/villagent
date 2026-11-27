@@ -17,7 +17,7 @@
       "spots": [
         { "x": 118, "y": 36, "side": "left", "kind": "yard" },
         { "x": 92, "y": 84, "side": "right", "kind": "yard" },
-        { "x": 16, "y": -2, "side": "right", "kind": "street" }
+        { "x": 16, "y": -2, "side": "left", "kind": "street" }
       ],
       "sleep": [{ "x": 100, "y": -10, "facing": "left", "on": 1 }]
     },
@@ -76,7 +76,7 @@
       "pens": [{ "x": 0, "y": 52, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 1 }, "animals": ["duck", "duck"] }],
       "parts": [
         { "name": "prop.signRed2", "x": 58, "y": -2 },
-        { "name": "prop.wellRoof", "x": 57, "y": 58, "only": "deep" },
+        { "name": "prop.wellRoof", "x": 55, "y": 58, "only": "deep" },
         { "name": "prop.bucket", "x": 61, "y": 71 }
       ],
       "crops": [{ "x": 8, "y": -32, "w": 20, "kinds": ["sunflower", "cabbage"], "soil": "decal.soil1" }],
@@ -140,7 +140,7 @@
       ],
       "pens": [{ "x": 0, "y": 52, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 1 }, "animals": ["chicken", "chicken"] }],
       "parts": [{ "name": "prop.bushS", "x": 60, "y": 50 }],
-      "crops": [{ "x": 8, "y": -40, "w": 14, "kinds": ["carrot"] }],
+      "crops": [{ "x": 8, "y": -32, "w": 14, "kinds": ["carrot"] }],
       "spots": [
         { "x": 40, "y": 30, "side": "left", "kind": "street" },
         { "x": 60, "y": 80, "side": "left", "kind": "yard" },
@@ -163,7 +163,7 @@
       ],
       "spots": [
         { "x": 24, "y": 64, "side": "right", "kind": "yard" },
-        { "x": 14, "y": 4, "side": "right", "kind": "street" },
+        { "x": 14, "y": 4, "side": "left", "kind": "street" },
         { "x": 88, "y": 84, "side": "left", "kind": "yard" }
       ],
       "sleep": [{ "x": 56, "y": -22, "facing": "left", "on": 0 }]
@@ -221,7 +221,7 @@
       ],
       "spots": [
         { "x": 36, "y": 46, "side": "right", "kind": "yard" },
-        { "x": 90, "y": 4, "side": "left", "kind": "street" },
+        { "x": 90, "y": 4, "side": "right", "kind": "street" },
         { "x": 70, "y": 84, "side": "right", "kind": "yard" }
       ],
       "sleep": [{ "x": 54, "y": -10, "facing": "right", "on": 0 }]
@@ -290,7 +290,7 @@
       "parts": [
         { "name": "prop.well", "x": 20, "y": -10 },
         { "name": "prop.bench", "x": 88, "y": -8 },
-        { "name": "prop.signRed", "x": 80, "y": -22 },
+        { "name": "prop.signRed", "x": 36, "y": -2 },
         { "name": "prop.pot1", "x": 30, "y": 40 },
         { "name": "prop.pot2", "x": 42, "y": 41 },
         { "name": "tree.oak", "x": 96, "y": 60 },
@@ -298,7 +298,7 @@
         { "name": "flat.blueL", "x": 18, "y": 60 }
       ],
       "spots": [
-        { "x": 88, "y": 4, "side": "left", "kind": "street" },
+        { "x": 90, "y": 4, "side": "left", "kind": "street" },
         { "x": 16, "y": 16, "side": "right", "kind": "street" },
         { "x": 60, "y": 70, "side": "right", "kind": "yard" }
       ],
@@ -311,8 +311,8 @@
       ],
       "paths": [{ "x": 16, "y": -18, "w": 16, "h": 18, "end": { "kind": "door", "ref": 0 } }],
       "parts": [
-        { "name": "prop.signRed2", "x": 10, "y": 34 },
-        { "name": "prop.wellRoof", "x": 44, "y": 62 }
+        { "name": "prop.signRed2", "x": 9, "y": -2 },
+        { "name": "prop.wellRoof", "x": 44, "y": 35 }
       ],
       "spots": [
         { "x": 24, "y": 48, "side": "right", "kind": "yard" },
@@ -321,14 +321,14 @@
       "sleep": [{ "x": 42, "y": -14, "facing": "left", "on": 0 }]
     },
     {
-      "id": "molino.molino-y-casita", "type": "molino", "w": 112, "back": 122, "front": 90, "needs": { "clear": 96 },
+      "id": "molino.molino-y-casita", "type": "molino", "w": 128, "back": 122, "front": 90, "needs": { "clear": 96 },
       "buildings": [
         { "name": "bld.mill.{roof}", "x": 48, "y": -26, "door": { "side": "front", "x": 48 } },
-        { "name": "bld.hut-door.{roof}", "x": 92, "y": -14, "main": true, "door": { "side": "front", "x": 92 } }
+        { "name": "bld.hut-door.{roof}", "x": 112, "y": -14, "main": true, "door": { "side": "front", "x": 112 } }
       ],
       "paths": [
         { "x": 40, "y": -26, "w": 16, "h": 26, "end": { "kind": "door", "ref": 0 } },
-        { "x": 84, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 1 } }
+        { "x": 104, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 1 } }
       ],
       "parts": [
         { "name": "mill.blades", "x": 48, "y": -23, "on": 0 },
@@ -343,25 +343,25 @@
       "sleep": [{ "x": 28, "y": -22, "facing": "right", "on": 0 }]
     },
     {
-      "id": "molino.molino-y-casa", "type": "molino", "w": 128, "back": 122, "front": 82, "needs": { "clear": 96 },
+      "id": "molino.molino-y-casa", "type": "molino", "w": 144, "back": 122, "front": 82, "needs": { "clear": 96 },
       "buildings": [
         { "name": "bld.mill.{roof}", "x": 48, "y": -26, "door": { "side": "front", "x": 48 } },
-        { "name": "bld.flat-2x2.{roof}", "x": 100, "y": -14, "main": true, "wall": "wd", "cross": [0], "door": { "side": "front", "x": 108 } }
+        { "name": "bld.flat-2x2.{roof}", "x": 120, "y": -14, "main": true, "wall": "wd", "cross": [0], "door": { "side": "front", "x": 128 } }
       ],
       "paths": [
         { "x": 40, "y": -26, "w": 16, "h": 26, "end": { "kind": "door", "ref": 0 } },
-        { "x": 100, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 1 } },
+        { "x": 120, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 1 } },
         { "x": 80, "y": 16, "w": 16, "h": 36, "end": { "kind": "gate", "ref": 0 } }
       ],
       "pens": [{ "x": 64, "y": 44, "cols": 3, "rows": 3, "gate": { "side": "top", "col": 1 }, "animals": ["chicken", "chicken"] }],
       "parts": [
         { "name": "mill.blades", "x": 48, "y": -23, "on": 0 }
       ],
-      "crops": [{ "x": 10, "y": 80, "w": 40, "kinds": ["wheat", "wheat"] }],
+      "crops": [{ "x": 10, "y": 36, "w": 40, "kinds": ["wheat", "wheat"] }],
       "spots": [
         { "x": 68, "y": 4, "side": "right", "kind": "street" },
-        { "x": 24, "y": 50, "side": "right", "kind": "yard" },
-        { "x": 116, "y": 60, "side": "left", "kind": "yard" }
+        { "x": 24, "y": 84, "side": "right", "kind": "yard" },
+        { "x": 116, "y": 60, "side": "right", "kind": "yard" }
       ],
       "sleep": [{ "x": 28, "y": -22, "facing": "right", "on": 0 }]
     },
@@ -375,7 +375,7 @@
         { "x": 44, "y": 76, "w": 24, "h": 16, "far": "right", "end": { "kind": "door", "ref": 0 } }
       ],
       "pens": [{ "x": 48, "y": -50, "cols": 3, "rows": 3, "gate": { "side": "bottom", "col": 1 }, "animals": ["chicken", "chicken"] }],
-      "crops": [{ "x": 10, "y": -46, "w": 30, "kinds": ["wheat", "wheat", "wheat"] }],
+      "crops": [{ "x": 10, "y": -42, "w": 30, "kinds": ["wheat", "wheat", "wheat"] }],
       "spots": [
         { "x": 14, "y": 52, "side": "right", "kind": "road" },
         { "x": 12, "y": -8, "side": "right", "kind": "yard" }
@@ -494,12 +494,12 @@
       ],
       "paths": [{ "x": 40, "y": -14, "w": 16, "h": 14, "end": { "kind": "door", "ref": 0 } }],
       "parts": [
-        { "name": "prop.wellRoof", "x": 84, "y": 56 },
-        { "name": "prop.bucket", "x": 96, "y": 66 },
+        { "name": "prop.wellRoof", "x": 84, "y": 38 },
+        { "name": "prop.bucket", "x": 96, "y": 48 },
         { "name": "prop.bench", "x": 28, "y": 36 }
       ],
       "spots": [
-        { "x": 64, "y": 48, "side": "right", "kind": "yard" },
+        { "x": 64, "y": 48, "side": "left", "kind": "yard" },
         { "x": 24, "y": 46, "side": "right", "kind": "yard" },
         { "x": 44, "y": 88, "side": "right", "kind": "yard" }
       ],
@@ -561,7 +561,7 @@
       ],
       "spots": [
         { "x": 40, "y": 48, "side": "right", "kind": "yard" },
-        { "x": 58, "y": 2, "side": "right", "kind": "street" },
+        { "x": 58, "y": 26, "side": "right", "kind": "street" },
         { "x": 80, "y": 84, "side": "left", "kind": "yard" }
       ],
       "sleep": [{ "x": 14, "y": -10, "facing": "right", "on": 0 }]
