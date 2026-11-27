@@ -1,19 +1,135 @@
-# Aldea
+# Villagent
 
-Claude Code terminals as villagers in a pixel-art village (Electron, Windows). Spec: `docs/superpowers/specs/2026-11-25-aldea-design.md`.
+**A pixel village for your AI coding agents.** Every Claude Code terminal is a villager on a small floating island that sits on your taskbar. You see at a glance who is working, who needs you and who is done, and one click takes you to that terminal.
 
+![Villagent's island](docs/screens/readme-island.png)
+
+> Independent project. Not affiliated with, endorsed or sponsored by Anthropic. Claude and Claude Code are trademarks of Anthropic.
+
+*[Español más abajo](#español)*
+
+## What it does
+
+- Each terminal is a real terminal (a Windows pseudo console) running `claude` or a shell. Villagent shows one at a time, in a panel that opens next to the island.
+- Each villager shows its terminal's state: working, needs you (a `!` when Claude asks for a permission or a question), done (`✓`), error, or asleep (exited, resumed when you open it).
+- Terminals are grouped by project; each group is a house in the village.
+- The island is transparent and lets clicks through around it. It hides by itself while another app is fullscreen on its monitor.
+
+Windows 10 or 11 (64-bit) only. You need [Claude Code](https://docs.claude.com/en/docs/claude-code) installed, with `claude` on your `PATH`.
+
+## Install
+
+Download from [Releases](https://github.com/facuga7van/villagent/releases):
+
+- **Installer** (`Villagent-Setup-x.y.z.exe`): installs for your user only (no admin rights) and adds a Start-menu entry. It updates itself.
+- **Portable** (`Villagent-x.y.z-portable.exe`): one file, nothing installed. It does not update itself and cannot start with Windows.
+
+**SmartScreen.** Villagent is not code-signed (a certificate costs money and this is a free project), so Windows shows *"Windows protected your PC"* the first times a new version is opened. Click **More info**, then **Run anyway**.
+
+**Check the download.** Each release lists the SHA-256 of its files. In PowerShell:
+
+```powershell
+Get-FileHash .\Villagent-Setup-x.y.z.exe -Algorithm SHA256
 ```
+
+Uninstall it from Windows Settings > Apps. Your terminals and settings stay in `%APPDATA%\Villagent` until you delete that folder.
+
+## How it knows what Claude is doing: hooks
+
+Villagent never edits your `~/.claude/settings.json`. For each Claude terminal it writes a small settings file in its own data folder and starts Claude with `claude --settings <that file>`. Claude Code adds those hooks to your own.
+
+- The hooks are Claude Code [`http` hooks](https://docs.claude.com/en/docs/claude-code/hooks) that post each event to a server Villagent runs on `127.0.0.1`, on a random port chosen at every launch. The events are `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `Notification`, `Stop` and `StopFailure`.
+- `SessionStart` only accepts command hooks, so that one is a `curl` call to the same local server (`curl` ships with Windows 10 and 11). It tells Villagent the session id, which is how a terminal resumes its conversation after a restart.
+- The server answers every hook at once with an empty reply: it never approves or denies anything and never slows Claude down. It only reads the event to move the villager. Requests from a web page are refused.
+
+Nothing of this leaves your computer.
+
+## Privacy
+
+The only network traffic Villagent makes is the update check: a read-only request to this repository's GitHub Releases, at start and every 4 hours. It sends no data about you or your work, and there is no telemetry. You can turn it off in Settings > About. The portable build never checks.
+
+## The art is not in this repository
+
+The pixel art is [Sunnyside World](https://danieldiggle.itch.io/sunnyside) by Daniel Diggle. Its license lets it be used in free and commercial projects, so the released app bundles the sprites it draws. The pack itself is never published here or on its own.
+
+Running from source without the pack works: the village is drawn with simple stand-ins and the console says so once. To use the real art, download the free pack from its itch.io page and extract it into `assets/sunnyside/pack/`, so that `assets/sunnyside/pack/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/` exists. That folder is ignored by git.
+
+## From source
+
+```bash
 npm ci
-npm start
-npm test
+npm start          # run it
+npm test           # unit tests
+npm run dist       # installer + portable in dist/ (copies only the art files it needs; fails if one is missing)
 ```
 
-The art pack is not in the repo (its license forbids repackaging): download **Sunnyside World** (free) from
-https://danieldiggle.itch.io/sunnyside and unzip it so this path exists:
-`assets/sunnyside/pack/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/`. Without it the scene runs on
-procedural stand-ins. `assets/manifest.json` maps the pack (coordinates only).
+`ALDEA_PACK_DIR=<folder>` points the build at a pack outside the repo.
 
-## Credits
+The source is public so the app can update itself from GitHub without a token. It is not open source: all rights reserved. Credits are in [CREDITS.md](CREDITS.md).
 
-- Art: Sunnyside World by danieldiggle (https://danieldiggle.itch.io/sunnyside).
-- Font: m5x7 by Daniel Linssen (https://managore.itch.io/m5x7), CC0.
+---
+
+## Español
+
+**Una aldea pixel art para los agentes de programación con IA.** Cada terminal de Claude Code es un aldeano en una pequeña isla flotante que se apoya sobre la barra de tareas. De un vistazo se ve quién trabaja, quién necesita atención y quién terminó, y con un clic se llega a esa terminal.
+
+> Proyecto independiente. No está afiliado a Anthropic, ni respaldado ni patrocinado por Anthropic. Claude y Claude Code son marcas de Anthropic.
+
+### Qué hace
+
+- Cada terminal es una terminal real (una pseudoconsola de Windows) que corre `claude` o una shell. Villagent muestra una por vez, en un panel que se abre al lado de la isla.
+- Cada aldeano muestra el estado de su terminal: trabajando, necesita atención (un `!` cuando Claude pide un permiso o hace una pregunta), listo (`✓`), error o dormido (la terminal se cerró y se retoma al abrirla).
+- Las terminales se agrupan por proyecto; cada grupo es una casa de la aldea.
+- La isla es transparente y deja pasar los clics a su alrededor. Se oculta sola mientras otra aplicación está en pantalla completa en su monitor.
+
+Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://docs.claude.com/en/docs/claude-code) instalado, con `claude` en el `PATH`.
+
+### Instalación
+
+Descarga desde [Releases](https://github.com/facuga7van/villagent/releases):
+
+- **Instalador** (`Villagent-Setup-x.y.z.exe`): se instala solo para el usuario actual (sin permisos de administrador) y agrega una entrada en el menú Inicio. Se actualiza solo.
+- **Portable** (`Villagent-x.y.z-portable.exe`): un solo archivo, no instala nada. No se actualiza solo ni puede iniciarse con Windows.
+
+**SmartScreen.** Villagent no está firmado (un certificado cuesta dinero y este es un proyecto gratuito), así que Windows muestra *"Windows protegió su PC"* las primeras veces que se abre una versión nueva. Para seguir: **Más información** y luego **Ejecutar de todas formas**.
+
+**Verificar la descarga.** Cada versión publica el SHA-256 de sus archivos. En PowerShell:
+
+```powershell
+Get-FileHash .\Villagent-Setup-x.y.z.exe -Algorithm SHA256
+```
+
+Se desinstala desde Configuración de Windows > Aplicaciones. Las terminales y la configuración quedan en `%APPDATA%\Villagent` hasta que se borre esa carpeta.
+
+### Cómo sabe qué hace Claude: hooks
+
+Villagent nunca modifica `~/.claude/settings.json`. Para cada terminal de Claude escribe un pequeño archivo de configuración en su propia carpeta de datos e inicia Claude con `claude --settings <ese archivo>`. Claude Code suma esos hooks a los propios.
+
+- Son [hooks `http`](https://docs.claude.com/en/docs/claude-code/hooks) de Claude Code que envían cada evento a un servidor de Villagent en `127.0.0.1`, en un puerto al azar elegido en cada inicio. Los eventos son `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest`, `Notification`, `Stop` y `StopFailure`.
+- `SessionStart` solo acepta hooks de comando, así que ese es una llamada a `curl` al mismo servidor local (`curl` viene con Windows 10 y 11). Le informa a Villagent el id de la sesión, que es lo que permite retomar la conversación después de reiniciar.
+- El servidor responde cada hook al instante con una respuesta vacía: nunca aprueba ni rechaza nada y nunca demora a Claude. Solo lee el evento para mover al aldeano. Los pedidos que vienen de una página web se rechazan.
+
+Nada de esto sale de la computadora.
+
+### Privacidad
+
+El único tráfico de red de Villagent es la búsqueda de actualizaciones: un pedido de solo lectura a las Releases de GitHub de este repositorio, al iniciar y cada 4 horas. No envía datos de la persona ni de su trabajo, y no hay telemetría. Se desactiva en Opciones > Acerca de. La versión portable nunca busca actualizaciones.
+
+### El arte no está en este repositorio
+
+El pixel art es [Sunnyside World](https://danieldiggle.itch.io/sunnyside), de Daniel Diggle. Su licencia permite usarlo en proyectos gratuitos y comerciales, así que la aplicación publicada incluye los sprites que dibuja. El pack en sí nunca se publica aquí ni por separado.
+
+Correr desde el código fuente sin el pack funciona: la aldea se dibuja con reemplazos simples y la consola lo avisa una vez. Para usar el arte real, descargar el pack gratuito desde su página de itch.io y extraerlo en `assets/sunnyside/pack/`, de modo que exista `assets/sunnyside/pack/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/`. Git ignora esa carpeta.
+
+### Desde el código fuente
+
+```bash
+npm ci
+npm start          # ejecutar
+npm test           # tests unitarios
+npm run dist       # instalador + portable en dist/ (copia solo el arte que usa; falla si falta un archivo)
+```
+
+`ALDEA_PACK_DIR=<carpeta>` usa un pack que está fuera del repositorio.
+
+El código es público para que la aplicación pueda actualizarse desde GitHub sin un token. No es código abierto: todos los derechos reservados. Los créditos están en [CREDITS.md](CREDITS.md).
