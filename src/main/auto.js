@@ -2449,7 +2449,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const W = [['working', 'Bash'], ['idle'], ['idle'], ['idle'], ['idle'], ['idle'], ['working', 'Edit'], ['idle'], ['idle']];
       for (const [i, [st, tl]] of W.entries()) await js(`__t.fakeState(${q(rec(ids[i], st, tl))})`);
       await sleep(1500);
-      const groupOf = (i) => fromMain().then((s) => s.terminals[i].group), on = (a) => a.on === true;
+      // on exactly for the working groups' (Task 69: every hall has a chimney now, idle groups' too)
+      const groupOf = (i) => fromMain().then((s) => s.terminals[i].group), busy = new Set([await groupOf(0), await groupOf(6)]), on = (a) => a.on === busy.has(a.group);
       const amb1 = await js('__t.ambient()');
       for (const i of [0, 6]) await js(`__t.fakeState(${q(rec(ids[i], 'idle'))})`);
       await sleep(400);
@@ -2457,7 +2458,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       for (const [i, [st, tl]] of W.entries()) await js(`__t.fakeState(${q(rec(ids[i], st, tl))})`);
       await sleep(400);
       const lit = (a, kind) => a.actors.filter((x) => x.kind === kind);
-      check(lit(amb1, 'smoke').length > 0 && lit(amb1, 'smoke').every(on) && lit(amb1, 'fire').every(on) && lit(amb0, 'smoke').every((x) => !x.on) && lit(amb0, 'fire').every((x) => !x.on),
+      check(lit(amb1, 'smoke').some((x) => x.on) && lit(amb1, 'smoke').every(on) && lit(amb1, 'fire').every(on) && lit(amb0, 'smoke').every((x) => !x.on) && lit(amb0, 'fire').every((x) => !x.on),
         'ambient-working', { working: { smoke: lit(amb1, 'smoke'), fire: lit(amb1, 'fire') }, idle: { smoke: lit(amb0, 'smoke'), fire: lit(amb0, 'fire') }, group0: await groupOf(0) });
       const strip = async (name, boxes, n = 4, gap = 250) => {
         const frames = [];

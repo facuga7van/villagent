@@ -765,7 +765,7 @@ function debugKey(e) {
 // AUTO: the debug overlay's tally (every bake's check() and lint() faults), null without ALDEA_VILLAGE_DEBUG
 export const debugTally = () => dbg?.tally() ?? null;
 // AUTO (Task 51): the ambient actors now, and when the next gust and the bird come (seconds from now)
-export const ambientInfo = () => amb && { t: now(), gust: amb.sched.gust.at - now(), bird: amb.sched.bird.at - now(), until: amb.sched.bird.until - now(), actors: amb.actors.map(({ id, kind, x, y, f, on }) => ({ id, kind, x: Math.round(x), y: Math.round(y), f, on })) };
+export const ambientInfo = () => amb && { t: now(), gust: amb.sched.gust.at - now(), bird: amb.sched.bird.at - now(), until: amb.sched.bird.until - now(), actors: amb.actors.map(({ id, kind, group, x, y, f, on }) => ({ id, kind, group, x: Math.round(x), y: Math.round(y), f, on })) };
 // Ctrl down/up anywhere in Aldea: plates on or off now, and one more frame at the 3 s timeout
 function onCtrl(e) {
   const t = performance.now();
