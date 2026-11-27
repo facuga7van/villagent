@@ -120,7 +120,8 @@
 //   gate-landscape-<normal|corner-left|centered|band>-<open|closed>.png (Step 3: Normal on the landscape display and box
 //   shapes), gate-facu-<2x|3x>.png (sceneAt), gate-8x3-<orientation>-<chica|normal|grande>.png and gate-8x3-town.png (4 more
 //   groups, 3 terminals each), gate-small-<orientation>-<normal|grande|full>.png and gate-small-3x.png (2 houses in the
-//   big boxes, the panel closed). gate-done: every shot taken and 8 groups of 3.
+//   big boxes, the panel closed), gate-stage-<1..5>[-vertical].png (the mock's 5 growth stages from that town up). gate-done:
+//   every shot taken and 8 groups of 3.
 //
 // Grow phase (ALDEA_AUTO_PHASE=grow, Task 68; main boots on growSeed(): Facu's 4 groups and no terminal, on the real
 // screen's geometry): Facu's 9 shells opened one by one (Personal, Colmena, horno, campanas, Personal, horno, Personal x3).
@@ -2286,6 +2287,22 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     }
     const need2 = (await js('__t.scene()')).need;
     png('small-3x', await js(`__t.sceneAt(${3 * need2.w}, ${3 * need2.h}, 1)`));
+    // the 5 growth stages of the mock (tools/village-golden.mjs grow-1..5), from that small town up: whole at 2x, and on the
+    // vertical display at Normal
+    if (vert) { await pick({ action: 'moveTo', value: vert.id }); await pick({ action: 'size', value: 'normal' }); }
+    const groupsBy = [...snap.groups].sort((a, b) => a.order - b.order);
+    for (const [k, want] of [[2], [3, 1], [5, 1, 2, 1], [6, 2, 3, 2, 1, 1], [6, 3, 3, 2, 2, 2, 1, 1]].entries()) {
+      const now = await fromMain();
+      for (const [i, n] of want.entries()) for (let c = now.terminals.filter((t) => t.group === groupsBy[i].id).length; c < n; c++) { await js(`__t.create({ group: ${q(groupsBy[i].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`); await sleep(250); }
+      const total = want.reduce((a, b) => a + b);
+      await waitFor(`__t.scene().villagers === ${total}`, 15000);
+      await js('__t.panel(false)'); await sleep(1500);
+      const nk = (await js('__t.scene()')).need;
+      png(`stage-${k + 1}`, await js(`__t.sceneAt(${2 * nk.w}, ${2 * nk.h}, 1)`));
+      await sleep(600);
+      await cap(`stage-${k + 1}-vertical`);
+      facts[`stage-${k + 1}`] = { want, ...(await info()) };
+    }
     await js('__t.ui({ motion: true })');
     await pick({ action: 'resetPlace' });
     fs.writeFileSync(path.join(logDir, 'gate.json'), JSON.stringify({ per, need9, need24, need2, facts }, null, 1));
