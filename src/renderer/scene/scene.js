@@ -867,6 +867,7 @@ export function sceneAt(cw, ch, d) {
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking }));
 const town = () => (view && M ? view.town(M()) : null);
 export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), plates: platesDrawn,
+  lanes: (L?.paths ?? []).filter((p) => p.id.startsWith('lane.')).length,   // the cross streets drawn (Facu's gate)
   // Task 68: every house in layout coordinates (offset = where the town's origin is: minus it, town coordinates), the
   // view's scroll, a change animating (its phases) or waiting for a villager to walk in, the strip's off-view marks
   offset: L?.offset ?? null, scroll: { x: Math.round(scrollX), y: Math.round(scrollY) }, houses: (L?.lots ?? []).flatMap((l) => l.buildings.map((b) => ({ id: b.id, group: l.group, x: b.x, y: b.y, screen: screenOf(b.x, b.y) }))),

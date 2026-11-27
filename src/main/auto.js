@@ -119,7 +119,8 @@
 // Run it twice, with and without ALDEA_VILLAGE_DEBUG=1 (the twins). Shots in the log dir, gate.json with each one's scale:
 //   gate-landscape-<normal|corner-left|centered|band>-<open|closed>.png (Step 3: Normal on the landscape display and box
 //   shapes), gate-facu-<2x|3x>.png (sceneAt), gate-8x3-<orientation>-<chica|normal|grande>.png and gate-8x3-town.png (4 more
-//   groups, 3 terminals each), gate-small-<orientation>-<normal|grande|full>.png and gate-small-3x.png (2 houses in the
+//   groups, 3 terminals each), gate-12-town.png (stream p: Personal at 12 houses; gate-lanes: its street crossed by lanes),
+//   gate-small-<orientation>-<normal|grande|full>.png and gate-small-3x.png (2 houses in the
 //   big boxes, the panel closed), gate-stage-<1..5>[-vertical].png (the mock's 5 growth stages from that town up). gate-done:
 //   every shot taken and 8 groups of 3. Full screen with the panel open, per orientation (gate-full-<orientation>-<closed|open>.png):
 //   full-panel-free-<o> (what the town draws, in its box, never meets the panel; grass to the box's corners),
@@ -2375,6 +2376,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     }
     const need24 = (await js('__t.scene()')).need;
     png('8x3-town', await js(`__t.sceneAt(${2 * need24.w}, ${2 * need24.h}, 1)`));
+    // stream p: Personal grows to 12 houses, its street crossed by a lane every 3-4 houses (gate-12-town.png), then back to 3
+    for (let n = 3; n < 12; n++) { await js(`__t.create({ group: ${q(snap.groups[0].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`); await sleep(250); }
+    const grew = await waitFor('__t.scene().villagers === 33', 15000);
+    await sleep(1500);
+    const at12 = await js('__t.scene()');
+    png('12-town', await js(`__t.sceneAt(${2 * at12.need.w}, ${2 * at12.need.h}, 1)`));
+    facts['12-town'] = { need: at12.need, lanes: at12.lanes };
+    check(grew && at12.lanes >= 2, 'gate-lanes', { villagers: at12.villagers, lanes: at12.lanes });
+    for (const t of (await fromMain()).terminals.filter((x) => !snap.terminals.some((s) => s.id === x.id))) { await js(`__t.close(${q(t.id)})`); await sleep(150); }
+    await waitFor('__t.scene().villagers === 24', 15000);
     // item a: a small town (Personal's first 2 houses) in the big boxes, the panel closed
     const keep = snap.terminals.filter((t) => t.group === snap.groups[0].id).slice(0, 2).map((t) => t.id);
     for (const t of snap.terminals) if (!keep.includes(t.id)) { await js(`__t.close(${q(t.id)})`); await sleep(150); }
