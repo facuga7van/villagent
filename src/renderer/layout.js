@@ -9,7 +9,7 @@ import { gripSize, toggleFrac } from '../shared/grip.js';
 
 const body = document.body;
 const bar = document.getElementById('titlebar');
-let M, A, T, closePanel;
+let M, A, T, closePanel, gripKey = '';
 const tb = {};
 
 export function init({ model, onChange, actions, T: t, closePanel: close }) {
@@ -41,6 +41,9 @@ function applyLayout() {
   // where the panel sits: 'down' (below the island) mirrors its order; over the island the grip is its inner edge
   body.classList.toggle('over', !!g?.over);
   body.classList.toggle('landscape', !!g && !g.vertical); // beside a landscape island the side edges are grips too
+  // a grip drag measures against panelMax and side: when they change under it, it ends unapplied
+  const gk = g ? JSON.stringify([g.panelMax, g.side, g.over]) : '';
+  if (gk !== gripKey) { gripKey = gk; cancelGrip(); }
   if (g?.side) body.dataset.side = g.side;
   for (const [k, r] of [['island', g?.island], ['panel', g?.panel]]) {
     if (!r) continue;
@@ -112,22 +115,34 @@ function renderBar() {
 // ---- the panel's grips (overlay spec §7, Task 26b): a guide line while dragging, the size applies on release (one
 // setPlace, then one fit = one PTY resize). Double click: the maximum <-> the last size chosen. Esc cancels ----
 const last = { h: null, w: null }; // the size a double click goes back to, per axis (this session)
+// ends a grip drag without applying it: the panel closed, or its maximum or side changed under it (layout.js, app.js)
+export let cancelGrip = () => {};
 function grips() {
   let drag = null; // { el, grip, guide, size }
+  let committing = false; // a release's setPlace in flight: no new drag until it lands
   const end = async (commit) => {
     if (!drag) return;
     const d = drag;
     drag = null;
     d.guide.remove();
-    try { if (commit && d.size) await A.setPanel({ [d.size.axis]: d.size.frac }); } // main re-applies the geometry
-    finally { T.setDragging(false); } // one fit at the new size (no-op when nothing changed), then the keyboard: actions
+    window.api.send('gripDrag', false); // the clip back to the panel's own size
+    // the fit runs again on its own: a no-op now (same size), then the ResizeObserver's one fit when the new size lands
+    // (= one PTY resize)
+    T.setDragging(false);
+    if (!commit || !d.size) return;
+    committing = true;
+    try { await A.setPanel({ [d.size.axis]: d.size.frac }); } // main re-applies the geometry
+    catch (e) { console.error(e); }
+    finally { committing = false; }
   };
+  cancelGrip = () => end(false);
   for (const el of document.querySelectorAll('.grip')) {
     el.addEventListener('pointerdown', (e) => {
       const g = M().geometry;
-      if (e.button !== 0 || drag || !g?.panelMax) return;
+      if (e.button !== 0 || drag || committing || !g?.panelMax) return;
       el.setPointerCapture(e.pointerId);
       T.setDragging(true);
+      window.api.send('gripDrag', true); // main widens the clip to the biggest panel: a growing guide stays visible
       const guide = document.createElement('div');
       guide.id = 'guide';
       body.append(guide);

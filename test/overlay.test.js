@@ -308,6 +308,12 @@ test('shapeOf: the island grown by the tooltip margin on the side the tooltip an
   assert.deepEqual(shapeOf(over, true), [og, over.panel]);
   assert.deepEqual(shapeOf(over, false), [og]);
   assert.ok(og.y >= 0 && og.y + og.height <= over.want.height);
+  // a grip drag in progress: the panel's room grows to its maximum, so a guide past the current edge is never cut
+  const small = geometry(lay({ display: '1', places: { 1: { panel: { w: 1, h: 0.5 } } } }), ds, 1, NEED23, SC23);
+  assert.ok(small.panel.height < small.panelMax.height);
+  assert.deepEqual(shapeOf(small, true, true)[1], small.panelMax);
+  assert.deepEqual(shapeOf(small, true, false)[1], small.panel);
+  assert.equal(shapeOf(small, false, true).length, 1, 'closed: no panel room, drag or not');
   const full = geometry(lay({ display: '2', places: { 2: { preset: 'full' } } }), ds, 1, NEED23, SC23);
   for (const open of [true, false]) assert.deepEqual(shapeOf(full, open), [{ x: 0, y: 0, width: full.want.width, height: full.want.height }]);
 });

@@ -78,6 +78,7 @@ let win = null, ov = null, hook = null, pending = 0, saveTimer = null, closing =
 let need = { minW: 360, minH: 176 }, fake = null, geo = null, lastG = null, screenTimer = null;
 // the renderer's panel (Task 26a), cached: main can't ask it. Tasks 23b and 28a read it
 let panelState = { open: false, active: null, focused: false };
+let gripping = false; // a panel grip drag in progress (renderer's gripDrag): the clip makes room for the biggest panel
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empty = yes: AUTO never asks)
 
@@ -125,7 +126,7 @@ function applyGeometry() {
   if (was !== 'window' && ov?.mode() === 'window') updatePending(true); // the title carries the count again
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   lastG = g;
-  ov?.shape(shapeOf(g, panelState.open), g.scaleFactor); // after the bounds: the clip is relative to the window
+  ov?.shape(shapeOf(g, panelState.open, gripping), g.scaleFactor); // after the bounds: the clip is relative to the window
   const { island, panel, panelMax, side, over, dock, full, scaleFactor, vertical } = g;
   geo = { island, panel, panelMax, side, over, dock, full, scaleFactor, vertical };
   send('geometry', geo);
@@ -412,8 +413,12 @@ ipcMain.on('panelState', (_e, s) => {
   const was = panelState.open;
   panelState = { open: !!s.open, active: typeof s.active === 'string' ? s.active : null, focused: !!s.focused };
   log(`panel ${panelState.open ? 'open' : 'closed'} ${panelState.active ?? '-'} ${panelState.focused ? 'focused' : 'unfocused'}`);
-  if (panelState.open !== was && lastG && !drag) ov?.shape(shapeOf(lastG, panelState.open), lastG.scaleFactor);
+  if (panelState.open !== was) reshape();
 });
+// the clip again from the last geometry (not during an island drag: there is no clip until its drop)
+function reshape() { if (lastG && !drag) ov?.shape(shapeOf(lastG, panelState.open, gripping), lastG.scaleFactor); }
+// a panel grip drag starts / ends: room for the guide past the panel's current edge while it lasts
+ipcMain.on('gripDrag', (_e, on) => { if (!!on === gripping) return; gripping = !!on; log(`grip ${gripping ? 'start' : 'end'}`); reshape(); });
 ipcMain.on('focus', (_e, id) => {
   if (!live.has(id)) return;
   if (data.ui.active !== id) { data.ui.active = id; scheduleSave(); }

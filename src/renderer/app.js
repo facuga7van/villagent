@@ -90,6 +90,7 @@ function openPanel({ focus = true } = {}) {
 }
 function closePanel() {
   if (!panelOpen) return;
+  layout.cancelGrip(); // a grip drag in progress ends unapplied
   T.detachGL();
   panelOpen = false;
   document.body.classList.remove('open', 'unroll'); // closing is instant
@@ -278,6 +279,17 @@ window.__t = {
   close: (id) => actions.close(id), // the real close action, its confirm included
   scene: () => scene.info(),
   villagers: () => scene.villagers(),
+  // a villager's `home` sampled every 25 ms until it's dormido and out again (scene-exit-home): every value seen
+  watchHome: (id) => {
+    const seen = homeWatch[id] = [];
+    const t = setInterval(() => {
+      const v = scene.villagers().find((x) => x.id === id), h = v?.home ?? null;
+      if (seen.at(-1) !== h) seen.push(h);
+      if (seen.length > 1 && v?.st === 'dormido' && !h) clearInterval(t);
+    }, 25);
+    setTimeout(() => clearInterval(t), 20000);
+  },
+  homeSeen: (id) => homeWatch[id] ?? [],
   sceneAt: (w, h, d) => scene.sceneAt(w, h, d),
   // the visual review gate only: a fake reducer record through the same path as main's 'state' (AUTO only, like all of __t)
   fakeState: (r) => { states[r.id] = r; changed(r.id); },
@@ -312,6 +324,7 @@ function signal(r) {
 api.on('state', (r) => { signal(r); changed(r.id); });
 // the island and the panel inside the window (Task 23a); layout.js places the chrome and the scene from it (Task 24)
 const vis = { hidden: 0, shown: 0 };
+const homeWatch = {}; // __t.watchHome's samples per terminal (AUTO only)
 // hidden (tray, a fullscreen app): no WebGL context (spec §12); back with the panel open: the context again
 api.on('hidden', () => { vis.hidden++; hiddenNow = true; T.detachGL(); });
 api.on('shown', () => { vis.shown++; hiddenNow = false; if (panelOpen) T.attachGL(); });

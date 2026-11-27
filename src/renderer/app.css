@@ -65,6 +65,7 @@ body.unroll #panel { animation: unroll var(--unroll-ms, 120ms) steps(4, jump-sta
 #grip::before { left: calc(50% - 8 * var(--px)); width: calc(16 * var(--px)); top: calc(50% - var(--px) / 2); height: var(--px); }
 .grip.side { display: none; position: absolute; top: 0; bottom: 0; width: 6px; z-index: 2; cursor: col-resize; }
 body.landscape:not(.over) .grip.side { display: block; }
+body.landscape:not(.over) #terms { margin-inline: 6px; } /* the side grips sit in this margin, never over xterm's scrollbar or last column */
 #grip-l { left: 0; }
 #grip-r { right: 0; }
 .grip.side::before { top: calc(50% - 8 * var(--px)); height: calc(16 * var(--px)); left: calc(50% - var(--px) / 2); width: var(--px); background: none; }

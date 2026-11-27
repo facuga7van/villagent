@@ -40,14 +40,15 @@ export const TIP = 48;
 
 // the clip (gate G13), relative to the window: the island grown by TIP on the tooltip's side (clamped to the window),
 // plus the panel while it is open (it covers the gap to the island beside it). The same in the `over` case: with the
-// panel closed nothing else covers a tooltip there. Full: the whole window
-export function shapeOf(g, open = true) {
+// panel closed nothing else covers a tooltip there. Full: the whole window. gripping = a grip drag in progress: the
+// panel's room is its maximum, or the guide line of a panel being grown is cut at the current edge
+export function shapeOf(g, open = true, gripping = false) {
   const { island: i, panel: p } = g;
   if (g.full) return [{ x: 0, y: 0, width: g.want.width, height: g.want.height }];
   const top = g.dock === 'top' ? i.y : Math.max(0, i.y - TIP);
   const end = g.dock === 'top' ? Math.min(g.want.height, i.y + i.height + TIP) : i.y + i.height;
   const grown = { x: i.x, y: top, width: i.width, height: end - top };
-  return open ? [grown, p] : [grown];
+  return open ? [grown, gripping && g.panelMax ? g.panelMax : p] : [grown];
 }
 
 // one 16 ms tick of the island drag: follow the cursor while the button is held; a release the renderer never reported

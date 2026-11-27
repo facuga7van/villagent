@@ -7,6 +7,7 @@
 //   1 listo-hidden  "say hi" reaches listo on the hidden claude
 //   2 shift-enter, paste-no-submit, ctrlc-copy
 //   3 focus-ctrl2, focus-strip-click, panel-grip-release (Task 26b: the far grip, one resizeAll, focus back),
+//     panel-grip-grow-visible (growing: the guide past the edge sits inside the clip main widened to the biggest panel),
 //     panel-grip-dblclick (max <-> the chosen size), panel-grip-width (landscape: a side edge sets the width)
 //   + context menus (Task 12): a native menu can't be clicked by sendInputEvent, so main answers `menu` from
 //     menuQueue (AUTO only, the real popup is never shown); the right-click, the target, the action and the rename
@@ -342,7 +343,25 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await sleep(700);
       return (await placeNow())?.panel;
     };
-    const chosen = gr.place?.panel?.h, toMax = await dbl('#grip'), backTo = await dbl('#grip'), max2 = await dbl('#grip');
+    // growing it back part of the way: while the grip drags, main widens the clip to the biggest panel, so the guide past
+    // the panel's current edge is inside the clip (a rect of the last `shape` line), and the clip shrinks back after
+    {
+      const g = await rect('#grip'), s2 = Date.now(), up = -farDy / 2;
+      ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: 1 });
+      for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: g.x, y: g.y + (up * k) / 6, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
+      await sleep(200);
+      const guide = await js(`(() => { const r = document.getElementById('guide')?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
+      const shapeOfLine = (l) => (l ?? '').split(' ').slice(2).map((t) => /(-?\d+),(-?\d+),(\d+)x(\d+)/.exec(t)).filter(Boolean).map((m) => ({ x: +m[1], y: +m[2], width: +m[3], height: +m[4] }));
+      const during = shapeOfLine(since(s2).filter((l) => / shape /.test(l)).at(-1));
+      const panelNow = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { y: r.y, bottom: r.bottom }; })()`);
+      ev({ type: 'mouseUp', x: g.x, y: g.y + up, button: 'left', clickCount: 1 });
+      await sleep(900);
+      const tail = since(s2).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(grip|shape) /.test(l));
+      const inside = !!guide && during.some((r) => guide.x >= r.x - 0.5 && guide.x + guide.width <= r.x + r.width + 0.5 && guide.y >= r.y - 0.5 && guide.y + guide.height <= r.y + r.height + 0.5);
+      const outsidePanel = !!guide && (guide.y < panelNow.y || guide.y > panelNow.bottom);
+      check(inside && outsidePanel && tail[0] === 'grip start' && tail.includes('grip end') && /^shape /.test(tail.at(-1)), 'panel-grip-grow-visible', { guide, clip: during, panel: panelNow, log: tail });
+    }
+    const chosen = (await placeNow())?.panel?.h, toMax = await dbl('#grip'), backTo = await dbl('#grip'), max2 = await dbl('#grip');
     check(toMax?.h === 1 && backTo?.h === chosen && max2?.h === 1 && (await focusOk()), 'panel-grip-dblclick', { chosen, toMax, back: backTo, max2 });
     if (!geoP.vertical && !geoP.over) {
       const gw = await gripDrag('#grip-r', -100, 0);
@@ -1010,15 +1029,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // exit on a shell: the villager walks into its house, then sleeps by the door (spec §4.4)
     await goto(9, ids[8]);
+    // its `home` is watched in the renderer every 25 ms from before the exit: a short walk to a near door can't be missed
+    await js(`__t.watchHome(${q(ids[8])})`);
     t0 = Date.now();
     await type('exit'); press('Return');
     await waitLog(new RegExp(`state ${ids[8]} dormido`), t0, 10000);
     await sleep(250);
     await sceneShot('exit-walk');
-    const going = await js(`__t.villagers().find((v) => v.id === ${q(ids[8])})?.home`);
     const home = await waitFor(`(() => { const v = __t.villagers().find((v) => v.id === ${q(ids[8])}); return v && v.st === 'dormido' && !v.home; })()`, 12000);
+    const seen = await js(`__t.homeSeen(${q(ids[8])})`);
     const after = await js(`__t.villagers().find((v) => v.id === ${q(ids[8])})`);
-    check(going === 'going' && home, 'scene-exit-home', { walking: going, after, ms: Date.now() - t0 });
+    check((seen.includes('going') || seen.includes('inside')) && home && after?.st === 'dormido' && !after.home, 'scene-exit-home', { seen, after, ms: Date.now() - t0 });
 
     // a short island (1440 x 236 css px, what a 1440x883 window's village was): the scale drops, nobody vanishes
     await setGeo({ ...geo0, island: { ...geo0.island, width: 1440, height: 236 } });
