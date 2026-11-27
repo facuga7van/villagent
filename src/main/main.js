@@ -1,4 +1,4 @@
-import { app, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session, powerMonitor } from 'electron';
+import { app, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session, powerMonitor, globalShortcut } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,6 +15,8 @@ import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
 import { pendingCount } from '../shared/signals.js';
+import { ordered, nextNeedsYou } from '../shared/order.js';
+import { summon as summonSteps } from './summon.js';
 import { runAuto, sceneSeed, GEO_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 
@@ -90,6 +92,7 @@ let gripping = false; // a panel grip drag in progress (renderer's gripDrag): th
 let framing = false; // the island's size frame is on screen (Task 27b): the window spans the work area
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empty = yes: AUTO never asks)
+let hotkey = { accel: '', ok: true }; // the global hotkey and whether Windows gave it to us (the settings row reads it)
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
 const term = (id) => data.terminals.find((t) => t.id === id);
@@ -223,7 +226,10 @@ function apply(id, ev) {
   if (!live.has(id)) return;
   const prev = live.get(id);
   const next = reduce(prev, ev, { now: Date.now(), isActive: data.ui.active === id, windowFocused: !!win?.isFocused() });
-  if (next === prev) return;
+  if (next !== prev) commit(id, next);
+}
+// a terminal's new record: stored, logged, sent, counted (the AUTO driver's fake states come through here too)
+function commit(id, next) {
   live.set(id, next);
   log(`state ${id} ${next.state}`);
   send('state', withAlive(next));
@@ -281,6 +287,7 @@ const snapshot = () => ({
   lang, // resolved at boot: ui.language over the system locale
   art: process.env.ALDEA_ART || null, // 'missing': the scene draws its procedural stand-ins, as without the pack (Task 49)
   geometry: geo, // the island, the panel and the rest, relative to the window (Task 23a)
+  hotkey, // { accel, ok }: a hotkey another program holds is said once on the island (Task 28a)
 });
 
 function wake(id, cols, rows) {
@@ -334,6 +341,30 @@ function patch(p) {
   return { ok: true };
 }
 
+// ---- "traer Villagent" (overlay spec §8, Task 28a): the hotkey, a second launch, a tray click ----
+// main decides from its cached panelState and its own states (summon.js); the renderer runs the steps it can ('open',
+// 'focus', 'close'); 'show' is main's
+function summon(why) {
+  if (!win || win.isDestroyed() || !data) return;
+  if (ov.mode() === 'window' && win.isMinimized() && !ov.hiddenFor('tray')) win.restore(); // minimized by its own button
+  const list = ordered(data.groups, data.terminals), states = Object.fromEntries(live);
+  const last = list.some((t) => t.id === data.ui.active) ? data.ui.active : list[0]?.id ?? null;
+  const steps = summonSteps({ hidden: ov.hiddenFor('tray'), panelOpen: panelState.open, focused: panelState.focused, pending: nextNeedsYou(list, states), last });
+  log(`summon ${why} ${steps.join(' ')}`);
+  if (steps[0] === 'show') ov.showOverlay('tray');
+  send('summon', steps);
+}
+
+// one global shortcut (spec §8). Never in AUTO (the driver calls summon). A combination another program holds fails:
+// the island says so once (a plate, at the renderer's boot) and the settings row reads the flag
+function registerHotkey() {
+  globalShortcut.unregisterAll();
+  hotkey = { accel: data.ui.hotkey, ok: true };
+  if (AUTO || !hotkey.accel) return;
+  try { hotkey.ok = globalShortcut.register(hotkey.accel, () => summon('hotkey')); } catch { hotkey.ok = false; }
+  log(`hotkey ${hotkey.accel} ${hotkey.ok ? 'ok' : 'busy'}`);
+}
+
 // the user's choice from the native menu; AUTO answers from the driver's queue and never pops a real one (it takes focus)
 async function menu({ target, id, x, y } = {}) {
   if (!data) return null;
@@ -346,6 +377,8 @@ async function menu({ target, id, x, y } = {}) {
   if (c?.action === 'moveTo') placeOn(c.value, false);
   if (c?.action === 'resetPlace') placeOn(primary, true);
   if (c?.action === 'size') placeIpc({ preset: c.value }); // full = window mode (applyGeometry's setMode)
+  if (c?.action === 'hide') ov.hideOverlay('tray'); // back with the hotkey, the tray or a second launch
+  if (c?.action === 'quit') quit();
   return c && { ...c, id };
 }
 
@@ -506,7 +539,9 @@ async function createWindow() {
   win.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } });
   watchFs();
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }) });
+  // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
+  const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 
@@ -538,12 +573,9 @@ async function shutdown(code) {
   app.exit(code);
 }
 
-// ponytail: until Task 28a's summon, a second launch only brings the island back from the tray
-app.on('second-instance', () => {
-  if (!win || win.isDestroyed()) return;
-  if (win.isMinimized()) win.restore();
-  ov.showOverlay('tray');
-});
+// a second launch is "traer Villagent" too
+app.on('second-instance', () => summon('second-instance'));
+app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => {}); // the window only goes through quit(): never quit by default
 // back from sleep: Windows may have dropped the topmost bit and the mouse hook
 powerMonitor.on('resume', () => { ov?.onTop(); ov?.rearm('resume'); });
@@ -568,6 +600,7 @@ app.whenReady().then(async () => {
   pickLang(data.ui.language);
   log(`lang ${lang} locale=${app.getLocale()} setting=${data.ui.language}`);
   for (const t of data.terminals) live.set(t.id, record(t));
+  registerHotkey();
   hook = await startHookServer(onEvent);
   log(`boot pid=${process.pid} hookport=${hook.port} userData=${USER}`);
   log(`win32 ${(await win32.load()) ? 'ok' : `unavailable ${win32.loadError}`}`);

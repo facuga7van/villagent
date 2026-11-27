@@ -103,7 +103,7 @@ function closePanel() {
 // panel has the keyboard: a closed panel never does (main is still handing the focus back when close pushes this)
 let panelSent = '';
 function pushPanel() {
-  const s = { open: panelOpen, active: T.active(), focused: panelOpen && document.hasFocus() };
+  const s = { open: panelOpen, active: T.active(), focused: panelOpen && hasFocus() };
   const k = JSON.stringify(s);
   if (k !== panelSent) { panelSent = k; api.send('panelState', s); }
 }
@@ -184,6 +184,8 @@ const choose = {
   },
   newGroup: async () => { const r = await api.invoke('createGroup'); if (r?.group) snap.groups.push(r.group); },
   frame: () => resize.enter(), // "Ajustar tamaño": the size frame until Enter, Esc or a click outside (Task 27b)
+  mini: () => raw.toggleCollapse(),
+  settings: () => raw.settings(),
   rename: async (id) => {
     const t = snap.terminals.find((x) => x.id === id), shown = t && label(t, list);
     if (t) openPanel(); // its anchor: the title bar or its strip mark
@@ -246,7 +248,17 @@ const raw = {
     const r = document.querySelector('#titlebar .tb-label').getBoundingClientRect();
     return raw.menu('terminal', id, r.left, r.bottom);
   },
-  settings: () => null, // ponytail: Ctrl+Shift+, is taken and does nothing until Task 33a's Opciones
+  settings: () => null, // ponytail: Ctrl+Shift+, and the menus' "Opciones…" do nothing until Task 33a's Opciones
+  // "traer Villagent" (the hotkey, a second launch, a tray click): main's steps (src/main/summon.js); 'show' was main's
+  summon: async (steps) => {
+    for (const s of Array.isArray(steps) ? steps : []) {
+      if (s === 'close') closePanel();
+      else if (s === 'open' || s === 'focus') openPanel();
+      else if (s.startsWith('open:')) await goId(s.slice(5)); // switches, opens and asks for the keyboard
+    }
+  },
+  // a choice from a menu main showed by itself (the tray): the same as the island menu's
+  choose: (c) => choose[c?.action]?.(c.id, c.value),
   // cancel included, it ends in the wrapper's focusActive (a rename resolves first: Enter / Esc / click away)
   menu: async (target, id, x, y) => {
     const c = await api.invoke('menu', { target, id, x, y });
@@ -281,7 +293,7 @@ window.__t = {
     return { open: panelOpen, rect: { x: r.x, y: r.y, width: r.width, height: r.height }, gl: T.glCount(), activeGl: !!T.view(T.active())?.webgl };
   },
   fit: () => T.fitState(),
-  fakeFocus: (v) => { fakeFocus = v; }, // true / false stands in for document.hasFocus() in the close rule; null = real
+  fakeFocus: (v) => { fakeFocus = v; pushPanel(); }, // true / false stands in for document.hasFocus() (the close rule, main's cache); null = real
   villager: (i) => scene.point(i), // the i-th villager (0-based, Aldea order) as a client point, or null
   island: () => scene.islandPoint(), // a client point on bare island ground
   clear: () => scene.clearPoint(), // a client point where the scene draws nothing (click-through)
@@ -354,6 +366,8 @@ api.on('hidden', () => { vis.hidden++; hiddenNow = true; T.detachGL(); });
 api.on('shown', () => { vis.shown++; hiddenNow = false; if (panelOpen) T.attachGL(); });
 function onGeometry(g) { lastGeo = g; if (snap) { snap.geometry = g; changed(); } }
 api.on('geometry', onGeometry);
+api.on('summon', (steps) => actions.summon(steps));
+api.on('menu', (c) => actions.choose(c));
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
 api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; changed(id); });
 api.on('removed', ({ id }) => {
@@ -429,6 +443,7 @@ try {
   resize.init({ model, api, redecide: hit.redecide });
   menu.init({ model, actions });
   if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the hint lives in the panel
+  if (boot.hotkey && !boot.hotkey.ok) layout.plate(tr('hotkey.busy', boot.hotkey.accel)); // once, on the island (spec §8)
   if (boot.ui.active) await actions.wake(boot.ui.active); else changed();
 } catch (e) {
   console.error(e);

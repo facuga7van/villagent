@@ -88,6 +88,21 @@ function buildBar() {
     span('sep', '·'), tb.state, span('tb-fill'), tb.note, tb.mute, tb.menuBtn, tb.closeBtn);
 }
 
+// a plate on the island (Task 28a: the hotkey another program holds), at the top of the island's box: the window
+// always has that room. Gone after `ms` (never takes the mouse)
+const plateEl = document.getElementById('plate');
+let plateTimer = 0;
+export function plate(text, ms = 6000) {
+  const i = M().geometry?.island;
+  if (!i) return;
+  plateEl.textContent = text;
+  plateEl.hidden = false;
+  plateEl.style.left = `${Math.round(i.x + Math.max(0, (i.width - plateEl.offsetWidth) / 2))}px`;
+  plateEl.style.top = `${Math.round(i.y + 8)}px`;
+  clearTimeout(plateTimer);
+  plateTimer = setTimeout(() => { plateEl.hidden = true; }, ms);
+}
+
 // a short notice for terminal `id`, at the right of the title bar: gone for good after `ms` or once another terminal is active
 let noteId = null, noteTimer = 0;
 export function note(text, id, ms = 6000) {

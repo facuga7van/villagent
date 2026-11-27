@@ -294,7 +294,8 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     win.setShape(rs);
   }
 
-  return { hit, rearm, takeFocus, move, shape, releaseFocus, setMode, mode: () => mode, hideOverlay, showOverlay, isHidden: () => hidden.size > 0, withFocus, onTop };
+  return { hit, rearm, takeFocus, move, shape, releaseFocus, setMode, mode: () => mode, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
+    hiddenFor: (reason) => hidden.has(reason), withFocus, onTop };
 }
 
 export async function createOverlay({ preload, bounds, auto, log }) {

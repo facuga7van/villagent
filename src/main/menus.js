@@ -24,14 +24,21 @@ const size = (preset) => item('menu.size', { submenu: SIZES.map((p) => item(`siz
 
 // screens (island only) = { list: the displays, primary: its id, current: the island's display key, preset: its size }
 export function build(target, id, data, home, screens) {
+  // the island menu (overlay spec §11; Task 28a): the same one the title bar's ≡ opens. Size and place, then the app
   if (target === 'island') return [
     item('menu.newGroup', { action: 'newGroup' }),
-    item(data.ui.muted ? 'menu.unmute' : 'menu.mute', { action: 'mute' }),
     sep,
     size(screens?.preset),
     item('menu.frame', { action: 'frame', enabled: !data.layout.collapsed }), // the isla mini has no island to frame
     sub('menu.moveTo', (screens?.list ?? []).map((d, i) => screen(d, i, screens))),
     item('menu.resetPlace', { action: 'resetPlace' }),
+    item('menu.mini', { type: 'checkbox', checked: !!data.layout.collapsed, action: 'mini' }),
+    sep,
+    item(data.ui.muted ? 'menu.unmute' : 'menu.mute', { action: 'mute' }),
+    item('menu.settings', { action: 'settings' }),
+    sep,
+    item('menu.hide', { action: 'hide' }),
+    item('menu.quit', { action: 'quit' }),
   ];
   if (target === 'group') {
     const g = data.groups.find((x) => x.id === id);

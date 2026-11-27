@@ -104,7 +104,8 @@
 // null in the corner), frame-snaps-to-preset (a release 8 px from Normal stores 'normal'), frame-leave (Esc ends it,
 // never reaches a PTY, the window is island + panel again), edge-band-waits (resting on an edge's 6 px band: not ours
 // at 50 ms, the grip and zone 'frame' after 150 ms; the point there is transparent ground, so zone 'canvas' before);
-// geo-27b-frame / -drag shots.
+// geo-27b-frame / -drag shots. Task 28a: summon-cycle (the hotkey's handler 3 times, two attn shells: closed -> open on
+// the oldest attn -> close once focused), panel-focus-hotkey (xterm's textarea has the keyboard after a summon opens).
 //
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless the host is the notebook, MORAPC) the AUTO protections are off: really topmost, transparent, focusable when asked.
@@ -159,7 +160,7 @@ const DSF = Number(process.env.ALDEA_DSF) || 1;
 const PLACE2 = { docked: false, x: 40, y: 40, preset: 'grande', panel: { w: 0.8, h: 0.6 } };
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState }) {
   const wc = win.webContents;
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
@@ -745,7 +746,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'en-chrome', { lang: s.lang, setting: s.ui.language, hint, none, pend });
     const labels = (target, id) => menus.build(target, id, s, os.homedir()).map((i) => i.label ?? '-');
     const island = labels('island', null), group = labels('group', s.groups[0].id);
-    check(q(island) === q(['New group', 'Mute', '-', 'Size', 'Adjust size', 'Move to', 'Back to the default place']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
+    check(q(island) === q(['New group', '-', 'Size', 'Adjust size', 'Move to', 'Back to the default place', 'Mini island', '-', 'Mute', 'Settings…', '-', 'Hide', 'Quit']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
     const r = await js(`__t.create({ group: ${q(s.groups[0].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
       ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
@@ -1646,6 +1647,31 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       check(early.at?.zone !== 'frame' && !early.frame.armed && late.at?.zone === 'frame' && late.at.on === true && late.frame.armed === 'left' && !gone.armed,
         'edge-band-waits', { band, early, late, after: gone });
       await viaMenu({ action: 'resetPlace' });
+    }
+
+    // ---- Task 28a: "traer Villagent". AUTO registers no hotkey: the driver calls its handler. Two shells, both attn
+    // (main's own records, through its commit path): closed -> open on the oldest one; open without focus -> focus (and
+    // that one again); open with focus (the driver's stand-in) -> close ----
+    {
+      const g1 = (await fromMain()).groups[0].id;
+      const mk = async () => (await js(`__t.create(${q({ group: g1, cwd: SANDBOX, kind: 'shell' })})`))?.terminal?.id;
+      const a = await mk(), b = await mk();
+      await js('__t.panel(false)'); await js('__t.fakeFocus(false)'); await sleep(300);
+      fakeState(a, 'attn'); await sleep(50); fakeState(b, 'attn'); await sleep(200); // a is the oldest
+      const s1 = Date.now();
+      const step = async () => { summon(); await sleep(700); return { panel: await js('__t.panel()'), active: await active(), focus: await focusOk(), cache: panelCache() }; };
+      const c1 = await step();
+      const c2 = await step();
+      await js('__t.fakeFocus(true)'); await sleep(200);
+      const c3 = await step();
+      await js('__t.fakeFocus(null)');
+      const sl = lines(s1).filter((l) => l.startsWith('summon '));
+      check(c1.panel.open && c1.active === a && c2.panel.open && c2.active === a && !c3.panel.open && !c3.cache.open
+        && q(sl) === q([`summon hotkey open:${a}`, `summon hotkey open:${a}`, 'summon hotkey close']), 'summon-cycle', { a, b, c1, c2, c3, log: sl });
+      check(c1.focus && c2.focus, 'panel-focus-hotkey', { opened: c1.focus, refocused: c2.focus });
+      fakeState(a, 'idle'); fakeState(b, 'idle');
+      for (const id of [a, b]) await js(`__t.close(${q(id)})`);
+      await sleep(300);
     }
 
     // ---- Task 23b: confirm is async in main; the driver's canned answers ----

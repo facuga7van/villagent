@@ -105,6 +105,10 @@ body.collapsed #strip { position: fixed; z-index: 2; visibility: visible; left: 
 #scene-tip { position: fixed; z-index: 25; pointer-events: none; white-space: nowrap; padding: 4px 6px; font: 12px/1 var(--chrome-font);
   color: var(--text); background: var(--surface); border: var(--px) solid var(--border); }
 #scene-tip[hidden] { display: none; }
+/* a plate on the island (layout.plate: the hotkey is taken): the tooltip's HUD, the strong text */
+#plate { position: fixed; z-index: 26; pointer-events: none; white-space: nowrap; padding: 4px 6px; font: 12px/1 var(--chrome-font);
+  color: var(--text-strong); background: var(--surface); border: var(--px) solid var(--border); }
+#plate[hidden] { display: none; }
 /* the island drag (hit.js, Task 25): one --px guide on the dock edge it would snap to ("acá se pega"), then a docked
    drop settles onto that edge in 2 whole-pixel frames (steps, no easing; hit.js skips it under reduced motion) */
 #magnet { position: fixed; z-index: 30; pointer-events: none; display: none; left: var(--island-x, 0); width: var(--island-w, 0);
