@@ -1,4 +1,4 @@
-// The 8 invariants of the village (spec §6), one pure function per rule; port of World.check in
+// The 9 invariants of the village (generator spec §6, organic town spec §8 rule 9), one pure function per rule; port of World.check in
 // docs/research/village-mock/scene3.py. Each returns [{ rule, msg, a?, b? }]; check() is their union (empty = legal).
 //
 // The layout they read (rects are { x, y, w, h }; every coordinate absolute, logical px):
@@ -15,6 +15,7 @@
 // measure.size(name) -> { w, h, foot }: the sprite is centered on x with its foot line `foot` px from its top.
 import { hit, touch, grow, boxAt, BUBBLE, BODY, FEET } from './geom.js';
 import { inside } from './island.js';
+import { chimneyCol, wallCol } from './sizes.js';
 
 const v = (rule, msg, a, b) => ({ rule, msg, a, b });
 const inRect = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
@@ -163,6 +164,21 @@ export function spots(L) {
   return out;
 }
 
+// 9: a chimney stands over a plain ('p') wall column of its building, not the door's, and no other plain column is farther
+// from the door (spec §8); a house with no plain column has none
+export function chimneys(L, measure) {
+  const out = [];
+  for (const c of L.objects.filter((o) => o.name.startsWith('part.chimney'))) {
+    const b = buildings(L).find((o) => o.id === c.grp), n = key(c);
+    if (!b?.wall || !b.door) { out.push(v('chimneys', `chimney ${n} on ${b ? key(b) : 'no building'}, which has no plain wall column`, n)); continue; }
+    const { w } = measure.size(b.name), at = (x) => wallCol(b.x, w, b.wall.length, x), col = at(c.x), door = at(b.door.x);
+    const best = chimneyCol(b.wall, door);
+    if (b.wall[col] !== 'p' || col === door || best === null || Math.abs(best - door) > Math.abs(col - door))
+      out.push(v('chimneys', `chimney of ${key(b)} over column ${col} ('${b.wall[col] ?? 'off the wall'}') of '${b.wall}', door at column ${door}`, key(b)));
+  }
+  return out;
+}
+
 export const check = (L, measure) => [
-  ...footprints(L), ...doors(L, measure), ...network(L), ...fences(L), ...animals(L), ...edges(L, measure), ...labels(L), ...spots(L),
+  ...footprints(L), ...doors(L, measure), ...network(L), ...fences(L), ...animals(L), ...edges(L, measure), ...labels(L), ...spots(L), ...chimneys(L, measure),
 ];

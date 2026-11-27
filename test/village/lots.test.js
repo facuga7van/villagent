@@ -133,7 +133,8 @@ test('restamp: a moved building takes its door path, its chimney and its sleeper
   const s = catalog.find((x) => x.id === 'granja.casona'), t = restamp(s, { 1: -26 });
   assert.equal(t.buildings[1].y, -26);
   assert.deepEqual(t.paths[1], { ...s.paths[1], y: -26, h: 26 });
-  assert.equal(t.parts[0].y, s.parts[0].y - 14);
+  const chimney = (x) => expand(x, measure, PALETTE[0], 'deep').objects.find((o) => o.name.startsWith('part.chimney'));
+  assert.equal(chimney(t).y, chimney(s).y - 14);   // derived from its building (Task 60)
   assert.equal(t.sleep[0].y, s.sleep[0].y - 14);
   assert.equal(t.buildings[0], s.buildings[0]);
   const d = catalog.find((x) => x.id === 'deposito.galpon-adelante'), u = restamp(d, { 0: 92 });

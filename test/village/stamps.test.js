@@ -138,8 +138,8 @@ test('expand: lot-local, the door color and the roof', () => {
   assert.deepEqual(main.door.apron, { x: main.door.x - 8, y: main.y, w: 16, h: 16 });
   assert.equal(hut.door.side, 'back');
   assert.deepEqual(hut.door.apron, { x: hut.x - 8, y: hut.y - 56 - 16, w: 16, h: 16 });
-  const chimney = e.objects.find((o) => o.name.startsWith('part.chimney'));
-  assert.equal(chimney.grp, main.id); assert.ok(chimney.z > main.y);
+  const g = expand(catalog.find((x) => x.id === 'forja.taller-grande'), measure, '#56B4E9', 'deep'), chimney = g.objects.find((o) => o.name.startsWith('part.chimney'));
+  assert.equal(chimney.grp, g.objects.find((o) => o.main).id); assert.ok(chimney.z > g.objects.find((o) => o.main).y);
   const kit = expand({ ...s, buildings: s.buildings.map((b) => ({ ...b, door: { ...b.door, color: 'kit' } })) }, measure, '#56B4E9', 'deep');
   assert.equal(kit.objects.find((o) => o.kind === 'building').door.color, 'kit');
 });
@@ -162,6 +162,22 @@ test('validate: a sleeper lies beside its door, never on a path (it would read a
   const s = catalog.find((x) => x.id === 'forja.taller-y-casita'), p = s.paths[0];
   const bad = { ...s, sleep: [{ x: p.x + 8, y: p.y + 6, facing: 'right' }] };
   assert.ok(validate(bad, measure).some((x) => x.rule === 'spots' && /on a path/.test(x.msg)));
+});
+
+// Task 60: a chimney is "chimney": true on its building (or a part.chimneyN name), never a hand-placed part
+test('chimney: true puts the part over chimneyCol on the roof row above the wall; a hand-written part.chimney is rejected', () => {
+  const s = catalog.find((x) => x.id === 'granja.casona'), i = s.buildings.findIndex((b) => b.main), b = s.buildings[i];
+  assert.equal(b.wall, 'dwp'); assert.ok(b.chimney);
+  for (const profile of PROFILES) {
+    const e = expand(s, measure, PALETTE[0], profile), o = e.objects.find((q) => q.id === `b${i}`), c = e.objects.find((q) => q.name.startsWith('part.chimney'));
+    assert.equal(c.x, o.x + 16, profile);                 // the third column of a 64 px house: x - 32 + 8 + 32 + 8
+    assert.deepEqual([c.y, c.lift, c.grp, c.smoke], [o.y, 14, o.id, true], profile);
+  }
+  assert.equal(expand({ ...s, buildings: s.buildings.map((q, k) => (k === i ? { ...q, chimney: 'part.chimney3' } : q)) }, measure, PALETTE[0]).objects.find((q) => q.kind === 'part').name, 'part.chimney3');
+  const hand = { ...s, parts: [...s.parts, { name: 'part.chimney2', x: 116, y: -12, lift: 14, on: i }] };
+  assert.ok(validate(hand, measure).some((v) => v.rule === 'chimneys' && /hand-written/.test(v.msg)));
+  const none = { ...s, buildings: s.buildings.map((q, k) => (k === i ? { ...q, wall: 'dww' } : q)) };   // no plain column: no chimney to put
+  assert.ok(validate(none, measure).some((v) => v.rule === 'chimneys' && /no plain/.test(v.msg)));
 });
 
 test('molino: a mill declares needs.clear 96 and carries its blades; fallback() is the same stamp with a hut-door and no blades', () => {

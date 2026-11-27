@@ -29,6 +29,16 @@ export function sizer(M) {
   };
 }
 
+// the hearth is away from the entrance (spec §8 rule 9): the plain ('p') wall column farthest from the door; none -> no
+// chimney. A back view passes the hidden door's column. A tie keeps the leftmost
+export function chimneyCol(wall, doorCol) {
+  const plain = [...wall].map((c, i) => (c === 'p' ? i : -1)).filter((i) => i >= 0 && i !== doorCol);
+  return plain.length ? plain.reduce((a, b) => (Math.abs(b - doorCol) > Math.abs(a - doorCol) ? b : a)) : null;
+}
+// a flat house's wall column under x (its center x0, w px wide, n columns between two equal beams); -1 / n = off the wall
+export const wallCol = (x0, w, n, x) => Math.floor((x - (x0 - (w >> 1)) - (w - 16 * n) / 2) / 16);
+export const colX = (x0, w, n, i) => x0 - (w >> 1) + (w - 16 * n) / 2 + 16 * i + 8;
+
 // What sprites.js draws for a recipe (Task 49): blueprint(M, name, { wall, cross, doorX }) -> { w, h, tiles: [{ sx, sy,
 // w, h, dx, dy }] (tileset rect -> place in the building), doors: [rect] (where the kit's red door is) } | null.
 // flat-NxR (houses.py in the mockups): the ridge (8 px), one flat row (plain, or the cross in the `cross` columns), R-1

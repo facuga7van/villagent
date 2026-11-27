@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { check, footprints, doors, network, fences, animals, edges, labels, spots } from '../../src/shared/village/invariants.js';
+import { check, footprints, doors, network, fences, animals, edges, labels, spots, chimneys } from '../../src/shared/village/invariants.js';
 import { measure } from './measure.js';
 
 // A small legal village on a flat 256x192 island (grass x 0..256, y 16..208): a hut with a front door north of the
@@ -48,7 +48,7 @@ test('the base village is legal', () => {
 test('every rule is its own export and check is their union', () => {
   const L = base();
   for (const f of [footprints, network, fences, animals, labels, spots]) assert.deepEqual(f(L), []);
-  for (const f of [doors, edges]) assert.deepEqual(f(L, measure), []);
+  for (const f of [doors, edges, chimneys]) assert.deepEqual(f(L, measure), []);
 });
 
 test('1 footprints: a crate on a fence', () => {
@@ -127,6 +127,22 @@ test('7 labels: two labels overlapping', () => {
 test('spots: a spot outside its region, and a bubble over another villager', () => {
   assert.deepEqual(broken((L) => L.walkAreas.g1.spots.push({ x: 130, y: 190, side: 'left', kind: 'yard' })), ['spots']);
   assert.deepEqual(broken((L) => L.walkAreas.g1.spots.push({ x: 60, y: 185, side: 'left', kind: 'yard' })), ['spots']);
+});
+
+// 9 chimneys: a flat-3x2 (64 px: beams 8, columns centered at x - 16, x, x + 16) with its door in column 0
+function hearth(wall, cx) {
+  const b = { id: 'h', name: 'bld.flat-3x2.orange', kind: 'building', x: 100, y: 80, wall, footprint: { x: 69, y: 68, w: 62, h: 12 },
+    door: { side: 'front', x: 84, rect: { x: 76, y: 69, w: 16, h: 11 }, apron: { x: 76, y: 80, w: 16, h: 16 } } };
+  return { objects: [b, { name: 'part.chimney1', kind: 'part', x: cx, y: 80, lift: 14, grp: 'h', footprint: null }] };
+}
+test('9 chimneys: over the plain column farthest from the door, never the door, a window or a nearer plain one', () => {
+  assert.deepEqual(chimneys(hearth('dwp', 116), measure), []);
+  assert.deepEqual(chimneys(hearth('dwp', 84), measure).map((v) => v.rule), ['chimneys']);    // the casona: over the door
+  assert.deepEqual(chimneys(hearth('dwp', 100), measure).map((v) => v.rule), ['chimneys']);   // over a window
+  assert.deepEqual(chimneys(hearth('dpp', 100), measure).map((v) => v.rule), ['chimneys']);   // a plain column, but not the farthest
+  assert.deepEqual(chimneys(hearth('dw', 116), measure).map((v) => v.rule), ['chimneys']);    // off the wall
+  const hut = hearth(undefined, 100); hut.objects[0].name = 'bld.hut-door.orange';
+  assert.deepEqual(chimneys(hut, measure).map((v) => v.rule), ['chimneys']);                  // no plain column at all
 });
 
 test('a violation names its rule and what it is about', () => {

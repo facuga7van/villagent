@@ -183,7 +183,7 @@
  "objects": [
   "bld.hut-door.orange 52,128 g1",
   "bld.flat-3x2.orange 100,130 g1",
-  "part.chimney1 78,130 g1",
+  "part.chimney1 116,130 g1",
   "fence.tl 46,206 g1",
   "fence.bl 46,238 g1",
   "fence.run 62,206 g1",
@@ -217,7 +217,6 @@
   "animal.sheep 179,117 g2",
   "bld.flat-2x2.green 260,128 g3",
   "bld.hut.green 224,234 g3",
-  "part.chimney3 274,128 g3",
   "tree.pineL 216,118 g3",
   "prop.stump 226,136 g3",
   "prop.log 213,138 g3",

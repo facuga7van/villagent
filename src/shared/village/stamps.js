@@ -3,13 +3,15 @@
 // shallow one. Pure: the catalog comes in as JSON, sizes and the roof kit through `measure`.
 //
 // stamp: { id, type, role?, level, needs?, w, back, front,      back / front: px behind y = 0 / in front of y = 16
-//   buildings: [{ name: 'bld.<recipe>.{roof}', x, y, main?, wall?, cross?, door: { side: 'front' | 'back', x, color?: 'kit' } }],
+//   buildings: [{ name: 'bld.<recipe>.{roof}', x, y, main?, wall?, cross?, chimney?, smoke?, door: { side: 'front' | 'back', x, color?: 'kit' } }],
 //   paths:  [{ x, y, w, h, far?, end: { kind: 'door' | 'gate' | 'edge' | 'path', ref?: building / pen index } }],
 //   pens:   [{ x, y, cols, rows, gate: { side: 'top' | 'bottom', col }, animals: ['cow', …] }],
 //   parts:  [{ name, x, y, lift?, on?: building index, smoke?, only? }],     x = center, y = foot (like every sprite)
 //   crops:  [{ x, y, w, kinds: [one per row], stage?, soil?, only? }],     columns every 11 px (odd rows +3), rows every 12
 //   spots:  [{ x, y, side, kind, only? }], sleep: [{ x, y, facing, on?, only? }] }   expanded, a sleep spot with `on` keeps `of`: its building's id
 // `on` = moves with that building; `only: 'deep' | 'shallow'` = that profile alone (the shallow mockup's own spots).
+// chimney: true (part.chimney1) or a part.chimneyN name: the part goes over chimneyCol's column (spec §8 rule 9), on the
+// roof row above the wall; a hand-written part.chimney is rejected by validate().
 // A mill is `bld.mill.{roof}` + a `mill.blades` part on it at the foot + 3 (hub 10 px under the roof top), and the stamp
 // declares `needs: { clear: 96 }`; without that room it is fallback(stamp): a hut-door, no blades.
 import { hit, grow, boxAt, place, FEET } from './geom.js';
@@ -17,6 +19,7 @@ import { pen } from './pens.js';
 import { silhouette } from './island.js';
 import { check } from './invariants.js';
 import { PALETTE } from '../palette.js';
+import { chimneyCol, wallCol, colX } from './sizes.js';
 
 const STREET = 16;
 // the shallow profile (spec §5.2): 144 px of grass = 82 behind the street + the street + a 46 px front
@@ -33,8 +36,23 @@ function box(w, back, front) {
 
 const spriteOf = (o, measure) => { const s = measure.size(o.name); return { x: o.x - (s.w >> 1), y: o.y - s.foot, w: s.w, h: s.h }; };
 
+// a flat house's chimney column (sizes.js chimneyCol, from its door's column); null: no wall, or no plain column
+function hearth(b, measure) {
+  if (!b.wall) return null;
+  const { w } = measure.size(b.name.replace('{roof}', measure.roof(PALETTE[0]))), n = b.wall.length, col = chimneyCol(b.wall, wallCol(b.x, w, n, b.door.x));
+  return col === null ? null : colX(b.x, w, n, col);
+}
+// the stamp with each building's chimney as a part on it, first among the parts (so it moves and drops with its building)
+function hearths(stamp, measure) {
+  const add = stamp.buildings.flatMap((b, i) => {
+    const x = b.chimney ? hearth(b, measure) : null;
+    return x === null ? [] : [{ name: b.chimney === true ? 'part.chimney1' : b.chimney, x, y: b.y, lift: 14, on: i, ...(b.smoke && { smoke: true }) }];
+  });
+  return add.length ? { ...stamp, parts: [...add, ...stamp.parts] } : stamp;
+}
+
 function building(b, i, measure, color) {
-  const { name, x, y, door: d, ...rest } = b, full = name.replace('{roof}', measure.roof(color));
+  const { name, x, y, door: d, chimney, smoke, ...rest } = b, full = name.replace('{roof}', measure.roof(color));
   const top = y - measure.size(full).foot, dx = d.x - 8;
   return place(full, x, y, measure, { id: `b${i}`, ...rest, door: {
     side: d.side, x: d.x, y: d.side === 'front' ? y : top, color: d.color === 'kit' ? 'kit' : color,
@@ -106,6 +124,7 @@ export function fallback(stamp) {
 
 // expand(stamp, measure, color, profile) -> { profile, w, back, front, island, objects, paths, pens, spots, sleep, decals }
 export function expand(stamp, measure, color, profile = 'deep') {
+  stamp = hearths(stamp, measure);
   const deep = profile === 'deep', back = deep ? stamp.back : SHALLOW.back, front = deep ? stamp.front : SHALLOW.front;
   const sil = box(stamp.w, back, front), has = (o) => !o.only || o.only === profile;
   const bare = (o) => { const { only, on, ...r } = o; return r; };
@@ -160,10 +179,15 @@ function part(q, B, dx, dy, measure, owner = B[q.on]) {
 }
 
 // check() of the stamp alone on a flat island of its own box, in both profiles -> [{ profile, rule, msg, … }]
-export const validate = (stamp, measure) => ['deep', 'shallow'].flatMap((profile) => {
-  const e = expand(stamp, measure, PALETTE[0], profile);
-  return violations(e, e.island, measure).map((v) => ({ profile, ...v }));
-});
+// (plus the chimneys written by hand, or asked of a house with no plain wall column)
+export const validate = (stamp, measure) => [
+  ...stamp.parts.filter((q) => q.name.startsWith('part.chimney')).map((q) => ({ profile: 'deep', rule: 'chimneys', msg: `hand-written ${q.name} at x ${q.x}: say "chimney": true on its building` })),
+  ...stamp.buildings.filter((b) => b.chimney && hearth(b, measure) === null).map((b) => ({ profile: 'deep', rule: 'chimneys', msg: `${b.name} at x ${b.x} asks for a chimney but has no plain wall column ('${b.wall ?? ''}')` })),
+  ...['deep', 'shallow'].flatMap((profile) => {
+    const e = expand(stamp, measure, PALETTE[0], profile);
+    return violations(e, e.island, measure).map((v) => ({ profile, ...v }));
+  }),
+];
 
 // an expanded stamp moved to its place in the village (origin dx, street top dy), every id and ref prefixed with the group
 export function at(e, dx, dy, g) {

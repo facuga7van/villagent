@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { sizer } from '../../src/shared/village/sizes.js';
+import { sizer, chimneyCol } from '../../src/shared/village/sizes.js';
 
 const M = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8'));
 const size = sizer(M);
@@ -18,6 +18,15 @@ test('a building recipe: hut-door 32x56, flat-NxR (16 + 16N) x (24 + 16R), a mil
   assert.deepEqual(['w', 'h'].map((k) => size('bld.flat-3x2.blue')[k]), [64, 56]);
   assert.deepEqual(['w', 'h'].map((k) => size('bld.mill.green')[k]), [32, 56]);
   assert.equal(size('bld.flat-3x2.blue').foot, 56);
+});
+
+// Task 60 (spec §8 rule 9): the hearth is away from the entrance
+test('chimneyCol: the plain wall column farthest from the door; none -> null', () => {
+  assert.equal(chimneyCol('dwp', 0), 2);
+  assert.equal(chimneyCol('pwd', 2), 0);
+  assert.equal(chimneyCol('dw', 0), null);
+  assert.equal(chimneyCol('wwp', 1), 2);   // a back view: doorCol is the hidden door's column
+  assert.equal(chimneyCol('pdwp', 1), 3);
 });
 
 test('a strip: one frame', () => {
