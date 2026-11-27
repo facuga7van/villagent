@@ -133,7 +133,8 @@
 //   every earlier house stays on its screen pixel (1 DIP of rounding) and the island is never cut at the box's edge (a
 //   town that still wouldn't fit slides once before the build: its own slide, reported), and after it
 //   every earlier house is on the same town point; the new one rose; its villager out of its door at the end),
-//   growth-box-toward (the box in the left corner grows right, toward the new group: no slide, nothing moved or cut),
+//   growth-box-toward (the box in the left corner grows right, toward the new group: no slide past the room the town had
+//   in its box on that side, nothing moved or cut),
 //   growth-box-pinned (pinned in the right corner it grows left: the town slides once before the build, then nothing
 //   moves and nothing is cut at the box's edge; grow-build-toward-* / grow-build-pinned-* frames),
 //   growth-add (3 more and a new group: no earlier house moved), growth-box-first (a change whose town needs a bigger box
@@ -2272,12 +2273,18 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         // full = grass under the whole box, a panned view too (never the window's background beside the town)
         const corners = bx ? await js(`[${[[bx.x + 4, bx.y + 4], [bx.x + bx.width - 5, bx.y + 4], [bx.x + 4, bx.y + bx.height - 5], [bx.x + bx.width - 5, bx.y + bx.height - 5]].map(([x, y]) => `__t.alphaAt(${Math.round(x)}, ${Math.round(y)})`)}]`) : [];
         // a villager that isn't the active one, on a pixel where the window's own hit test finds it (the panel is on top:
-        // under it, the zone is the panel's; villagers wander: until one stands clear)
-        let target = null;
+        // under it, the zone is the panel's; villagers wander: until one stands clear). The fake display's window is cut to
+        // the real screen (main.js target(): a 1488 DIP vertical on a 912 DIP notebook at 150 %): a point past the real
+        // viewport has no element under it, so only points inside it count, and the cut is reported
+        let target = null, offView = 0, inView = 0;
+        const view = await js('({ w: innerWidth, h: innerHeight })'), cutWin = view.h < Math.round(gOpen.island?.height ?? 0) || view.w < Math.round(gOpen.island?.width ?? 0);
         for (let k = 0; k < 50 && !target; k++) {
           const act = await js('__t.active()');
+          offView = 0; inView = 0;
           for (const [i, id] of ids.entries()) {
             const pt = id !== act && (await js(`__t.villager(${i})`));
+            if (pt && (pt.x < 0 || pt.y < 0 || pt.x >= view.w || pt.y >= view.h)) { offView++; continue; }
+            if (pt) inView++;
             if (pt && (await js(`__t.decideAt(${pt.x}, ${pt.y})`))?.sceneHit?.id === id) { target = { id, pt }; break; }
           }
           if (!target) await sleep(100);
@@ -2297,7 +2304,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
           `full-panel-free-${o}`, { town: open.town, box: open.box, panel: p, S: open.S, crop: open.crop, pan: open.pan, corners });
         check(near(closed.box, island) && near(back.box, island) && back.S === closed.S && back.W === closed.W && back.H === closed.H && near(back.town, closed.town),
           `full-panel-back-${o}`, { island, closed, back });
-        check(clicked && onPanel?.zone === 'panel' && sceneThere === null, `full-panel-click-${o}`, { target, clicked, onPanel, sceneThere });
+        // KNOWN only when the real window is shorter (or narrower) than the fake display's and every villager stood past it:
+        // nothing on this screen to click (on a screen that holds the fake display whole the check always runs)
+        const unreachable = !target && cutWin && offView > 0 && !inView;
+        check(unreachable ? 'KNOWN' : clicked && onPanel?.zone === 'panel' && sceneThere === null, `full-panel-click-${o}`,
+          { target, clicked, onPanel, sceneThere, ...(unreachable && { why: 'the fake display is cut to this screen: every villager stands past the real window', view, island: gOpen.island, town: open.town, offView }) });
       }
       // stream r: the panel's size per preset kind (vertical): a resize in Normal leaves full's town fit alone, a resize in
       // full leaves Normal's size alone; both back to the biggest (h 1) after
@@ -2374,8 +2385,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         byFont[font] = { h, min: termMin(font, gt.scaleFactor), rows: (await js('__t.fit()'))?.rows ?? 0 };
       }
       const dpr = await js('devicePixelRatio');
-      check(gt.panel.height === pmin && rows >= 12 && ft.pan && Object.values(byFont).every((x) => x.h === x.min && x.rows >= 12),
-        'full-fit-tall-min', { panel: gt.panel, pmin, rows, pan: ft.pan, byFont, dpr, sf: gt.scaleFactor });
+      // the town pans exactly when its own fit can't hold it in the box below the smallest panel (the faked need is main's
+      // alone: the renderer's town is still the 8x3 one). At dpr 1.25 its 599 px at the floor scale overflow the 864 DIP
+      // box sideways (1080 px), so it pans; at dpr 1.5 (1296 px) it fits whole and must not
+      const fits = !!ft.need && ft.need.w <= ft.W && ft.need.h <= ft.H;
+      check(gt.panel.height === pmin && rows >= 12 && ft.pan === !fits && Object.values(byFont).every((x) => x.h === x.min && x.rows >= 12),
+        'full-fit-tall-min', { panel: gt.panel, pmin, rows, pan: ft.pan, fits, box: `${ft.W}x${ft.H}`, S: ft.S, need: ft.need, byFont, dpr, sf: gt.scaleFactor });
     }
     const need24 = (await js('__t.scene()')).need;
     png('8x3-town', await js(`__t.sceneAt(${2 * need24.w}, ${2 * need24.h}, 1)`));
@@ -2520,14 +2535,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await js(`window.api.invoke('setPlace', { docked: true, x: ${x} })`); await sleep(1500);
       const c = await change(async () => (await js(`__t.create({ group: ${q(ng.id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id, true);
       tid = c.r;
-      sides[name] = { ran: !!c.ran, grew: c.grew, box: [c.i0.box, c.i1.box], slide: c.slide, cut: c.cut, moved: c.moved };
+      // the room the town had round it in its box before the change, per side, in logical px (client rects: DIP)
+      const t0 = c.i0.client?.town, b0 = c.i0.client?.box, k = c.i0.dpr / c.i0.S, r1 = (v) => Math.round(Math.max(0, v * k) * 10) / 10;
+      const room = t0 && b0 ? { left: r1(t0.x - b0.x), right: r1(b0.x + b0.width - t0.x - t0.width), top: r1(t0.y - b0.y), bottom: r1(b0.y + b0.height - t0.y - t0.height) } : null;
+      sides[name] = { ran: !!c.ran, grew: c.grew, box: [c.i0.box, c.i1.box], slide: c.slide, room, cut: c.cut, moved: c.moved };
       c.frames?.forEach((f, k) => png(`grow-build-${name}-${String(k).padStart(2, '0')}-${f.t}ms`, f.url));
     }
     // toward: the box kept its left edge (it grew right, toward the town); the town keeps its pixels, but for the margin it
-    // had on its far side in a box sized to it (that much it slides, a few px, never the whole growth). Pinned: the box
-    // kept its right edge (it grew left) and the town slid the whole way. Neither is ever cut from the build's start
+    // had on its far side (that much it slides, never the whole growth): a few px in a box sized to it (16 at most), else
+    // on each axis no more than the room it had on the side it slides into (a box held wider than the town by its preset:
+    // at 150 % Normal's floor, 45 % of a 1707 DIP screen, leaves a 443 px town 67 px each side). Pinned: the box kept its
+    // right edge (it grew left) and the town slid the whole way. Neither is ever cut from the build's start
     const T = sides.toward, P = sides.pinned, len = (d) => (d ? Math.abs(d.x) + Math.abs(d.y) : 0);
-    check(!T ? false : !T.grew ? 'KNOWN' : T.ran && T.box[1].x === T.box[0].x && T.box[1].w > T.box[0].w && len(T.slide) <= 16 && !T.cut.length && !T.moved.length, 'growth-box-toward', T ?? 'no new group');
+    const within = (d, r) => !d || (!!r && Math.abs(d.x) <= Math.ceil(d.x < 0 ? r.left : r.right) + 1 && Math.abs(d.y) <= Math.ceil(d.y < 0 ? r.top : r.bottom) + 1);
+    check(!T ? false : !T.grew ? 'KNOWN' : T.ran && T.box[1].x === T.box[0].x && T.box[1].w > T.box[0].w && (len(T.slide) <= 16 || within(T.slide, T.room)) && !T.cut.length && !T.moved.length, 'growth-box-toward', T ?? 'no new group');
     check(!P ? false : !P.grew ? 'KNOWN' : P.ran && P.box[1].x + P.box[1].w === P.box[0].x + P.box[0].w && len(P.slide) > len(T?.slide) && !P.cut.length && !P.moved.length, 'growth-box-pinned', P ?? 'no new group');
     await js(`window.api.invoke('setPlace', { docked: true, x: null })`);
     fs.writeFileSync(path.join(logDir, 'grow.json'), JSON.stringify(report, null, 1));
