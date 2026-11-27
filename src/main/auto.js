@@ -59,6 +59,9 @@
 //   title bar's spot passes through once closed); Task 26b: panel-x-closes (the × closes it straight),
 //   type-during-unroll (a key at the unroll's first step reaches the PTY), panel-unroll-steps (4 whole-pixel clip steps
 //   from the island side, nothing cut after); scene-panel-open / -closed / -unroll shots. scene-loop-collapsed (frames while expanded, 0 in 1 s collapsed),
+//   Task 26c: mini-stops-loop (replaces scene-loop-collapsed: the isla mini is the strip at geometry.island, framed,
+//   shown with the panel closed, no frames; a mark opens the panel; a double click goes back), font-wheel-one-resize
+//   (3 Ctrl+wheel notches: the font live, one resizeAll, the patch; scene-mini-* and scene-font-wheel shots).
 //   scene-cpu (10 shells idle-wandering: renderer < 5% of one core over 30 s, GPU process reported, app.getAppMetrics),
 //   scene-exit-home (exit in a shell: walks into its house, then dormido), scene-short-window (a 1440x236 island: the
 //   scale is capped by the height, every villager inside), scene-too-short (an island under minHeight at 1x: strip
@@ -83,7 +86,8 @@
 // the magnet guide showed the right edge, no clip while moving and island + panel after, the
 // docked drops settled unless reduced motion), move-to-menu ("Mover a" 2 brings back 2's place; "Volver al lugar por
 // defecto" = the default on the primary). Task 26a: over-island-anchor (a full landscape place: the panel is the island's
-// right column, the DOM follows it with the grip on its left edge).
+// right column, the DOM follows it with the grip on its left edge). Task 26c: mini-geometry (the isla mini's want = the
+// strip + the biggest panel), then geo-top-beside / geo-over / geo-top-mini shots on display 2.
 //
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
@@ -108,7 +112,7 @@ import * as menus from './menus.js';
 import * as win32 from './win32.js';
 import { fakeDisplays, geometry, shapeOf } from './overlay.js';
 import { pickScale } from '../shared/scale.js';
-import { reconcile, islandBox, panelRect, windowRect, defaultPlace } from './placement.js';
+import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox } from './placement.js';
 
 const SANDBOX = process.env.ALDEA_SANDBOX || 'D:\\tmp\\aldea-spikes\\sandbox';
 // screenshots go to the log dir; docs/screens/ only when asked (ALDEA_SCREENS=1), so a plain run leaves git clean
@@ -1004,14 +1008,51 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const why = trail ? null : { none: 'no villager walked 30 px off a bare spot in 30 s', before: vs0, after: await js('__t.villagers()') };
     check(!!trail && trail.ground && trail.now > 0, 'scene-no-trails', trail ?? why);
 
-    // the loop: frames while expanded, none while collapsed (spec §4.5)
-    await sleep(1500);
-    const fA = await js('__t.frames()'); await sleep(1000); const fB = await js('__t.frames()');
-    press('H', ['control', 'shift']); await sleep(400);
-    const f0 = await js('__t.frames()'); await sleep(1000); const f1 = await js('__t.frames()');
-    await sceneShot('collapsed');
-    press('H', ['control', 'shift']); await sleep(400);
-    check(f1 - f0 === 0 && fB - fA > 0, 'scene-loop-collapsed', { expanded1s: fB - fA, collapsed1s: f1 - f0 });
+    // ---- Task 26c: the isla mini. Ctrl+Shift+H: only the strip, framed, at the island's place (main's geometry.island
+    // = placement.stripBox), the scene loop stopped; it shows with the panel closed; a mark click opens the panel beside
+    // it; a double click on the strip (not a mark) goes back to the island ----
+    {
+      const click = async (pt, n = 1) => { ev({ type: 'mouseDown', x: pt.x, y: pt.y, button: 'left', clickCount: n }); ev({ type: 'mouseUp', x: pt.x, y: pt.y, button: 'left', clickCount: n }); await sleep(250); };
+      const near = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
+      await sleep(1500);
+      const fA = await js('__t.frames()'); await sleep(1000); const fB = await js('__t.frames()');
+      press('H', ['control', 'shift']); await sleep(700);
+      const f0 = await js('__t.frames()'); await sleep(1000); const f1 = await js('__t.frames()');
+      const g = await js('__t.geometry()'), mini = (await fromMain()).layout.collapsed;
+      await js('__t.panel(false)'); await sleep(300);
+      const strip = await js(`(() => { const r = document.getElementById('strip').getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width - 4, r.y + r.height / 2);
+        return { x: r.x, y: r.y, width: r.width, height: r.height, shown: !!e?.closest('#strip') }; })()`);
+      if (clear) await move(clear);
+      await sceneShot('mini-closed');
+      await click(await rect(`.mark[data-id="${await active()}"]`)); // closed -> open, beside the strip
+      const opened = await js('__t.panel()');
+      await sleep(300); await sceneShot('mini-open');
+      // a group name that's on screen (a narrow strip scrolls the first ones away), else the count
+      const spot = await js(`(() => { const s = document.getElementById('strip').getBoundingClientRect();
+        const e = [...document.querySelectorAll('#strip .gname')].find((g) => { const r = g.getBoundingClientRect(); return r.left >= s.left && r.right <= s.right; }) ?? document.querySelector('#strip .pend');
+        const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+      await click(spot, 1); await click(spot, 2); await sleep(500);
+      const left = !(await fromMain()).layout.collapsed;
+      const fC = await js('__t.frames()'); await sleep(1000); const fD = await js('__t.frames()');
+      check(mini && fB - fA > 0 && f1 - f0 === 0 && g.island.height === 28 && near(strip, g.island) && strip.shown && opened.open && left && fD - fC > 0,
+        'mini-stops-loop', { expanded1s: fB - fA, mini1s: f1 - f0, back1s: fD - fC, island: g.island, strip, opened, left });
+    }
+
+    // ---- Task 26c: Ctrl+wheel over the terminal: 3 notches change the font live, then ONE PTY resize (150 ms after the
+    // last notch) and the patched ui.fontSize; the view ends at the fit for its new cells ----
+    {
+      if (!(await js('__t.panel()')).open) await js('__t.panel(true)');
+      await sleep(300);
+      const tb = await rect('#terms'), fs0 = (await fromMain()).ui.fontSize, s1 = Date.now();
+      const notch = async (dy) => { for (let k = 0; k < 3; k++) { ev({ type: 'mouseWheel', x: tb.x, y: tb.y, deltaX: 0, deltaY: dy, canScroll: true, modifiers: ['control'] }); await sleep(40); } await sleep(900); };
+      await notch(120);
+      const fs1 = (await fromMain()).ui.fontSize, resizes = lines(s1).filter((l) => /^resizeAll /.test(l)).length, fit = await js('__t.fit()');
+      await sceneShot('font-wheel');
+      await notch(fs1 > fs0 ? -120 : 120); // back
+      const fs2 = (await fromMain()).ui.fontSize;
+      check(Math.abs(fs1 - fs0) === 3 && resizes === 1 && fit?.cols === fit?.fit?.cols && fit?.rows === fit?.fit?.rows && fs2 === fs0,
+        'font-wheel-one-resize', { from: fs0, to: fs1, back: fs2, resizeAll: resizes, fit });
+    }
 
     // cost: 10 shells idle-wandering, renderer CPU over 30 s < 5% of one core (spec §4.5); the GPU process reported too
     await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
@@ -1261,6 +1302,35 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         && Math.abs(dom.grip.x - pp.x - dom.px) < 1 && dom.grip.width === 6 && Math.abs(dom.grip.height - (pp.height - 2 * dom.px)) < 1,
         'over-island-anchor', { island: ii, panel: pp, side: gx.side, dom });
       await js(`__t.setGeometry(${q(g0)})`); await sleep(200);
+    }
+
+    // ---- Task 26c: the isla mini's window = the strip (placement.stripBox) + the biggest panel beside it ----
+    {
+      const s1 = Date.now();
+      press('H', ['control', 'shift']);
+      const wm = await lastWant(s1), sn = await fromMain(), r = reconcile(sn.layout, ds, ds[0].id), strip = stripBox(r.display, r.place);
+      const em = windowRect(r.display, strip, panelRect(r.display, strip, { w: 1, h: 1 }).rect).rect;
+      await sleep(300);
+      const s2 = Date.now();
+      press('H', ['control', 'shift']);
+      const wb = await lastWant(s2), eb = await expected(need0);
+      check(sn.layout.collapsed && !!wm && q(wm) === q(em) && !!wb && q(wb) === q(eb), 'mini-geometry', { mini: wm, expected: em, back: wb, expectedBack: eb });
+    }
+
+    // ---- Task 26c, the review shots on display 2 (landscape 1080p, taskbar on top: its work area fits the real screen):
+    // dock top with the panel below the island, the panel over a full island, the isla mini at the top edge ----
+    {
+      const viaMenu = async (choice) => { menuQueue.push(choice); await js(`window.api.invoke('menu', { target: 'island', id: null })`); await sleep(400); };
+      await viaMenu({ action: 'moveTo', value: ds[1].id });
+      await js(`window.api.invoke('setPlace', { docked: true, x: null, y: null, preset: 'normal' })`); await sleep(800);
+      await shot('top-beside', 'geo');
+      await js(`window.api.invoke('setPlace', { preset: 'full' })`); await sleep(800);
+      await shot('over', 'geo');
+      await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(400);
+      press('H', ['control', 'shift']); await sleep(800);
+      await shot('top-mini', 'geo');
+      press('H', ['control', 'shift']); await sleep(400);
+      await viaMenu({ action: 'resetPlace' });
     }
 
     // ---- Task 23b: confirm is async in main; the driver's canned answers ----

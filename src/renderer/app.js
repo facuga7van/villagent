@@ -79,7 +79,8 @@ function openPanel({ focus = true } = {}) {
     // it just appears
     const b = document.body;
     b.classList.remove('unroll');
-    if (!reduceMotion.matches && snap?.ui.motion !== false) { void panelEl.offsetWidth; b.classList.add('unroll'); }
+    // not in the isla mini: its strip sits outside the panel's box and the clip would hide it for those 120 ms
+    if (!reduceMotion.matches && snap?.ui.motion !== false && !snap?.layout.collapsed) { void panelEl.offsetWidth; b.classList.add('unroll'); }
     b.classList.add('open');
     if (!hiddenNow) T.attachGL();
     requestAnimationFrame(() => { if (openMs.push(performance.now() - t0) > 50) openMs.shift(); });
@@ -231,6 +232,15 @@ const raw = {
   // the geometry and sends it back
   setPanel: async (panel) => { const g = await api.invoke('setPlace', { panel }); if (g?.panel) onGeometry(g); },
   toggleMute: () => set('ui', { muted: !snap.ui.muted }),
+  // Ctrl+Shift+E: the active terminal's menu (rename, move, restart, close) at the title bar, no mouse needed
+  termMenu: () => {
+    const id = T.active();
+    if (!id) return null;
+    openPanel();
+    const r = document.querySelector('#titlebar .tb-label').getBoundingClientRect();
+    return raw.menu('terminal', id, r.left, r.bottom);
+  },
+  settings: () => null, // ponytail: Ctrl+Shift+, is taken and does nothing until Task 33a's Opciones
   // cancel included, it ends in the wrapper's focusActive (a rename resolves first: Enter / Esc / click away)
   menu: async (target, id, x, y) => {
     const c = await api.invoke('menu', { target, id, x, y });
@@ -351,6 +361,22 @@ document.addEventListener('keydown', (ev) => {
   const k = aldeaKey(ev);
   if (k) { ev.preventDefault(); if (fires(ev, k)) run(k); }
 });
+// Ctrl+wheel over the terminal (spec §8, Task 26c): the font size, live on every view, 8-32; the fit (= the one PTY
+// resize) and the patch wait for 150 ms without a notch. Capture phase: xterm never scrolls on it, Chromium never zooms
+let fontTimer = 0;
+document.getElementById('terms').addEventListener('wheel', (e) => {
+  if (!e.ctrlKey || !snap) return;
+  e.preventDefault(); e.stopPropagation();
+  const n = Math.max(8, Math.min(32, T.fontSize() + (e.deltaY < 0 ? 1 : -1)));
+  if (n === T.fontSize()) return;
+  T.setDragging(true);
+  T.setFontSize(n);
+  clearTimeout(fontTimer);
+  fontTimer = setTimeout(() => {
+    T.setDragging(false); // one fit at the new cell size
+    set('ui', { fontSize: n }).catch((err) => console.error(err));
+  }, 150);
+}, { capture: true, passive: false });
 // clicks on gaps, the title bar or the strip never take the keyboard away from the terminal (spec §4.1)
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, input, button, textarea')) e.preventDefault(); });
 window.addEventListener('focus', () => { if (!menu.renaming()) T.focusActive(); pushPanel(); }); // back from another window: an open rename keeps the keyboard

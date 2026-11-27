@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { control, fakeDisplays, geometry, placeFor, dropPlace, shapeOf, TIP, dragTick, setRect, clampInto } from '../src/main/overlay.js';
-import { reconcile, islandBox, panelRect, windowRect, defaultPlace } from '../src/main/placement.js';
+import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox } from '../src/main/placement.js';
 import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
 // a fake BrowserWindow that records every real call
@@ -231,6 +231,21 @@ test('geometry: panelMax = the biggest panel (what the grips size against), vert
   assert.ok(small.panel.height < small.panelMax.height);
   assert.equal(big.vertical, true);
   assert.equal(geometry(lay({ display: '2' }), ds, 1, NEED23, SC23).vertical, false);
+});
+
+test('geometry: the isla mini (layout.collapsed) is the strip at the island place, the panel beside it as beside an island', () => {
+  const ds = fakeDisplays(V2);
+  for (const display of ['1', '2']) {
+    const l = lay({ display, collapsed: true }), g = geometry(l, ds, 1, NEED23, SC23);
+    const r = reconcile(l, ds, 1), strip = stripBox(r.display, r.place);
+    const w = windowRect(r.display, strip, panelRect(r.display, strip, { w: 1, h: 1 }).rect);
+    assert.deepEqual(g.want, w.rect, display);
+    assert.deepEqual(g.island, w.island, display);
+    assert.equal(g.island.height, 28);
+    assert.equal(g.full, false);
+  }
+  const big = geometry(lay({ collapsed: true, display: '1', places: { 1: { preset: 'full' } } }), ds, 1, NEED23, SC23);
+  assert.equal(big.full, false, 'a full place in mini is still a strip, overlay mode');
 });
 
 test('geometry: the chosen panel (a fraction of the max) is sent, the window still holds the biggest one', () => {

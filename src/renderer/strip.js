@@ -27,6 +27,8 @@ export function init({ model, onChange, actions }) {
     if (m) actions.pick(m.dataset.id); // open / switch / close / focus, like its villager (spec §7)
     else if (e.target.closest('.pend.some')) actions.next(); // the count never scrolls away: it reaches hidden attn marks too
   });
+  // the isla mini (Task 26c): a double click on the strip (not on a mark: those are clicks) goes back to the island
+  root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some')) actions.toggleCollapse(); });
   row.addEventListener('wheel', (e) => { row.scrollLeft += e.deltaY; }, { passive: true }); // overflow: the vertical wheel scrolls sideways (deltaX is native)
   onChange((id) => { if (id && marks.has(id)) { update(id); count(); } else all(); });
   all();

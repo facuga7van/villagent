@@ -29,6 +29,9 @@ export const view = (id) => views.get(id);
 // ponytail: nothing calls it while the grip is inert (Tasks 24-26a); kept for Task 26b's grip (the size applies on release)
 export const setDragging = (b) => { dragging = !!b; if (!dragging) fitVisible(); };
 export const focusActive = () => views.get(activeId)?.term.focus();
+// Ctrl+wheel (Task 26c): every view at once, without a fit (app.js holds the fit back until the last notch)
+export const fontSize = () => opts.fontSize;
+export function setFontSize(n) { opts.fontSize = n; for (const v of views.values()) v.term.options.fontSize = n; }
 
 // the shared PTY size; before any view exists, measured with a throwaway xterm
 export function size() {

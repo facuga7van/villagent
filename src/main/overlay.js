@@ -2,7 +2,7 @@
 // setIgnoreMouseEvents, setFocusable, setSkipTaskbar, setAlwaysOnTop and setMinimizable are called here and nowhere else.
 // control() is pure over the window object and the win32 module (unit-tested with fakes); createOverlay() builds the real one.
 import * as win32 from './win32.js';
-import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop } from './placement.js';
+import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop, stripBox } from './placement.js';
 
 // ---- geometry (overlay spec §2, §4; Task 23a): pure, main only applies the rect ----
 // everything for now: `want` = the window (absolute DIP: the island + the BIGGEST panel, spec §2), island, the CHOSEN
@@ -10,7 +10,9 @@ import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop } from '
 // (landscape panels get side grips), `r` = reconcile's answer (setPlace writes to r.key). need = the renderer's minW/minH
 export function geometry(layout, displays, primaryId, need, scale) {
   const r = reconcile(layout, displays, primaryId), d = r.display;
-  const island = islandBox(d, r.place, need, scale);
+  // the isla mini (layout.collapsed, Task 26c): the strip alone, at the island's dock edge (placement.stripBox); the
+  // panel goes beside it as beside an island
+  const island = layout.collapsed ? { ...stripBox(d, r.place), full: false } : islandBox(d, r.place, need, scale);
   const p = panelRect(d, island, r.place.panel), w = windowRect(d, island, panelRect(d, island, { w: 1, h: 1 }).rect);
   const rel = (q) => ({ x: q.x - w.rect.x, y: q.y - w.rect.y, width: q.width, height: q.height });
   return { r, want: w.rect, island: w.island, panel: rel(p.rect), panelMax: w.panel, side: p.side, over: p.over, dock: dock(d),

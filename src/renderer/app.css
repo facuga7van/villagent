@@ -83,8 +83,10 @@ body.landscape:not(.over) #terms { margin-inline: 6px; } /* the side grips sit i
 body.full #scene { background: var(--bg); }
 #scene canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
 body.collapsed #scene { display: none; }
-/* ponytail: until Task 26c's isla mini, collapsed shows the strip where it is, even with the panel closed */
-body.collapsed #strip { visibility: visible; }
+/* the isla mini (Task 26c): only the strip, opaque and framed, at the island's place (main's geometry.island =
+   placement.stripBox), whether the panel is open or not; the panel opens beside it without its own strip */
+body.collapsed #strip { position: fixed; z-index: 2; visibility: visible; left: var(--island-x, 0); top: var(--island-y, 0);
+  width: var(--island-w, 0); height: var(--island-h, 28px); border: var(--px) solid var(--border); }
 #scene.tiny canvas { visibility: hidden; } /* too short for the scene even at 1x: only the strip */
 /* the hover tooltip: same HUD as the rename box (flat surface, one --px line, square, chrome font) */
 #scene-tip { position: fixed; z-index: 25; pointer-events: none; white-space: nowrap; padding: 4px 6px; font: 12px/1 var(--chrome-font);

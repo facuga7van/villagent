@@ -312,10 +312,11 @@ function close(id) {
 }
 
 function patch(p) {
-  const size = data.ui.villagerSize;
+  const size = data.ui.villagerSize, mini = data.layout.collapsed;
   applyPatch(data, p);
   scheduleSave();
-  if (data.ui.villagerSize !== size) applyGeometry(); // the preset floor scale follows the villager size
+  // the preset floor scale follows the villager size; the isla mini is the strip's rect (Task 26c)
+  if (data.ui.villagerSize !== size || data.layout.collapsed !== mini) applyGeometry();
   return { ok: true };
 }
 
