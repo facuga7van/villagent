@@ -8,7 +8,7 @@ import { floorScale } from '../shared/scale.js';
 
 export const SIZES = ['chica', 'normal', 'grande', 'full'];
 // vertical: full-width bands; landscape: near-square boxes docked in a corner (Facu, 2026-11-27: a town needs height)
-const PRESET = { chica: { v: [1, 0.30], l: [0.32, 0.60] }, normal: { v: [1, 0.40], l: [0.45, 0.85] }, grande: { v: [1, 0.55], l: [0.60, 1] } };
+const PRESET = { chica: { v: [1, 0.30], l: [0.32, 0.60] }, normal: { v: [1, 0.48], l: [0.45, 0.85] }, grande: { v: [1, 0.55], l: [0.60, 1] } };
 const MAGNET = 24, GAP = 8, ROOM = 320, PANEL_MIN = 160, STRIP = 28;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));

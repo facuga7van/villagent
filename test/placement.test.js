@@ -20,10 +20,12 @@ const logical = (d, b) => pickScale({ boxW: b.width, boxH: b.height, scaleFactor
 const inside = (r, a) => r.x >= a.x && r.y >= a.y && r.x + r.width <= a.x + a.width && r.y + r.height <= a.y + a.height;
 const rect = (r) => ({ x: r.x, y: r.y, width: r.width, height: r.height });
 
-test('Normal on the vertical 1080x1920 @125 % reaches the deep profile (248)', () => {
+test("Normal on the vertical 1080x1920 @125 % is 48 % tall: Facu's 9-house town fits whole at S 2", () => {
   const b = at(V, 'normal');
-  assert.deepEqual(rect(b), { x: 0, y: 893, width: 864, height: 595 });
-  assert.deepEqual(logical(V, b), { S: 3, w: 360, h: 248 });
+  assert.deepEqual(rect(b), { x: 0, y: 774, width: 864, height: 714 });
+  assert.deepEqual(logical(V, b), { S: 3, w: 360, h: 297 });
+  // the organic town plan (Task 21/27a note): vertical Normal 100 % x 48 %, so the 9 houses (421x432 logical) need no crop
+  assert.deepEqual(pickScale({ boxW: b.width, boxH: b.height, scaleFactor: 1.25, figureH: 18, size: 'normal', need: { minW: 421, minH: 432 } }), { S: 2, w: 540, h: 446 });
 });
 
 test("landscape presets are near-square boxes in the bottom-right corner; Facu's 9-house town fits Normal at S 2", () => {
@@ -55,7 +57,7 @@ test('landscape 1080p at 125 % and 150 %: Chica < Normal < Grande, all in the ri
 
 test('every preset on both orientations, as fractions of the work area', () => {
   const sizes = (d) => Object.fromEntries(SIZES.map((p) => { const b = at(d, p, NONE); return [p, [b.width, b.height, b.full]]; }));
-  assert.deepEqual(sizes(V), { chica: [864, 446, false], normal: [864, 595, false], grande: [864, 818, false], full: [864, 1488, true] });
+  assert.deepEqual(sizes(V), { chica: [864, 446, false], normal: [864, 714, false], grande: [864, 818, false], full: [864, 1488, true] });
   assert.deepEqual(sizes(L), { chica: [614, 619, false], normal: [864, 877, false], grande: [1152, 1032, false], full: [1920, 1032, true] });
   assert.deepEqual(rect(at(L, 'full')), L.workArea);
   // preset null = the place's own fractions (x null: the right corner on landscape)
@@ -175,9 +177,9 @@ test('reconcile: a saved partial panel is merged over the default panel (never a
 
 test('panelRect: beside the island when a free side has 320, else over it (each preset, both orientations)', () => {
   const p = (d, preset, panel = { w: 1, h: 1 }, extra) => { const r = panelRect(d, at(d, preset, NEED, extra), panel); return [r.side, r.over, rect(r.rect)]; };
-  // vertical 864x1488: chica 446 tall leaves 1042, normal 893, grande 670 (45 %): all beside
+  // vertical 864x1488: chica 446 tall leaves 1042, normal 774, grande 670 (45 %): all beside
   assert.deepEqual(p(V, 'chica'), ['up', false, { x: 0, y: 0, width: 864, height: 1034 }]);
-  assert.deepEqual(p(V, 'normal'), ['up', false, { x: 0, y: 0, width: 864, height: 885 }]);
+  assert.deepEqual(p(V, 'normal'), ['up', false, { x: 0, y: 0, width: 864, height: 766 }]);
   assert.deepEqual(p(V, 'grande'), ['up', false, { x: 0, y: 0, width: 864, height: 662 }]);
   // full: a top block over the island, up to 70 %
   assert.deepEqual(p(V, 'full'), ['up', true, { x: 0, y: 0, width: 864, height: 1042 }]);
