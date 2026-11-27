@@ -90,6 +90,8 @@ body.landscape:not(.over, .hside) #titlebar, body.landscape:not(.over, .hside) #
   overflow: hidden; background: transparent; }
 /* window mode (a full-screen island) is a normal window: never a see-through hole, whatever the layout paints */
 body.full #scene { background: var(--bg); }
+/* ui.windowMode at any size (Task 33a, the transparency fallback): not one transparent pixel in the whole window */
+body.windowed, body.windowed #scene { background: var(--bg); }
 #scene canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
 body.collapsed #scene { display: none; }
 /* the isla mini (Task 26c): only the strip, opaque and framed, at the island's place (main's geometry.island =

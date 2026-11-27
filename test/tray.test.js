@@ -6,9 +6,16 @@ import { setLang, has, t } from '../src/shared/i18n.js';
 test('trayMenu: show or hide by state, the other sound state, Opciones, data folder, quit', () => {
   setLang('es');
   const labels = (s) => trayMenu(s).map((i) => i.label ?? '-');
-  assert.deepEqual(labels({ hidden: false, muted: false }), ['Ocultar', 'Silenciar', 'Opciones…', 'Abrir carpeta de datos', '-', 'Salir']);
+  assert.deepEqual(labels({ hidden: false, muted: false }), ['Ocultar', 'Silenciar', 'Opciones…', 'Modo ventana (sin transparencia)', 'Abrir carpeta de datos', '-', 'Salir']);
   assert.deepEqual(labels({ hidden: true, muted: true }).slice(0, 2), ['Mostrar', 'Activar sonido']);
-  assert.deepEqual(trayMenu({ hidden: true, muted: false }).filter((i) => i.action).map((i) => i.action), ['toggle', 'mute', 'settings', 'data', 'quit']);
+  assert.deepEqual(trayMenu({ hidden: true, muted: false }).filter((i) => i.action).map((i) => i.action), ['toggle', 'mute', 'settings', 'windowMode', 'data', 'quit']);
+});
+
+// Task 33a: the transparency fallback is reachable where a gray or black island can't be clicked: the tray
+test('trayMenu: window mode is a checkbox that follows the setting', () => {
+  setLang('es');
+  const wm = (windowMode) => trayMenu({ hidden: false, muted: false, windowMode }).find((i) => i.action === 'windowMode');
+  assert.deepEqual([wm(false).type, wm(false).checked, wm(true).checked], ['checkbox', false, true]);
 });
 
 // the updater's states the tray shows (Task 35 on Task 28b's tray)
@@ -29,7 +36,7 @@ test('trayMenu: an update goes first: download while available, progress while d
 test('every tray label is an i18n key in both languages (the tray half of the coverage test)', () => {
   for (const lang of ['es', 'en']) {
     setLang(lang);
-    for (const s of [{ hidden: false, muted: false }, { hidden: true, muted: true }, ...UPDATES.map((update) => ({ hidden: false, muted: false, update }))]) {
+    for (const s of [{ hidden: false, muted: false }, { hidden: true, muted: true, windowMode: true }, ...UPDATES.map((update) => ({ hidden: false, muted: false, update }))]) {
       for (const it of trayMenu(s)) {
         if (it.type === 'separator') continue;
         assert.ok(it.key && has(it.key, 'es') && has(it.key, 'en'), it.key);

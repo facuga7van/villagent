@@ -5,11 +5,20 @@ import { freePlot } from './store.js';
 const bool = (v) => typeof v === 'boolean';
 const order = (v) => Number.isInteger(v) && v >= 0;
 const str = (v) => typeof v === 'string' && v.length <= 60;
+const oneOf = (...vs) => (v) => vs.includes(v);
+// the first-time tips (Task 34): "Volver a mostrar los tips" empties the list
+export const TIPS = ['first-terminal', 'first-attn', 'first-hide', 'first-drag'];
 
 // only keys with a validator are editable
 const RULES = {
   layout: { collapsed: bool }, // never display / places: only main's store.setPlace writes those
-  ui: { muted: bool, motion: bool, ambience: bool, hemisphere: (v) => ['auto', 'south', 'north'].includes(v), fontSize: (v) => Number.isInteger(v) && v >= 8 && v <= 32, active: (v, d) => v === null || d.terminals.some((t) => t.id === v) },
+  // ui.hotkey has no rule: main writes it only once Windows gave it the combination (the 'hotkey' IPC, Task 33b)
+  ui: {
+    muted: bool, motion: bool, ambience: bool, hemisphere: oneOf('auto', 'south', 'north'), fontSize: (v) => Number.isInteger(v) && v >= 8 && v <= 32, active: (v, d) => v === null || d.terminals.some((t) => t.id === v),
+    language: oneOf('auto', 'es', 'en'), volume: (v) => Number.isInteger(v) && v >= 0 && v <= 100, villagerSize: oneOf('chico', 'normal', 'grande'),
+    hideFullscreen: bool, updates: bool, closeOnBlur: bool, notify: bool, muteFullscreen: bool, windowMode: bool,
+    tipsSeen: (v) => Array.isArray(v) && v.every((x) => TIPS.includes(x)) && new Set(v).size === v.length,
+  },
   groups: { name: (v) => str(v) && v.length > 0, color: (v) => PALETTE.includes(v), order },
   terminals: { label: (v) => v === null || str(v), group: (v, d) => d.groups.some((g) => g.id === v), order },
 };

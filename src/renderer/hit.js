@@ -7,7 +7,7 @@ import * as frame from './resize.js';
 
 const body = document.body;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-let api, isWindow = () => false;
+let api, isWindow = () => false, noDrag = () => false;
 let hitOn = false; // what main was last told (false = it ignores the mouse)
 let last = null; // the last pointer position: re-decided when the scene moves under a still pointer, or after a rearm
 let pressed = false; // a press that began in THIS document (another app's drag passing over never counts)
@@ -45,7 +45,7 @@ export function redecide() {
 function grab(e) {
   swallow = false; // a stale one (a drag whose up landed nowhere) must never eat this click
   pending = null;
-  if (e.button !== 0 || moving || isWindow()) return;
+  if (e.button !== 0 || moving || noDrag()) return;
   // the title bar, or the isla mini's strip (Task 26c: it drags and docks like the island); below 4 px it's a click
   const t = e.target, bar = t.closest('#titlebar') ?? (body.classList.contains('collapsed') ? t.closest('#strip') : null);
   if (bar ? t.closest('input, button') : !(t.closest('#scene') && scene.solidAt(e.clientX, e.clientY))) return;
@@ -76,7 +76,7 @@ function magnet({ edge, drop: dropped } = {}) {
 }
 
 export function init(o) {
-  api = o.api; isWindow = o.isWindow;
+  api = o.api; isWindow = o.isWindow; noDrag = o.noDrag ?? o.isWindow;
   addEventListener('mousemove', (e) => { last = { x: e.clientX, y: e.clientY }; redecide(); });
   // the pointer left the window: nothing of ours under it (a drag of ours keeps the mouse, rule 1)
   document.addEventListener('mouseleave', () => {

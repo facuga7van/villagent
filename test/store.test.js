@@ -48,10 +48,10 @@ test('load on a directory path throws (only ENOENT means first run)', () => {
 test('overlay defaults: layout places per display, the new ui keys', () => {
   const d = load(tmp());
   assert.deepEqual(d.layout, { collapsed: false, display: null, places: {} });
-  const { volume, hotkey, hideFullscreen, villagerSize, updates, closeOnBlur, notify, muteFullscreen, tipsSeen, language } = d.ui;
-  assert.deepEqual({ volume, hotkey, hideFullscreen, villagerSize, updates, closeOnBlur, notify, muteFullscreen, tipsSeen, language }, {
+  const { volume, hotkey, hideFullscreen, villagerSize, updates, closeOnBlur, notify, muteFullscreen, tipsSeen, language, windowMode } = d.ui;
+  assert.deepEqual({ volume, hotkey, hideFullscreen, villagerSize, updates, closeOnBlur, notify, muteFullscreen, tipsSeen, language, windowMode }, {
     volume: 100, hotkey: 'Ctrl+Shift+Space', hideFullscreen: true, villagerSize: 'normal', updates: true,
-    closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [], language: 'auto',
+    closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [], language: 'auto', windowMode: false,
   });
 });
 

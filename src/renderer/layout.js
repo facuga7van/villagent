@@ -38,6 +38,7 @@ function applyLayout() {
   body.classList.toggle('collapsed', !!layout.collapsed);
   body.classList.toggle('still', ui.motion === false);
   body.classList.toggle('full', !!g?.full);
+  body.classList.toggle('windowed', !!g?.window); // window mode at any size (ui.windowMode, Task 33a): opaque all over
   // where the panel sits: 'down' (below the island) moves the strip and the grip, never the title bar (app.css); over the
   // island the grip is its inner edge
   body.classList.toggle('over', !!g?.over);
@@ -57,6 +58,9 @@ function applyLayout() {
 }
 
 const span = (cls, text = '') => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
+
+// the language changed (Opciones, Task 33a): the words built once are built again
+export function relabel() { buildBar(); renderBar(); }
 
 function buildBar() {
   tb.group = span('tb-group');

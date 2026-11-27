@@ -16,7 +16,8 @@ export const NEED0 = { minW: 384, minH: 416 };
 // nudge (Task 68): where a box that grew for the town sits off its place's own spot ({ x, y } DIP, for the place it was
 // made for: nudgeFor), so it grew toward the side the town grows; clamped into the work area (a dock or the screen's
 // edge pins a side: then it grows the other way)
-export function geometry(layout, displays, primaryId, need, scale, framing = false, nudge = null) {
+// window = window mode: a full island, or any size with ui.windowMode (Task 33a, the transparency fallback)
+export function geometry(layout, displays, primaryId, need, scale, framing = false, nudge = null, windowMode = false) {
   const r = reconcile(layout, displays, primaryId), d = r.display, a = d.workArea;
   // the isla mini (layout.collapsed, Task 26c): the strip alone, at the island's dock edge (placement.stripBox); the
   // panel goes beside it as beside an island
@@ -33,7 +34,8 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
     return [preset, { width: b.width, height: b.height }];
   }));
   return { r, want, island: rel(island), panel: rel(p.rect), panelMax: rel(max), side: p.side, over: p.over, dock: dock(d),
-    full: island.full, scaleFactor: d.scaleFactor, vertical: a.height > a.width, area: rel(a), presets, docked: !!r.place.docked, framing };
+    full: island.full, scaleFactor: d.scaleFactor, vertical: a.height > a.width, area: rel(a), presets, docked: !!r.place.docked, framing,
+    window: !!island.full || windowMode };
 }
 
 // the place a nudge belongs to: another display, a drag, a preset or a move ends it
@@ -75,7 +77,8 @@ export const TIP = 48;
 // panel's room is its maximum, or the guide line of a panel being grown is cut at the current edge
 export function shapeOf(g, open = true, gripping = false) {
   const { island: i, panel: p } = g;
-  if (g.full || g.framing) return [{ x: 0, y: 0, width: g.want.width, height: g.want.height }]; // framing: the guide goes anywhere
+  // framing: the guide goes anywhere; window mode (full, or ui.windowMode at any size): a normal window, no holes
+  if (g.full || g.window || g.framing) return [{ x: 0, y: 0, width: g.want.width, height: g.want.height }];
   const top = g.dock === 'top' ? i.y : Math.max(0, i.y - TIP);
   const end = g.dock === 'top' ? Math.min(g.want.height, i.y + i.height + TIP) : i.y + i.height;
   const grown = { x: i.x, y: top, width: i.width, height: end - top };

@@ -15,11 +15,13 @@ function updateItems(u) {
   return [];
 }
 
-export const trayMenu = ({ hidden, muted, update }) => [
+export const trayMenu = ({ hidden, muted, update, windowMode }) => [
   ...updateItems(update),
   item(hidden ? 'tray.show' : 'tray.hide', 'toggle'),
   item(muted ? 'menu.unmute' : 'menu.mute', 'mute'),
   item('menu.settings', 'settings'),
+  // the transparency fallback (Task 33a): where the island paints gray or black, the tray is the one thing that still reads
+  { ...item('set.windowMode', 'windowMode'), type: 'checkbox', checked: !!windowMode },
   item('tray.data', 'data'),
   sep,
   item('menu.quit', 'quit'),
@@ -30,10 +32,10 @@ export const tooltip = (n) => (n ? tr('tray.tip', n) : 'Villagent');
 // onClick: a left click (= the hotkey); onChoose(action): a menu choice; onBalloon: a click on the balloon
 export function createTray({ auto, log, onClick = () => {}, onChoose = () => {}, onBalloon = () => {} }) {
   let tray = null;
-  const now = { face: null, n: 0, hidden: false, muted: false, update: null }; // what the tray shows, merged from every update
+  const now = { face: null, n: 0, hidden: false, muted: false, update: null, windowMode: false }; // what the tray shows, merged from every update
   const last = { face: null, tooltip: tooltip(0), menu: trayMenu(now) };
 
-  // partial: { face, n, images: { 16|20|24|32: PNG data URL } } from the renderer's drawing, { hidden, muted, update } from main
+  // partial: { face, n, images: { 16|20|24|32: PNG data URL } } from the renderer's drawing, { hidden, muted, update, windowMode } from main
   async function update({ images, ...partial }) {
     Object.assign(now, partial);
     Object.assign(last, { face: now.face, tooltip: tooltip(now.n), menu: trayMenu(now) });

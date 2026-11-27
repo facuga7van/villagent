@@ -73,3 +73,27 @@ test('Task 52: ui.ambience is a boolean, ui.hemisphere auto, south or north; any
   applyPatch(d, { ui: { ambience: 'no', hemisphere: 'east' } });
   assert.deepEqual([d.ui.ambience, d.ui.hemisphere], [false, 'north']);
 });
+
+// Task 33a: the Opciones rows. Main is the only writer of ui.hotkey (its capture IPC registers it first, Task 33b)
+test('the settings keys: valid values apply, anything else is dropped', () => {
+  const d = D();
+  Object.assign(d.ui, { language: 'auto', volume: 100, hotkey: 'Ctrl+Shift+Space', hideFullscreen: true, villagerSize: 'normal', updates: true,
+    closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [], windowMode: false });
+  applyPatch(d, { ui: { language: 'en', volume: 0, hideFullscreen: false, villagerSize: 'grande', updates: false, closeOnBlur: true, notify: false,
+    muteFullscreen: true, tipsSeen: ['first-attn', 'first-terminal'], windowMode: true } });
+  assert.deepEqual({ ...d.ui, recentCwds: undefined, active: undefined, muted: undefined, motion: undefined, fontSize: undefined }, {
+    language: 'en', volume: 0, hotkey: 'Ctrl+Shift+Space', hideFullscreen: false, villagerSize: 'grande', updates: false, closeOnBlur: true,
+    notify: false, muteFullscreen: true, tipsSeen: ['first-attn', 'first-terminal'], windowMode: true,
+    recentCwds: undefined, active: undefined, muted: undefined, motion: undefined, fontSize: undefined,
+  });
+  applyPatch(d, { ui: { volume: 100, tipsSeen: [] } });
+  assert.deepEqual([d.ui.volume, d.ui.tipsSeen], [100, []]);
+  const before = JSON.stringify(d);
+  for (const ui of [
+    { language: 'de' }, { language: null }, { volume: 101 }, { volume: -1 }, { volume: 50.5 }, { volume: '50' },
+    { hotkey: 'Ctrl+K' }, { hideFullscreen: 1 }, { villagerSize: 'enorme' }, { villagerSize: 'chica' }, { updates: 'no' },
+    { closeOnBlur: null }, { notify: 0 }, { muteFullscreen: 'true' }, { windowMode: 1 },
+    { tipsSeen: ['first-terminal', 'nope'] }, { tipsSeen: ['first-attn', 'first-attn'] }, { tipsSeen: 'first-attn' }, { tipsSeen: [1] },
+  ]) applyPatch(d, { ui });
+  assert.equal(JSON.stringify(d), before);
+});

@@ -1,0 +1,59 @@
+/* Opciones (settings.js, Task 33a): a pixel HUD in the terminal's place. m5x7 at 16 sprite px, so one font pixel is one
+   --px (the same grid as the glyphs and the scene). Colors only from theme.css. Square, flat, no transitions, no system
+   control showing: every control is a button or a div drawn here */
+@font-face { font-family: 'm5x7'; src: url('../../assets/fonts/m5x7.ttf') format('truetype'); }
+
+#settings { position: absolute; inset: 0; z-index: 11; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+  font: calc(16 * var(--px)) / calc(9 * var(--px)) 'm5x7', var(--chrome-font); }
+#settings[hidden] { display: none; }
+#settings button { font: inherit; color: inherit; margin: 0; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; }
+#settings :focus { outline: none; }
+#settings :focus-visible { outline: var(--px) solid var(--text-strong); outline-offset: var(--px); }
+
+/* the tab bar: the chosen one in the strong color with a --px line under it (the strip's .mark.on), the rest muted */
+.st-tabs { flex: none; display: flex; align-items: stretch; gap: calc(2 * var(--px)); height: calc(14 * var(--px)); padding: 0 calc(4 * var(--px));
+  border-bottom: var(--px) solid var(--border); }
+#settings .st-tab { position: relative; padding: 0 calc(4 * var(--px)); color: var(--muted); }
+#settings .st-tab:hover { color: var(--text-strong); background: var(--surface); }
+#settings .st-tab[aria-selected='true'] { color: var(--text-strong); }
+.st-tab[aria-selected='true']::after { content: ''; position: absolute; left: calc(2 * var(--px)); right: calc(2 * var(--px)); bottom: calc(2 * var(--px));
+  height: var(--px); background: var(--text-strong); }
+#settings .st-tab:focus-visible { outline-offset: calc(-1 * var(--px)); }
+.st-fill { flex: 1; }
+.st-esc { align-self: center; color: var(--muted); }
+
+/* the rows: the label (and its note) on the left, the control on the right; they wrap when the panel is narrow.
+   Scrolls when the panel is short; no scrollbar shows (the focused row scrolls into view) */
+.st-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: calc(4 * var(--px)) calc(8 * var(--px)); }
+.st-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: calc(8 * var(--px));
+  row-gap: calc(2 * var(--px)); max-width: calc(320 * var(--px)); min-height: calc(14 * var(--px)); padding: calc(2 * var(--px)) 0; }
+.st-label { display: flex; flex-direction: column; gap: var(--px); min-width: 0; }
+.st-note { color: var(--muted); }
+.st-note.warn { color: var(--error); }
+.st-row.off .st-name { color: var(--muted); }
+.st-soon { color: var(--muted); }
+
+/* a toggle: the 7x7 box glyph, muted off, strong on */
+#settings .st-toggle { display: flex; padding: calc(2 * var(--px)); color: var(--muted); }
+#settings .st-toggle[aria-checked='true'] { color: var(--text-strong); }
+#settings .st-toggle:hover:not(:disabled) { background: var(--surface); color: var(--text-strong); }
+#settings .st-toggle:disabled { color: var(--dim); cursor: default; }
+
+/* a choice: segments in one --px frame, the chosen one filled */
+.st-choice { display: flex; border: var(--px) solid var(--border); }
+#settings .st-opt { padding: 0 calc(4 * var(--px)); height: calc(11 * var(--px)); color: var(--muted); }
+#settings .st-opt + .st-opt { border-left: var(--px) solid var(--border); }
+#settings .st-opt:hover { background: var(--surface); color: var(--text-strong); }
+#settings .st-opt[aria-checked='true'] { background: var(--border); color: var(--text-strong); }
+#settings .st-opt:focus-visible { outline-offset: 0; }
+
+/* the volume: a --px track 100 sprite px long, the fill and a 3x7 thumb at --vol (0..100), all on the grid */
+.st-slider { --vol: 100; display: flex; align-items: center; gap: calc(6 * var(--px)); cursor: pointer; padding: calc(2 * var(--px)) 0; }
+.st-track { position: relative; width: calc(100 * var(--px)); height: calc(7 * var(--px)); }
+.st-track::before { content: ''; position: absolute; left: 0; right: 0; top: calc(3 * var(--px)); height: var(--px); background: var(--border); }
+.st-fill-bar { position: absolute; left: 0; top: calc(3 * var(--px)); height: var(--px); width: calc(var(--vol) * var(--px)); background: var(--text); }
+.st-thumb { position: absolute; top: 0; left: calc((var(--vol) - 1) * var(--px)); width: calc(3 * var(--px)); height: calc(7 * var(--px)); background: var(--text-strong); }
+.st-num { min-width: calc(15 * var(--px)); text-align: right; color: var(--text-strong); }
+
+/* the hotkey as text (Task 33b turns it into a capture button) */
+.st-key { color: var(--text-strong); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); line-height: calc(9 * var(--px)); }

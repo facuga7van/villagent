@@ -49,3 +49,10 @@ test("Task 50: the '!' is an own 6x14 edit (ink outline, white inside), symmetri
   assert.equal(BANG_BUBBLE.w, BUBBLE.w);
   assert.ok(BANG_BUBBLE.h <= BUBBLE.h && BANG_BUBBLE.h >= 22);
 });
+
+test('Opciones: the toggle box off and on, 7x7, the on one is the off one plus a core', () => {
+  const { boxOff, boxOn } = SPRITES;
+  assert.ok([boxOff, boxOn].every((g) => g.length === 7 && g.every((r) => r.length === 7)));
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) if (boxOff[y][x] === '#') assert.equal(boxOn[y][x], '#');
+  assert.notDeepEqual(boxOff, boxOn);
+});

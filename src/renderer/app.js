@@ -21,6 +21,7 @@ import * as menu from './menu.js';
 import * as scene from './scene/scene.js';
 import * as hit from './hit.js';
 import * as resize from './resize.js';
+import * as settings from './settings.js';
 import { setLang, t as tr } from '../shared/i18n.js';
 import { pick as panelPick } from '../shared/panel-rule.js';
 
@@ -39,7 +40,9 @@ const openMs = []; // the same for openPanel() (closed -> open, until the next f
 
 const model = () => ({ ...snap, list, states, active: T.active() });
 function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
-function changed(id = null) { if (!snap) return; renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); pushPanel(); }
+function changed(id = null) { if (!snap) return; renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); settings.refresh(); pushPanel(); }
+// where the keyboard goes back after anything: Opciones while it shows, else the active terminal
+const focusBack = () => (settings.isOpen() ? settings.focus() : T.focusActive());
 
 const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
@@ -89,11 +92,12 @@ function openPanel({ focus = true } = {}) {
     changed(); // hit.js re-decides under a still pointer; main hears panelState (the clip follows)
   }
   if (focus) api.send('panelFocus', true); // open on an unfocused panel = focus it (spec §7)
-  T.focusActive();
+  focusBack();
 }
 function closePanel() {
   if (!panelOpen) return;
   layout.cancelGrip(); // a grip drag in progress ends unapplied
+  settings.hide(); // the next open is the terminal's
   T.detachGL();
   panelOpen = false;
   document.body.classList.remove('open', 'unroll'); // closing is instant
@@ -112,6 +116,7 @@ function pushPanel() {
 // switch to `id` and wake it; open = the panel opens on it too (every action that ends in a terminal, spec §7)
 async function goId(id, { open = true } = {}) {
   if (!snap.terminals.some((t) => t.id === id)) return;
+  if (open) settings.hide(); // going to a terminal leaves Opciones
   const fresh = !T.view(id); // a new view on a live PTY (after a renderer crash) needs the program to repaint
   T.ensureView(id, snap.terminals.find((t) => t.id === id).kind);
   const t0 = performance.now();
@@ -149,8 +154,30 @@ async function create(o) {
 async function set(section, o) {
   const old = Object.fromEntries(Object.keys(o).map((k) => [k, snap[section][k]]));
   Object.assign(snap[section], o);
-  try { await api.invoke('patch', { [section]: o }); }
+  try { return await api.invoke('patch', { [section]: o }); }
   catch (e) { Object.assign(snap[section], old); throw e; } // main didn't take it: the UI must not lie
+}
+
+// an Opciones row: the patch, then what it changes here at once (spec §14.2: no Save, the language without a restart)
+async function setUi(o) {
+  const r = await set('ui', o);
+  if (Object.hasOwn(o, 'language') && r?.lang) { setLang(r.lang); layout.relabel(); }
+  changed();
+  return r;
+}
+
+// a native menu, the folder dialog or a confirm blurs the window while it shows: with ui.closeOnBlur the panel would
+// close under its own menu (26a review). A blur while one is in flight is set aside; once the last settles, the focus is
+// read again and the panel closes only if it really went elsewhere (Task 33a Step 5b)
+let modal = 0, modalBlur = false;
+async function modalInvoke(ch, ...a) {
+  modal++;
+  try { return await api.invoke(ch, ...a); } finally {
+    if (--modal === 0 && modalBlur) {
+      modalBlur = false;
+      setTimeout(() => { if (snap?.ui.closeOnBlur && panelOpen && !hasFocus()) closePanel(); pushPanel(); }, 0);
+    }
+  }
 }
 
 // the same for group / terminal records: changes = [{ id, ...keys }]
@@ -166,11 +193,11 @@ async function setItems(kind, changes) {
 }
 
 // killing a working terminal asks first (close, restart): main's async dialog (a sync one stalls the mouse hook)
-const stopOk = async (id, key) => states[id]?.state !== 'working' || api.invoke('confirm', key);
+const stopOk = async (id, key) => states[id]?.state !== 'working' || modalInvoke('confirm', key);
 
 // a context-menu choice -> what it does. id = the group or terminal the menu was opened on
 const choose = {
-  newClaude: async (g) => { const cwd = await api.invoke('pickFolder'); return cwd && create({ group: g, cwd, kind: 'claude' }); },
+  newClaude: async (g) => { const cwd = await modalInvoke('pickFolder'); return cwd && create({ group: g, cwd, kind: 'claude' }); },
   recent: (g, cwd) => create({ group: g, cwd, kind: 'claude' }),
   newShell: (g, cwd) => create({ group: g, cwd, kind: 'shell' }),
   renameGroup: async (g) => {
@@ -224,7 +251,7 @@ const raw = {
   cycle: (d) => { const id = nextAwake(list, states, T.active(), d); return id && goId(id); },
   newSame: () => { const t = activeTerm(); return t ? create({ group: t.group, cwd: t.cwd, kind: 'claude' }) : raw.newPick(); },
   newPick: async () => {
-    const cwd = await api.invoke('pickFolder');
+    const cwd = await modalInvoke('pickFolder');
     return cwd && create({ group: activeTerm()?.group ?? firstGroup(), cwd, kind: 'claude' });
   },
   create,
@@ -249,7 +276,13 @@ const raw = {
     const r = document.querySelector('#titlebar .tb-label').getBoundingClientRect();
     return raw.menu('terminal', id, r.left, r.bottom);
   },
-  settings: () => null, // ponytail: Ctrl+Shift+, and the menus' "Opciones…" do nothing until Task 33a's Opciones
+  // Opciones (Task 33a): Ctrl+Shift+, (again closes it), the island menu, the ≡ button, the tray. In the panel, over the terminal
+  settings: async (tab) => {
+    if (settings.isOpen() && tab === undefined) return settings.hide();
+    openPanel();
+    await settings.show(tab);
+  },
+  closeSettings: () => settings.hide(), // Esc in Opciones: the wrapper puts the keyboard back in the terminal
   // "traer Villagent" (the hotkey, a second launch, a tray click): main's steps (src/main/summon.js); 'show' was main's
   summon: async (steps) => {
     for (const s of Array.isArray(steps) ? steps : []) {
@@ -262,7 +295,7 @@ const raw = {
   choose: (c) => choose[c?.action]?.(c.id, c.value),
   // cancel included, it ends in the wrapper's focusActive (a rename resolves first: Enter / Esc / click away)
   menu: async (target, id, x, y) => {
-    const c = await api.invoke('menu', { target, id, x, y });
+    const c = await modalInvoke('menu', { target, id, x, y });
     return c && choose[c.action]?.(c.id, c.value);
   },
 };
@@ -271,7 +304,7 @@ const raw = {
 const actions = Object.fromEntries(Object.entries(raw).map(([k, fn]) => [k, async (...a) => {
   if (!snap) return null; // before boot
   flash = null;
-  try { return await fn(...a); } catch (e) { flash = e.message; console.error(e); } finally { T.focusActive(); changed(); }
+  try { return await fn(...a); } catch (e) { flash = e.message; console.error(e); } finally { focusBack(); changed(); }
 }]));
 const run = ([name, arg]) => actions[name](arg);
 
@@ -310,7 +343,8 @@ window.__t = {
   frames: () => scene.frameCount(),
   apprentices: () => scene.apprentices(), // Task 70: drawn, each parent's +N, each apprentice with a client point
   geometry: () => snap?.geometry ?? null, // main's last geometry (Task 23a)
-  mode: () => (snap?.geometry?.full ? 'window' : 'overlay'), // a full island is window mode (spec §2, §6)
+  mode: () => (snap?.geometry?.window ? 'window' : 'overlay'), // a full island, or ui.windowMode at any size (spec §2, §6; Task 33a)
+  settings: () => settings.state(), // Opciones: open, tab, the keyboard inside it, its rows (Task 33a)
   fs: (v) => window.api.send('fs', !!v), // another app fullscreen or not: main's injected value (AUTO never probes, Task 29)
   setGeometry: (g) => onGeometry(g), // a fake one through the real path (main sends the real one again on its next change)
   vis: () => ({ ...vis }), // how many hidden / shown events arrived (Task 23b)
@@ -373,6 +407,8 @@ function signal(r) {
 }
 api.on('reasons', (r) => { reasons = Array.isArray(r) ? r : []; });
 api.on('update', (on) => { updateFace = !!on; changed(); });
+// a ui value main changed by itself (the tray's window mode): the model follows, an open Opciones too
+api.on('ui', (o) => { if (snap && o && typeof o === 'object') { Object.assign(snap.ui, o); changed(); } });
 api.on('state', (r) => { signal(r); changed(r.id); });
 // the island and the panel inside the window (Task 23a); layout.js places the chrome and the scene from it (Task 24)
 const vis = { hidden: 0, shown: 0 };
@@ -430,13 +466,17 @@ document.getElementById('terms').addEventListener('wheel', (e) => {
 }, { capture: true, passive: false });
 // clicks on gaps, the title bar or the strip never take the keyboard away from the terminal (spec §4.1)
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, input, button, textarea')) e.preventDefault(); });
-window.addEventListener('focus', () => { if (!menu.renaming()) T.focusActive(); pushPanel(); }); // back from another window: an open rename keeps the keyboard
-// Esc never closes the panel (it's Claude's) and losing the focus doesn't either, unless ui.closeOnBlur (spec §7).
-// ponytail: a native menu or dialog may blur the window too: with closeOnBlur on, the panel closes under it; guard it
-// when Task 33a puts the setting on screen
-window.addEventListener('blur', () => { if (snap?.ui.closeOnBlur && panelOpen) closePanel(); pushPanel(); });
+window.addEventListener('focus', () => { if (!menu.renaming()) focusBack(); pushPanel(); }); // back from another window: an open rename keeps the keyboard
+// Esc never closes the panel (it's Claude's) and losing the focus doesn't either, unless ui.closeOnBlur (spec §7). A
+// blur under our own menu or dialog waits for it to settle (modalInvoke)
+window.addEventListener('blur', () => {
+  if (modal) modalBlur = true;
+  else if (snap?.ui.closeOnBlur && panelOpen) closePanel();
+  pushPanel();
+});
 // click-through and the island drag (overlay spec §3, §4): hit.js. Window mode (a full-screen island) is a normal window
-hit.init({ api, isWindow: () => !!snap?.geometry?.full });
+// window mode (a full island, or ui.windowMode at any size) never passes clicks through; only a full one can't be dragged
+hit.init({ api, isWindow: () => !!snap?.geometry?.window, noDrag: () => !!snap?.geometry?.full });
 // the overlay never takes the keyboard by itself (spec §8): a press inside the open panel or on a villager asks for it
 // (open but unfocused: the click then reads, spec §7). pressFocused = whether it had the focus before that press
 let pressFocused = false;
@@ -459,6 +499,10 @@ try {
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer
   resize.init({ model, api, redecide: hit.redecide });
   menu.init({ model, actions });
+  settings.init({
+    model, patch: setUi, op: (name, arg) => api.invoke('settings', name, arg), close: () => actions.closeSettings(),
+    blip: (v) => { if (!auto && !snap.ui.muted) try { sound.play('soft', v); } catch (e) { console.error(e); } }, // AUTO never sounds
+  });
   if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the hint lives in the panel
   if (boot.hotkey && !boot.hotkey.ok) layout.plate(tr('hotkey.busy', boot.hotkey.accel)); // once, on the island (spec §8)
   if (boot.ui.active) await actions.wake(boot.ui.active); else changed();

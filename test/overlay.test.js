@@ -346,6 +346,10 @@ test('shapeOf: the island grown by the tooltip margin on the side the tooltip an
   assert.deepEqual(shapeOf(up, true), [grown, up.panel]);
   assert.deepEqual(shapeOf(up), [grown, up.panel]); // open is the default
   assert.deepEqual(shapeOf(up, false), [grown]); // closed: the margin stays, or a tooltip over a head near the edge is cut
+  // ui.windowMode (Task 33a): window mode at any size; without it only a full island is
+  assert.deepEqual([up.window, geometry(lay(), ds, 1, NEED23, SC23, false, null, true).window, geometry(lay({ places: { 1: { preset: 'full' } } }), ds, 1, NEED23, SC23).window], [false, true, true]);
+  // window mode at Normal (ui.windowMode, Task 33a): a normal opaque window, the whole of it, open or closed
+  for (const open of [true, false]) assert.deepEqual(shapeOf({ ...up, window: true }, open), [{ x: 0, y: 0, width: up.want.width, height: up.want.height }]);
   const down = geometry(lay({ display: '2', places: { 2: { preset: 'chica' } } }), ds, 1, NEED23, SC23); // top dock: the panel below
   assert.equal(down.side, 'down');
   const d = down.island, dg = { ...d, height: d.height + TIP }; // the tooltip under the feet

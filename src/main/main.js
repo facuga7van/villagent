@@ -38,8 +38,11 @@ const REAL = AUTO && process.env.ALDEA_AUTO_REAL === '1';
 if (REAL && os.hostname().toUpperCase() !== (process.env.ALDEA_REAL_HOST || '').toUpperCase()) { console.error(`ALDEA_AUTO_REAL refused on ${os.hostname()}: ALDEA_REAL_HOST must name this machine`); process.exit(2); }
 // AUTO English phase: boots on { ui: { language: 'en' } }, so the setting (not the pin) decides the language
 const EN = AUTO && process.env.ALDEA_AUTO_PHASE === 'en';
-// AUTO pins the language (the driver's text asserts are Spanish): ALDEA_LANG, else es; the English phase never pins
-const LANG_PIN = AUTO && !EN ? process.env.ALDEA_LANG || 'es' : null;
+// AUTO settings phase 2 (Task 33a): boots on the aldea.json the settings phase saved (seed-settings.json in the log dir)
+const SETTINGS2 = AUTO && process.env.ALDEA_AUTO_PHASE === 'settings2';
+// AUTO pins the language (the driver's text asserts are Spanish): ALDEA_LANG, else es; the English phase and the settings
+// round trip never pin (their language is the saved setting)
+const LANG_PIN = AUTO && !EN && !SETTINGS2 ? process.env.ALDEA_LANG || 'es' : null;
 // AUTO geometry phase: fixed fake displays unless ALDEA_FAKE_DISPLAY says otherwise (auto.js)
 const GEO = AUTO && process.env.ALDEA_AUTO_PHASE === 'geo';
 // AUTO shots phase (Task 27a's visual gate): the scene phase's town (Facu's 4 groups, 9 shells) on the geo phase's displays
@@ -138,7 +141,7 @@ function updatePending(force = false) {
 
 // ---- geometry (overlay spec §2, §4) ----
 const displays = () => (fake ? { list: fake, primary: fake[0].id } : { list: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
-const computeGeometry = (n = nudge) => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize }, framing, n); };
+const computeGeometry = (n = nudge) => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize }, framing, n, !!data.ui.windowMode); };
 const fmt = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
 // fake displays: the log keeps the fake rect, the real window stays on the real screen: the primary when it fits whole,
 // else the first real display it fits (a vertical fake on a real vertical monitor: its shots aren't cut), else the primary
@@ -156,7 +159,9 @@ function applyGeometry() {
   const g = computeGeometry();
   const got = win && !win.isDestroyed() ? setRect(win, target(g)) : null;
   const was = ov?.mode();
-  ov?.setMode(g.full ? 'window' : 'overlay'); // spec §2, §6: a full-screen island is a normal window
+  // spec §2, §6: a full-screen island is a normal window; so is any size with ui.windowMode, the transparency fallback
+  // (Task 33a: ~5% of GPUs paint a transparent window gray or black, electron#40515): opaque, no click-through
+  ov?.setMode(g.window ? 'window' : 'overlay');
   if (was !== 'window' && ov?.mode() === 'window') updatePending(true); // the title carries the count again
   if (ov && was !== ov.mode()) sendReasons(); // window mode drops the fullscreen reason (overlay.setMode)
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
@@ -188,7 +193,8 @@ function placeIpc(partial) {
 let drag = null;
 function dragStart(offset) {
   const ok = (v) => Number.isFinite(v) && Math.abs(v) <= 100000;
-  if (drag || !win || win.isDestroyed() || ov.mode() !== 'overlay' || !ok(offset?.x) || !ok(offset?.y)) return;
+  // a full island has nowhere to go; a window-mode one at another size moves like the overlay (frameless: no title to drag)
+  if (drag || !win || win.isDestroyed() || lastG?.full || !ok(offset?.x) || !ok(offset?.y)) return;
   const g = computeGeometry();
   drag = { offset: { x: offset.x, y: offset.y }, island: g.island, at: null, edge: null, timer: 0 };
   // the clip is in the old display's physical px (Chromium scales it once, when set): crossing to another DPI would cut
@@ -356,13 +362,15 @@ function close(id) {
 }
 
 function patch(p) {
-  const size = data.ui.villagerSize, mini = data.layout.collapsed;
+  const size = data.ui.villagerSize, mini = data.layout.collapsed, wm = data.ui.windowMode, language = data.ui.language;
   applyPatch(data, p);
   scheduleSave();
-  refreshTray(); // Silenciar / Activar sonido
-  // the preset floor scale follows the villager size; the isla mini is the strip's rect (Task 26c)
-  if (data.ui.villagerSize !== size || data.layout.collapsed !== mini) applyGeometry();
-  return { ok: true };
+  // a language chosen in Opciones applies now, the AUTO pin included (the pin is the boot's): main's own words and the tray
+  if (data.ui.language !== language) { lang = resolveLang(data.ui.language, app.getLocale()); setLang(lang); log(`lang ${lang} setting=${data.ui.language}`); }
+  refreshTray(); // Silenciar / Activar sonido, the window mode check, the language
+  // the preset floor scale follows the villager size; the isla mini is the strip's rect (Task 26c); window mode (Task 33a)
+  if (data.ui.villagerSize !== size || data.layout.collapsed !== mini || data.ui.windowMode !== wm) applyGeometry();
+  return { ok: true, lang }; // lang: what 'auto' resolved to, for the renderer's setLang
 }
 
 // ---- the tray, hiding and the attn notification (overlay spec §9, §11; Task 28b) ----
@@ -375,13 +383,15 @@ function setHidden(reason, on) {
   refreshTray();
 }
 const sendReasons = () => send('reasons', REASONS.filter((r) => ov.hiddenFor(r)));
-const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, n: pending, update: updates?.state() ?? null });
+const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, windowMode: !!data?.ui.windowMode, n: pending, update: updates?.state() ?? null });
 function trayChoose(action) {
   if (action === 'toggle') setHidden('tray', !ov.hiddenFor('tray'));
   else if (action === 'data') shell.openPath(USER);
   else if (action === 'quit') quit();
   else if (action === 'download') updates?.download(); // Task 35: the tray's update item
   else if (action === 'install') updates?.install();
+  // the transparency fallback from the tray: applied here, the renderer hears the new value (an open Opciones follows)
+  else if (action === 'windowMode') { patch({ ui: { windowMode: !data.ui.windowMode } }); send('ui', { windowMode: data.ui.windowMode }); }
   else send('menu', { action }); // mute, settings: the renderer's, as from the island menu
 }
 // a terminal that needs you while the island is hidden from the tray, with ui.notify on: a Windows toast (or the tray's
@@ -493,6 +503,25 @@ function deleteGroup(id) {
   return { ok: true };
 }
 
+// ---- Opciones (Task 33a/b): what the renderer can't know by itself, and the few things only main may do ----
+// "Iniciar con Windows" is never stored: Windows' own setting is read each time (overlay spec §14.2). Only the installed
+// build has it: run from the code it would register electron.exe, and the portable's exe moves with its folder
+const loginAvailable = () => !AUTO && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR;
+function settingsInfo() {
+  const available = loginAvailable();
+  return { login: { available, on: available && app.getLoginItemSettings().openAtLogin }, hotkey };
+}
+async function settingsOp(op, arg) {
+  if (op === 'info') return settingsInfo();
+  if (op === 'login') {
+    if (!loginAvailable() || typeof arg !== 'boolean') return settingsInfo();
+    app.setLoginItemSettings({ openAtLogin: arg });
+    log(`login ${arg ? 1 : 0}`);
+    return settingsInfo();
+  }
+  return { error: `op: ${op}` };
+}
+
 const handlers = {
   snapshot,
   wake, restart, create, close, patch,
@@ -503,6 +532,7 @@ const handlers = {
   },
   menu, createGroup, deleteGroup, confirm,
   setPlace: placeIpc,
+  settings: settingsOp,
 };
 for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, (_e, ...a) => fn(...a));
 
@@ -629,7 +659,7 @@ async function createWindow() {
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
   if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
-    tray: tray.last, notified: () => notified, setHidden });
+    tray: tray.last, notified: () => notified, setHidden, trayChoose });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 
@@ -710,6 +740,7 @@ app.whenReady().then(async () => {
   if (SCENE || SHOTS) save(FILE, sceneSeed());
   if (GROW) save(FILE, growSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
+  if (SETTINGS2) fs.copyFileSync(path.join(LOGDIR, 'seed-settings.json'), FILE); // missing = the settings phase didn't run with this ALDEA_LOGDIR
   if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (GEO || SHOTS ? GEO_DISPLAYS : ''));
   if (fake) log(`fake-displays ${JSON.stringify(fake)}`);
   // the first run's group is named in the system language ('auto' = the default); then the saved setting wins

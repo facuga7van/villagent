@@ -138,6 +138,11 @@
 //   (the overlay at 3x and in debug.js's reference boxes), and in EVERY phase village-debug-clean (no layout any bake drew had
 //   a check() fault or a lint failure).
 //
+// Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
+// settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
+// settings-from-tray, settings-from-menu (each one described at phaseSettings). It saves seed-settings.json in the log
+// dir; then ALDEA_AUTO_PHASE=settings2 with the SAME ALDEA_LOGDIR boots on it: settings-restart (the round trip).
+//
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless ALDEA_REAL_HOST names this machine) the AUTO protections are off: really topmost, transparent, focusable when asked.
 //
@@ -194,6 +199,8 @@ const PERF = process.env.ALDEA_AUTO_PHASE === 'perf';
 const LIFE = process.env.ALDEA_AUTO_PHASE === 'life';
 const VDEBUG = process.env.ALDEA_VILLAGE_DEBUG === '1';
 const GROW = process.env.ALDEA_AUTO_PHASE === 'grow';
+const SETTINGS = process.env.ALDEA_AUTO_PHASE === 'settings';
+const SETTINGS2 = process.env.ALDEA_AUTO_PHASE === 'settings2';
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: Facu's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -203,7 +210,7 @@ const DSF = Number(process.env.ALDEA_DSF) || 1;
 const PLACE2 = { docked: false, x: 40, y: 40, preset: 'chica', panel: { w: 0.8, h: 0.6 } };
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose }) {
   const wc = win.webContents;
   fs.mkdirSync(SANDBOX, { recursive: true });
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
@@ -795,6 +802,165 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
       ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
     check(!!r?.terminal && word === 'idle', 'en-state-word', { created: !!r?.terminal, word });
+    completed = true;
+  }
+
+  // ---- Opciones (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run, one shell, no claude) ----
+  // settings-open (Ctrl+Shift+, opens it, the keyboard inside it, on General), settings-keys (Left/Right switch tabs on
+  // the bar, Down reaches the first row, Up goes back), settings-lang (End on Idioma = English: a title-bar word, a tab
+  // name, main's language and the tray menu change, no restart; back to Español), settings-toggle (Space on "Cerrar el
+  // panel al perder el foco" patches it), close-on-blur-guard (with it on, a blur during a menu that settles with the
+  // focus still ours leaves the panel open; one that settles with the focus gone closes it; a plain blur closes it),
+  // settings-volume (3 x Left = 85 once the keys stop, never a sound), window-mode (the toggle: window mode logged with
+  // its setters skipped, an opaque page, the tray's check on; the tray's item turns it off again and Opciones follows),
+  // settings-esc (Esc closes it, the keyboard is back in the terminal, no ESC reached the PTY), settings-from-tray and
+  // settings-from-menu ("Opciones…" in the tray and the island menu), then the values to keep: phase settings2 boots on
+  // the aldea.json main saved. Screenshots settings-<tab>-<lang>.png in the log dir (docs/screens with ALDEA_SCREENS=1)
+  async function phaseSettings() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(500);
+    const st = () => js('__t.settings()');
+    const r = await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
+    const id = r?.terminal?.id;
+    if (!id || !(await waitFor(`/PS /.test(__t.dump(${q(id)}) || '')`))) throw new Error('the shell never showed the prompt');
+    const tabNow = () => js(`document.activeElement?.closest('.st-tabs') ? document.activeElement.dataset.tab : null`);
+    const rowNow = () => js(`document.activeElement?.closest('[data-row]')?.dataset.row ?? null`);
+
+    // open with the key, from the terminal
+    press(',', ['control', 'shift']); await sleep(400);
+    let s = await st();
+    check(s.open && s.focusIn && s.tab === 'general' && (await tabNow()) === 'general' && (await js('__t.panel().open')), 'settings-open', { ...s, rows: s.rows.map((x) => x.id) });
+
+    // the tab bar: Right / Left switch, Down to the first row, Up back to the bar
+    press('Right'); await sleep(150);
+    const t1 = await tabNow();
+    press('Left'); await sleep(150);
+    const t2 = await tabNow();
+    press('Down'); await sleep(150);
+    const r1 = await rowNow();
+    press('Up'); await sleep(150);
+    const t3 = await tabNow();
+    check(t1 === 'island' && t2 === 'general' && r1 === 'language' && t3 === 'general', 'settings-keys', { right: t1, left: t2, down: r1, up: t3 });
+    for (const tab of ['general', 'sound']) await shotSettings(tab, 'es');
+    await js(`document.querySelector('.st-tab[data-tab="general"]').click()`); await sleep(150);
+
+    // the language, live: End on Idioma = English
+    press('Down'); await sleep(150); // Idioma
+    const word = () => js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
+    const tabName = () => js(`document.querySelector('.st-tab[data-tab="sound"]')?.textContent ?? null`);
+    const before = { word: await word(), tab: await tabName(), lang: (await fromMain()).lang, tray: tray.menu.find((i) => i.action === 'settings')?.label };
+    press('End'); await sleep(500);
+    const after = { word: await word(), tab: await tabName(), lang: (await fromMain()).lang, tray: tray.menu.find((i) => i.action === 'settings')?.label, focus: await rowNow() };
+    check(before.word === 'libre' && after.word === 'idle' && before.tab === 'Sonido' && after.tab === 'Sound' && before.lang === 'es' && after.lang === 'en'
+      && before.tray === 'Opciones…' && after.tray === 'Settings…' && after.focus === 'language', 'settings-lang', { before, after });
+    for (const tab of ['general', 'sound']) await shotSettings(tab, 'en');
+    await js(`document.querySelector('.st-tab[data-tab="general"]').click()`); await sleep(150);
+    press('Down'); await sleep(100);
+    press('Left'); await sleep(500); // English -> Español
+    const back = { lang: (await fromMain()).lang, word: await word() };
+
+    // a toggle with Space: the login row is greyed out here (not packaged), so Down goes from Idioma to closeOnBlur
+    press('Down'); await sleep(150);
+    const on = await rowNow();
+    press(' '); await sleep(400);
+    const cob = (await fromMain()).ui.closeOnBlur;
+    const login = (await st()).rows.find((x) => x.id === 'login');
+    check(back.lang === 'es' && back.word === 'libre' && on === 'closeOnBlur' && cob === true && login?.disabled === true, 'settings-toggle', { back, focus: on, closeOnBlur: cob, login });
+
+    // closeOnBlur vs our own menus (Step 5b): AUTO never has the real focus, __t.fakeFocus stands in for it
+    const blurDuring = async (focused) => {
+      await js('__t.fakeFocus(true)');
+      menuQueue.push(null); // the menu is cancelled
+      return js(`(async () => { __t.fakeFocus(${focused}); const p = __t.menu('island', null); window.dispatchEvent(new Event('blur')); await p; await new Promise((r) => setTimeout(r, 100)); return __t.panel().open; })()`);
+    };
+    const keptOpen = await blurDuring(true);
+    await js('__t.panel(true)'); await sleep(100);
+    const closedGone = !(await blurDuring(false));
+    await js('__t.panel(true)'); await sleep(100);
+    const plain = !(await js(`(async () => { window.dispatchEvent(new Event('blur')); await new Promise((r) => setTimeout(r, 50)); return __t.panel().open; })()`));
+    await js('__t.fakeFocus(null)');
+    check(keptOpen && closedGone && plain, 'close-on-blur-guard', { menuCancelKeepsOpen: keptOpen, focusGoneCloses: closedGone, plainBlurCloses: plain });
+    await js(`(async () => { await window.api.invoke('patch', { ui: { closeOnBlur: false } }); })()`);
+
+    // the volume by keys: one patch when they stop, never a sound in AUTO
+    await js('__t.panel(true)');
+    press(',', ['control', 'shift']); await sleep(400);
+    if (!(await st()).open) { press(',', ['control', 'shift']); await sleep(400); } // the panel reopened on the terminal
+    await js(`document.querySelector('.st-tab[data-tab="sound"]').click()`); await sleep(150);
+    press('Down'); press('Down'); await sleep(150);
+    const vrow = await rowNow();
+    for (let k = 0; k < 3; k++) { press('Left'); await sleep(60); }
+    const mid = (await fromMain()).ui.volume;
+    await sleep(700);
+    const vol = (await fromMain()).ui.volume, snd = await js('__t.sounds()');
+    check(vrow === 'volume' && mid === 100 && vol === 85 && snd.played === 0, 'settings-volume', { focus: vrow, whileKeys: mid, after: vol, sounds: snd });
+
+    // window mode, on from Opciones, off from the tray
+    await js(`document.querySelector('.st-tab[data-tab="general"]').click()`); await sleep(150);
+    let t0 = Date.now();
+    await js(`document.querySelector('[data-row="windowMode"] [data-stop]').focus()`);
+    press(' '); await sleep(600);
+    const wmOn = {
+      ui: (await fromMain()).ui.windowMode, mode: await js('__t.mode()'), logged: !!(await waitLog(/ mode window$/, t0, 2000)),
+      skipped: ['alwaysOnTop 0', 'ignore 0', 'skipTaskbar 0'].every((x) => since(t0).some((l) => l.includes(`${x} auto-skip`))),
+      bg: await js('getComputedStyle(document.body).backgroundColor'), tray: tray.menu.find((i) => i.action === 'windowMode')?.checked,
+      focusable: win.isFocusable(), onTop: win.isAlwaysOnTop(),
+    };
+    await shotSettings('general-windowed', 'es');
+    t0 = Date.now();
+    trayChoose('windowMode'); await sleep(600);
+    const wmOff = {
+      ui: (await fromMain()).ui.windowMode, mode: await js('__t.mode()'), logged: !!(await waitLog(/ mode overlay$/, t0, 2000)),
+      row: (await st()).rows.find((x) => x.id === 'windowMode')?.value, renderer: await js(`document.querySelector('[data-row="windowMode"] [role="switch"]').getAttribute('aria-checked')`),
+      tray: tray.menu.find((i) => i.action === 'windowMode')?.checked, bg: await js('getComputedStyle(document.body).backgroundColor'),
+    };
+    check(wmOn.ui === true && wmOn.mode === 'window' && wmOn.logged && wmOn.skipped && wmOn.bg === 'rgb(24, 20, 37)' && wmOn.tray === true && !wmOn.focusable && !wmOn.onTop
+      && wmOff.ui === false && wmOff.mode === 'overlay' && wmOff.logged && wmOff.row === false && wmOff.renderer === 'false' && wmOff.tray === false && wmOff.bg === 'rgba(0, 0, 0, 0)',
+    'window-mode', { on: wmOn, off: wmOff });
+
+    // Esc: Opciones goes, the keyboard is back in the shell, nothing reached its PTY
+    t0 = Date.now();
+    press('Escape'); await sleep(400);
+    s = await st();
+    const esc = since(t0).some((l) => l.includes(`input ${id} `) && l.includes('\\u001b'));
+    check(!s.open && (await focusOk()) && !esc && (await js('__t.panel().open')), 'settings-esc', { open: s.open, focus: await focusOk(), escInPty: esc });
+
+    trayChoose('settings'); await sleep(500);
+    s = await st();
+    check(s.open && s.focusIn, 'settings-from-tray', s.open);
+    press('Escape'); await sleep(300);
+    menuQueue.push({ action: 'settings' });
+    await js(`__t.menu('island', null)`); await sleep(500);
+    s = await st();
+    check(s.open && s.focusIn, 'settings-from-menu', s.open);
+    press('Escape'); await sleep(300);
+
+    // the values phase settings2 must get back from aldea.json
+    await js(`window.api.invoke('patch', { ui: { language: 'en', notify: false, muteFullscreen: true, closeOnBlur: true, windowMode: false } })`);
+    await sleep(800); // main's save is debounced 300 ms
+    fs.copyFileSync(path.join(app.getPath('userData'), 'aldea.json'), path.join(logDir, 'seed-settings.json'));
+    completed = true;
+  }
+
+  // the screenshot of Opciones on `tab` (the panel's rect only)
+  async function shotSettings(tab, lang) {
+    await js(`document.querySelector('.st-tab[data-tab="${tab.split('-')[0]}"]').click()`); await sleep(250);
+    const r = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; })()`);
+    const dir = SCREENS ?? logDir;
+    try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `settings-${tab}-${lang}.png`), (await wc.capturePage(r)).toPNG()); }
+    catch (e) { log(`auto shot-error settings-${tab}-${lang} ${e.message}`); }
+  }
+
+  // ---- Opciones' round trip (ALDEA_AUTO_PHASE=settings2, SAME ALDEA_LOGDIR as the settings phase): settings-restart
+  // (every value patched there came back from aldea.json; the language is the saved one, not the AUTO pin) ----
+  async function phaseSettings2() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(300);
+    const s = await fromMain(), u = s.ui;
+    const got = { lang: s.lang, language: u.language, volume: u.volume, notify: u.notify, muteFullscreen: u.muteFullscreen, closeOnBlur: u.closeOnBlur, windowMode: u.windowMode, mode: await js('__t.mode()') };
+    check(isDeepStrictEqual(got, { lang: 'en', language: 'en', volume: 85, notify: false, muteFullscreen: true, closeOnBlur: true, windowMode: false, mode: 'overlay' }), 'settings-restart', got);
     completed = true;
   }
 
@@ -2125,7 +2291,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
