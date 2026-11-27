@@ -14,7 +14,8 @@ import { zees } from './zees.js';
 import STAMPS from '../../../assets/stamps.json' with { type: 'json' };
 import * as mask from '../../shared/mask.js';
 import * as B from '../../shared/villagers.js';
-import { markTitle } from '../glyphs.js';
+import { markTitle, BANG_BUBBLE } from '../glyphs.js';
+import { BUBBLE } from '../../shared/village/geom.js';
 import { label, numberOf } from '../../shared/order.js';
 import * as menu from '../menu.js';
 import * as sprites from './sprites.js';
@@ -622,25 +623,27 @@ function zzz(o, t, still) {
   for (const z of zees(o.X, o.Y, o.flip, f, still)) if (clearOfNames(z.x - 1, z.y - 1, 7 - z.k, 7 - z.k)) art.zee(bx, z.k, z.x, z.y, z.shade);
 }
 
-// a pack bubble with an icon over the head: pops in from 3 px low, 2 px of overshoot, then in place (2 frames at
-// 8 fps); the "!" one then bounces 1 px and flashes its fill yellow 2 times a second (a palette flash, never a glow).
-// Once popped, a ✓ or ✗ asks for no more frames, and the "!" for 4 a second
+// a bubble over the head, in the spot's BUBBLE box (geom.js: what the town reserves for it), its tail's tip touching the hair:
+// pops in from 3 px low, 2 px of overshoot, then in place (2 frames at 8 fps); the "!" then bounces 1 px and flashes its
+// fill yellow 2 times a second (a palette flash, never a glow). Once popped, a ✓ or ✗ asks for no more frames, and the "!"
+// for 4 a second. The "!" (Task 50): orange 16x20 with the own 6x14 glyph and a white rim (sprites.js bang); ✓ and ✗:
+// the pack's white box with its icon, 18x17
 const POP = [3, -2];
 function bubble(o, name, t, still, loud, active) {
-  // the "!" is the loudest: an orange bubble, at least as big as the ✓ one, with a white "!"
-  const ic = art.iconSize(name), w = Math.max(ic.w + 6, loud ? 18 : 0), h = Math.max(ic.h + 6, loud ? 19 : 0), t0 = o.v.popAt ?? o.v.stAt;
+  const ic = art.iconSize(name), w = loud ? BANG_BUBBLE.w : Math.max(ic.w + 6, 18), h = loud ? BANG_BUBBLE.h : Math.max(ic.h + 6, 17), t0 = o.v.popAt ?? o.v.stAt;
   const k8 = Math.floor((t - t0) * 8 + 1e-6), k = still ? 9 : k8 < 2 ? fr(t, t0, 8) : k8;
   const k4 = loud && !still && k >= 2 ? fr(t, t0, 4) : 0;
   const bounce = k4 % 2, hi = loud && !still && k >= 2 && Math.floor(k4 / 2) % 2 === 1;
-  const x = o.X - 3;
-  let y = o.Y - 20 - (active ? 7 : 0) - h + (POP[k] ?? 0) - bounce; // the tail's tip touches the hair
+  const x = o.X + BUBBLE.dx, bottom = o.Y + BUBBLE.dy + BUBBLE.h; // the "!" draws its own tail (and rim) inside its h
+  // the tail's ink tip 1 px over the hair: the box bottom, plus the "!"'s tail rows and rim
+  let y = bottom - h + (loud ? 3 : 0) - (active ? 7 : 0) + (POP[k] ?? 0) - bounce;
   // never over a group's name: then it goes under the number plate instead (no tail: it would point away)
   const over = !clearOfNames(x, y, w, h);
   if (over) y = o.Y + 15 + (POP[k] ?? 0) + bounce;
-  const tone = loud ? (hi ? 'attnHi' : 'attn') : 'plain';
-  art.box(bx, x, y, w, h, tone);
-  if (!over) art.tail(bx, x + 2, y + h - 1, tone);
-  art.icon(bx, name, x + ((w - ic.w) >> 1), y + ((h - ic.h) >> 1), loud);
+  if (loud) { art.bang(bx, x, y, hi ? 'attnHi' : 'attn'); return; }
+  art.box(bx, x, y, w, h);
+  if (!over) art.tail(bx, x + (w >> 1) - 1, y + h - 1);
+  art.icon(bx, name, x + ((w - ic.w) >> 1), y + ((h - ic.h) >> 1));
 }
 
 // ---- input ----

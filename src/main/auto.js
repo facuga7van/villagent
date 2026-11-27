@@ -1985,6 +1985,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const png = (name, url) => { if (url) fs.writeFileSync(path.join(SCREENS ?? logDir, `${name}.png`), Buffer.from(url.split(',')[1], 'base64')); return !!url; };
     const need = (await js('__t.scene()')).need;
     png('life-town', await js(`__t.sceneAt(${3 * need.w}, ${3 * need.h}, 1)`));
+    // Task 50: the "!" over a roof and over grass, and the ✓, cropped from the live canvas at 400 % (one logical px = 4 px)
+    {
+      const B = [['idle'], ['idle'], ['idle'], ['attn'], ['idle'], ['listo'], ['idle'], ['idle'], ['attn']];
+      for (const [i, [st, tl]] of B.entries()) await js(`__t.fakeState(${q(rec(ids[i], st, tl))})`);
+      await sleep(3000);
+      const vs = await js('__t.villagers()'), at = (i) => vs.find((v) => v.id === ids[i]);
+      const crops = [3, 8, 5].map((i) => at(i)).filter(Boolean).map((v) => [v.x - 20, v.y - 52, 40, 56]);
+      png('life-markers', await js(`(() => { const src = document.querySelector('#scene canvas'), i = __t.scene(), k = 4, crops = ${q(crops)};
+        const c = document.createElement('canvas'); c.width = crops.length * 44 * k; c.height = 56 * k;
+        const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#5a6988'; g.fillRect(0, 0, c.width, c.height);
+        crops.forEach(([x, y, w, h], n) => g.drawImage(src, (x - i.scroll.x) * i.S, (y - i.scroll.y) * i.S, w * i.S, h * i.S, n * 44 * k, 0, w * k, h * k));
+        return c.toDataURL('image/png'); })()`));
+      png('life-markers-town', await js('__t.shot()'));
+    }
     if (VDEBUG) {
       const shots = [png('village-debug-town', await js(`__t.sceneAt(${3 * need.w}, ${3 * need.h}, 1)`))];
       for (const [name, w, h] of [['short', 1440, 236], ['1080', 864, 884], ['tall', 1080, 1880], ['wide', 1920, 540]]) shots.push(png(`village-debug-${name}`, await js(`__t.sceneAt(${w}, ${h}, 1)`)));

@@ -33,3 +33,19 @@ test('title-bar buttons: menu (≡) and close (×) on the same 7x7 grid; the × 
   assert.notDeepEqual(SPRITES.close, SPRITES.error);
   assert.ok(SPRITES.close.every((r, y) => r[y] === '#' && r[6 - y] === '#'), 'both full diagonals');
 });
+
+test("Task 50: the '!' is an own 6x14 edit (ink outline, white inside), symmetric; its bubble fills BUBBLE", async () => {
+  const { BANG, BANG_BUBBLE } = await import('../src/renderer/glyphs.js');
+  const { BUBBLE } = await import('../src/shared/village/geom.js');
+  assert.equal(BANG.length, 14);
+  assert.ok(BANG.every((r) => r.length === 6 && /^[.ow]+$/.test(r) && r === [...r].reverse().join('')), BANG.join('\n'));
+  assert.ok(BANG.join('').includes('w') && BANG.join('').includes('o'));
+  // every white pixel is enclosed by ink: no white touches the outside or a clear pixel
+  BANG.forEach((r, y) => [...r].forEach((c, x) => {
+    if (c !== 'w') return;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) assert.ok((BANG[y + dy]?.[x + dx] ?? '.') !== '.', `${x},${y}`);
+  }));
+  // 16x20 box + a 1 px white rim = 18 x 22, + the tail: as wide as BUBBLE, never taller
+  assert.equal(BANG_BUBBLE.w, BUBBLE.w);
+  assert.ok(BANG_BUBBLE.h <= BUBBLE.h && BANG_BUBBLE.h >= 22);
+});

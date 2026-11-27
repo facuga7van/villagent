@@ -4,7 +4,7 @@
 // horizontal mirror and palette swaps inside the pack's colors (visual-direction §4.5).
 // A key whose art is missing (a clone without the pack) gets a procedural stand-in and ONE console warning.
 import M from '../../../assets/manifest.json' with { type: 'json' };
-import { SPRITES as GLYPHS } from '../glyphs.js';
+import { SPRITES as GLYPHS, BANG, BANG_BUBBLE } from '../glyphs.js';
 import { sizer, blueprint, paints } from '../../shared/village/sizes.js';
 import { filesOf } from '../../shared/sheets.js';
 
@@ -250,6 +250,20 @@ function art(sheets, layers, missing) {
     const fb = { attn: () => glyph('attn', '#feae34'), listo: () => glyph('listo', '#63c74d'), error: () => glyph('error', '#e43b44') }[name];
     return whole(name, fb ?? (() => block(8, 8, '#ffffff')));
   });
+  // the pack box at 16x20 in the tone, its tail, the own "!" (ink and white), then a 1 px white rim around every opaque
+  // pixel (4-neighbors): it reads over any roof, the orange one too
+  const bang = (tone) => memo(`bang:${tone}`, () => {
+    const B = BANG_BUBBLE, c = canvas(B.w, B.h), x = c.getContext('2d');
+    box(x, B.box.x, B.box.y, B.box.w, B.box.h, tone);
+    if (sheets.bubble) { const t = canvas(3, 3); t.getContext('2d').drawImage(sheets.bubble, 2, 6, 3, 3, 0, 0, 3, 3); x.drawImage(swap(t, { '#262b44': INK, ...TONES[tone] }), B.tail.x, B.tail.y); }
+    BANG.forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') { x.fillStyle = ch === 'o' ? INK : '#ffffff'; x.fillRect(B.glyph.x + i, B.glyph.y + j, 1, 1); } }));
+    const d = x.getImageData(0, 0, B.w, B.h), p = d.data, solid = (X, Y) => X >= 0 && Y >= 0 && X < B.w && Y < B.h && p[(Y * B.w + X) * 4 + 3] > 0;
+    const rim = [];
+    for (let Y = 0; Y < B.h; Y++) for (let X = 0; X < B.w; X++) if (!solid(X, Y) && (solid(X - 1, Y) || solid(X + 1, Y) || solid(X, Y - 1) || solid(X, Y + 1))) rim.push([X, Y]);
+    x.fillStyle = '#ffffff';
+    for (const [X, Y] of rim) x.fillRect(X, Y, 1, 1);
+    return c;
+  });
   return {
     frame: F, anchor: A, hitbox: H.hitbox, figureH: H.figureH,
     hairs: H.hairs.length, skins: H.skins.length,
@@ -339,6 +353,8 @@ function art(sheets, layers, missing) {
       ctx.drawImage(white ? memo(`iw:${name}`, () => swap(copy(icon(name)), { '#feae34': '#ffffff', '#fee761': '#ffffff' })) : icon(name), x, y);
     },
     iconSize: (name) => { const c = icon(name); return { w: c.width, h: c.height }; },
+    // Task 50: the "!" bubble (glyphs.js BANG_BUBBLE), its top-left at (x, y); tone attn or attnHi (the flash)
+    bang(ctx, x, y, tone = 'attn') { ctx.drawImage(bang(tone), x, y); },
     smoke(ctx, i, x, y) { const s = M.strips.smoke; frameAt(ctx, smokeImg(), i % s.frames, s.w, s.h, s.w >> 1, s.h, x, y, false); },
     // the sleeper's "z z z": three hand-drawn z's (5, 4 and 3 px) with the pack's 1 px outline, in a shade of its grey
     // ramp (k = 0 big .. 2 small); (x, y) = top-left of the glyph

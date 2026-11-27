@@ -18,6 +18,12 @@ export const SPRITES = {
   mute: ['...#.....', '..##.....', '####.#.#.', '####..#..', '####.#.#.', '..##.....', '...#.....'],
 };
 
+// Task 50 (generator spec §8): the "!" inside the attn bubble, an own edit (the pack's is 4x9, smaller than the ✓): 6x14,
+// 'o' the pack's ink, 'w' white. A bar narrowing down, a gap, a dot
+export const BANG = ['.oooo.', 'owwwwo', 'owwwwo', 'owwwwo', '.owwo.', '.owwo.', '.owwo.', '.owwo.', '..oo..', '......', '..oo..', '.owwo.', '.owwo.', '..oo..'];
+// its bubble: the pack's box at 16x20 in the attn orange, the tail under it, a 1 px white rim outside both
+export const BANG_BUBBLE = { w: 18, h: 24, box: { x: 1, y: 1, w: 16, h: 20 }, tail: { x: 7, y: 20 }, glyph: { x: 6, y: 4 } };
+
 export const stateOf = (s) => (s && Object.hasOwn(GLYPH, s.state) ? s.state : 'dormido'); // unknown yet = no PTY; words: the table's state.*
 export const stateWord = (s) => tr(`state.${stateOf(s)}`) + (s?.state === 'working' && s.tool ? ` ${s.tool}` : '');
 // tooltip: the error message only lives here and in the terminal area (spec §5 Errores)
