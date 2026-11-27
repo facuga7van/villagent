@@ -32,3 +32,14 @@ test('sweep: 480 random towns, the whole island and its cut each one landmass', 
     }
   }
 });
+
+// Facu's gate: long rows cross a street every 3-4 houses. 8 neighborhoods of 12 and one of 24 on each axis, clean (the
+// invariants, the lint and reach: every door and spot walkable with the cross streets in the network)
+test('long rows: 8 neighborhoods of 12, and 24 houses on an east-west and a vertical street, every one clean', () => {
+  const twelve = [...Array(12).keys()], many = [...Array(24).keys()];
+  for (const seed of [1, 7, 42]) for (const spec of [[...Array(8).keys()].map((s) => [s, twelve]), [[0, many]], [[2, many]]]) {
+    const { groups: G, terminals } = input(spec), T = generate(G, terminals, seed, measure, catalog);
+    assert.ok(T.paths.some((p) => p.id.startsWith('lane.')), `seed ${seed}: no cross street`);
+    assert.deepEqual(faults(T), [], `seed ${seed} ${spec.map(([s, p]) => `${s}x${p.length}`)}`);
+  }
+});

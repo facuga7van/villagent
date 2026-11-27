@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { townWorld, all } from './town-world.js';
+import { measure } from './measure.js';
 import { territory, contains, segmentInside } from '../../src/shared/village/regions.js';
 import { PLAZA, sites } from '../../src/shared/village/town.js';
 import { spots as spotRule, labels as labelRule } from '../../src/shared/village/invariants.js';
@@ -68,8 +69,10 @@ test('labels: one per neighborhood on its hall\'s roof, inside the island, never
     const aprons = L.objects.filter((o) => o.door).map((o) => o.door.apron), bubbles = Object.values(L.walkAreas).flatMap((w) => w.spots.map((s) => boxAt(BUBBLE, s.x, s.y)));
     for (const l of L.labels) {
       assert.ok(!aprons.some((a) => hit(a, l)) && !bubbles.some((b) => hit(b, l)), `${seed} ${l.name}`);
-      const hall = L.objects.find((o) => o.main && o.group === l.group), top = hall.y - 72;
-      assert.ok(Math.abs(l.x + l.w / 2 - hall.x) <= 1 && l.y >= top - 16 && l.y <= hall.y - 40, `${seed} ${l.name} not on its hall`);
+      // over the hall and its wing (Facu's gate: a hall of two volumes), centered on both
+      const hall = L.objects.find((o) => o.main && o.group === l.group), wing = L.objects.find((o) => o.wing && o.grp === hall.id), top = hall.y - 72;
+      const ends = [hall, ...(wing ? [wing] : [])].flatMap((o) => { const w = measure.size(o.name).w; return [o.x - (w >> 1), o.x - (w >> 1) + w]; });
+      assert.ok(Math.abs(l.x + l.w / 2 - (Math.min(...ends) + Math.max(...ends)) / 2) <= 1 && l.y >= top - 16 && l.y <= hall.y - 40, `${seed} ${l.name} not on its hall`);
     }
   }
 });

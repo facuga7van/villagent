@@ -27,7 +27,7 @@ function subtract(runs, cuts) {
 // points. keepOff: more rects nobody walks on (the fields' soil)
 export function region(lot, sil, objects, pens, measure, keepOff = []) {
   const x0 = lot.x, x1 = lot.x + lot.w;
-  const block = [...objects.filter((o) => o.footprint).map((o) => grow(o.footprint, 2)), ...objects.filter((o) => o.kind === 'building').map((o) => sprite(o, measure)), ...pens.map((p) => p.rect), ...keepOff]
+  const block = [...objects.filter((o) => o.footprint).map((o) => grow(o.footprint, 2)), ...objects.filter((o) => o.kind === 'building' || o.wing).map((o) => sprite(o, measure)), ...pens.map((p) => p.rect), ...keepOff]
     .filter((r) => r.x < x1 && r.x + r.w > x0);
   const c0 = Math.max(0, Math.floor((x0 - sil.x0) / CELL)), c1 = Math.min(sil.cols - 1, Math.floor((x1 - 1 - sil.x0) / CELL));
   const span = new Map();
@@ -72,9 +72,9 @@ export function territory(town, site) {
   return [s.x > 0 ? { x: e, y, w: FAR, h } : { x: -FAR, y, w: FAR + w, h }];
 }
 
-// a group's roads: its street, stubs, spurs and link, the plaza ring, and (a diagonal) the east-west street up to its cross street
+// a group's roads: its street, stubs, spurs, lanes and link, the plaza ring, and (a diagonal) the east-west street up to its cross street
 function roadsOf(g, paths) {
-  const mine = paths.filter((p) => p.id.startsWith('plaza') || p.id === `street.${g.dir}` || p.id.startsWith(`stub.${g.site}.`) || p.id === `link.${g.site}`);
+  const mine = paths.filter((p) => p.id.startsWith('plaza') || p.id === `street.${g.dir}` || p.id.startsWith(`stub.${g.site}.`) || p.id.startsWith(`lane.${g.site}.`) || p.id === `link.${g.site}`);
   const ew = g.cross && paths.find((p) => p.id === `street.${g.dir[1]}`);
   if (ew) mine.push(g.x > 0 ? { ...ew, w: Math.min(ew.w, g.cross + 16 - ew.x) } : { ...ew, x: Math.max(ew.x, -g.cross - 16), w: ew.x + ew.w - Math.max(ew.x, -g.cross - 16) });
   return mine;
@@ -105,13 +105,16 @@ export function townSpots(g, rects, objects, labels) {
   return { spots: g.plots.map((p) => find(p, p.spot, true)), sleep: g.plots.map((p) => ({ ...find(p, p.sleep, false), of: p.id })) };
 }
 
-// townLabels(town, measure, names: { [group id]: name }) -> one label per neighborhood, on its hall's roof (7 px above its top:
-// the hall's reserve keeps that headroom), centered on it
+// townLabels(town, measure, names: { [group id]: name }) -> one label per neighborhood, on its hall's roof (7 px above its top,
+// its wing's when that is taller: the hall's reserve keeps that headroom), centered on the hall and its wing
 export function townLabels(town, measure, names) {
   return town.groups.flatMap((g) => {
     const h = g.plots.find((p) => p.building.hall);
     if (!h) return [];
-    const name = names[g.id] ?? g.id, w = measure.text(name), s = measure.size(h.building.name.replace('{roof}', measure.roof(g.color)));
-    return [{ group: g.id, name, x: h.x - (w >> 1), y: h.y - s.foot - 7, w, h: 13 }];
+    const box = (name, x, y) => { const s = measure.size(name.replace('{roof}', measure.roof(g.color))); return { x: x - (s.w >> 1), y: y - s.foot, w: s.w }; };
+    const B = [box(h.building.name, h.x, h.y), ...(h.wing ? [box(h.wing.name, h.wing.x, h.wing.y)] : [])];
+    const x0 = Math.min(...B.map((b) => b.x)), x1 = Math.max(...B.map((b) => b.x + b.w)), top = Math.min(...B.map((b) => b.y));
+    const name = names[g.id] ?? g.id, w = measure.text(name);
+    return [{ group: g.id, name, x: ((x0 + x1) >> 1) - (w >> 1), y: top - 7, w, h: 13 }];
   });
 }

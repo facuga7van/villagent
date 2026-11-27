@@ -67,7 +67,10 @@ test('halls: each group\'s hall is the only house with its sign and bigger than 
       const hall = l.buildings.find((b) => b.main), rest = l.buildings.filter((b) => b !== hall), size = (b) => measure.size(b.name);
       assert.ok(hall, `${name} seed ${seed} ${l.group}: no hall`);
       assert.equal(G.labels.filter((s) => s.group === l.group).length, 1, `${name} seed ${seed} ${l.group}: one sign`);
-      for (const b of rest) assert.ok(size(hall).w > size(b).w || size(hall).h > size(b).h, `${name} seed ${seed} ${l.group}: hall ${hall.name} no bigger than ${b.name}`);
+      // the hall with its wing (Facu's gate: two volumes), as drawn: wider than every house and no shorter
+      const vols = [hall, ...G.objects.filter((o) => o.wing && o.grp === hall.id)].map((o) => ({ x: o.x - (size(o).w >> 1), w: size(o).w, h: size(o).h }));
+      const W = Math.max(...vols.map((r) => r.x + r.w)) - Math.min(...vols.map((r) => r.x)), Hh = Math.max(...vols.map((r) => r.h));
+      for (const b of rest) assert.ok(W > size(b).w && Hh >= size(b).h, `${name} seed ${seed} ${l.group}: hall ${hall.name} (${W}x${Hh}) no bigger than ${b.name}`);
     }
   });
 });

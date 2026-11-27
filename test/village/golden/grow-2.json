@@ -71,7 +71,7 @@
    "group": "g1",
    "site": 1,
    "buildings": [
-    "1.0 bld.flat-3x2.blue 64,-24 front"
+    "1.0 bld.hut-door.blue 48,-24 front"
    ],
    "pens": [
     "close.1 32,18 48x48"
@@ -121,8 +121,8 @@
   "fence.side -140,48 g0",
   "fence.side -108,48 g0",
   "animal.cow -119,44 g0",
-  "bld.flat-3x2.blue 64,-24 g1",
-  "part.chimney1 80,-24 g1",
+  "bld.hut-door.blue 48,-24 g1",
+  "bld.hut.blue 80,-24 g1",
   "fence.tl 40,32 g1",
   "fence.bl 40,64 g1",
   "fence.gate 56,32 g1",

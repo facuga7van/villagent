@@ -1,6 +1,6 @@
 // The town's road graph (organic town spec §2-3): the plaza ring (its top side, id 'plaza', is the network's root), the
-// east-west street, the vertical streets, the cross streets of the diagonal sites in use, and the plots' own stubs, spurs
-// and gate links. A street runs from the plaza (a cross street: from the east-west street) to the last door, gate or cross
+// east-west street, the vertical streets, the cross streets of the diagonal sites in use, the plots' own stubs, spurs
+// and gate links, and the lanes across a long street (town.js lanes: each arm declares end kind 'lane'). A street runs from the plaza (a cross street: from the east-west street) to the last door, gate or cross
 // street it serves, never past it: growth only extends its far end. Every road declares that end as invariants.js rule 3
 // reads it. Pure.
 //
@@ -29,5 +29,5 @@ export function roads(town) {
     const north = g.sy < 0, from = g.cross ? 8 : 24, to = Math.max(...own(g).map((p) => (north ? -p.y : p.y + p.h)));
     out.push({ id: `street.${g.dir}`, x: g.x - 8, y: north ? -to : from, w: 16, h: to - from, far: north ? 'top' : 'bottom', end: { kind: 'path' } });
   }
-  return [...out, ...used.flatMap(own)];
+  return [...out, ...used.flatMap(own), ...used.flatMap((g) => g.lanes ?? [])];
 }

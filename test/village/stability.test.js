@@ -1,6 +1,6 @@
 // Stability (organic town spec §2, the hard rule): growth only appends, closing only frees. Over 200 random operations
 // (a terminal opens on its group's lowest free plot or closes; a group takes the lowest free site, an empty one goes),
-// every house, street start, label and spot present before and after an operation is identical.
+// every house, street start, cross street, label and spot present before and after an operation is identical.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate } from '../../src/shared/village/generate.js';
@@ -14,6 +14,7 @@ function marks(G, terminals) {
   const out = new Map();
   for (const o of G.objects.filter((q) => q.kind === 'building')) out.set(`house ${o.id}`, JSON.stringify([o.name, o.x, o.y, o.door]));
   for (const p of G.paths.filter((q) => q.id.startsWith('street.'))) out.set(`street ${p.id}`, JSON.stringify([p.far, start(p), p.far === 'left' || p.far === 'right' ? p.y : p.x]));
+  for (const p of G.paths.filter((q) => q.id.startsWith('lane.'))) out.set(`lane ${p.id}`, JSON.stringify([p.x, p.y, p.w, p.h]));   // a cross street never moves
   for (const l of G.labels) out.set(`label ${l.group}`, JSON.stringify([l.x, l.y, l.w]));
   for (const [g, a] of Object.entries(G.walkAreas)) terminals.filter((t) => t.group === g).forEach((t, k) => out.set(`spot ${t.id}`, JSON.stringify(a.spots[k])));
   return out;

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { measure } from './measure.js';
 import { load } from '../../src/shared/village/stamps.js';
-import { sites, plot, closing, town, PLAZA } from '../../src/shared/village/town.js';
+import { sites, plot, closing, lanes, town, PLAZA } from '../../src/shared/village/town.js';
 import { hit, touch, boxAt, FEET, BODY, BENCH } from '../../src/shared/village/geom.js';
 import { BUILDINGS } from '../../src/shared/palette.js';
 import { chimneyCol } from '../../src/shared/village/sizes.js';
@@ -122,14 +122,44 @@ test('k = 0 is the group\'s hall, of its type; the rest are huts or 2x2 houses',
     assert.ok(P(seed, site, 0).building.hall);
     for (const k of all(K).slice(1)) assert.match(P(seed, site, k).building.name, /^bld\.(hut|hut-door|flat-2x2)\./);
   }
-  assert.match(plot(1, 0, 0, catalog, measure, 'granja').building.name, /^bld\.flat-3x2\./);
-  // Task 69: a hall is bigger than any house: a hut or 2x2 lead building grows to 3x2; a tower keeps its 3 rows where a
-  // vertical street allows them, on the east-west street it is a 3x2 too
-  assert.match(plot(1, 0, 0, catalog, measure, 'correo').building.name, /^bld\.flat-3x2\./);
-  assert.match(plot(1, 0, 0, catalog, measure, 'forja').building.name, /^bld\.flat-3x2\./);
+  // Facu's gate: each type its own hall; the first four keep to 64 x 56 (his town at the landscape Normal preset)
   const v = sites(1).find((s) => s.axis === 'v').site, h = sites(1).find((s) => s.axis === 'h').site;
-  assert.match(plot(1, v, 0, catalog, measure, 'torre').building.name, /^bld\.flat-1x3\./);
-  assert.match(plot(1, h, 0, catalog, measure, 'torre').building.name, /^bld\.flat-3x2\./);
+  const hall = (site, type) => { const p = plot(1, site, 0, catalog, measure, type); return [p.building.name, p.wing?.name ?? null]; };
+  assert.deepEqual(hall(h, 'granja'), ['bld.flat-3x2.{roof}', null]);
+  assert.deepEqual(hall(v, 'deposito'), ['bld.hut-door.{roof}', 'bld.hut.{roof}']);
+  assert.deepEqual(hall(v, 'posada'), ['bld.flat-3x3.{roof}', null]);
+  assert.deepEqual(hall(v, 'torre'), ['bld.flat-1x3.{roof}', 'bld.flat-1x3.{roof}']);
+  assert.deepEqual(hall(h, 'torre'), ['bld.hut-door.{roof}', 'bld.flat-2x2.{roof}']);
+  assert.deepEqual(hall(h, 'nada'), ['bld.flat-3x2.{roof}', null]);
+});
+
+// a hall's outline: each volume's recipe and size, near to far, and its chimney (the silhouette the eye compares)
+function outline(p) {
+  const vol = (name) => { const s = measure.size(name.replace('{roof}', 'orange')); return `${name.split('.')[1].replace('hut-door', 'hut')} ${s.w}x${s.h}`; };
+  return [vol(p.building.name), ...(p.wing ? [vol(p.wing.name)] : []), p.building.chimney || ''].join(' + ');
+}
+const box = (p) => {   // the hall and its wing, as drawn
+  const rs = [[p.building.name, p.x, p.y], ...(p.wing ? [[p.wing.name, p.wing.x, p.wing.y]] : [])].map(([n, x, y]) => { const s = measure.size(n.replace('{roof}', 'orange')); return { x: x - (s.w >> 1), y: y - s.h, w: s.w, h: s.h }; });
+  const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y));
+  return { w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y };
+};
+
+test('halls: on each axis every type has its own outline, wider than every house and no shorter; the first four fit 64 x 56', () => {
+  for (const seed of SEEDS) for (const axis of ['h', 'v']) {
+    const s = sites(seed).find((q) => q.axis === axis), outs = new Map();
+    for (const type of BUILDINGS) {
+      const p = plot(seed, s.site, 0, catalog, measure, type), o = outline(p), b = box(p);
+      assert.ok(!outs.has(o), `${seed} ${axis}: ${type} looks like ${outs.get(o)} (${o})`);
+      outs.set(o, type);
+      for (const k of all(K).slice(1)) {
+        const q = box(plot(seed, s.site, k, catalog, measure, type));
+        assert.ok(b.w > q.w && b.h >= q.h, `${seed} ${axis} ${type}: hall ${b.w}x${b.h}, house ${k} ${q.w}x${q.h}`);
+      }
+      if (BUILDINGS.indexOf(type) < 4) assert.ok(b.w <= 64 && b.h <= 56, `${seed} ${axis} ${type}: ${b.w}x${b.h}`);
+      if (axis === 'h') assert.ok(b.h <= 56, `${seed} ${type}: taller than the band's houses`);
+      else assert.ok(b.w <= 64, `${seed} ${type}: wider than CLEAR allows`);
+    }
+  }
 });
 
 test('a closing is the type\'s pen with its gate on the street, or a yard; it moves out as the neighborhood grows', () => {
@@ -166,5 +196,53 @@ test('a back view\'s villager works under its house (its bench never past it), s
     const p = P(seed, s.site, k), { w } = measure.size(p.building.name.replace('{roof}', 'orange')), left = p.x - (w >> 1);
     assert.ok(p.reserve.w <= w + 18, `${seed} ${p.id}: ${p.reserve.w} for a ${w} px house`);
     assert.ok(p.spot.x - 8 >= left - 1 && p.spot.x + 9 <= left + w + 1, `${seed} ${p.id}`);
+  }
+});
+
+// Facu's gate: a long row gets a real cross street, never a corridor of houses
+const L = (seed, site, n) => lanes(seed, site, all(n), catalog, measure, typeOf(site));
+const along = (s, r) => (s.axis === 'h' ? (s.sx > 0 ? r.x : -(r.x + r.w)) : s.sy > 0 ? r.y : -(r.y + r.h));   // outward start
+test('lanes: no row runs more than 4 houses without a cross street, and each one crosses its street', () => {
+  for (const seed of SEEDS) for (const s of sites(seed)) {
+    const ls = L(seed, s.site, 24), C = corridors(seed).find((c) => c.site === s.site).r, at = [...new Set(ls.map((l) => along(s, l)))];
+    assert.ok(at.length >= 2, `${seed} ${s.dir}: ${at.length} lanes for 12 houses a row`);
+    for (const l of ls) assert.ok(touch(l, C) && !hit(l, C) && l.end.kind === 'lane', `${seed} ${l.id} leaves no street`);
+    for (const parity of [0, 1]) {
+      const row = all(12).map((j) => along(s, P(seed, s.site, 2 * j + parity).reserve));
+      const cuts = [-Infinity, ...at.sort((a, b) => a - b), Infinity];
+      for (let i = 0; i + 1 < cuts.length; i++) assert.ok(row.filter((x) => x > cuts[i] && x < cuts[i + 1]).length <= 4, `${seed} ${s.dir} row ${parity}: more than 4 houses between ${cuts[i]} and ${cuts[i + 1]}`);
+    }
+  }
+});
+
+test('lanes: planned, never moved: one appears only with a house past it, and stays put as the neighborhood grows or shrinks', () => {
+  for (const seed of SEEDS) for (const site of all(8)) {
+    let prev = [];
+    for (let n = 1; n <= 24; n++) {
+      const now = L(seed, site, n), far = Math.max(...all(n).map((k) => along(sites(seed)[site], P(seed, site, k).reserve)));
+      for (const l of prev) assert.deepEqual(now.find((q) => q.id === l.id), l, `${seed} ${l.id} moved at ${n}`);
+      for (const l of now) assert.ok(along(sites(seed)[site], l) < far, `${seed} ${l.id} with no house past it at ${n}`);
+      prev = now;
+    }
+    assert.deepEqual(lanes(seed, site, [0, 9], catalog, measure, typeOf(site)), L(seed, site, 10), 'sparse plots: the same lanes as the farthest one needs');
+  }
+});
+
+test('lanes never land on a plot, a closing, another street or the plaza', () => {
+  for (const seed of SEEDS) {
+    const R = all(8).flatMap((site) => all(24).map((k) => P(seed, site, k))), C = corridors(seed);
+    for (const site of all(8)) {
+      const ls = L(seed, site, 24);
+      for (const l of ls) {
+        assert.ok(!hit(l, PLAZA), `${seed} ${l.id} on the plaza`);
+        for (const p of R) assert.ok(!hit(l, p.reserve), `${seed} ${l.id} on ${p.id}`);
+        // an east-west lane may be the diagonal's own gap (the same 16 px): the same street, not a clash
+        for (const c of C) if (c.site !== site && !(l.x === c.r.x && l.w === c.r.w)) assert.ok(!hit(l, c.r), `${seed} ${l.id} on the street of site ${c.site}`);
+      }
+      for (const n of all(24)) {
+        const c = closing(seed, site, all(n + 1), catalog, measure, typeOf(site)), built = L(seed, site, n + 1);
+        for (const l of built) assert.ok(!hit(l, c.reserve), `${seed} ${l.id} on the closing at ${n + 1}`);
+      }
+    }
   }
 });

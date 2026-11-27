@@ -613,7 +613,7 @@ function drawObject(g, o, sx, t, sy = 0) {
   const a = grow?.P.anim.get(o), k = a ? grow.P.sinkAt(a, t - grow.t0) : 0;
   if (k === null) return;
   if (k) { g.save(); g.beginPath(); g.rect(0, 0, g.canvas.width, a.bottom - sy); g.clip(); }
-  if (o.kind === 'building') art.building(g, o, colorOf.get(o.group), o.x - sx, o.y - sy + k, awakeOf().has(o.group));
+  if (o.kind === 'building' || o.wing) art.building(g, o, colorOf.get(o.group), o.x - sx, o.y - sy + k, awakeOf().has(o.group));   // a hall's wing is a building's art
   else if (ambOf.has(o)) { const a = ambOf.get(o); art.prop(g, o.name, Math.round(a.x) - sx, Math.round(a.y) - sy - a.lift + k, o.flip, a.f); }
   else art.prop(g, o.name, o.x - sx, o.y - sy - (o.lift ?? 0) + k, o.flip, o.anim ? fr(t, 0, o.anim.fps) : 0);
   if (k) g.restore();

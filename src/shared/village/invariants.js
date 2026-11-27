@@ -7,7 +7,7 @@
 //             x, y = the foot; z = draw order (default y); grp = composition group (same grp may overlap);
 //             kind: building | part | prop | tree | forest | crop | fence | animal | flat | blades;
 //             building.door = { side: 'front' | 'back', rect, apron }; animal.pen = its pen id; fence.grp = its pen id
-//   paths     [{ id, x, y, w, h, far, end: { kind: 'door' | 'gate' | 'edge' | 'path', ref } }], the root's id 'plaza' (or 'street')
+//   paths     [{ id, x, y, w, h, far, end: { kind: 'door' | 'gate' | 'edge' | 'path' | 'lane', ref } }], the root's id 'plaza' (or 'street')
 //   pens      [{ id, rect, inner, gate, front }]
 //   lots      [{ group, sleep: [{ x, y, facing }] }]
 //   walkAreas { [group]: { rects: [rect], spots: [{ x, y, side, kind }] } }
@@ -93,6 +93,7 @@ export function network(L) {
     else if (kind === 'gate') ok = L.pens.some((e) => e.id === ref && far && touch(far, e.gate));
     else if (kind === 'edge') ok = !!far && !inside(L.ground.island, beyond(p));
     else if (kind === 'path') ok = L.paths.filter((q) => q !== p && touch(p, q)).length >= 2;
+    else if (kind === 'lane') ok = L.paths.some((q) => q !== p && !q.id.startsWith('lane.') && touch(p, q));   // a cross street's arm: off its street
     if (!ok) out.push(v('network', `path ${p.id} ends nowhere (${kind} ${ref ?? ''})`, p.id));
   }
   return out;

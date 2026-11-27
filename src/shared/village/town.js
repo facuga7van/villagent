@@ -8,8 +8,9 @@
 //            the street) and below it (back view, a stub from the street down to the hidden door). The cross street's gap is never built on.
 //   N, S     a vertical street from the plaza's top or bottom side. Plots alternate right and left of it (front view, a
 //            spur from the street to the door); each side stacks its own, so the two sides don't line up.
+//   Every 3-4 houses both rows (or sides) stop for a cross street, a lane across the street: a block, never a corridor.
 //   NE … SW  the same on a cross street, which leaves the east-west street at x = ±(cross + 8).
-// A plot's reserve is its whole box: sprite (+ a label's headroom over the hall), stub or spur, its villager's spot (body,
+// A plot's reserve is its whole box: sprite (a hall's wing too, + a label's headroom over it), stub or spur, its villager's spot (body,
 // bubble, bench) and sleep spot. The reserves of all 8 x 12 plots never overlap each other, a street or the plaza
 // (test/village/town.test.js): whatever grows later is legal where it lands.
 import { boxAt, place, BODY, BUBBLE, BENCH } from './geom.js';
@@ -76,34 +77,48 @@ export function sites(seed) {
   });
 }
 
-// ---- the catalog: a type's hall is its lead stamp's main building (at most 3 columns); its pen or its yard's props
+// ---- the halls (Facu's visual gate, 2026-11-27): each type its own silhouette, always bigger than its group's houses (a
+// hut 32x56, a 2x2 48x56). A main building with the door at its near end, and maybe a wing on its far side: another
+// volume of the same kit, no door (a hut wing is the doorless hut, its pointed roof). Where it can stand: the east-west
+// band is one house tall (HOUSE: 2 roof rows) and a vertical street's hall at most 64 px wide (CLEAR). The first four
+// types (Facu's own town) keep to 64 x 56 on both axes: wider, the first row jumps the diagonal's gap and the town
+// no longer fits the landscape Normal preset at 2x; taller, the same. chimney: its part. An unknown type gets a 3x2
+const F = (main, wall, chimney) => ({ main, ...(wall && { wall }), ...(chimney && { chimney: `part.chimney${chimney}` }) });
+const W = (main, wall, wing) => ({ ...F(main, wall), wing });
+const ANY = (h) => ({ h, v: h });   // the same hall on either axis
+const HALLS = {
+  granja:   ANY(F('flat-3x2', 'dwp', 1)),                 // the barn: one wide block and its hearth
+  deposito: ANY(W('hut', null, F('hut'))),                // twin gables
+  forja:    ANY(W('flat-1x2', 'd', F('hut'))),            // the forge and its pointed store
+  correo:   ANY(W('hut', null, F('flat-1x2', 'w'))),      // a pointed front, the office behind
+  molino:   { h: W('flat-2x2', 'dw', F('hut')), v: W('flat-1x3', 'd', F('hut')) },                         // the mill house; its tower
+  taller:   { h: { ...F('flat-3x2', 'dwp', 2), wing: F('hut') }, v: W('flat-1x2', 'd', F('flat-1x3', 'p')) },  // the long workshop; its loft
+  posada:   { h: { ...F('flat-4x2', 'dwwp', 2), wing: F('hut') }, v: F('flat-3x3', 'dwp', 1) },               // the inn, the biggest
+  torre:    { h: W('hut', null, F('flat-2x2', 'ww')), v: W('flat-1x3', 'd', F('flat-1x3', 'w')) },              // two towers where they fit
+};
+export const hallOf = (type, axis) => HALLS[type]?.[axis] ?? F('flat-3x2');
 const lead = (catalog, type, f = () => true) => catalog.find((s) => s.type === type && s.lead && f(s)) ?? catalog.find((s) => s.type === type && f(s));
-function hallOf(catalog, type) {
-  const s = lead(catalog, type), b = s && (s.buildings.find((q) => q.main) ?? s.buildings[0]);
-  const m = /^bld\.(?:flat-(\d)x(\d)|hut|hut-door|mill)\./.exec(b?.name ?? '');
-  if (!m) return 'flat-2x2';
-  return m[1] ? `flat-${Math.min(3, +m[1])}x${m[2]}` : 'hut';   // ponytail: a mill hall is a hut until the town has room for blades
-}
-const roofs = (kind, s) => (s.axis === 'h' ? kind.replace(/x3$/, 'x2') : kind);   // the east-west band is one house tall
-// the hall reads as the group's building (Task 69): bigger than any of its houses (a hut 32x56, a 2x2 48x56), so at least
-// 3 columns, or 3 roof rows where its street allows them (a tower on a vertical street). A smaller lead building grows to 3x2
-const hall = (kind, s) => { const k = roofs(kind, s), m = /^flat-(\d)x(\d)$/.exec(k); return m && (+m[1] >= 3 || +m[2] === 3) ? k : 'flat-3x2'; };
 
-// ---- a house in its own frame: left edge x 0, foot y 0, the door at the left end (toward its street or the plaza)
+// ---- a house in its own frame: left edge x 0, foot y 0, the door at the left end (toward its street or the plaza).
+// kind: a recipe ('hut' or 'flat-NxR') or a hall (HALLS: its main, wall, chimney and wing, the wing right of the main)
+const recipe = (kind, back) => `bld.${kind === 'hut' ? (back ? 'hut' : 'hut-door') : kind}.{roof}`;
 function house(kind, back, hall, measure) {
-  const n = kind === 'hut' ? 0 : +kind[5], name = `bld.${kind === 'hut' ? (back ? 'hut' : 'hut-door') : kind}.{roof}`;
-  const { w, h } = measure.size(name.replace('{roof}', measure.roof(PALETTE[0])));
-  const wall = n ? [...Array(n)].map((_, i) => (i === 0 && !back ? 'd' : i === n - 1 && n > 2 ? 'p' : 'w')).join('') : null;
-  const door = { side: back ? 'back' : 'front', x: 16, y: back ? -h : 0, rect: { x: 8, y: -11, w: 16, h: 11 }, apron: { x: 8, y: back ? -h - 16 : 0, w: 16, h: 16 } };
+  const spec = typeof kind === 'string' ? { main: kind } : kind, size = (name) => measure.size(name.replace('{roof}', measure.roof(PALETTE[0])));
+  const n = spec.main === 'hut' ? 0 : +spec.main[5], name = recipe(spec.main, back), main = size(name);
+  const wing = spec.wing && { name: recipe(spec.wing.main, true), ...(spec.wing.wall && { wall: spec.wing.wall }) }, ws = wing && size(wing.name);
+  const w = main.w + (ws?.w ?? 0), h = Math.max(main.h, ws?.h ?? 0);
+  const wall = spec.wall ?? (n ? [...Array(n)].map((_, i) => (i === 0 && !back ? 'd' : i === n - 1 && n > 2 ? 'p' : 'w')).join('') : null);
+  const door = { side: back ? 'back' : 'front', x: 16, y: back ? -main.h : 0, rect: { x: 8, y: -11, w: 16, h: 11 }, apron: { x: 8, y: back ? -main.h - 16 : 0, w: 16, h: 16 } };
   // the villager works in front of the far end (the door is the near one), its bench outside the house; it sleeps beside
   // its door: a front door's side, or for a hidden door, off the house's near corner (within 28 px: lint V2)
   // a back view has no door on our side: its villager works under it, 12 px down so the bench clears the footprint
-  const spot = back ? { x: w - 24, y: UNDER, side: 'right', kind: 'door' } : { x: n >= 2 ? w - 8 : w + 1, y: STAND, side: 'right', kind: 'door' };
+  const spot = back ? { x: w - 24, y: UNDER, side: 'right', kind: 'door' } : { x: n >= 2 || wing ? w - 8 : w + 1, y: STAND, side: 'right', kind: 'door' };
   const sleep = back ? { x: -8, y: -h + 6, facing: 'right' } : { x: door.x + 18, y: STAND, facing: 'left' };
-  const building = { name, ...(wall && { wall }), ...(wall && chimneyCol(wall, 0) !== null && { chimney: true }), ...(hall && { hall: true }) };
+  const chimney = wall && chimneyCol(wall, 0) !== null && (spec.chimney ?? true);
+  const building = { name, ...(wall && { wall }), ...(chimney && { chimney }), ...(hall && { hall: true }) };
   const boxes = [{ x: 0, y: -h - (hall ? LABEL : 0), w, h: h + (hall ? LABEL : 0) },
     boxAt(BOTH, spot.x, spot.y), boxAt(BUBBLE, spot.x, spot.y), boxAt(BENCH.right, spot.x, spot.y), boxAt(BOTH, sleep.x, sleep.y)];
-  return { building, w, h, x: w >> 1, y: 0, door, spot, sleep, boxes };
+  return { building, w, h, x: main.w >> 1, y: 0, door, spot, sleep, boxes, ...(wing && { wing: { ...wing, x: main.w + (ws.w >> 1), y: 0 } }) };
 }
 
 // move a plot by (dx, dy), mirrored around x = 0 first when sx < 0 (the wall reads backwards, sides swap)
@@ -114,7 +129,8 @@ function moved(p, sx, dx, dy) {
   return { ...p, x: X(p.x), y: p.y + dy,
     building: sx < 0 && p.building.wall ? { ...p.building, wall: [...p.building.wall].reverse().join('') } : p.building,
     door: { ...p.door, x: X(p.door.x), y: p.door.y + dy, rect: R(p.door.rect), apron: R(p.door.apron) },
-    path: { ...R(p.path), far: sx > 0 ? p.path.far : SWAP[p.path.far] }, spot: pt(p.spot), sleep: pt(p.sleep), reserve: R(p.reserve) };
+    path: { ...R(p.path), far: sx > 0 ? p.path.far : SWAP[p.path.far] }, spot: pt(p.spot), sleep: pt(p.sleep), reserve: R(p.reserve),
+    ...(p.wing && { wing: { ...p.wing, x: X(p.wing.x), y: p.wing.y + dy, ...(sx < 0 && p.wing.wall && { wall: [...p.wing.wall].reverse().join('') }) } }) };
 }
 
 // the plot of slot k in its street's frame (east: outward = +x; vertical: the right side, the street's center at x 0),
@@ -134,33 +150,65 @@ function shape(seed, s, k, kind, measure) {
   return moved({ ...p, path, reserve: bbox([...boxes, path]) }, 1, dx, dy);
 }
 
-// the plots of one lane (east-west: row above for even k, below for odd; vertical: right for even, left for odd) up to its
-// slot `upto`, slid out along the street -> { plots (lane frame), cur: the outward distance free from there on }
-function lane(seed, s, parity, upto, catalog, measure, type) {
-  const every = 3 + (H(seed, s.site, parity, 'break') % 2), out = [];
+// both rows of a street (east-west: above for even k, below for odd; vertical: right for even, left for odd), slot by slot
+// up to row slot `upto`, slid out along the street. Every 3-4 slots (per site) both rows stop and a cross street crosses
+// the street there (spec §3; Facu's gate: never more than 4 houses in a row without a street): it starts past the longer
+// row and both rows go on past it. Planned from the slots alone, never from which are built, so a house never moves.
+// -> { rows: [plots (lane frame)] x 2, at: [the outward distance where each slot starts, slot upto + 1 too] x 2,
+//      free: [the outward distance free past each slot] x 2, lanes: [{ j: the slot it comes before, x: its outward start }] }
+function rows(seed, s, upto, catalog, measure, type) {
+  const every = 3 + (H(seed, s.site, 'break') % 2), out = [[], []], at = [[], []], free = [[], []], lanes = [];
   // a cross street's sides start 0, 16 or 32 px further out (per site and side): neighboring streets' rows don't line up
-  let cur = s.axis === 'h' ? U0 : V0[s.sy < 0 ? 'N' : 'S'] + (s.cross ? 16 * (H(seed, s.site, parity, 'start') % 3) : 0);
-  for (let j = 0; j <= upto; j++) {
-    const k = 2 * j + parity;
-    if (j && j % every === 0) cur += STREET;   // a break: a cell of grass every 3-4 houses (spec §3)
-    const kind = k === 0 ? hall(hallOf(catalog, type), s) :H(seed, s.site, k, 'kind') % 2 ? 'flat-2x2' : 'hut';
-    let p = shape(seed, s, k, kind, measure);
-    if (s.axis === 'h') {
-      const before = (q) => cur + q.reserve.w <= s.cross;
-      if (cur < s.cross + STREET && !before(p)) {   // the cross street's gap: a wide house that would cover it is a hut
-        const hut = k ? shape(seed, s, k, 'hut', measure) : null;
-        if (hut && before(hut)) p = hut; else cur = s.cross + STREET;
-      }
-      p = moved(p, 1, cur - p.reserve.x, 0);
-      cur = p.reserve.x + p.reserve.w + GAP;
-    } else {
-      const north = s.sy < 0, near = north ? -(p.reserve.y + p.reserve.h) : p.reserve.y;
-      p = moved(p, 1, 0, north ? near - cur : cur - near);
-      cur = (north ? -p.reserve.y : p.reserve.y + p.reserve.h) + GAP;
+  const cur = [0, 1].map((parity) => (s.axis === 'h' ? U0 : V0[s.sy < 0 ? 'N' : 'S'] + (s.cross ? 16 * (H(seed, s.site, parity, 'start') % 3) : 0)));
+  for (let j = 0; j <= upto + 1; j++) {
+    if (j && j % every === 0) {
+      let x = Math.max(...cur);
+      if (s.axis === 'h' && x > s.cross - STREET - GAP && x <= s.cross + GAP) x = s.cross;   // at the diagonal's gap: that one
+      lanes.push({ j, x });
+      cur[0] = cur[1] = x + STREET + GAP;
     }
-    out.push({ ...p, k });
+    at[0].push(cur[0]); at[1].push(cur[1]);
+    if (j > upto) break;
+    for (const parity of [0, 1]) {
+      const k = 2 * j + parity;
+      let p = shape(seed, s, k, k === 0 ? hallOf(type, s.axis) : H(seed, s.site, k, 'kind') % 2 ? 'flat-2x2' : 'hut', measure);
+      if (s.axis === 'h') {
+        const before = (q) => cur[parity] + q.reserve.w <= s.cross;
+        if (cur[parity] < s.cross + STREET && !before(p)) {   // the diagonal's gap: a wide house that would cover it is a hut
+          const hut = k ? shape(seed, s, k, 'hut', measure) : null;
+          if (hut && before(hut)) p = hut; else cur[parity] = s.cross + STREET;
+        }
+        p = moved(p, 1, cur[parity] - p.reserve.x, 0);
+        cur[parity] = p.reserve.x + p.reserve.w + GAP;
+      } else {
+        const north = s.sy < 0, near = north ? -(p.reserve.y + p.reserve.h) : p.reserve.y;
+        p = moved(p, 1, 0, north ? near - cur[parity] : cur[parity] - near);
+        cur[parity] = (north ? -p.reserve.y : p.reserve.y + p.reserve.h) + GAP;
+      }
+      out[parity].push({ ...p, k });
+      free[parity].push(cur[parity]);
+    }
   }
-  return { plots: out, cur };
+  return { rows: out, at, free, lanes };
+}
+
+// a cross street's two arms, in town coordinates: across the east-west band from the tallest roof's top (above) to the
+// back views' foot (below), or across a vertical street over a 2x2 house's width each side
+const ARM = { up: HALF + FRONT.at(-1) + HOUSE, down: HALF + FRONT[0] + HOUSE, side: SIDE + 48 };
+function arms(s, n, x) {
+  const id = `lane.${s.site}.${n}`, end = { kind: 'lane' };
+  if (s.axis === 'h') {
+    const X = s.sx > 0 ? x : -x - STREET;
+    return [{ id: `${id}.a`, x: X, y: -ARM.up, w: STREET, h: ARM.up - HALF, far: 'top', end }, { id: `${id}.b`, x: X, y: HALF, w: STREET, h: ARM.down - HALF, far: 'bottom', end }];
+  }
+  const y = s.sy < 0 ? -x - STREET : x;
+  return [{ id: `${id}.l`, x: s.x - HALF - ARM.side, y, w: ARM.side, h: STREET, far: 'left', end }, { id: `${id}.r`, x: s.x + HALF, y, w: ARM.side, h: STREET, far: 'right', end }];
+}
+// lanes(seed, site, plots, catalog, measure, type) -> the cross streets the built plots need: each one with a house past it
+export function lanes(seed, site, plots, catalog, measure, type) {
+  if (!plots.length) return [];
+  const s = sites(seed)[site], last = Math.max(...plots.map((k) => k >> 1));
+  return rows(seed, s, last, catalog, measure, type).lanes.filter((l) => l.j <= last).flatMap((l, n) => arms(s, n, l.x));
 }
 
 // a plot in town coordinates: its lane's frame mirrored to its side, moved to its street
@@ -171,11 +219,11 @@ function final(s, p) {
 }
 
 // plot(seed, site, k, catalog, measure, type) -> { id, site, k, building: { name, wall?, chimney?, hall? }, x, y (center, foot),
-// door: { side, x, y, rect, apron }, path (its stub or spur, ending at the door), spot, sleep, reserve }.
-// k = 0 is the group's hall (its type's building), the rest are huts or 2x2 houses by hash
+// wing?: { name, wall?, x, y } (a hall's second volume), door: { side, x, y, rect, apron }, path (its stub or spur, ending at
+// the door), spot, sleep, reserve }. k = 0 is the group's hall (HALLS), the rest are huts or 2x2 houses by hash
 export function plot(seed, site, k, catalog, measure, type) {
   const s = sites(seed)[site];
-  return final(s, lane(seed, s, k % 2, k >> 1, catalog, measure, type).plots.at(-1));
+  return final(s, rows(seed, s, k >> 1, catalog, measure, type).rows[k % 2][k >> 1]);
 }
 
 // ahead(town, catalog, measure, n = 2) -> the reserves of each neighborhood's next n free plots: the fill leaves them
@@ -193,8 +241,10 @@ export function ahead(town, catalog, measure, n = 2) {
 // or a spur (vertical); a yard needs none. It moves out as the neighborhood grows.
 export function closing(seed, site, plots, catalog, measure, type) {
   if (!plots.length) return null;
-  const s = sites(seed)[site], last = Math.max(...plots), at = (parity) => lane(seed, s, parity, (last - parity) >> 1, catalog, measure, type).cur;
-  const id = `close.${site}`, [a, b] = [at(0), at(1)];
+  const s = sites(seed)[site], last = Math.max(...plots), j = [last >> 1, (last - 1) >> 1], R = rows(seed, s, j[0], catalog, measure, type);
+  // the next slot of each row: past a cross street that comes first only if that one is built (a house past it)
+  const next = (p) => (R.lanes.some((l) => l.j === j[p] + 1 && l.j <= j[0]) || j[p] < 0 ? R.at[p][j[p] + 1] : R.free[p][j[p]]);
+  const id = `close.${site}`, [a, b] = [next(0), next(1)];
   let rect, link = null, gate;
   if (s.axis === 'h') {
     const up = a <= b;
@@ -230,19 +280,19 @@ export function closing(seed, site, plots, catalog, measure, type) {
 }
 
 // town(seed, groups: [{ id?, site, type, color?, plots: [k] }], catalog, measure) ->
-//   { seed, sites, plaza, band, borders: { E, W }, groups: [{ ...site, id, type, color, plots, closing }] }
+//   { seed, sites, plaza, band, borders: { E, W }, groups: [{ ...site, id, type, color, plots, closing, lanes }] }
 //   (id: the group's, else 's<site>'; color: its roof). The geometry rides along for regions.js (it can't import this file)
 export function town(seed, groups, catalog, measure) {
   const S = sites(seed);
   return { seed, sites: S, plaza: PLAZA, band: BAND, borders: { E: border(seed, 'E'), W: border(seed, 'W') }, groups: groups.filter((g) => S[g.site]).map((g) => {
     const ks = [...new Set(g.plots)].sort((a, b) => a - b);
     return { ...S[g.site], id: g.id ?? `s${g.site}`, type: g.type, color: g.color ?? PALETTE[g.site], plots: ks.map((k) => plot(seed, g.site, k, catalog, measure, g.type)),
-      closing: closing(seed, g.site, ks, catalog, measure, g.type) };
+      closing: closing(seed, g.site, ks, catalog, measure, g.type), lanes: lanes(seed, g.site, ks, catalog, measure, g.type) };
   }) };
 }
 
 // build(town, measure, seed) -> what stands on the plaza and the plots, as check() and lint() read it: { objects, pens, lots }.
-// The plaza's well; a building (its roof and door in the group's color, the hall as `main`), its chimney over chimneyCol's column (spec §8
+// The plaza's well; a building (its roof and door in the group's color, the hall as `main`, a hall's wing beside it), its chimney over chimneyCol's column (spec §8
 // rule 9), each pen with its fences and its animals (as many as its room holds), each yard's props; lots carry the sleepers
 export function build(town, measure, seed) {
   const objects = [place('prop.well', 0, 8, measure, { id: 'plaza.well' })], pens = [], lots = [];   // in the ring's middle cell
@@ -252,9 +302,11 @@ export function build(town, measure, seed) {
       const name = p.building.name.replace('{roof}', roof), { wall, hall } = p.building;
       const b = place(name, p.x, p.y, measure, { id: p.id, group: g.id, ...(wall && { wall }), ...(hall && { main: true }), door: { ...p.door, color: g.color } });
       objects.push(b);
+      // a hall's wing: drawn as a building of the group, a part of the hall (no door of its own; it rises with it)
+      if (p.wing) objects.push(place(p.wing.name.replace('{roof}', roof), p.wing.x, p.wing.y, measure, { kind: 'part', wing: true, grp: p.id, z: p.y, group: g.id, ...(p.wing.wall && { wall: p.wing.wall }) }));
       if (p.building.chimney) {
-        const { w } = measure.size(name), n = wall.length, x = colX(p.x, w, n, chimneyCol(wall, wallCol(p.x, w, n, p.door.x)));
-        objects.push(place('part.chimney1', x, p.y, measure, { lift: 14, grp: p.id, z: p.y + 0.5, group: g.id }));
+        const { w } = measure.size(name), n = wall.length, x = colX(p.x, w, n, chimneyCol(wall, wallCol(p.x, w, n, p.door.x))), c = p.building.chimney;
+        objects.push(place(c === true ? 'part.chimney1' : c, x, p.y, measure, { lift: 14, grp: p.id, z: p.y + 0.5, group: g.id }));
       }
     }
     const c = g.closing;
