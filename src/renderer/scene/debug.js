@@ -51,7 +51,7 @@ export function create({ art, measure }) {
     info.density = Math.round(100 * coverage(G, measure));
     tally.bakes++; tally.check += c.length; tally.lint += l.length;
     for (const f of faults) {
-      const line = `village ${f.kind} ${f.id}: ${f.msg}`;
+      const line = `village ${f.kind} ${f.id}: ${f.msg} [${plate.W}x${plate.H} S${plate.S} ${plate.fit} seed ${plate.seed}, ${L.lots.length} groups ${L.lots.reduce((n, l) => n + l.buildings.length, 0)} houses]`;
       console.warn(line);
       if (tally.lines.length < 50) tally.lines.push(line);
     }
