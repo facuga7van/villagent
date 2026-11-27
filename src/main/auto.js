@@ -116,7 +116,7 @@
 // the island shows: none; hidden from the tray: one, and the tray menu says Mostrar).
 //
 // Grow phase (ALDEA_AUTO_PHASE=grow, Task 68; main boots on growSeed(): Facu's 4 groups and no terminal, on the real
-// screen's geometry): Facu's 9 shells opened one by one (Personal, Westock, dardo, whatsnap, Personal, dardo, Personal x3).
+// screen's geometry): Facu's 9 shells opened one by one (Personal, Colmena, horno, campanas, Personal, horno, Personal x3).
 //   growth-houses-stay (each open: a change animates, after the box grew when the town needed it; from the build's start
 //   every earlier house stays on its screen pixel (1 DIP of rounding) and the island is never cut at the box's edge (a
 //   town that still wouldn't fit slides once before the build: its own slide, reported), and after it
@@ -654,12 +654,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     r = await viaMenu(gSel, { action: 'renameGroup' });
     const overGroup = await covers(gSel);
-    await type('Westock');
+    await type('Colmena');
     await shot('rename-group', 'chunk2');
     press('Enter'); await sleep(400);
     const gText = await js(`document.querySelector(${q(gSel)}).textContent`);
     const gSaved = (await fromMain()).groups.find((g) => g.id === ng.id)?.name;
-    check(r === 'renameGroup' && overGroup && gText === 'Westock' && gSaved === 'Westock' && (await focusOk()), 'menu-rename-group', { menu: r, overGroup, gText, gSaved, focus: await focusOk() });
+    check(r === 'renameGroup' && overGroup && gText === 'Colmena' && gSaved === 'Colmena' && (await focusOk()), 'menu-rename-group', { menu: r, overGroup, gText, gSaved, focus: await focusOk() });
 
     r = await viaMenu(gSel, { action: 'color', value: '#009E73' });
     const gColor = await js(`document.querySelector(${q(gSel)}).style.color`);
@@ -1224,7 +1224,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const move = async (p) => { ev({ type: 'mouseMove', x: p.x, y: p.y }); await sleep(150); };
     if (clear) await move(clear); // a known start
     let t0 = Date.now();
-    const vp = await js('__t.villager(5)'); // Westock's only villager: nobody stands in front of it
+    const vp = await js('__t.villager(5)'); // Colmena's only villager: nobody stands in front of it
     await move(vp);
     if (clear) await move(clear);
     if (isl) await move(isl);
@@ -2203,7 +2203,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const order = ['g1', 'g2', 'g3', 'g4', 'g1', 'g3', 'g1', 'g1', 'g1'], stages = new Set([1, 2, 4, 6, 9]), ids = [];
     const report = [];
     for (let n = 1; n <= order.length; n++) {
-      const rec = n === 2 ? 'westock' : n === 5 ? 'personal-2' : null;
+      const rec = n === 2 ? 'colmena' : n === 5 ? 'personal-2' : null;
       const c = rec ? await change(async () => (await js(`__t.create({ group: ${q(order[n - 1])}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id, true) : await open(order[n - 1]);
       ids.push(c.r);
       const before = town(c.i0), after = town(c.i1), born = Object.keys(after).filter((id) => !(id in before));
@@ -2588,8 +2588,8 @@ export const growSeed = () => ({ ...sceneSeed(), terminals: [] });
 
 // the scene phase's village (main writes it as aldea.json before boot): Facu's 4 groups and 9 shells
 export function sceneSeed() {
-  const g = [['g1', 'Personal', '#E69F00', 'granja'], ['g2', 'Westock', '#56B4E9', 'deposito'], ['g3', 'dardo', '#009E73', 'forja'], ['g4', 'whatsnap', '#F0E442', 'correo']];
-  const t = [['g1', 'primatech'], ['g1', 'aldea'], ['g1', 'facturador'], ['g1', 'notas'], ['g1', 'dotfiles'], ['g2', 'westock'], ['g3', 'dardo'], ['g3', 'dardo-api'], ['g4', 'whatsnap']];
+  const g = [['g1', 'Personal', '#E69F00', 'granja'], ['g2', 'Colmena', '#56B4E9', 'deposito'], ['g3', 'horno', '#009E73', 'forja'], ['g4', 'campanas', '#F0E442', 'correo']];
+  const t = [['g1', 'primatech'], ['g1', 'aldea'], ['g1', 'facturador'], ['g1', 'notas'], ['g1', 'dotfiles'], ['g2', 'colmena'], ['g3', 'horno'], ['g3', 'horno-api'], ['g4', 'campanas']];
   const order = {};
   return {
     version: 1,

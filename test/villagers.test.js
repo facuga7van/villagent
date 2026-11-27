@@ -16,7 +16,7 @@ import { FACU, BOX, windowLayout } from './village/village.js';
 const measure = { ...m, catalog: JSON.parse(fs.readFileSync(new URL('../assets/stamps.json', import.meta.url), 'utf8')) };
 const env = { frozen: false, hairs: 6, skins: 3, tool: () => ({ dx: 10 }) };
 const { groups } = FACU;
-// Facu's 9 terminals (sceneSeed: Personal 5, Westock 1, dardo 2, whatsnap 1)
+// Facu's 9 terminals (sceneSeed: Personal 5, Colmena 1, horno 2, campanas 1)
 const list = [['t1', 'g1'], ['t2', 'g1'], ['t3', 'g1'], ['t4', 'g1'], ['t5', 'g1'], ['t6', 'g2'], ['t7', 'g3'], ['t8', 'g3'], ['t9', 'g4']].map(([id, group]) => ({ id, group }));
 const counts = { g1: 5, g2: 1, g3: 2, g4: 1 };
 const st = (o, rest = 'idle') => Object.fromEntries(list.map((x) => [x.id, { state: o[x.id] ?? rest }]));

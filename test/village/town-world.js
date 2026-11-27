@@ -9,7 +9,7 @@ import { BUILDINGS, PALETTE } from '../../src/shared/palette.js';
 import { compose, walkRegions } from '../../src/shared/village/generate.js';
 
 export const catalog = load(JSON.parse(fs.readFileSync(new URL('../../assets/stamps.json', import.meta.url), 'utf8')));
-export const NAMES = ['Personal', 'Westock', 'dardo', 'whatsnap', 'blog', 'tesis', 'infra', 'juegos'];
+export const NAMES = ['Personal', 'Colmena', 'horno', 'campanas', 'blog', 'tesis', 'infra', 'juegos'];
 export const all = (n) => [...Array(n).keys()];
 
 // groups: counts per site (0 = no group there) or [site, [plots]] pairs. The town before the fill (generate.js compose),

@@ -12,7 +12,7 @@ import { measure } from './measure.js';
 export const catalog = load(JSON.parse(fs.readFileSync(new URL('../../assets/stamps.json', import.meta.url), 'utf8')));
 
 export const FACU = {
-  groups: [['g1', 'Personal', '#E69F00', 'granja'], ['g2', 'Westock', '#56B4E9', 'deposito'], ['g3', 'dardo', '#009E73', 'forja'], ['g4', 'whatsnap', '#F0E442', 'correo']]
+  groups: [['g1', 'Personal', '#E69F00', 'granja'], ['g2', 'Colmena', '#56B4E9', 'deposito'], ['g3', 'horno', '#009E73', 'forja'], ['g4', 'campanas', '#F0E442', 'correo']]
     .map(([id, name, color, building], order) => ({ id, name, color, building, order })),
   counts: { g1: 5, g2: 1, g3: 2, g4: 1 },
 };
@@ -30,7 +30,7 @@ export const windowLayout = (groups, counts, box = BOX, seed = 7, opts = {}) =>
   layout(groups.map((g, i) => ({ site: i, ...g })), terminalsOf(groups, counts), box, seed, sceneMeasure, opts);
 
 // the town's own input: [[site, [plots]]] -> generate's groups and terminals; faults = every invariant, lint and reach message
-export const NAMES = ['Personal', 'Westock', 'dardo', 'whatsnap', 'blog', 'tesis', 'infra', 'juegos'];
+export const NAMES = ['Personal', 'Colmena', 'horno', 'campanas', 'blog', 'tesis', 'infra', 'juegos'];
 const group = (site) => ({ id: `g${site}`, name: NAMES[site], site, building: BUILDINGS[site], color: PALETTE[site] });
 export const input = (spec) => ({ groups: spec.map(([s]) => group(s)), terminals: spec.flatMap(([s, plots]) => plots.map((plot) => ({ id: `t${s}.${plot}`, group: `g${s}`, plot }))) });
 export const faults = (G) => [...check(G, measure).map((v) => v.msg), ...lint(G, measure, catalog).map((v) => `${v.id} ${v.msg}`), ...reach(G).map((v) => v.msg)];

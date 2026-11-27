@@ -4,7 +4,7 @@ import { ordered, numberOf, label, nextNeedsYou, cycle } from '../src/shared/ord
 
 const groups = [{ id: 'g2', order: 1 }, { id: 'g1', order: 0 }];
 const terms = [
-  { id: 'a', group: 'g2', order: 0, cwd: 'D:\\code\\westock' },
+  { id: 'a', group: 'g2', order: 0, cwd: 'D:\\code\\colmena' },
   { id: 'b', group: 'g1', order: 1, cwd: 'D:\\code\\primatech\\' },
   { id: 'c', group: 'g1', order: 0, cwd: 'D:/code/primatech' },
   { id: 'd', group: 'gone', order: 0, cwd: 'D:\\x', label: 'manual' },
@@ -22,7 +22,7 @@ test('label: manual, basename, dedupe suffix', () => {
   const list = ordered(groups, terms);
   assert.equal(label(list[0], list), 'primatech');
   assert.equal(label(list[1], list), 'primatech 2');
-  assert.equal(label(list[2], list), 'westock');
+  assert.equal(label(list[2], list), 'colmena');
   assert.equal(label(list[3], list), 'manual');
 });
 test('nextNeedsYou: oldest attn first, then oldest listo', () => {
