@@ -1,13 +1,12 @@
 // Validated shallow patch of aldea.json data (renderer input = trust boundary). Mutates data; invalid keys are dropped silently.
 import { PALETTE } from '../shared/palette.js';
 import { freePlot } from './store.js';
+import { TIPS } from '../shared/tips.js';
 
 const bool = (v) => typeof v === 'boolean';
 const order = (v) => Number.isInteger(v) && v >= 0;
 const str = (v) => typeof v === 'string' && v.length <= 60;
 const oneOf = (...vs) => (v) => vs.includes(v);
-// the first-time tips (Task 34): "Volver a mostrar los tips" empties the list
-export const TIPS = ['first-terminal', 'first-attn', 'first-hide', 'first-drag'];
 
 // only keys with a validator are editable
 const RULES = {

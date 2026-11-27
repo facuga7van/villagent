@@ -1,0 +1,138 @@
+// The welcome card (overlay spec §14.1, Task 34): in the terminal area while there is no terminal at all, in place of the
+// old hint line. Three steps: where the island goes (2+ displays: a pixel mini map, a click = "Mover a"), Claude Code
+// (found / old / npm only / missing, with what to do, the official guide and "Reintentar"), and the first terminal
+// ("Elegir carpeta"; without Claude, "Abrir una shell"). Gone once a terminal exists. Never imports app.js.
+import { svg } from './glyphs.js';
+import { t as tr } from '../shared/i18n.js';
+
+let M, api, A, el;
+let claude = null, screens = [], shown = false, asking = 0;
+const MAP_W = 120, MAP_H = 44; // the mini map's box, in sprite px
+
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const px = (n) => `calc(${n} * var(--px))`;
+
+// model() -> app's model; api -> window.api; actions -> app's actions (newPick, create)
+export function init(o) {
+  ({ model: M, api, actions: A } = o);
+  el = document.getElementById('welcome');
+}
+
+export const isShown = () => shown;
+export const reread = () => read();
+export const state = () => ({ shown, claude: claude && { ...claude }, screens: screens.length, focusIn: !!el && el.contains(document.activeElement) });
+
+// app's changed(): shows while there are no terminals; the first show (and every "Reintentar") reads main again
+export function sync() {
+  const want = !M().terminals.length;
+  if (want === shown) return;
+  shown = want;
+  el.hidden = !want;
+  if (want) { draw(); read(); }
+}
+
+// main's answers, fresh: Claude Code (the registry's PATH, so an install shows without a restart) and the displays
+async function read() {
+  const n = ++asking;
+  claude = null;
+  draw();
+  const [c, d] = await Promise.all([api.invoke('claude'), api.invoke('displays')]);
+  if (n !== asking) return; // a newer read is on its way
+  claude = c; screens = Array.isArray(d) ? d : [];
+  draw();
+}
+
+// the language changed (Opciones): the words again
+export function relabel() { if (shown) draw(); }
+
+// the keyboard on the card's first button (app's focusBack while it shows and Opciones doesn't)
+export function focus() { if (shown && !el.contains(document.activeElement)) el.querySelector('button:not(:disabled)')?.focus({ preventScroll: true }); }
+
+function button(text, fn, cls = '') {
+  const b = h('button', `wc-btn${cls}`, text);
+  b.addEventListener('click', fn);
+  return b;
+}
+
+function step(n, title, ...body) {
+  const s = h('section', 'wc-step');
+  const head = h('div', 'wc-h');
+  head.append(h('span', 'wc-n', String(n)), h('span', null, title));
+  s.append(head, ...body);
+  return s;
+}
+
+function draw() {
+  const keep = el.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+  const card = h('div', 'wc-card');
+  card.append(h('div', 'wc-title', 'Villagent'), h('div', 'wc-sub', tr('wc.sub')));
+  let n = 1;
+  if (screens.length > 1) card.append(step(n++, tr('wc.where'), map(), h('div', 'wc-note', tr('wc.where.note'))));
+  card.append(step(n++, 'Claude Code', ...claudeRows()));
+  card.append(step(n, tr('wc.start'), ...startRows()));
+  card.append(h('div', 'wc-foot', tr('hint.first')));
+  el.replaceChildren(card);
+  el.setAttribute('aria-label', 'Villagent');
+  if (keep) el.querySelector(`[data-k="${keep}"]`)?.focus({ preventScroll: true });
+}
+
+// the monitors in their real arrangement, scaled into MAP_W x MAP_H sprite px, each rect whole sprite px with a 1 px gap
+function map() {
+  const box = h('div', 'wc-map');
+  const b = screens.map((s) => s.bounds);
+  const x0 = Math.min(...b.map((r) => r.x)), y0 = Math.min(...b.map((r) => r.y));
+  const W = Math.max(...b.map((r) => r.x + r.width)) - x0, H = Math.max(...b.map((r) => r.y + r.height)) - y0;
+  const k = Math.min(MAP_W / W, MAP_H / H);
+  box.style.width = px(Math.round(W * k)); box.style.height = px(Math.round(H * k));
+  for (const s of screens) {
+    const r = s.bounds, x = Math.round((r.x - x0) * k), y = Math.round((r.y - y0) * k);
+    const d = h('button', `wc-screen${s.current ? ' on' : ''}`, String(s.n));
+    d.dataset.k = `screen-${s.id}`;
+    Object.assign(d.style, { left: px(x), top: px(y), width: px(Math.round((r.x - x0 + r.width) * k) - x - 1), height: px(Math.round((r.y - y0 + r.height) * k) - y - 1) });
+    const name = tr(s.primary ? 'menu.displayPrimary' : 'menu.display', s.n, s.size);
+    d.title = name;
+    d.setAttribute('aria-label', name);
+    d.setAttribute('aria-pressed', String(!!s.current));
+    d.addEventListener('click', async () => { const r2 = await api.invoke('moveTo', s.id); if (Array.isArray(r2)) { screens = r2; draw(); } });
+    box.append(d);
+  }
+  const cur = screens.find((s) => s.current);
+  const wrap = h('div', 'wc-mapwrap');
+  wrap.append(box, h('div', 'wc-note', cur ? tr('wc.where.now', tr(cur.primary ? 'menu.displayPrimary' : 'menu.display', cur.n, cur.size)) : ''));
+  return wrap;
+}
+
+function status(glyph, cls, text) {
+  const s = h('div', `wc-status ${cls}`);
+  s.append(svg(glyph), h('span', null, text));
+  return s;
+}
+
+function claudeRows() {
+  if (!claude) return [status('idle', 's-idle', tr('wc.claude.looking'))];
+  const retry = button(tr('wc.retry'), () => read());
+  retry.dataset.k = 'retry';
+  const guide = button(tr('wc.guide'), () => api.invoke('guide'));
+  guide.dataset.k = 'guide';
+  const btns = (...b) => { const r = h('div', 'wc-btns'); r.append(...b); return r; };
+  const v = claude.version;
+  if (claude.status === 'ok' && claude.old) {
+    return [status('attn', 's-attn', tr('wc.claude.old', v, claude.min)), h('div', 'wc-note', tr('wc.claude.old.note')), btns(retry)];
+  }
+  if (claude.status === 'ok') return [status('listo', 's-listo', v ? tr('wc.claude.okV', v) : tr('wc.claude.ok'))];
+  if (claude.status === 'cmd') return [status('attn', 's-attn', tr('wc.claude.cmd')), h('div', 'wc-note', tr('wc.claude.cmd.note')), btns(guide, retry)];
+  return [status('error', 's-error', tr('wc.claude.missing')), h('div', 'wc-note', tr('wc.claude.missing.note')), btns(guide, retry)];
+}
+
+function startRows() {
+  const group = [...M().groups].sort((a, b) => a.order - b.order)[0];
+  if (claude && claude.status !== 'ok') {
+    const b = button(tr('wc.shell'), () => A.create({ group: group?.id, cwd: claude.home, kind: 'shell' }), ' main');
+    b.dataset.k = 'shell';
+    return [h('div', 'wc-note', tr('wc.shell.note')), b];
+  }
+  const b = button(tr('wc.pick'), () => A.newPick(), ' main');
+  b.dataset.k = 'pick';
+  b.disabled = !claude; // still looking: which one is right isn't known yet
+  return [h('div', 'wc-note', tr('wc.pick.note', group?.name ?? '')), b];
+}

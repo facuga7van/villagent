@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load, save, pushRecent, newId, setPlace, freeSite, freePlot } from './store.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
-import { createPtyManager } from './pty.js';
+import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE } from './pty.js';
 import { applyPatch } from './patch.js';
 import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
 import { reconcile, defaultPlace, stepPreset, key as keyOf, SIZES } from './placement.js';
@@ -50,6 +50,11 @@ const GEO = AUTO && process.env.ALDEA_AUTO_PHASE === 'geo';
 const SHOTS = AUTO && process.env.ALDEA_AUTO_PHASE === 'shots';
 // AUTO grow phase (Task 68): Facu's 4 groups with no terminal, the driver opens them one by one
 const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
+// AUTO first-run phase (Task 34): a fresh first run, the welcome card and the tips
+const FIRST = AUTO && process.env.ALDEA_AUTO_PHASE === 'first';
+// Claude Code's official install guide (Task 34, checked 2026-11-27: docs.claude.com's old setup page 301s here). The only
+// URL the welcome card opens: the renderer never passes one
+const INSTALL_URL = 'https://code.claude.com/docs/en/setup';
 // the villager's height in art px (overlay spec §5): the preset floor is computed with it
 const FIGURE_H = JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'assets', 'manifest.json'), 'utf8')).human.figureH;
 
@@ -473,7 +478,7 @@ async function menu({ target, id, x, y } = {}) {
   if (c?.action === 'moveTo') placeOn(c.value, false);
   if (c?.action === 'resetPlace') placeOn(primary, true);
   if (c?.action === 'size') placeIpc({ preset: c.value }); // full = window mode (applyGeometry's setMode)
-  if (c?.action === 'hide') setHidden('tray', true); // back with the hotkey, the tray or a second launch
+  // 'hide' is the renderer's (Task 34: the first time, its tip plate shows before the island goes): it sends 'hideIsland'
   if (c?.action === 'quit') quit();
   return c && { ...c, id };
 }
@@ -516,6 +521,26 @@ function deleteGroup(id) {
   data.groups = data.groups.filter((g) => g.id !== id);
   saveNow();
   return { ok: true };
+}
+
+// ---- the welcome card (Task 34, overlay spec §14.1) ----
+// Claude Code, read fresh on every call (the registry's PATH: installing it never needs a restart of Villagent).
+// ALDEA_FAKE_CLAUDE=missing|cmd (AUTO only) stands in for a PC without it; the driver flips it (fakeClaude) to see
+// "Reintentar" read again. Only this check is faked: spawn still looks for itself
+let fakeClaude = AUTO ? process.env.ALDEA_FAKE_CLAUDE || null : null;
+async function claudeInfo() {
+  const c = fakeClaude === 'missing' ? { status: 'missing', path: null }
+    : fakeClaude === 'cmd' ? { status: 'cmd', path: 'C:\\fake\\npm\\claude.cmd' } : detectClaude(freshPath());
+  const version = c.status === 'ok' ? await claudeVersion(c.path) : null; // claude.cmd can't be run without a shell: no version
+  const r = { ...c, version, old: isOld(version), min: MIN_CLAUDE, home: os.homedir() }; // home: where "Abrir una shell" opens
+  log(`claude ${r.status} ${version ?? '-'}${r.old ? ' old' : ''}`);
+  return r;
+}
+// the mini map (2+ displays): each one's DIP bounds, physical size, the primary, and the island's own
+function displaysInfo() {
+  const { list, primary } = displays(), cur = computeGeometry().r.display.id;
+  return list.map((d, i) => ({ id: d.id, n: i + 1, bounds: d.bounds, size: `${Math.round(d.bounds.width * d.scaleFactor)}x${Math.round(d.bounds.height * d.scaleFactor)}`,
+    primary: d.id === primary, current: d.id === cur }));
 }
 
 // ---- Opciones (Task 33a/b): what the renderer can't know by itself, and the few things only main may do ----
@@ -571,6 +596,11 @@ const handlers = {
   menu, createGroup, deleteGroup, confirm,
   setPlace: placeIpc,
   settings: settingsOp,
+  claude: claudeInfo,
+  displays: displaysInfo,
+  moveTo: (id) => { placeOn(id, false); return displaysInfo(); }, // the mini map's click = "Mover a" (Task 25)
+  // AUTO never opens a browser (it takes the focus)
+  guide: () => { log(`open guide${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openExternal(INSTALL_URL); return true; },
 };
 for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, (_e, ...a) => fn(...a));
 
@@ -582,6 +612,7 @@ ipcMain.on('nudge', (_e, id) => ptys.nudge(id));
 ipcMain.on('clipWrite', (_e, s) => { if (typeof s === 'string') clip.writeText(s); });
 // click-through: the renderer says when the pointer is over something of ours (overlay spec §3)
 ipcMain.on('hit', (_e, on) => ov?.hit(!!on));
+ipcMain.on('hideIsland', () => setHidden('tray', true)); // the island menu's Ocultar: back with the hotkey, the tray or a second launch
 ipcMain.on('dragStart', (_e, offset) => dragStart(offset));
 ipcMain.on('dragEnd', () => dragEnd());
 // Ctrl+wheel over the island (the renderer sends one step per 200 ms): the next or previous preset (spec §5)
@@ -697,7 +728,7 @@ async function createWindow() {
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
   if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
-    tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken });
+    tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; } });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 
@@ -781,7 +812,7 @@ app.whenReady().then(async () => {
   if (GROW) save(FILE, growSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
   if (SETTINGS2) fs.copyFileSync(path.join(LOGDIR, 'seed-settings.json'), FILE); // missing = the settings phase didn't run with this ALDEA_LOGDIR
-  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (GEO || SHOTS ? GEO_DISPLAYS : ''));
+  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (GEO || SHOTS || FIRST ? GEO_DISPLAYS : ''));
   if (fake) log(`fake-displays ${JSON.stringify(fake)}`);
   // the first run's group is named in the system language ('auto' = the default); then the saved setting wins
   // an invalid pin falls back like 'auto'

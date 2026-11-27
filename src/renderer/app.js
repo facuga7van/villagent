@@ -22,6 +22,8 @@ import * as scene from './scene/scene.js';
 import * as hit from './hit.js';
 import * as resize from './resize.js';
 import * as settings from './settings.js';
+import * as welcome from './welcome.js';
+import * as tips from './tips.js';
 import { setLang, t as tr } from '../shared/i18n.js';
 import { pick as panelPick } from '../shared/panel-rule.js';
 
@@ -40,9 +42,10 @@ const openMs = []; // the same for openPanel() (closed -> open, until the next f
 
 const model = () => ({ ...snap, list, states, active: T.active() });
 function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
-function changed(id = null) { if (!snap) return; renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); settings.refresh(); pushPanel(); }
-// where the keyboard goes back after anything: Opciones while it shows, else the active terminal
-const focusBack = () => (settings.isOpen() ? settings.focus() : T.focusActive());
+function changed(id = null) { if (!snap) return; welcome.sync(); renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); settings.refresh(); pushPanel(); }
+// where the keyboard goes back after anything: Opciones while it shows, the welcome card while there's no terminal (Task
+// 34), else the active terminal
+const focusBack = () => (settings.isOpen() ? settings.focus() : !snap?.terminals.length ? welcome.focus() : T.focusActive());
 
 const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
@@ -54,7 +57,8 @@ function showMsg(text, isError) {
   msgEl.parentElement.classList.toggle('error', !!isError);
 }
 
-// one line in the terminal area: a failed action, the active terminal's spawn error (and what to do), or the first-run hint
+// one line in the terminal area: a failed action, the active terminal's spawn error (and what to do), or how to pick one.
+// With no terminal at all the welcome card is there instead (Task 34)
 function renderMsg() {
   const id = T.active(), s = states[id];
   if (flash) return showMsg(tr(flash), true); // main's errors come translated; a code (or a raw message) goes through t
@@ -63,7 +67,7 @@ function renderMsg() {
     const n = numberOf(list, id), how = n ? tr('err.byKey', n) : tr('err.byClick');
     return showMsg(`${tr(s.error)} · ${s.error === RESUME_FAILED ? tr('err.fresh', how) : tr('err.retry', how)} · ${tr('err.close')}`, true);
   }
-  showMsg(id ? '' : snap.terminals.length ? tr('hint.pick') : tr('hint.first'), false);
+  showMsg(id || !snap.terminals.length ? '' : tr('hint.pick'), false);
 }
 
 // ---- the panel (overlay spec §7): open = shown + the WebGL context + the keyboard (main takes the window's focus and
@@ -148,6 +152,7 @@ async function create(o) {
   T.ensureView(r.terminal.id, r.terminal.kind);
   T.show(r.terminal.id);
   openPanel();
+  tips.want('first-terminal');
   return r;
 }
 
@@ -161,7 +166,7 @@ async function set(section, o) {
 // an Opciones row: the patch, then what it changes here at once (spec §14.2: no Save, the language without a restart)
 async function setUi(o) {
   const r = await set('ui', o);
-  if (Object.hasOwn(o, 'language') && r?.lang) { setLang(r.lang); layout.relabel(); }
+  if (Object.hasOwn(o, 'language') && r?.lang) { setLang(r.lang); layout.relabel(); welcome.relabel(); }
   if (Object.hasOwn(o, 'fontSize')) fontTo(o.fontSize); // live on every view, then one fit (= one PTY resize)
   changed();
   return r;
@@ -234,6 +239,8 @@ const choose = {
   },
   close: (id) => raw.close(id),
   mute: () => raw.toggleMute(),
+  // the island menu's Ocultar: the first time its tip shows before the island goes (Task 34); main hides it
+  hide: async () => { await tips.beforeHide(); api.send('hideIsland'); },
 };
 
 const raw = {
@@ -346,6 +353,10 @@ window.__t = {
   geometry: () => snap?.geometry ?? null, // main's last geometry (Task 23a)
   mode: () => (snap?.geometry?.window ? 'window' : 'overlay'), // a full island, or ui.windowMode at any size (spec §2, §6; Task 33a)
   settings: () => settings.state(), // Opciones: open, tab, the keyboard inside it, its rows (Task 33a)
+  welcome: () => welcome.state(), // Task 34: shown, Claude Code's status as read, displays on the mini map, focus inside
+  welcomeRead: () => welcome.reread(), // Task 34: the card reads main again (as Reintentar, which a found Claude doesn't show)
+  tips: (on) => tips.enable(on), // Task 34: AUTO shows no tip unless the driver turns them on
+  tip: () => tips.current(), // the plate up now: { id, text, rect } or null
   setUi: (o) => setUi(o), // a ui patch through the renderer's own path (Task 33b: tipsSeen before "Volver a mostrarlos")
   fs: (v) => window.api.send('fs', !!v), // another app fullscreen or not: main's injected value (AUTO never probes, Task 29)
   setGeometry: (g) => onGeometry(g), // a fake one through the real path (main sends the real one again on its next change)
@@ -399,6 +410,7 @@ function signal(r) {
   const prev = states[r.id]?.state;
   states[r.id] = r;
   if (!snap) return;
+  if (r.state === 'attn' && prev !== 'attn') tips.want('first-attn');
   const muted = !!snap.ui.muted || (!!snap.ui.muteFullscreen && reasons.includes('fullscreen'));
   const s = decideSound(prev, r.state, { id: r.id, now: Date.now(), isActive: r.id === T.active(), windowFocused: document.hasFocus(), muted }, soundMem);
   if (!s) return;
@@ -417,7 +429,9 @@ const vis = { hidden: 0, shown: 0 };
 const homeWatch = {}; // __t.watchHome's samples per terminal (AUTO only)
 // hidden (tray, a fullscreen app): no WebGL context (spec §12); back with the panel open: the context again
 api.on('hidden', () => { vis.hidden++; hiddenNow = true; T.detachGL(); });
-api.on('shown', () => { vis.shown++; hiddenNow = false; if (panelOpen) T.attachGL(); });
+api.on('shown', () => { vis.shown++; hiddenNow = false; if (panelOpen) T.attachGL(); tips.flush(); });
+// the first island drag that landed: its tip once the new geometry is in (Task 34)
+api.on('magnet', (m) => { if (m?.drop) setTimeout(() => tips.want('first-drag'), 300); });
 function onGeometry(g) { lastGeo = g; if (snap) { snap.geometry = g; changed(); } }
 api.on('geometry', onGeometry);
 api.on('summon', (steps) => actions.summon(steps));
@@ -502,6 +516,8 @@ try {
   for (const r of boot.states) states[r.id] = r;
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art, villageDebug: !!boot.villageDebug, clock: boot.clock ?? null };
   relist();
+  welcome.init({ model, api, actions }); // first: changed() syncs the card from here on
+  tips.init({ model, setUi, hidden: () => hiddenNow, enabled: !auto });
   layout.init({ model, onChange, actions, T, closePanel }); // the × closes straight, never through the villager rule
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer
   resize.init({ model, api, redecide: hit.redecide });
@@ -510,7 +526,7 @@ try {
     model, patch: setUi, op: (name, arg) => api.invoke('settings', name, arg), close: () => actions.closeSettings(),
     blip: (v) => { if (!auto && !snap.ui.muted) try { sound.play('soft', v); } catch (e) { console.error(e); } }, // AUTO never sounds
   });
-  if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the hint lives in the panel
+  if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the welcome card lives in the panel
   if (boot.hotkey && !boot.hotkey.ok) layout.plate(tr('hotkey.busy', boot.hotkey.accel)); // once, on the island (spec §8)
   if (boot.ui.active) await actions.wake(boot.ui.active); else changed();
   if (boot.updatedTo) layout.plate(tr('notice.updated', boot.updatedTo), 8000); // Task 35 Step 6: once, on the island

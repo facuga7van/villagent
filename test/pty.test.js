@@ -19,3 +19,31 @@ test('env: every PATH casing replaced by one fresh Path, nested CLAUDE vars drop
   assert.deepEqual([env.CLAUDECODE, env.CLAUDE_CODE_ENTRYPOINT, env.ELECTRON_RUN_AS_NODE], [undefined, undefined, undefined]);
   assert.deepEqual([env.CLAUDE_CONFIG_DIR, env.CLAUDE_CODE_NO_FLICKER, env.ALDEA_TERM_ID, env.HOME], ['D:\c', '1', 't1', 'h']);
 });
+
+test('Task 34: detectClaude finds claude.exe (ok), only npm\'s claude.cmd (cmd), or neither (missing)', async () => {
+  const { detectClaude } = await import('../src/main/pty.js');
+  const fsm = await import('node:fs'), os = await import('node:os'), pathm = await import('node:path');
+  const mk = (files) => { const d = fsm.mkdtempSync(pathm.join(os.tmpdir(), 'aldea-dc-')); for (const f of files) fsm.writeFileSync(pathm.join(d, f), ''); return d; };
+  const exe = mk(['claude.exe']), cmd = mk(['claude.cmd']), none = mk(['other.exe']);
+  try {
+    assert.deepEqual(detectClaude(`${none};${exe}`), { status: 'ok', path: pathm.join(exe, 'claude.exe') });
+    assert.deepEqual(detectClaude(`${cmd};${exe}`), { status: 'ok', path: pathm.join(exe, 'claude.exe') }); // the exe wins wherever it is
+    assert.deepEqual(detectClaude(`${none};${cmd}`), { status: 'cmd', path: pathm.join(cmd, 'claude.cmd') });
+    assert.deepEqual(detectClaude(none), { status: 'missing', path: null });
+    assert.deepEqual(detectClaude(''), { status: 'missing', path: null });
+  } finally { for (const d of [exe, cmd, none]) fsm.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('Task 34: claude --version parsed; older than MIN_CLAUDE is old, unreadable is unknown', async () => {
+  const { parseVersion, isOld, MIN_CLAUDE } = await import('../src/main/pty.js');
+  assert.equal(parseVersion('2.1.322 (Claude Code)\n'), '2.1.322');
+  assert.equal(parseVersion('garbage'), null);
+  assert.equal(parseVersion(null), null);
+  assert.equal(MIN_CLAUDE, '2.1.78');
+  assert.equal(isOld('2.1.77'), true);
+  assert.equal(isOld('2.1.78'), false);
+  assert.equal(isOld('2.1.100'), false); // numeric, not string, order
+  assert.equal(isOld('1.9.999'), true);
+  assert.equal(isOld('3.0.0'), false);
+  assert.equal(isOld(null), false); // unknown never warns
+});

@@ -1,7 +1,7 @@
 // PtyManager: node-pty spawn/write/resize/kill with a clean env, batching and flow control. Ported from the spike.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import pty from 'node-pty';
 import { t as tr } from '../shared/i18n.js';
 
@@ -14,7 +14,7 @@ function regPath(key) {
     return m ? m[1].trim().replace(/%([^%]+)%/g, (a, n) => process.env[n] ?? a) : '';
   } catch { return ''; }
 }
-function freshPath() {
+export function freshPath() {
   const seen = new Set();
   return [regPath('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'), regPath('HKCU\\Environment'), process.env.Path || '']
     .join(';').split(';').map((s) => s.trim()).filter((s) => {
@@ -29,6 +29,34 @@ function which(PATH, exe) {
   }
   return null;
 }
+
+// Task 34 (overlay spec §14.1): is Claude Code there? 'ok' = the native claude.exe (what spawn runs), 'cmd' = only npm's
+// claude.cmd (node-pty can't run it as claude: `claude install` gets the native one), 'missing' = neither
+export function detectClaude(PATH) {
+  const exe = which(PATH, 'claude.exe');
+  if (exe) return { status: 'ok', path: exe };
+  const cmd = which(PATH, 'claude.cmd');
+  return cmd ? { status: 'cmd', path: cmd } : { status: 'missing', path: null };
+}
+
+// The oldest Claude Code that reads our --settings file. `type: "http"` hooks came in 2.1.63, but the file also registers
+// StopFailure, added in 2.1.78, and before 2.1.101 an unknown hook event name made the WHOLE settings file be ignored
+// (no hook at all). So 2.1.78. Source: github.com/anthropics/claude-code CHANGELOG.md, "## 2.1.63" ("Added HTTP hooks,
+// which can POST JSON to a URL..."), "## 2.1.78" ("Added `StopFailure` hook event"), "## 2.1.101" ("an unrecognized hook
+// event name in `settings.json` no longer causes the entire file to be ignored"). Checked 2026-11-27.
+export const MIN_CLAUDE = '2.1.78';
+export const parseVersion = (out) => /(\d+\.\d+\.\d+)/.exec(out ?? '')?.[1] ?? null;
+// unknown (null) is never old: a version we can't read must not scare anyone
+export function isOld(v) {
+  if (!v) return false;
+  const a = v.split('.').map(Number), b = MIN_CLAUDE.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
+  return false;
+}
+// `claude --version` (3 s, never rejects): '2.1.322' or null
+export const claudeVersion = (file) => new Promise((resolve) => {
+  execFile(file, ['--version'], { timeout: 3000, windowsHide: true, encoding: 'utf8' }, (err, out) => resolve(err ? null : parseVersion(out)));
+});
 
 // Focus (ESC[I / ESC[O) and mouse (SGR ESC[<b;x;yM|m, X10 ESC[M + 3 bytes) reports: xterm sends them on focus()
 // and scroll, they are not the user answering, so they must not clear attn.
@@ -69,8 +97,9 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     const env = buildEnv(process.env, freshPath(), id);
     let file, args = [];
     if (kind === 'claude') {
-      file = which(env.Path, 'claude.exe');
-      if (!file) return { error: which(env.Path, 'claude.cmd') ? tr('err.claudeCmd') : tr('err.noClaude') };
+      const c = detectClaude(env.Path);
+      if (c.status !== 'ok') return { error: tr(c.status === 'cmd' ? 'err.claudeCmd' : 'err.noClaude') };
+      file = c.path;
       args = ['--settings', settingsPath, ...(resumeId ? ['--resume', resumeId] : [])];
       // test-only extra args; {id} -> terminal id. Unset = --permission-mode default: Facu's global defaultMode is
       // auto, which never asks, so the driver could never raise attn

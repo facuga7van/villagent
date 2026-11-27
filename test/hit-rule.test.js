@@ -6,8 +6,8 @@ test('rule 1: a drag of ours keeps the mouse, whatever is under the pointer', ()
   for (const zone of ['none', 'canvas', 'panel']) assert.equal(decide({ dragging: true, zone, sceneHit: null }), true);
 });
 
-test('rule 2: the panel, the strip, a rename box and the resize frame are ours', () => {
-  for (const zone of ['panel', 'strip', 'rename', 'frame']) assert.equal(decide({ dragging: false, zone, sceneHit: null }), true);
+test('rule 2: the panel, the strip, a rename box, the resize frame and a tip plate are ours', () => {
+  for (const zone of ['panel', 'strip', 'rename', 'frame', 'tip']) assert.equal(decide({ dragging: false, zone, sceneHit: null }), true);
 });
 
 test('rule 3: over the canvas only what the scene draws is ours', () => {

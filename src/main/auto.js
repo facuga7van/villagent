@@ -27,7 +27,8 @@
 //   + auto-setters-logged (Task 20a: pointer and press on the title bar log `ignore 0` / `focusable 1` with auto-skip,
 //     no dangerous setter was really called (setFocusable not even false: Electron's Deactivate hands the foreground to
 //     the window below, Task 30), the window is still not focusable, not on top, click-through: ex-style)
-//   + first-run (no aldea.json: one empty "Personal" group, the hint, the panel open: Task 26a), first-run-hint-gone (after __t.create)
+//   + first-run (no aldea.json: one empty "Personal" group, the welcome card instead of a hint, the panel open: Tasks 26a,
+//     34), first-run-hint-gone (after __t.create: no card, no line)
 //   Phase 1 ends writing <logDir>/seed-phase2.json: its t1 (answered "say hi") active, t2, a claude with a fake
 //   sessionId, and the primary's place set to PLACE2 (a loose Chica island, a smaller panel).
 //
@@ -144,6 +145,19 @@
 // at phaseSettings). It saves seed-settings.json in the log
 // dir; then ALDEA_AUTO_PHASE=settings2 with the SAME ALDEA_LOGDIR boots on it: settings-restart (the round trip).
 //
+// First-run phase (ALDEA_AUTO_PHASE=first, Task 34; a fresh first run on GEO_DISPLAYS, no claude spawned;
+// ALDEA_FAKE_CLAUDE=missing|cmd sets what main's 'claude' check answers at boot, unset = the real one): first-run (the
+// card up, no hint line, the panel open, the strip's "Personal"), welcome-boot (the card read main's check: the fake's
+// status), tips-off-in-auto (a drag's drop shows no plate until the driver asks), welcome-missing / welcome-cmd (the fake
+// flipped, then a real click on "Reintentar" re-reads: the guide and "Reintentar" buttons, the shell button; the guide's
+// click logged, never opened), welcome-retry (the fake off: the same click turns it to the real check, ok on this PC,
+// with its version and "Elegir carpeta"), welcome-map (2 displays: a click on 2 moves the island there, the card marks
+// it), welcome-lang (English, live), first-run-hint-gone ("Abrir una shell" clicked: a shell, no card, no line),
+// tip-terminal (its plate names the hotkey and Opciones; a click ends it and it's in ui.tipsSeen), tip-attn (queued
+// behind nothing: an attn shows it), tip-drag (a drop), tip-hide (the island menu's Ocultar: the plate first, the island
+// hides only after it), tips-again ("Volver a mostrarlos" empties the list and a tip shows again). Shots in the log dir:
+// aldea-34-welcome-<missing|cmd|ok>-<es|en>.png, aldea-34-map.png, aldea-34-tip-<id>.png.
+//
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless ALDEA_REAL_HOST names this machine) the AUTO protections are off: really topmost, transparent, focusable when asked.
 //
@@ -172,6 +186,14 @@
 //   - Task 28b: the tray icon at 100 / 125 / 150 % (crisp, no blur; the count, the muted x), its tooltip and right-click
 //     menu (Mostrar / Ocultar follows); Ocultar from the island menu, then an attn: a toast (installed build) or the tray
 //     balloon (run from the code, portable), and its click brings the island back on that terminal.
+//   - Task 34 Step 7, on a machine or Windows account WITHOUT Claude Code: install Villagent -> the panel opens by itself
+//     with the welcome card, "Falta Claude Code" in red; "Guía de instalación" opens code.claude.com/docs/en/setup in
+//     the browser; install Claude Code (native installer) with Villagent still open -> "Reintentar" turns it green with
+//     the version, no restart; "Elegir carpeta" opens the first claude and the card is gone. With only npm's claude.cmd:
+//     the orange "instalado con npm" state, `claude install`, then "Reintentar". With 2+ monitors: a click on another one
+//     in the mini map moves the island there. The four tips show once each (first terminal, first "!", first Ocultar from
+//     the island menu: the plate shows 3 s BEFORE it hides, first drag), a click ends one, Opciones > Acerca de >
+//     "Volver a mostrarlos" brings them back.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -202,6 +224,7 @@ const VDEBUG = process.env.ALDEA_VILLAGE_DEBUG === '1';
 const GROW = process.env.ALDEA_AUTO_PHASE === 'grow';
 const SETTINGS = process.env.ALDEA_AUTO_PHASE === 'settings';
 const SETTINGS2 = process.env.ALDEA_AUTO_PHASE === 'settings2';
+const FIRST = process.env.ALDEA_AUTO_PHASE === 'first';
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: Facu's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -211,7 +234,7 @@ const DSF = Number(process.env.ALDEA_DSF) || 1;
 const PLACE2 = { docked: false, x: 40, y: 40, preset: 'chica', panel: { w: 0.8, h: 0.6 } };
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude }) {
   const wc = win.webContents;
   fs.mkdirSync(SANDBOX, { recursive: true });
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
@@ -299,18 +322,30 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     return false;
   }
 
+  // the first run (phase 1 and the first-run phase): one empty "Personal" group, the panel open by itself, the welcome card
+  // in it (Task 34) and no hint line
+  async function firstRun() {
+    const fresh = await fromMain();
+    const names = await js(`[...document.querySelectorAll('#strip .grp .gname')].map((g) => g.textContent)`);
+    const hint = await msgText(), firstPanel = await js('__t.panel()'), w = await js('__t.welcome()');
+    check(fresh.groups.length === 1 && fresh.groups[0].name === 'Personal' && !fresh.terminals.length && q(names) === '["Personal"]' && hint === null && w.shown && firstPanel.open,
+      'first-run', { groups: fresh.groups.map((g) => g.name), terminals: fresh.terminals.length, strip: names, hint, welcome: w, panel: firstPanel });
+  }
+  // a terminal exists: no card, no line
+  async function hintGone() {
+    await sleep(200);
+    const msg = await msgText(), w = await js('__t.welcome()'), el = await js(`document.getElementById('welcome').hidden`);
+    check(msg === null && !w.shown && el, 'first-run-hint-gone', { msg, welcome: w.shown, hidden: el });
+  }
+
   async function phase1() {
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
     await sleep(500);
     await shot('boot');
 
-    // ---- first run: no aldea.json -> one empty "Personal" group and the hint line ----
-    const fresh = await fromMain();
-    const names = await js(`[...document.querySelectorAll('#strip .grp .gname')].map((g) => g.textContent)`);
-    const hint = await msgText(), firstPanel = await js('__t.panel()'); // no terminal: the panel opens by itself (the hint is in it)
-    check(fresh.groups.length === 1 && fresh.groups[0].name === 'Personal' && !fresh.terminals.length && q(names) === '["Personal"]' && /^Ctrl\+Shift\+O: nueva terminal/.test(hint ?? '') && firstPanel.open,
-      'first-run', { groups: fresh.groups.map((g) => g.name), terminals: fresh.terminals.length, strip: names, hint, panel: firstPanel });
+    // ---- first run: no aldea.json -> one empty "Personal" group and the welcome card (Task 34) ----
+    await firstRun();
 
     // both voices render into an OfflineAudioContext: the synthesis runs, nothing is heard
     const snd = await js('__t.sound()');
@@ -323,8 +358,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       return r.terminal.id;
     };
     const t1 = await mk('claude');
-    const hintAfter = await msgText();
-    check(hintAfter === null, 'first-run-hint-gone', { msg: hintAfter });
+    await hintGone();
     if (!(await claudeReady(t1))) throw new Error(`${t1} never showed the prompt`);
     const t2 = await mk('claude');
     if (!(await claudeReady(t2))) throw new Error(`${t2} never showed the prompt`);
@@ -791,7 +825,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
     await sleep(500);
-    const s = await fromMain(), hint = await msgText();
+    const s = await fromMain(), hint = await js(`document.querySelector('#welcome .wc-foot')?.textContent ?? null`); // Task 34: the card's foot
     const none = await js(`document.querySelector('#titlebar .tb-none')?.textContent ?? null`);
     const pend = await js(`document.querySelector('#strip .pend .w')?.textContent ?? null`);
     check(s.lang === 'en' && s.ui.language === 'en' && hint === 'Ctrl+Shift+O: new terminal · right-click the village: groups' && none === 'no active terminal' && pend === 'pending',
@@ -2345,6 +2379,139 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- the first run for someone who isn't Facu (ALDEA_AUTO_PHASE=first, Task 34): see the header ----
+  async function phaseFirst() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    const w = () => js('__t.welcome()');
+    const settled = async () => { await waitFor(`__t.welcome().claude !== null`, 10000); await sleep(150); return w(); };
+    const text = (sel) => js(`[...document.querySelectorAll(${q(sel)})].map((e) => e.textContent)`);
+    const click = async (sel) => {
+      const p = await rect(sel);
+      ev({ type: 'mouseMove', x: p.x, y: p.y });
+      ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      await sleep(300);
+    };
+    const shotOf = async (name, sel) => {
+      const r = await js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; })()`);
+      try { fs.writeFileSync(path.join(SCREENS ?? logDir, `aldea-34-${name}.png`), (await wc.capturePage(r)).toPNG()); }
+      catch (e) { log(`auto shot-error ${name} ${e.message}`); }
+    };
+    // the card's words and buttons now
+    const card = async () => ({ status: (await w()).claude?.status, line: (await text('.wc-status span'))[0], btns: await text('#welcome .wc-btn'), steps: (await text('.wc-h')).length });
+    const both = async (name) => {
+      await shotOf(`welcome-${name}-es`, '#panel');
+      await js(`__t.setUi({ language: 'en' })`); await sleep(300);
+      await shotOf(`welcome-${name}-en`, '#panel');
+      await js(`__t.setUi({ language: 'es' })`); await sleep(300);
+    };
+    // the fake flipped (null = the real check), then a real click on "Reintentar": how many checks main ran
+    const retry = async (fake) => {
+      fakeClaude(fake);
+      const t0 = Date.now();
+      await click('#welcome [data-k="retry"]');
+      await settled();
+      return since(t0).filter((l) => / claude /.test(l)).length;
+    };
+
+    await firstRun();
+    const want = process.env.ALDEA_FAKE_CLAUDE || 'ok';
+    const b = await settled();
+    check(b.claude?.status === want && (await card()).steps === 3, 'welcome-boot', { want, ...(await card()) });
+
+    // tips: none in AUTO until the driver asks (a drop that would show first-drag)
+    wc.send('magnet', { edge: null, drop: true }); await sleep(600);
+    check((await js('__t.tip()')) === null && !(await fromMain()).ui.tipsSeen.length, 'tips-off-in-auto', { tip: await js('__t.tip()') });
+
+    // a real install found at boot has no "Reintentar": read again as missing first
+    if (want === 'ok') { fakeClaude('missing'); await js('__t.welcomeRead()'); await settled(); }
+    const n1 = await retry('missing'), c1 = await card();
+    const t0 = Date.now();
+    await click('#welcome [data-k="guide"]');
+    const guide = since(t0).some((l) => l.endsWith('open guide auto-skip'));
+    check(c1.status === 'missing' && n1 === 1 && q(c1.btns) === q(['Guía de instalación', 'Reintentar', 'Abrir una shell']) && c1.line === 'Falta Claude Code' && guide,
+      'welcome-missing', { reads: n1, ...c1, guide });
+    await both('missing');
+    const n2 = await retry('cmd'), c2 = await card();
+    check(c2.status === 'cmd' && n2 === 1 && q(c2.btns) === q(['Guía de instalación', 'Reintentar', 'Abrir una shell']) && /npm/.test(c2.line ?? ''), 'welcome-cmd', { reads: n2, ...c2 });
+    await both('cmd');
+    // installed meanwhile: the same button turns it green, no restart
+    const n3 = await retry(null), c3 = await card(), v = (await w()).claude;
+    check(c3.status === 'ok' && n3 === 1 && !v.old && /^\d+\.\d+\.\d+$/.test(v.version ?? '') && c3.line === `Claude Code ${v.version} encontrado` && q(c3.btns) === q(['Elegir carpeta']),
+      'welcome-retry', { reads: n3, ...c3, version: v.version, path: v.path });
+    await both('ok');
+
+    // the mini map: two displays, a click on 2 moves the island there (Task 25's "Mover a")
+    const screensNow = () => js(`[...document.querySelectorAll('.wc-screen')].map((e) => ({ n: e.textContent, on: e.classList.contains('on') }))`);
+    const m0 = await screensNow();
+    await shotOf('map', '.wc-step');
+    const d0 = (await fromMain()).layout.display;
+    await click('.wc-screen:not(.on)'); await sleep(500);
+    const m1 = await screensNow(), d1 = (await fromMain()).layout.display, note = (await text('.wc-mapwrap .wc-note'))[0];
+    check(m0.length === 2 && m0[0].on && !m0[1].on && m1[1]?.on && !m1[0].on && !!d1 && d1 !== d0 && /^Ahora en: 2 · 1920x1080$/.test(note ?? ''),
+      'welcome-map', { before: m0, after: m1, display: [d0, d1], note });
+    await shotOf('map-moved', '.wc-step');
+    await click('.wc-screen:not(.on)'); await sleep(500); // back on 1 for the rest
+    // the language, live
+    await js(`__t.setUi({ language: 'en' })`); await sleep(300);
+    const en = await card();
+    await js(`__t.setUi({ language: 'es' })`); await sleep(300);
+    check(!!en.line?.endsWith(' found') && q(en.btns) === q(['Choose folder']), 'welcome-lang', en);
+
+    // without Claude the card offers a shell: clicked, the first terminal exists and the card is gone
+    await js('__t.tips(true)');
+    fakeClaude('missing'); await js('__t.welcomeRead()'); await settled(); // ok has no "Reintentar"
+    await click('#welcome [data-k="shell"]');
+    await waitFor('__t.active() !== null', 10000);
+    await hintGone();
+
+    // the tips: first-terminal names the hotkey and Opciones; a click on the plate ends it
+    await waitFor('__t.tip() !== null', 3000);
+    const tip1 = await js('__t.tip()');
+    await shotOf('tip-first-terminal', '#tip');
+    await shotOf('tip-first-terminal-island', '#scene'); // the plate in its place on the island
+    await click('#tip');
+    const seen1 = (await fromMain()).ui.tipsSeen;
+    check(tip1?.id === 'first-terminal' && /Ctrl\+Shift\+Space/.test(tip1.text) && /Opciones/.test(tip1.text) && (await js('__t.tip()')) === null && q(seen1) === '["first-terminal"]',
+      'tip-terminal', { tip: tip1, seen: seen1 });
+    const id = await active();
+    fakeState(id, 'attn');
+    await waitFor('__t.tip() !== null', 3000);
+    const tip2 = await js('__t.tip()');
+    await shotOf('tip-first-attn', '#tip');
+    await click('#tip');
+    fakeState(id, 'idle');
+    check(tip2?.id === 'first-attn' && /Claude espera una respuesta/.test(tip2.text), 'tip-attn', tip2);
+    wc.send('magnet', { edge: null, drop: true });
+    await waitFor('__t.tip() !== null', 3000);
+    const tip3 = await js('__t.tip()');
+    await shotOf('tip-first-drag', '#tip');
+    await click('#tip');
+    check(tip3?.id === 'first-drag' && /Click derecho en la isla/.test(tip3.text), 'tip-drag', tip3);
+    // Ocultar from the island menu: the plate first, the island hides once it ends (3 s), then back
+    const h0 = (await js('__t.vis()')).hidden;
+    menuQueue.push({ action: 'hide' });
+    js(`__t.menu('island', null)`); // not awaited: it resolves after the plate
+    await waitFor('__t.tip() !== null', 3000);
+    const tip4 = await js('__t.tip()'), early = (await js('__t.vis()')).hidden;
+    await shotOf('tip-first-hide', '#tip');
+    const hid = await waitFor(`__t.vis().hidden > ${h0}`, 6000);
+    setHidden('tray', false); await sleep(400);
+    const seen4 = (await fromMain()).ui.tipsSeen;
+    check(tip4?.id === 'first-hide' && /bandeja/.test(tip4.text) && early === h0 && hid && seen4.length === 4, 'tip-hide', { tip: tip4, hiddenEarly: early !== h0, hid, seen: seen4 });
+    // "Volver a mostrarlos" (Acerca de): the list empties and a tip shows again
+    press(',', ['control', 'shift']); await sleep(300);
+    await js(`document.querySelector('.st-tab[data-tab="about"]').click()`); await sleep(300);
+    await click('[data-row="tips"] button');
+    const seen5 = (await fromMain()).ui.tipsSeen;
+    press('Escape'); await sleep(200);
+    wc.send('magnet', { edge: null, drop: true });
+    const again = await waitFor(`__t.tip()?.id === 'first-drag'`, 3000);
+    check(q(seen5) === '[]' && again, 'tips-again', { seen: seen5, again });
+    completed = true;
+  }
+
   const watchdog = setTimeout(() => { check(false, 'watchdog', `still running after ${WATCHDOG_MS / 1000} s`); finish(); }, WATCHDOG_MS);
   let finished = false;
   async function finish() {
@@ -2378,7 +2545,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
