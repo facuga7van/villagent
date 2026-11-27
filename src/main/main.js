@@ -302,6 +302,7 @@ const snapshot = () => ({
   art: process.env.ALDEA_ART || null, // 'missing': the scene draws its procedural stand-ins, as without the pack (Task 49)
   geometry: geo, // the island, the panel and the rest, relative to the window (Task 23a)
   hotkey, // { accel, ok }: a hotkey another program holds is said once on the island (Task 28a)
+  update: updateFace, // Task 35: an update found, downloading or ready: the tray shows its update face
   updatedTo: updated, // Task 35: the version this launch was updated to, announced once
 });
 
@@ -367,11 +368,13 @@ function setHidden(reason, on) {
   refreshTray();
 }
 const sendReasons = () => send('reasons', REASONS.filter((r) => ov.hiddenFor(r)));
-const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, n: pending });
+const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, n: pending, update: updates?.state() ?? null });
 function trayChoose(action) {
   if (action === 'toggle') setHidden('tray', !ov.hiddenFor('tray'));
   else if (action === 'data') shell.openPath(USER);
   else if (action === 'quit') quit();
+  else if (action === 'download') updates?.download(); // Task 35: the tray's update item
+  else if (action === 'install') updates?.install();
   else send('menu', { action }); // mute, settings: the renderer's, as from the island menu
 }
 // a terminal that needs you while the island is hidden from the tray, with ui.notify on: a Windows toast (or the tray's
@@ -632,7 +635,13 @@ ipcMain.on('fs', (_e, v) => { if (AUTO) fsInjected = !!v; });
 // ---- updates (Task 35, updates.js has the network rule): packaged, opted in, not portable, never AUTO. The tray and
 // Acerca de (Tasks 28b/33b) read updates.state(). ALDEA_UPDATE_FEED pins a generic feed; ALDEA_UPDATE_AUTO=1 downloads and
 // installs without asking (the local feed test only)
-let updates = null, updated = null;
+let updates = null, updated = null, updateFace = false;
+// the tray follows every change (its update item); the renderer only hears when the update face turns on or off
+function onUpdate(s) {
+  refreshTray();
+  const on = s.status !== 'idle';
+  if (on !== updateFace) { updateFace = on; send('update', on); }
+}
 async function startUpdates() {
   const off = AUTO ? 'auto' : !app.isPackaged ? 'dev' : process.env.PORTABLE_EXECUTABLE_DIR ? 'portable' : data.ui.updates === false ? 'opted-out' : null;
   if (off) return log(`updates off ${off}`);
@@ -641,7 +650,7 @@ async function startUpdates() {
   autoUpdater.logger = { info: say, warn: say, error: say, debug: () => {} };
   updates = createUpdates({
     autoUpdater, current: app.getVersion(), log, feed: process.env.ALDEA_UPDATE_FEED || null,
-    unattended: process.env.ALDEA_UPDATE_AUTO === '1', beforeInstall: beforeUpdate,
+    unattended: process.env.ALDEA_UPDATE_AUTO === '1', beforeInstall: beforeUpdate, onChange: onUpdate,
   });
   updates.start();
 }

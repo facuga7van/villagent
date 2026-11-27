@@ -28,6 +28,7 @@ const api = window.api;
 const msgEl = document.querySelector('#msg span');
 
 let snap = null, list = [], flash = null, auto = false;
+let updateFace = false; // Task 35: an update found, downloading or ready (main says so): the tray's update face
 let lastGeo = null; // a 'geometry' that lands before snap exists (between the snapshot reply and boot's assignment)
 const soundMem = { byTerm: {}, lastAny: 0 }, sounds = { decided: 0, played: 0 };
 const states = {}; // id -> reducer record (+alive); accepts ids it doesn't know yet
@@ -38,7 +39,7 @@ const openMs = []; // the same for openPanel() (closed -> open, until the next f
 
 const model = () => ({ ...snap, list, states, active: T.active() });
 function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
-function changed(id = null) { if (!snap) return; renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted); for (const cb of subs) cb(id); pushPanel(); }
+function changed(id = null) { if (!snap) return; renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); pushPanel(); }
 
 const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
@@ -331,7 +332,7 @@ window.__t = {
   fakeState: (r) => { states[r.id] = r; changed(r.id); },
   sounds: () => ({ ...sounds }),
   badge: (n) => (n === undefined ? badge.lastBadge() : badge.render(n)),
-  trayFace: (n, muted) => badge.trayFace(n, muted), // the tray's face for n pending: { face, images: 16|20|24|32 } (Task 28b)
+  trayFace: (n, muted, upd) => badge.trayFace(n, muted, upd), // the tray's face for n pending: { face, images: 16|20|24|32 } (Task 28b)
   // renders both voices offline (silent): proof the synthesis runs, plus the real context's state, never played
   sound: async () => {
     const out = {};
@@ -362,6 +363,7 @@ function signal(r) {
   try { sound.play(s, snap.ui.volume); } catch (e) { console.error(e); } // a broken audio device must not stop the repaint
 }
 api.on('reasons', (r) => { reasons = Array.isArray(r) ? r : []; });
+api.on('update', (on) => { updateFace = !!on; changed(); });
 api.on('state', (r) => { signal(r); changed(r.id); });
 // the island and the panel inside the window (Task 23a); layout.js places the chrome and the scene from it (Task 24)
 const vis = { hidden: 0, shown: 0 };
@@ -438,6 +440,7 @@ document.addEventListener('pointerdown', (e) => {
 try {
   const boot = await api.invoke('snapshot');
   auto = !!boot.auto;
+  updateFace = !!boot.update; // a reloaded renderer keeps the tray's update face
   setLang(boot.lang); // before anything renders a word
   T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run });
   for (const r of boot.states) states[r.id] = r;

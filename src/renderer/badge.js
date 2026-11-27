@@ -51,8 +51,8 @@ function draw(n, size, face = 'count') {
 }
 
 // the tray face for n pending (muted when nothing is): { face, images: { 16, 20, 24, 32 } }
-export function trayFace(n, muted) {
-  const face = n ? 'count' : muted ? 'muted' : 'normal';
+export function trayFace(n, muted, update = false) {
+  const face = n ? 'count' : update ? 'update' : muted ? 'muted' : 'normal'; // pending first: the update waits
   return { face, images: Object.fromEntries([16, 20, 24, 32].map((s) => [s, draw(n, s, face)])) };
 }
 
@@ -60,11 +60,11 @@ export function trayFace(n, muted) {
 export const render = (n) => (n ? [draw(n, 16), draw(n, 32)] : null);
 
 // sends only when the count or the sound changes; the last pair stays readable for the driver. The tray's face rides along
-export function update(api, n, muted = false) {
-  const key = `${n}|${!n && muted}`;
+export function update(api, n, muted = false, upd = false) {
+  const key = `${n}|${!n && muted}|${!n && upd}`;
   if (key === lastKey) return;
   lastKey = key;
   if (n !== lastN || !last) { lastN = n; last = render(n); }
-  api.send('badge', last?.[0] ?? null, last?.[1] ?? null, trayFace(n, muted));
+  api.send('badge', last?.[0] ?? null, last?.[1] ?? null, trayFace(n, muted, upd));
 }
 export const lastBadge = () => last;

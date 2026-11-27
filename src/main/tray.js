@@ -5,9 +5,18 @@
 import { t as tr } from '../shared/i18n.js';
 
 const sep = { type: 'separator' };
-const item = (key, action) => ({ key, label: tr(key), action });
+const item = (key, action, args) => ({ key, label: tr(key, ...(args ?? [])), action, ...(args && { args }) });
 
-export const trayMenu = ({ hidden, muted }) => [
+// an update from updates.js (Task 35), first: download it while available, its progress, then restart to install
+function updateItems(u) {
+  if (u?.status === 'available') return [item('tray.update', 'download', [u.version]), sep];
+  if (u?.status === 'downloading') return [{ ...item('tray.updating', undefined, [u.version, u.percent]), enabled: false }, sep];
+  if (u?.status === 'downloaded') return [item('tray.restart', 'install', [u.version]), sep];
+  return [];
+}
+
+export const trayMenu = ({ hidden, muted, update }) => [
+  ...updateItems(update),
   item(hidden ? 'tray.show' : 'tray.hide', 'toggle'),
   item(muted ? 'menu.unmute' : 'menu.mute', 'mute'),
   item('menu.settings', 'settings'),
@@ -21,10 +30,10 @@ export const tooltip = (n) => (n ? tr('tray.tip', n) : 'Villagent');
 // onClick: a left click (= the hotkey); onChoose(action): a menu choice; onBalloon: a click on the balloon
 export function createTray({ auto, log, onClick = () => {}, onChoose = () => {}, onBalloon = () => {} }) {
   let tray = null;
-  const now = { face: null, n: 0, hidden: false, muted: false }; // what the tray shows, merged from every update
+  const now = { face: null, n: 0, hidden: false, muted: false, update: null }; // what the tray shows, merged from every update
   const last = { face: null, tooltip: tooltip(0), menu: trayMenu(now) };
 
-  // partial: { face, n, images: { 16|20|24|32: PNG data URL } } from the renderer's drawing, { hidden, muted } from main
+  // partial: { face, n, images: { 16|20|24|32: PNG data URL } } from the renderer's drawing, { hidden, muted, update } from main
   async function update({ images, ...partial }) {
     Object.assign(now, partial);
     Object.assign(last, { face: now.face, tooltip: tooltip(now.n), menu: trayMenu(now) });
@@ -39,7 +48,7 @@ export function createTray({ auto, log, onClick = () => {}, onChoose = () => {},
         tray = new Tray(img);
         tray.on('click', () => onClick());
         // built at each right click: the labels follow the state and the language without bookkeeping
-        tray.on('right-click', () => tray.popUpContextMenu(Menu.buildFromTemplate(trayMenu(now).map(({ key, action, ...it }) => ({ ...it, ...(action && { click: () => onChoose(action) }) })))));
+        tray.on('right-click', () => tray.popUpContextMenu(Menu.buildFromTemplate(trayMenu(now).map(({ key, action, args, ...it }) => ({ ...it, ...(action && { click: () => onChoose(action) }) })))));
         tray.on('balloon-click', () => onBalloon());
         log('tray created');
       }

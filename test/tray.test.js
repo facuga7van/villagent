@@ -11,14 +11,29 @@ test('trayMenu: show or hide by state, the other sound state, Opciones, data fol
   assert.deepEqual(trayMenu({ hidden: true, muted: false }).filter((i) => i.action).map((i) => i.action), ['toggle', 'mute', 'settings', 'data', 'quit']);
 });
 
+// the updater's states the tray shows (Task 35 on Task 28b's tray)
+const UPDATES = [{ status: 'available', version: '0.2.0', percent: 0 }, { status: 'downloading', version: '0.2.0', percent: 42 }, { status: 'downloaded', version: '0.2.0', percent: 100 }];
+
+test('trayMenu: an update goes first: download while available, progress while downloading, restart once downloaded', () => {
+  setLang('es');
+  const top = (update) => trayMenu({ hidden: false, muted: false, update }).slice(0, 2);
+  const [a, b, c] = UPDATES.map(top);
+  assert.deepEqual(a[0], { key: 'tray.update', label: 'Actualizar a v0.2.0', action: 'download', args: ['0.2.0'] });
+  assert.deepEqual(b[0], { key: 'tray.updating', label: 'Descargando v0.2.0… 42 %', action: undefined, args: ['0.2.0', 42], enabled: false });
+  assert.deepEqual(c[0], { key: 'tray.restart', label: 'Reiniciar para actualizar a v0.2.0', action: 'install', args: ['0.2.0'] });
+  for (const m of [a, b, c]) assert.equal(m[1].type, 'separator');
+  // nothing pending (idle, or no updater at all): the menu as before
+  for (const u of [null, undefined, { status: 'idle', version: null, percent: 0 }]) assert.deepEqual(trayMenu({ hidden: false, muted: false, update: u }), trayMenu({ hidden: false, muted: false }));
+});
+
 test('every tray label is an i18n key in both languages (the tray half of the coverage test)', () => {
   for (const lang of ['es', 'en']) {
     setLang(lang);
-    for (const s of [{ hidden: false, muted: false }, { hidden: true, muted: true }]) {
+    for (const s of [{ hidden: false, muted: false }, { hidden: true, muted: true }, ...UPDATES.map((update) => ({ hidden: false, muted: false, update }))]) {
       for (const it of trayMenu(s)) {
         if (it.type === 'separator') continue;
         assert.ok(it.key && has(it.key, 'es') && has(it.key, 'en'), it.key);
-        assert.equal(it.label, t(it.key));
+        assert.equal(it.label, t(it.key, ...(it.args ?? [])));
       }
     }
     assert.ok(has('tray.tip', 'es') && has('tray.tip', 'en'));
