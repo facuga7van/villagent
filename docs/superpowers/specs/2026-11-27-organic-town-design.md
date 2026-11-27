@@ -171,6 +171,7 @@ Cada regla tiene dos tests en `test/village/lint.test.js`: un caso mínimo armad
 | V1 | Aldeanos | Una mesa de trabajo nunca tapa una puerta ni un portón | Nadie arma el taller en la entrada |
 | V2 | Aldeanos | Quien duerme lo hace al costado de la puerta de su propia casa | Cada uno duerme en su casa |
 | V3 | Aldeanos | En una simulación larga, los pies de un aldeano nunca entran en un bloqueo, cruzan una cerca, salen de la isla ni se pisan con los de otro | La gente rodea las cosas y no se atraviesa |
+| V4 | Aldeanos | Las cajas de dibujo de dos aprendices (16x11) nunca se tocan; si no hay lugar para 3 junto al banco se ven menos y el resto va al +N | Cada aprendiz tiene su lugar: dos no se enciman |
 
 Varias repiten por adentro un invariante (H5 es la regla 2, F1/F3/F4 la 4, F8 la 5, H7 la 8): quedan igual en el lint, con su id, porque el reporte que le sirve a quien diseña una estampa es por estructura.
 

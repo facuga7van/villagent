@@ -118,6 +118,8 @@ export const CASES = {
 
   // ---- villagers' spots
   V1: pair((L) => { L.walkAreas.g1.spots.push({ x: 60, y: 92, side: 'left', kind: 'street' }); }, (L) => { L.walkAreas.g1.spots.push({ x: 60, y: 92, side: 'right', kind: 'street' }); }),
+  // two apprentices on the open grass south-west: 15 px apart they overlap at the ears, 17 px apart they don't
+  V4: pair((L) => { L.crew = [{ x: 30, y: 180 }, { x: 45, y: 180 }]; }, (L) => { L.crew = [{ x: 30, y: 180 }, { x: 47, y: 180 }]; }),
   V2: pair((L) => { L.lots[0].sleep.push({ x: 200, y: 60, facing: 'left', of: 'h' }); }, (L) => { L.lots[0].sleep.push({ x: 61, y: 84, facing: 'left', of: 'h' }); }),
   // a barrel on the grass and a villager's recorded walk: straight across it (the old straight-line legs), or around it
   V3: pair((L) => { L.objects.push(place('prop.barrelA', 48, 160, measure)); L.walks = walk([[20, 156], [80, 156]]); },

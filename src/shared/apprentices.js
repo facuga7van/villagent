@@ -7,7 +7,8 @@ import { walkGrid } from './villagers.js';
 
 export const SHOW = 3; // at most 3 per villager; the rest is a "+N" beside the parent
 export const SPRITE = { dx: -8, dy: -11, w: 16, h: 11 }; // the small goblin around its feet (tools/mini-goblin.json: 16x11)
-export const SPREAD = { x: SPRITE.w - 3, y: SPRITE.h - 3 };
+// two apprentices' figures never touch: their 16x11 boxes 1 px apart at least, side by side or one row behind
+export const SPREAD = { x: SPRITE.w + 1, y: SPRITE.h + 1 };
 // feet offsets on a bench's side (x for d = +1; d = -1 mirrors it), every 2 px up to 64 px out and 26 px up or down,
 // nearest first to the point just past the bench (33, 2), a step up or down costing double: they line up along its row
 const RING = [];
@@ -61,11 +62,10 @@ export function seat(list, spot, free, taken = []) {
   return { seats: at.map((p, i) => ({ a: shown[i], p })), more: list.length - at.length };
 }
 
-// up to n feet spots beside the bench at `spot` ({ x, y, side }), each free and apart from the others and from `taken`;
+// up to n feet spots beside the bench at `spot` ({ x, y, side }), each free and SPREAD apart from the others and from `taken`;
 // with no room on the bench's side (the island's edge), the parent's other side
 export function slots(spot, free, n = SHOW, taken = []) {
   const d = spot.side === 'left' ? -1 : 1, out = [];
-  // two figures overlap 3 px at most (a shoulder behind the other), side by side or one row behind
   const apart = (p) => [...taken, ...out].every((q) => Math.abs(q.x - p.x) >= SPREAD.x || Math.abs(q.y - p.y) >= SPREAD.y);
   for (const side of [d, -d]) for (const [dx, dy] of RING) {
     if (out.length >= n || (side !== d && out.length)) break;

@@ -12,6 +12,7 @@ import { inside } from './island.js';
 import { chimneyFault, wallCol, blueprint } from './sizes.js';
 import { NEED, room, interior, body } from './pens.js';
 import { PALETTE } from '../palette.js';
+import { SPRITE } from '../apprentices.js';
 
 const within = (outer, r) => r.x >= outer.x && r.y >= outer.y && r.x + r.w <= outer.x + outer.w && r.y + r.h <= outer.y + outer.h;
 const key = (o) => o.id ?? `${o.name}@${o.x},${o.y}`;
@@ -260,6 +261,14 @@ export const RULES = [
   }).map((s) => [`a sleeper of ${l.group} at (${s.x},${s.y}) beside no door of ${s.of ?? 'its lot'}`, l.group]))),
   // L.walks: what walkSweep recorded (none in a plain layout: nothing to check)
   rule('V3', 'Aldeanos', 'La gente rodea las cosas y no se atraviesa', (L) => walkFaults(L, L.walks ?? [])),
+  // L.crew: the apprentices' feet the scene seated (apprentices.js slots; none in a plain layout: nothing to check)
+  rule('V4', 'Aldeanos', 'Cada aprendiz tiene su lugar: dos no se enciman', (L) => {
+    const C = L.crew ?? [], out = [];
+    for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
+      if (hit(boxAt(SPRITE, C[i].x, C[i].y), boxAt(SPRITE, C[j].x, C[j].y))) out.push([`apprentices at (${C[i].x},${C[i].y}) and (${C[j].x},${C[j].y}) overlap`, `${C[i].x},${C[i].y}`]);
+    }
+    return out;
+  }),
 ];
 
 // V3 over a walk: walks = [[{ id, x, y, lying?, bench? }] per step], every villager drawn at that step (a sleeper lying

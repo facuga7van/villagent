@@ -6,7 +6,9 @@ import { walkGrid } from '../src/shared/villagers.js';
 import { STAND } from '../src/shared/village/nav.js';
 import { CELL } from '../src/shared/village/nav.js';
 import { boxAt, hit, BODY, BENCH, FEET } from '../src/shared/village/geom.js';
-import { FACU, BOX, windowLayout, sceneMeasure as measure } from './village/village.js';
+import { FACU, BOX, NAMES, windowLayout, sceneMeasure as measure } from './village/village.js';
+import { RULES } from '../src/shared/village/lint.js';
+import { BUILDINGS, PALETTE } from '../src/shared/palette.js';
 
 // the scene's towns: the author's 4 groups (5 terminals in Personal) in a few boxes and seeds, as village.js places them
 const COUNTS = { g1: 5, g2: 1, g3: 2, g4: 1 };
@@ -43,7 +45,7 @@ for (const tw of TOWNS) {
         assert.ok(!L.labels.some((l) => hit(l, boxAt(SPRITE, p.x, p.y))), `under a name ${at}`);
         assert.ok(Math.abs(p.x - s.x) <= 64 && Math.abs(p.y - s.y) <= 26, `not beside its bench ${at}`);
         sides.push(Math.sign(p.x - s.x) === (s.side === 'left' ? -1 : 1));
-        assert.ok(taken.every((q) => Math.abs(q.x - p.x) >= SPRITE.w - 3 || Math.abs(q.y - p.y) >= SPRITE.h - 3), `over another apprentice ${at}`);
+        assert.ok(!taken.some((q) => hit(boxAt(SPRITE, q.x, q.y), boxAt(SPRITE, p.x, p.y))), `over another apprentice ${at}`);
         taken.push(p);
       }
     }
@@ -105,4 +107,33 @@ test('Task 70: no room = fewer seats and a bigger +N; 5 with room = 3 seats and 
   assert.deepEqual(seat(five, spot, one), { seats: [{ a: five[0], p: { x: 134, y: 102 } }], more: 4 });
   const r = seat(five, spot, () => true);
   assert.deepEqual([r.seats.map((x) => x.a.id), r.more], [['a', 'b', 'c'], 2]);
+});
+
+// the realism rule (lint V4): no two apprentices' 16x11 figures ever touch, every terminal with 5 subagents at once (3
+// seated each, the rest in "+N"), in the author's town, in 8 groups x 3 and beside a cramped bench
+test('Task 70: no two apprentice figures intersect (Facu, 8x3, a cramped bench), and lint V4 agrees', () => {
+  const five = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id }));
+  const eight = Array.from({ length: 8 }, (_, i) => ({ id: `g${i}`, name: NAMES[i], color: PALETTE[i], building: BUILDINGS[i], order: i }));
+  const towns = { facu: town(TOWNS[0]), '8x3': windowLayout(eight, Object.fromEntries(eight.map((g) => [g.id, 3])), BOX, 7) };
+  const apart = (ps, at) => ps.forEach((p, i) => ps.slice(i + 1).forEach((q) => assert.ok(!hit(boxAt(SPRITE, p.x, p.y), boxAt(SPRITE, q.x, q.y)), `${at}: ${p.x},${p.y} over ${q.x},${q.y}`)));
+  for (const [w, L] of Object.entries(towns)) {
+    const F = field(L, measure.size), taken = [];
+    let seated = 0;
+    for (const s of Object.values(L.walkAreas).flatMap((a) => a.spots)) {
+      const r = seat(five, s, F.free, taken);
+      assert.equal(r.seats.length + r.more, 5, w);
+      for (const { p } of r.seats) taken.push(p);
+      seated += r.seats.length;
+    }
+    assert.ok(seated >= 3, `${w}: ${seated} seated`);
+    apart(taken, w);
+    assert.deepEqual(RULES.find((x) => x.id === 'V4').check({ ...L, crew: taken }, measure, {}), [], w); // the scene's layout: V4 alone (the rest read the town's own frame)
+  }
+  // a cramped bench: free ground for one figure and a half beside it -> one seat, the other four in "+4"
+  const spot = { x: 100, y: 100, side: 'right' }, room = (p) => p.x >= 120 && p.x <= 140 && Math.abs(p.y - 102) <= 4;
+  const r = seat(five, spot, room);
+  assert.deepEqual([r.seats.length, r.more], [1, 4]);
+  // a strip two figures wide: two side by side, 17 px or more apart
+  const two = seat(five, spot, (p) => p.x >= 120 && p.x <= 154 && p.y === 102);
+  assert.equal(two.seats.length, 2); apart(two.seats.map((x) => x.p), 'strip');
 });

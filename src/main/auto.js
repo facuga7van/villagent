@@ -1384,8 +1384,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       }
       const clicked = await waitFor(`__t.active() === ${q(pid)}`, 5000);
       if (clear) await move(clear);
-      check(walkingIn === 3 && c5.drawn === 3 && m5.length === 3 && c5.more[pid] === 2 && h?.kind === 'terminal' && h.id === pid && !!h.app && /^subagente: subagente \d$/.test(tipA ?? '') && clicked,
-        'apprentices-5', { walkingIn, drawn: c5.drawn, mine: m5.length, more: c5.more, hit: h, tip: tipA, clicked });
+      // lint V4: no two of their 16x11 figures touch
+      const overlap = c5.crew.filter((a, i) => c5.crew.slice(i + 1).some((b) => Math.abs(a.x - b.x) < 16 && Math.abs(a.y - b.y) < 11)).length;
+      check(walkingIn === 3 && c5.drawn === 3 && m5.length === 3 && c5.more[pid] === 2 && overlap === 0 && h?.kind === 'terminal' && h.id === pid && !!h.app && /^subagente: subagente \d$/.test(tipA ?? '') && clicked,
+        'apprentices-5', { walkingIn, drawn: c5.drawn, mine: m5.length, more: c5.more, overlap, hit: h, tip: tipA, clicked });
       await js(`__t.fakeState(${q({ id: pid, kind: 'shell', state: 'working', tool: 'Agent', error: null, since: Date.now(), alive: true, apprentices: subs(1) })})`);
       await sleep(150);
       const c1 = await crew(), leaving = c1.crew.filter((m) => m.parent === pid && m.leaving).length;
