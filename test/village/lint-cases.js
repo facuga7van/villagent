@@ -120,6 +120,10 @@ export const CASES = {
   V1: pair((L) => { L.walkAreas.g1.spots.push({ x: 60, y: 92, side: 'left', kind: 'street' }); }, (L) => { L.walkAreas.g1.spots.push({ x: 60, y: 92, side: 'right', kind: 'street' }); }),
   // two apprentices on the open grass south-west: 15 px apart they overlap at the ears, 17 px apart they don't
   V4: pair((L) => { L.crew = [{ x: 30, y: 180 }, { x: 45, y: 180 }]; }, (L) => { L.crew = [{ x: 30, y: 180 }, { x: 47, y: 180 }]; }),
+  // an apprentice in front of a standing villager (feet apart, figures over each other), then 17 px aside; and two
+  // villagers one in front of the other, then a figure's height apart
+  V5: pair((L) => { L.people = [{ x: 30, y: 180 }, { x: 70, y: 180 }, { x: 70, y: 196 }]; L.crew = [{ x: 30, y: 190 }]; },
+    (L) => { L.people = [{ x: 30, y: 180 }, { x: 70, y: 180 }, { x: 70, y: 202 }]; L.crew = [{ x: 47, y: 190 }]; }),
   V2: pair((L) => { L.lots[0].sleep.push({ x: 200, y: 60, facing: 'left', of: 'h' }); }, (L) => { L.lots[0].sleep.push({ x: 61, y: 84, facing: 'left', of: 'h' }); }),
   // a barrel on the grass and a villager's recorded walk: straight across it (the old straight-line legs), or around it
   V3: pair((L) => { L.objects.push(place('prop.barrelA', 48, 160, measure)); L.walks = walk([[20, 156], [80, 156]]); },

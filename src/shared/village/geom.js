@@ -12,6 +12,10 @@ export const move = (r, dx, dy) => ({ ...r, x: r.x + dx, y: r.y + dy });
 export const BUBBLE = { dx: -9, dy: -47, w: 18, h: 26 };   // the '!' (the largest): 16x20 + its white rim + the tail
 export const BODY = { dx: -8, dy: -21, w: 17, h: 34 };     // figure + the number plate under the feet
 export const FEET = { dx: -7, dy: -3, w: 14, h: 5 };       // the feet alone: what wander positions and sleep spots keep out of an apron
+// the figures as drawn, without plates or bubbles: what two of them standing still never overlap. A villager: the
+// manifest's human hitbox (17x22 around the anchor); an apprentice: the small goblin (tools/mini-goblin.json: 16x11)
+export const FIGURE = { dx: -8, dy: -21, w: 17, h: 22 };
+export const MINI = { dx: -8, dy: -11, w: 16, h: 11 };
 export const boxAt = (b, x, y) => ({ x: x + b.dx, y: y + b.dy, w: b.w, h: b.h });
 // mill blades turn over a disc (96 px: r 48) around their hub: does it reach any pixel of rect? Lint M1, the forest and the
 // labels keep off it with the same test

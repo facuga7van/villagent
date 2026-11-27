@@ -5,7 +5,7 @@
 // { stamps, manifest } (either may be missing: that half of the rule is skipped).
 //
 // RULES: [{ id, structure, why, check(L, measure, catalog) -> [{ id, msg, at }] }]; lint() = all of them.
-import { hit, grow, boxAt, discHits, rngFor, FEET, BUBBLE, BODY, BENCH } from './geom.js';
+import { hit, grow, boxAt, discHits, rngFor, FEET, BUBBLE, BODY, BENCH, FIGURE } from './geom.js';
 import { STAND } from './nav.js';
 import * as B from '../villagers.js';
 import { inside } from './island.js';
@@ -266,6 +266,20 @@ export const RULES = [
     const C = L.crew ?? [], out = [];
     for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) {
       if (hit(boxAt(SPRITE, C[i].x, C[i].y), boxAt(SPRITE, C[j].x, C[j].y))) out.push([`apprentices at (${C[i].x},${C[i].y}) and (${C[j].x},${C[j].y}) overlap`, `${C[i].x},${C[i].y}`]);
+    }
+    return out;
+  }),
+  // L.people: the villagers standing still the scene drew ([{ x, y }] feet; a worker at its spot is one of them), L.crew
+  // the apprentices: no apprentice's figure over a villager's (nor over a workspot's: the parent at its bench), no two
+  // villagers' figures one over the other (geom FIGURE: the feet alone let one stand in front of the other's body)
+  rule('V5', 'Aldeanos', 'Nadie se para encima de otro: las figuras no se enciman', (L) => {
+    const P = L.people ?? [], C = L.crew ?? [], fig = (p) => boxAt(FIGURE, p.x, p.y), out = [];
+    if (C.length) {
+      const by = [...P.map((p) => [fig(p), `the villager at (${p.x},${p.y})`]), ...spotsOf(L).map((s) => [fig(s), `the workspot at (${s.x},${s.y})`])];
+      for (const c of C) for (const [r, n] of by) if (hit(boxAt(SPRITE, c.x, c.y), r)) out.push([`the apprentice at (${c.x},${c.y}) over ${n}`, `${c.x},${c.y}`]);
+    }
+    for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+      if (hit(fig(P[i]), fig(P[j]))) out.push([`villagers at (${P[i].x},${P[i].y}) and (${P[j].x},${P[j].y}) overlap`, `${P[i].x},${P[i].y}`]);
     }
     return out;
   }),
