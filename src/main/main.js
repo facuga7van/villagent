@@ -809,6 +809,10 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null); // otherwise Ctrl+R reloads and Ctrl+W closes (spec 4.2)
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false)); // no camera, mic, notifications...
   if (PHASE2) fs.copyFileSync(path.join(LOGDIR, 'seed-phase2.json'), FILE); // missing = phase 1 didn't run with this ALDEA_LOGDIR
+  // stream Q: a dev run draws the apprentice's strips from tools/mini-goblin.json when missing or stale (a build gets
+  // them from tools/stage-pack.js); without them the scene shows a plain block
+  const pack = fileURLToPath(new URL('../../assets/sunnyside', import.meta.url));
+  if (!app.isPackaged && fs.existsSync(pack)) await import('../../tools/mini-goblin.mjs').then((m) => m.refresh(pack)).catch((e) => logErr(`mini-goblin ${e.message}`));
   if (SCENE || SHOTS) save(FILE, sceneSeed());
   if (GROW) save(FILE, growSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });

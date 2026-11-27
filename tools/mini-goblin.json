@@ -1,5 +1,5 @@
 {
- "about": "Task 70's apprentice: a small goblin hand-drawn on the pack's grid, a reinterpretation of Sunnyside's goblin at 11 px (the villager is 18). Pixel map only: tools/mini-goblin.mjs paints it with colors it takes from the pack's goblin sheets and writes the strips next to the pack (gitignored).",
+ "about": "Task 70's apprentice: a small goblin hand-drawn on the pack's grid, a reinterpretation of Sunnyside's goblin at 11 px (the villager is 18): a big head with wide pink-lined ears, white eyes, bright green skin, a light tunic. Drawn at full color (no dimming: it is smaller than a villager and has no plate). Pixel map only: tools/mini-goblin.mjs paints it with colors it takes from the pack's goblin sheets and writes the strips next to the pack (gitignored).",
  "palette": {
   "o": "#171424",
   "g": "#3e8948",
@@ -26,49 +26,49 @@
  },
  "head": [
   ".....oooooo.....",
-  "....ogglllgo....",
-  "ooooggggglldoooo",
-  "olppgggggggdddgo",
-  ".oodgggogogddoo.",
-  "..ooggggggddoo..",
-  "...odggwDwgdo..."
+  "....olllllgo....",
+  "ooooolllllggoooo",
+  "oplggwwggwwggdpo",
+  ".ooggwoggwogdoo.",
+  "..oggggggggddo..",
+  "...oddggggddo..."
  ],
  "body": {
   "idle": [
-   "...ogoddddogo...",
-   "..ogdobbbbodgo..",
-   "...oooBbbBooo...",
-   ".....oo..oo....."
+   "...ogwwwcccgo...",
+   "...olcccccclo...",
+   "....obbbbBbo....",
+   "....odo..odo...."
   ],
   "stride": [
-   "...ogoddddogo...",
-   "..ogdobbbbodgo..",
-   "...oooBbbBooo...",
-   "....oo....oo...."
+   "...ogwwwcccgo...",
+   "...olcccccclo...",
+   "....obbbbBbo....",
+   "...odo....odo..."
   ],
   "pass": [
-   "...ogoddddogo...",
-   "..ogdobbbbodgo..",
-   "...oooBbbBooo...",
-   "......oooo......"
+   "...ogwwwcccgo...",
+   "...olcccccclo...",
+   "....obbbbBbo....",
+   "......oddo......"
   ],
   "stride2": [
-   "...ogoddddogo...",
-   "...odobbbbodgo..",
-   "...oooBbbBooo...",
-   ".....oo....oo..."
+   "...ogwwwcccgo...",
+   "...ogcccccclo...",
+   "....obbbbBbo....",
+   ".....odo..odo..."
   ],
   "up": [
-   "...ogoddddogdo..",
-   "..ogdobbbbooo...",
-   "...oooBbbBooo...",
-   ".....oo..oo....."
+   "...ogwwwcccglo..",
+   "...olcccccco....",
+   "....obbbbBbo....",
+   "....odo..odo...."
   ],
   "down": [
-   "...ogoddddogo...",
-   "..ogdobbbbodgo..",
-   "...oooBbbBooo.w.",
-   ".....oo..oo..c.."
+   "...ogwwwcccgo...",
+   "...olccccccglo..",
+   "....obbbbBbo.w..",
+   "....odo..odo.c.."
   ]
  },
  "anims": {

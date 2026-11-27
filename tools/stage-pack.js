@@ -5,17 +5,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sheetsOf, packPath } from '../src/shared/sheets.js';
-import { intoPack } from './mini-goblin.mjs';
+import { refresh } from './mini-goblin.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const M = JSON.parse(fs.readFileSync(path.join(root, 'assets', 'manifest.json'), 'utf8'));
 const src = path.resolve(process.env.ALDEA_PACK_DIR || path.join(root, 'assets', 'sunnyside'));
 const out = path.join(root, 'build', 'pack');
 
-// Task 70: the apprentice's strips are generated from the pack, not unpacked with it: made here when missing
-if (Object.values(M.goblin.anims).some((a) => !fs.existsSync(path.join(src, packPath(M.goblin.root), a.path)))) {
-  try { console.log(`stage-pack: generated ${intoPack(src).length} apprentice strips`); } catch (e) { console.error(`stage-pack: mini-goblin: ${e.message}`); }
-}
+// Task 70: the apprentice's strips are generated from the pack, not unpacked with it: made here when missing or stale
+try { const n = refresh(src).length; if (n) console.log(`stage-pack: generated ${n} apprentice strips`); } catch (e) { console.error(`stage-pack: mini-goblin: ${e.message}`); }
 const files = sheetsOf(M).map(packPath);
 const missing = files.filter((f) => !fs.existsSync(path.join(src, f)));
 if (missing.length) {

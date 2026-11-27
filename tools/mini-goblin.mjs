@@ -3,7 +3,7 @@
 // pack uses) and writes idle/walk/doing strips of 96x64 frames, the pack's frame and anchor, next to the pack:
 // <pack folder>/derived/mini-goblin/ (gitignored like the pack: a derivative of Sunnyside never goes in git).
 //   node tools/mini-goblin.mjs   writes into assets/sunnyside (when the pack is there) and ALDEA_PACK_DIR (when set);
-//   tools/stage-pack.js runs it when the strips are missing (the scene falls back to a block without them)
+//   tools/stage-pack.js and a dev start run refresh() (the scene falls back to a plain block without the strips)
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -88,6 +88,15 @@ export function writeStrips(packRoot, dir, d = DATA) {
 export function intoPack(dir) {
   const M = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'assets', 'manifest.json'), 'utf8'));
   return writeStrips(path.join(dir, packPath(M.root)), path.join(dir, packPath(M.goblin.root)));
+}
+
+// intoPack only when a strip is missing or older than the pixel map (a redrawn goblin reaches a pack that already has
+// strips) -> the files written, [] when they were current. tools/stage-pack.js and a dev start (main.js) call it
+export function refresh(dir) {
+  const M = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'assets', 'manifest.json'), 'utf8'));
+  const map = fs.statSync(path.join(HERE, 'mini-goblin.json')).mtimeMs, out = path.join(dir, packPath(M.goblin.root));
+  const stale = Object.values(M.goblin.anims).some((a) => { try { return fs.statSync(path.join(out, a.path)).mtimeMs < map; } catch { return true; } });
+  return stale ? intoPack(dir) : [];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

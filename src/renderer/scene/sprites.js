@@ -134,6 +134,14 @@ function figureStrip(frames, f, a) { // a 10x18 villager per frame, at the manif
   }
   return c;
 }
+function goblinStrip(frames, f, a) { // the apprentice without its strips: a green head over a light body, 16x11 at the anchor
+  const c = canvas(f.w * frames, f.h), x = c.getContext('2d');
+  for (let i = 0; i < frames; i++) {
+    x.drawImage(block(8, 5, '#c0cbdc'), i * f.w + a.x - 4, a.y - 5);
+    x.drawImage(block(12, 7, '#3e8948'), i * f.w + a.x - 6, a.y - 11);
+  }
+  return c;
+}
 
 let fontReady = false;
 const texts = new Map();
@@ -306,11 +314,12 @@ function art(sheets, layers, missing) {
       frameAt(ctx, strip(v, anim, dimmed), i % a.frames, F.w, F.h, A.x, A.y, x, y, flip);
     },
     // Task 70: a subagent's helper, the small goblin of tools/mini-goblin.mjs (anim: doing at the bench, walk in and
-    // out), one shade down its ENDESGA ramps (dim): it stays behind the villagers it works for
+    // out), in its full colors: dimmed it read as a dark block (stream Q). It stays behind the villagers by its size
+    // (11 px to their 18) and having no plate or bubbles
     apprentice(ctx, i, x, y, flip, anim = 'doing') {
       const g = M.goblin, a = g.anims[anim], src = layers.get(a.path);
       if (!src) warn(a.path);
-      frameAt(ctx, src ? memo(`gob:${anim}`, () => dim(copy(src))) : memo('gob-fb', () => figureStrip(a.frames, g.frame, g.anchor)), i % a.frames, g.frame.w, g.frame.h, g.anchor.x, g.anchor.y, x, y, flip);
+      frameAt(ctx, src ?? memo(`gob-fb:${anim}`, () => goblinStrip(a.frames, g.frame, g.anchor)), i % a.frames, g.frame.w, g.frame.h, g.anchor.x, g.anchor.y, x, y, flip);
     },
     // a prop or decoration with its foot line at y, centered on x
     size: sizeOf,
