@@ -8,14 +8,16 @@ import * as motion from './motion.js';
 const el = document.getElementById('ask');
 const IN = [3, -1, 0]; // the plates' pop-in (tips.js)
 let done = null; // the open question's resolve
+const tally = { asked: 0, presses: 0 }; // the driver: questions shown, presses that cancelled one
 
 // a press beside the box lands in the terminal (#ask lets the mouse through, so xterm keeps the pointer): that cancels
-document.addEventListener('mousedown', (e) => { if (done && e.target.closest?.('.term')) done({ id: 'cancel' }); }, true);
+document.addEventListener('mousedown', (e) => { if (done && e.target.closest?.('.term')) { tally.presses++; done({ id: 'cancel' }); } }, true);
 
 const div = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
 
 export function ask({ lines, buttons, check }) {
   done?.({ id: 'cancel', checked: false }); // a new question replaces the open one
+  tally.asked++;
   return new Promise((resolve) => {
     const box = div('ask-box', '');
     for (const l of lines) {
@@ -76,10 +78,10 @@ export const open = () => !!done;
 export const cancel = () => done?.({ id: 'cancel' });
 // the driver: what shows (lines, buttons, the check) and where the keyboard is
 export function state() {
-  if (!done) return { open: false };
+  if (!done) return { open: false, ...tally };
   const r = (n) => { const b = n.getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; };
   return {
-    open: true, lines: [...el.querySelectorAll('.ask-line')].map((n) => n.textContent),
+    open: true, ...tally, lines: [...el.querySelectorAll('.ask-line')].map((n) => n.textContent),
     buttons: [...el.querySelectorAll('.ask-btn')].map((n) => ({ id: n.dataset.id, label: n.textContent, at: r(n) })),
     check: el.querySelector('.ask-check')?.getAttribute('aria-checked') ?? null, focus: document.activeElement?.dataset?.id ?? null,
   };
