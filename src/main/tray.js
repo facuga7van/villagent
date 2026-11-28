@@ -20,6 +20,7 @@ export const trayMenu = ({ hidden, muted, update, windowMode }) => [
   item(hidden ? 'tray.show' : 'tray.hide', 'toggle'),
   item(muted ? 'menu.unmute' : 'menu.mute', 'mute'),
   item('menu.settings', 'settings'),
+  item('tray.feedback', 'feedback'), // the feedback page in Opciones (shared/feedback.js)
   // the transparency fallback (Task 33a): where the island paints gray or black, the tray is the one thing that still reads
   { ...item('set.windowMode', 'windowMode'), type: 'checkbox', checked: !!windowMode },
   item('tray.data', 'data'),

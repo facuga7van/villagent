@@ -2,6 +2,7 @@
 import { PALETTE } from '../shared/palette.js';
 import { freePlot } from './store.js';
 import { TIPS } from '../shared/tips.js';
+import { isDraft } from '../shared/feedback.js';
 
 const bool = (v) => typeof v === 'boolean';
 const order = (v) => Number.isInteger(v) && v >= 0;
@@ -17,6 +18,7 @@ const RULES = {
     language: oneOf('auto', 'es', 'en'), volume: (v) => Number.isInteger(v) && v >= 0 && v <= 100, villagerSize: oneOf('chico', 'normal', 'grande'),
     hideFullscreen: bool, updates: bool, closeOnBlur: bool, notify: bool, muteFullscreen: bool, windowMode: bool,
     tipsSeen: (v) => Array.isArray(v) && v.every((x) => TIPS.includes(x)) && new Set(v).size === v.length,
+    feedback: isDraft, // the feedback page's draft, as typed: kept until a send works
   },
   groups: { name: (v) => str(v) && v.length > 0, color: (v) => PALETTE.includes(v), order },
   terminals: { label: (v) => v === null || str(v), group: (v, d) => d.groups.some((g) => g.id === v), order },

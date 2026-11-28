@@ -36,6 +36,7 @@
 .st-name, .st-note, .st-num, .st-esc { text-box: trim-both cap alphabetic; }
 .st-note { color: var(--muted); }
 .st-note.warn { color: var(--error); }
+.st-note.ok { color: var(--listo); } /* a send that worked (the feedback page) */
 .st-row.off .st-name { color: var(--muted); }
 
 /* a toggle: the 7x7 box glyph, muted off, strong on */
@@ -83,3 +84,20 @@
 .st-row.k-text { min-height: 0; }
 .st-row.muted .st-name { color: var(--muted); }
 .st-raw { color: var(--muted); white-space: pre-wrap; max-height: calc(45 * var(--px)); overflow: hidden; }
+
+/* Enviar comentarios (the feedback page): two text boxes in the controls' --px frame, the strong text on --bg, no system
+   look (square, no resize grip, no scrollbar: the count says how much there is). The message box takes the row's width
+   under its label, 6 lines of 9 px plus 3 px over and under; the email box sits beside its label, 15 px tall like a button */
+#settings .st-field { box-sizing: border-box; margin: 0; border: var(--px) solid var(--border); border-radius: 0; background: var(--bg);
+  color: var(--text-strong); font: inherit; caret-color: var(--text-strong); padding: 0 calc(4 * var(--px)); }
+#settings .st-field:focus-visible { outline: none; } /* the frame turns strong instead */
+#settings .st-field:hover { border-color: var(--muted); }
+#settings .st-field:focus { border-color: var(--text-strong); }
+#settings .st-field::selection { background: var(--border); color: var(--text-strong); }
+#settings .st-textarea { flex: 1 0 100%; height: calc(62 * var(--px)); padding-top: calc(3 * var(--px)); padding-bottom: calc(3 * var(--px));
+  resize: none; overflow-y: auto; scrollbar-width: none; }
+#settings .st-input { width: calc(180 * var(--px)); max-width: 100%; height: calc(15 * var(--px)); }
+/* the send row: what is sent (and how the last send went) beside the button, which stays on the right, its caps on the
+   first line's (a note under the text never moves it) */
+.st-row[data-row="fbSend"] { align-items: flex-start; }
+.st-row[data-row="fbSend"] .st-label { flex: 1 1 0; }

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { PALETTE } from '../shared/palette.js';
 import { t as tr } from '../shared/i18n.js';
 import { SIZES } from './placement.js';
+import { emptyDraft } from '../shared/feedback.js';
 
 const defaults = () => ({
   version: 1,
@@ -14,6 +15,7 @@ const defaults = () => ({
     hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [],
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
     lastVersion: null, // main writes it (Task 35)
+    feedback: emptyDraft(), // the feedback page's draft (kind, message, email) until a send works
   },
 });
 

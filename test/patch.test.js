@@ -97,3 +97,14 @@ test('the settings keys: valid values apply, anything else is dropped', () => {
   ]) applyPatch(d, { ui });
   assert.equal(JSON.stringify(d), before);
 });
+
+// the feedback draft (Acerca de > Enviar comentarios): kept as typed until a send works; only its exact shape is stored
+test('ui.feedback: a valid draft is stored, anything else dropped', () => {
+  const d = D();
+  applyPatch(d, { ui: { feedback: { kind: 'idea', message: ' hola ', email: '' } } });
+  assert.deepEqual(d.ui.feedback, { kind: 'idea', message: ' hola ', email: '' });
+  for (const bad of [null, 'x', { kind: 'rant', message: '', email: '' }, { kind: 'bug', message: 'y'.repeat(4001), email: '' }, { kind: 'bug', message: '', email: '', path: 'C:/' }]) {
+    applyPatch(d, { ui: { feedback: bad } });
+    assert.deepEqual(d.ui.feedback, { kind: 'idea', message: ' hola ', email: '' });
+  }
+});

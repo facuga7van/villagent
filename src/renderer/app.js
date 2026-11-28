@@ -220,6 +220,7 @@ const choose = {
   frame: () => resize.enter(), // "Ajustar tamaño": the size frame until Enter, Esc or a click outside (Task 27b)
   mini: () => raw.toggleCollapse(),
   settings: () => raw.settings(),
+  feedback: () => raw.settings('feedback'), // the tray's "Enviar comentarios": Opciones on its feedback page
   rename: async (id) => {
     const t = snap.terminals.find((x) => x.id === id), shown = t && label(t, list);
     if (t) openPanel(); // its anchor: the title bar or its strip mark
@@ -526,7 +527,7 @@ try {
   resize.init({ model, api, redecide: hit.redecide });
   menu.init({ model, actions });
   settings.init({
-    model, patch: setUi, op: (name, arg) => api.invoke('settings', name, arg), close: () => actions.closeSettings(),
+    model, patch: setUi, op: (name, arg) => api.invoke('settings', name, arg), close: () => actions.closeSettings(), sendFeedback: (d) => api.sendFeedback(d),
     blip: (v) => { if (!auto && !snap.ui.muted) try { sound.play('soft', v); } catch (e) { console.error(e); } }, // AUTO never sounds
   });
   if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the welcome card lives in the panel
