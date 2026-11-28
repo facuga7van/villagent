@@ -21,19 +21,23 @@
 //   offset     where the town's origin (the plaza's well) lands in the window (opts.offset: held there, Task 68: a town
 //              that grew in the same box keeps every house where it was); island, bounds (what it draws: the island and every
 //              sprite past it, EDGE px clear), need, scale, crop, pan
-//   layout(groups, terminals, box, seed, measure, opts) = the three at once (tests, tools)
+//   layout(groups, terminals, box, seed, measure, opts) = the three at once (tests, tools; opts.env: prepare's env)
 // Pure: no DOM, no art. measure = { size, text, roof, catalog: the stamps.json data }.
 import { generate, cropped } from './village/generate.js';
 import { load } from './village/stamps.js';
 import { ladderFit } from './scale.js';
+import { decorate } from './village/decor.js';
 
 const catalogs = new WeakMap();   // stamps.json data -> its frozen catalog, loaded once
 const catalogOf = (json) => { if (!catalogs.has(json)) catalogs.set(json, load(json)); return catalogs.get(json); };
 
+// env.theme (stream x): the world theme's decoration (village/decor.js), a pass over the generated town and over its cut:
+// it never moves a house, a spot or the bounds, so a theme change keeps the fit and everyone's place
 export function prepare(groups, terminals, seed, measure, env = {}) {
-  const T = generate(groups, terminals, seed, measure, catalogOf(measure.catalog), env);
+  const T0 = generate(groups, terminals, seed, measure, catalogOf(measure.catalog), env);
+  const dress = (X) => (env.theme ? decorate(X, env.theme, seed, measure) : X);
   let cut = null;
-  return { ...T, cut: () => (cut ??= cropped(T, measure, 0)) };
+  return { ...dress(T0), cut: () => (cut ??= dress(cropped(T0, measure, 0))) };
 }
 
 export const ladder = (box, T) => ladderFit(box, T.need, () => T.cut().need);
@@ -79,6 +83,6 @@ export function place(T0, f, opts = {}) {
 }
 
 export function layout(groups, terminals, box, seed, measure, opts = {}) {
-  const T = prepare(groups, terminals, seed, measure);
+  const T = prepare(groups, terminals, seed, measure, opts.env);
   return place(T, ladder(box, T), { ...opts, measure });
 }

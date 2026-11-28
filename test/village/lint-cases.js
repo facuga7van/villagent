@@ -116,6 +116,12 @@ export const CASES = {
   T1: pair((L) => { L.objects.push(place('tree.pine', 200, 108, measure, { kind: 'tree' })); }, (L) => { L.objects.push(place('tree.pine', 200, 92, measure, { kind: 'tree' })); }),
   T2: pair((L) => { L.objects.push(place('tree.oak', 60, 92, measure)); }, (L) => { L.objects.push(place('tree.oak', 80, 92, measure)); }),   // its crown over the door
 
+  // ---- a world theme's decoration (stream x): a lantern in the walk region south-west (villagers would walk through its
+  // post), then on the open grass north-east; a spire on the flat house, then on the hut's pointed roof
+  D1: pair((L) => { L.objects.push(place('prop.df.lantern', 20, 150, measure, { id: 'theme.lamp.t' })); }, (L) => { L.objects.push(place('prop.df.lantern', 200, 60, measure, { id: 'theme.lamp.t' })); }),
+  D2: pair((L) => { L.objects.push(place('part.df.spire', 60, 80, measure, { grp: 'h', lift: measure.size('bld.flat-3x2.orange').foot - 1 })); },
+    (L) => { L.objects.push(place('part.df.spire', 176, 184, measure, { grp: 'barn', lift: measure.size('bld.hut.orange').foot - 1 })); }),
+
   // ---- villagers' spots
   V1: pair((L) => { L.walkAreas.g1.spots.push({ x: 60, y: 92, side: 'left', kind: 'street' }); }, (L) => { L.walkAreas.g1.spots.push({ x: 60, y: 92, side: 'right', kind: 'street' }); }),
   // two apprentices on the open grass south-west: 15 px apart they overlap at the ears, 17 px apart they don't

@@ -11,7 +11,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test",
-    "test:village": "node --test test/village/sweep.test.js test/village/walk-sweep.test.js",
+    "test:village": "node --test test/village/sweep.test.js test/village/walk-sweep.test.js test/village/decor.test.js",
     "pack": "node tools/stage-pack.js && electron-builder --win --dir",
     "dist": "node tools/stage-pack.js && electron-builder --win --publish never",
     "release": "node tools/stage-pack.js && electron-builder --win --publish always"
