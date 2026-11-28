@@ -38,7 +38,7 @@ export function init(o) {
     if (v) dropPaths(v, api.pathsOf?.(e.dataTransfer?.files) ?? []);
   });
   // a press in the terminal ends a search (the keyboard goes there)
-  termsEl.addEventListener('mousedown', (e) => { if (find.isOpen() && e.target.closest('.term')) find.close(false); }, true);
+  termsEl.addEventListener('pointerdown', (e) => { if (find.isOpen() && e.target.closest('.term')) find.close(false); }, true);
 }
 
 export const active = () => activeId;

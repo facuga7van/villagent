@@ -11,7 +11,7 @@ let done = null; // the open question's resolve
 const tally = { asked: 0, presses: 0 }; // the driver: questions shown, presses that cancelled one
 
 // a press beside the box lands in the terminal (#ask lets the mouse through, so xterm keeps the pointer): that cancels
-document.addEventListener('mousedown', (e) => { if (done && e.target.closest?.('.term')) { tally.presses++; done({ id: 'cancel' }); } }, true);
+document.addEventListener('pointerdown', (e) => { if (done && e.target.closest?.('.term')) { tally.presses++; done({ id: 'cancel' }); } }, true);
 
 const div = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
 
