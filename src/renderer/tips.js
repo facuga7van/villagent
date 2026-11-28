@@ -7,7 +7,7 @@ import { townTop, townBottom, onLaid } from './scene/scene.js';
 import { sceneBox } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
 
-export const TIP_MS = 6000, HIDE_MS = 3000; // first-hide holds the island back: shorter
+export const TIP_MS = 6000, HIDE_MS = 5000; // first-hide holds the island back: shorter (5 s: it reads three ways back)
 let M, setUi, isHidden, on = false, timer = 0, ended = null;
 const q = createTips();
 const el = document.getElementById('tip');

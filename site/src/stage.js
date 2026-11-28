@@ -236,7 +236,7 @@ export function renderStrip() {
   c.textContent = pending > 9 ? '9+' : String(pending); c.hidden = !pending;
   document.getElementById('tb-tray').setAttribute('aria-label', t('strip.pending', pending));
 }
-const stateLabel = (st) => ({ en: { attn: 'needs you', listo: 'done', working: 'working', idle: 'free', dormido: 'asleep', error: 'error', gone: 'closed, walked home' }, es: { attn: 'te necesita', listo: 'listo', working: 'trabajando', idle: 'libre', dormido: 'dormido', error: 'error', gone: 'cerrada, volvió a casa' } })[current()][st] ?? st;
+const stateLabel = (st) => ({ en: { attn: 'needs you', listo: 'done', working: 'working', idle: 'free', dormido: 'asleep', error: 'error', gone: 'closed, walked home' }, es: { attn: 'te necesita', listo: 'terminó', working: 'trabajando', idle: 'libre', dormido: 'dormido', error: 'error', gone: 'cerrada, volvió a casa' } })[current()][st] ?? st;
 // the taskbar clock: the visitor's own time
 function tickClock() { const d = new Date(), el = document.getElementById('tb-clock'); el.textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; el.dateTime = d.toISOString(); }
 
