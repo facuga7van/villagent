@@ -29,6 +29,15 @@ export function gripSize(g, grip, x, y) {
   return out('h', size, at(size));
 }
 
+// the panel's rect for a gripSize() result s (the live grip, spec §5.4: the edge follows the pointer): the moving edge at
+// s.line, the fixed one where it was; a side grip keeps the panel centered
+export function gripRect(g, grip, s) {
+  const p = g.panel;
+  if (s.axis === 'h') return { x: p.x, width: p.width, y: (g.over ? g.side === 'up' : g.side === 'down') ? p.y : s.line, height: s.size };
+  const x = grip === 'right' ? s.line - s.size : grip === 'left' || g.side === 'left' || g.over ? s.line : p.x;
+  return { x, width: s.size, y: p.y, height: p.height };
+}
+
 // a double click on a grip: to the maximum, or back to the last size chosen below it (null = nothing to go back to).
 // auto = the panel is at its auto height (geometry.panelAuto): back to it is 'fit' (the town whole again), not a fraction
 export function toggleFrac(cur, last, auto = false) {

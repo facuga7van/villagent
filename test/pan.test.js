@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dragKind, dragged, clampAxis, clampScroll, dragScroll, wheelPan, followStep, SLOP, STEP } from '../src/shared/pan.js';
+import { dragKind, dragged, clampAxis, clampScroll, dragScroll, wheelPan, followStep, SLOP, STEP, cameraStep, flingVelocity, glideStep } from '../src/shared/pan.js';
+import { INERTIA } from '../src/shared/motion.js';
 import { fakeDisplays, geometry, placeFor } from '../src/main/overlay.js';
 import { reconcile } from '../src/main/placement.js';
 import { setPlace } from '../src/main/store.js';
@@ -178,4 +179,38 @@ test('store: the panel fit flag is kept (a boolean only)', () => {
   assert.deepEqual(setPlace(data, '1', { panel: { h: 1, fit: false } }).panel, { h: 1, fit: false });
   assert.deepEqual(setPlace(data, '1', { panel: { fit: 'no' } }).panel, { h: 1, fit: false });
   assert.deepEqual(setPlace(data, '1', { panelFull: { h: 0.5, fit: true } }).panelFull, { h: 0.5, fit: true });
+});
+
+// ---- motion (the owner, 2026-11-28: "todo suave"): the camera springs, a flick glides, both whole px on screen ----
+
+test('camera: critically damped toward the target on both axes, |x - target| < 0.5 by 400 ms for 200 px', () => {
+  let c = { x: 0, y: 300, vx: 0, vy: 0, to: { x: 200, y: 250 } }, t = 0;
+  const xs = [];
+  while (t < 0.4) { c = cameraStep(c, 1 / 60); t += 1 / 60; xs.push(c.x); }
+  assert.ok(xs.every((x, i) => x <= 200 && (i === 0 || x >= xs[i - 1])), 'monotonic, never past the target');
+  assert.ok(c.done && c.x === 200 && c.y === 250);
+});
+
+test('fling: the velocity over the last 80 ms; a slow drag none; capped', () => {
+  const at = (x, ms) => ({ x, y: 0, t: ms / 1000 });
+  const fast = flingVelocity([at(0, 0), at(10, 20), at(30, 40), at(60, 60), at(100, 80)], 0.08);
+  assert.ok(fast.vx > 1000 && fast.vy === 0, `fast ${fast.vx}`);
+  assert.deepEqual(flingVelocity([at(0, 0), at(1, 40), at(2, 80)], 0.08), { vx: 0, vy: 0 }); // 25 px/s < minStart
+  assert.ok(Math.hypot(...Object.values(flingVelocity([at(0, 0), at(400, 50)], 0.05))) <= INERTIA.cap + 1e-9);
+  assert.deepEqual(flingVelocity([at(0, 0), at(100, 20)], 0.3), { vx: 0, vy: 0 }, 'released after a rest: no glide');
+});
+
+test('glide: stops below `stop`, never past a clamp (that axis loses its velocity), total under v0 * tau', () => {
+  const view = { W: 100, H: 100 }, town = { w: 400, h: 150 }, clamp = (s) => clampScroll(s, view, town);
+  let g = { x: 50, y: 20, vx: 1000, vy: 900 }, t = 0, xs = [];
+  while (!g.done && t < 3) { g = glideStep(g, 1 / 60, clamp); t += 1 / 60; xs.push(g); }
+  assert.ok(g.done && t < 1.5);
+  assert.ok(xs.every((s) => s.y <= 50 && s.x <= 300), 'clamped: y stops at the town edge (150 - 100)');
+  assert.equal(xs.at(-1).y, 50);
+  assert.ok(g.x - 50 <= 1000 * INERTIA.tau + 1e-9);
+});
+
+test('wheelPan with k (a precision touchpad): its deltas 1:1 in logical px, the same axis rules', () => {
+  assert.deepEqual(wheelPan({ dx: 0, dy: 6 }, { x: true, y: true }, 0.5), { x: 0, y: 3 });
+  assert.deepEqual(wheelPan({ dx: 0, dy: -5 }, { x: true, y: false }, 0.4), { x: -2, y: 0 }); // no room down: sideways
 });

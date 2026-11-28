@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gripSize, toggleFrac } from '../src/shared/grip.js';
+import { gripSize, toggleFrac, gripRect } from '../src/shared/grip.js';
 
 // a panel 600 tall above the island (side up, beside): its bottom (y 700) stays, the top edge is the grip
 const up = { side: 'up', over: false, panel: { x: 100, y: 100, width: 800, height: 600 }, panelMax: { x: 100, y: 0, width: 960, height: 700 } };
@@ -47,4 +47,18 @@ test('double click: to the maximum remembering the size, back to it from the max
   assert.deepEqual(toggleFrac(0.5, null), { to: 1, last: 0.5 });
   assert.deepEqual(toggleFrac(1, 0.5), { to: 0.5, last: 0.5 });
   assert.deepEqual(toggleFrac(1, null), { to: null, last: null });
+});
+
+// the live grip (spec §5.4): the panel's rect while the edge follows the pointer, the fixed edge where it was
+test('gripRect: the rect a drag shows live, the fixed edge kept, the moving one at the line', () => {
+  const r = (g, grip, x, y) => gripRect(g, grip, gripSize(g, grip, x, y));
+  assert.deepEqual(r(up, 'far', 500, 300), { x: 100, y: 300, width: 800, height: 400 }, 'up: the bottom stays');
+  assert.deepEqual(r({ ...up, side: 'down' }, 'far', 0, 450), { x: 100, y: 100, width: 800, height: 350 }, 'down: the top stays');
+  assert.deepEqual(r({ ...up, over: true, side: 'up' }, 'far', 0, 400), { x: 100, y: 100, width: 800, height: 300 }, 'over, up: anchored at the top');
+  const col = { side: 'right', over: true, panel: { x: 960, y: 0, width: 960, height: 1032 }, panelMax: { x: 960, y: 0, width: 960, height: 1032 } };
+  assert.deepEqual(r(col, 'far', 1400, 0), { x: 1400, y: 0, width: 520, height: 1032 }, 'a right column: the right edge stays');
+  const beside = { ...col, over: false, panel: { x: 200, y: 0, width: 400, height: 500 }, panelMax: { x: 200, y: 0, width: 800, height: 500 } };
+  assert.deepEqual(r(beside, 'far', 450, 0), { x: 200, y: 0, width: 250, height: 500 }, 'right of the island: the left edge stays');
+  const land = { side: 'up', over: false, panel: { x: 100, y: 0, width: 800, height: 300 }, panelMax: { x: 0, y: 0, width: 1000, height: 300 } };
+  assert.deepEqual(r(land, 'left', 300, 0), { x: 300, y: 0, width: 400, height: 300 }, 'a side grip: symmetric, centered');
 });
