@@ -160,6 +160,11 @@
 // at phaseSettings). It saves seed-settings.json in the log
 // dir; then ALDEA_AUTO_PHASE=settings2 with the SAME ALDEA_LOGDIR boots on it: settings-restart (the round trip).
 //
+// Feedback phase (ALDEA_AUTO_PHASE=feedback; a fresh first run and one shell): feedback-tray, feedback-from-tray,
+// feedback-from-about, feedback-draft, feedback-offline, feedback-keep, feedback-rate, feedback-invalid, feedback-sent,
+// feedback-lang (each one described at phaseFeedback). It never posts to the real endpoint: a closed local port, then a
+// local stand-in server.
+//
 // First-run phase (ALDEA_AUTO_PHASE=first, Task 34; a fresh first run on GEO_DISPLAYS, no claude spawned;
 // ALDEA_FAKE_CLAUDE=missing|cmd sets what main's 'claude' check answers at boot, unset = the real one): first-run (the
 // card up, no hint line, the panel open, the strip's "Personal"), welcome-boot (the card read main's check: the fake's
@@ -214,6 +219,7 @@
 //     the island menu: the plate shows 3 s BEFORE it hides, first drag), a click ends one, Opciones > Acerca de >
 //     "Volver a mostrarlos" brings them back.
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import os from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
@@ -246,6 +252,7 @@ const GROW = process.env.ALDEA_AUTO_PHASE === 'grow';
 const SETTINGS = process.env.ALDEA_AUTO_PHASE === 'settings';
 const SETTINGS2 = process.env.ALDEA_AUTO_PHASE === 'settings2';
 const FIRST = process.env.ALDEA_AUTO_PHASE === 'first';
+const FEEDBACK = process.env.ALDEA_AUTO_PHASE === 'feedback';
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -1126,6 +1133,134 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(isDeepStrictEqual(got, { lang: 'en', language: 'en', volume: 85, notify: false, muteFullscreen: true, closeOnBlur: true, windowMode: false, mode: 'overlay',
       hotkey: 'Ctrl+Shift+M', villagerSize: 'chico', motion: false, fontSize: 16, hideFullscreen: false, tipsSeen: [], ambience: true, hemisphere: 'north' }), 'settings-restart', got);
     completed = true;
+  }
+
+  // ---- the feedback page (ALDEA_AUTO_PHASE=feedback; a fresh first run, one shell) ----
+  // feedback-tray (the tray's item, right after Opciones), feedback-from-tray (Opciones opens on the page, Acerca de
+  // marked on the bar, the keyboard in the message box), feedback-from-about (Acerca de's button), feedback-draft (the
+  // kind by arrows, the text typed: the count follows and main's ui.feedback once the keys stop), feedback-offline
+  // (VILLAGENT_FEEDBACK_URL on a closed port: the failure says so, the text stays on screen and in aldea.json),
+  // feedback-keep (closed and reopened: all of it back, the note gone), feedback-rate (the stand-in answers 429),
+  // feedback-invalid (main refuses an empty message, a bad email and an unknown kind with no request; a 400 reads invalid
+  // too), feedback-sent (201: exactly the seven fields arrived as JSON, no Origin; the message box and main's copy are
+  // empty, the kind and the email stay), feedback-lang (English, live: the page, the tray item, a failure). Shots
+  // settings-feedback-<empty|failed|sent>-<es|en>.png and settings-about-<es|en>.png in the log dir
+  async function phaseFeedback() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(500);
+    const r = await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
+    const id = r?.terminal?.id;
+    if (!id || !(await waitFor(`/PS /.test(__t.dump(${q(id)}) || '')`))) throw new Error('the shell never showed the prompt');
+    // the endpoint's stand-in: answers `status`, keeps every request as it came
+    let status = 201;
+    const got = [];
+    const srv = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => { body += c; });
+      req.on('end', () => {
+        got.push({ method: req.method, url: req.url, type: req.headers['content-type'], origin: req.headers.origin ?? null, body });
+        res.writeHead(status, { 'Content-Type': 'application/json', ...(status === 429 && { 'Retry-After': '60' }) });
+        res.end(status === 201 ? '{"ok":true}' : '{"error":"x"}');
+      });
+    });
+    await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+    const LOCAL = `http://127.0.0.1:${srv.address().port}/api/feedback`;
+    const st = () => js('__t.settings()');
+    const page = async () => { const s = await st(); return { open: s.open, tab: s.tab, bar: await js(`document.querySelector('.st-tab[aria-selected="true"]')?.dataset.tab ?? null`), focus: await js(`document.activeElement?.closest('[data-row]')?.dataset.row ?? null`) }; };
+    const sendRow = async () => (await st()).rows.find((x) => x.id === 'fbSend');
+    const box = (sel) => js(`document.querySelector('#settings ${sel}')?.value ?? null`);
+    const text = (sel) => js(`document.querySelector('#settings ${sel}')?.textContent ?? null`);
+    const draft = async () => (await fromMain()).ui.feedback;
+    // a click on Enviar, then its answer (the state turns 'sending' at the click itself)
+    const sendNow = async () => {
+      await js(`document.querySelector('[data-row="fbSend"] button').click()`);
+      await waitFor(`__t.settings().rows.find((x) => x.id === 'fbSend')?.note !== 'fb.sending'`, 15000);
+      await sleep(150);
+      return sendRow();
+    };
+    try {
+      const item = tray.menu.find((i) => i.action === 'feedback'), order = tray.menu.filter((i) => i.action).map((i) => i.action);
+      check(item?.label === 'Enviar comentarios…' && order.indexOf('feedback') === order.indexOf('settings') + 1, 'feedback-tray', { label: item?.label, order });
+
+      trayChoose('feedback'); await sleep(500);
+      const p1 = await page();
+      check(p1.open && p1.tab === 'feedback' && p1.bar === 'about' && p1.focus === 'fbMessage' && (await js('__t.panel().open')), 'feedback-from-tray', p1);
+      await shotSettings('feedback-empty', 'es', false);
+
+      await js(`document.querySelector('.st-tab[data-tab="about"]').click()`); await sleep(400);
+      const onAbout = (await st()).tab;
+      await shotSettings('about', 'es', false);
+      await js(`document.querySelector('[data-row="feedback"] button').click()`); await sleep(400);
+      const p2 = await page();
+      check(onAbout === 'about' && p2.tab === 'feedback' && p2.bar === 'about' && p2.focus === 'fbMessage', 'feedback-from-about', { onAbout, ...p2 });
+
+      await js(`document.querySelector('[data-row="fbKind"] [data-stop]').focus()`);
+      press('Right'); await sleep(300); // Error -> Idea
+      await js(`document.querySelector('#settings textarea').focus()`);
+      await type('hola desde AUTO');
+      await js(`document.querySelector('#settings .st-input').focus()`);
+      await type('a@b.co');
+      const mid = (await draft()).message; // the keys just stopped: not kept yet
+      await sleep(700);
+      const d1 = await draft(), left = await text('.st-left');
+      check(isDeepStrictEqual(d1, { kind: 'idea', message: 'hola desde AUTO', email: 'a@b.co' }) && left === 'Quedan 3985 caracteres', 'feedback-draft', { draft: d1, beforeKeep: mid, left });
+
+      process.env.VILLAGENT_FEEDBACK_URL = 'http://127.0.0.1:9/'; // nothing listens there: a network failure
+      const t0 = Date.now();
+      const off = await sendNow();
+      const offSeen = { note: off?.note, warn: off?.warn, box: await box('textarea'), draft: (await draft()).message, logged: since(t0).some((l) => l.endsWith(' feedback offline')), words: await text('[data-row="fbSend"] .st-note') };
+      check(offSeen.note === 'fb.offline' && offSeen.warn && offSeen.box === 'hola desde AUTO' && offSeen.draft === 'hola desde AUTO' && offSeen.logged, 'feedback-offline', offSeen);
+      await shotSettings('feedback-failed', 'es', false);
+
+      press('Escape'); await sleep(300);
+      const closed = !(await st()).open;
+      trayChoose('feedback'); await sleep(500);
+      const kept = { closed, box: await box('textarea'), email: await box('.st-input'), kind: (await st()).rows.find((x) => x.id === 'fbKind')?.value, note: (await sendRow())?.note };
+      check(closed && kept.box === 'hola desde AUTO' && kept.email === 'a@b.co' && kept.kind === 'idea' && kept.note === null, 'feedback-keep', kept);
+
+      process.env.VILLAGENT_FEEDBACK_URL = LOCAL;
+      status = 429;
+      const rate = await sendNow();
+      check(rate?.note === 'fb.rate_limited' && rate.warn && (await box('textarea')) === 'hola desde AUTO' && got.length === 1, 'feedback-rate', { note: rate?.note, requests: got.length });
+
+      const n0 = got.length;
+      const refused = await js(`(async () => [await window.api.sendFeedback({ kind: 'bug', message: '   ', email: '' }), await window.api.sendFeedback({ kind: 'bug', message: 'x', email: 'nope' }), await window.api.sendFeedback({ kind: 'rant', message: 'x', email: '' })])()`);
+      status = 400;
+      const bad = await sendNow();
+      check(refused.every((x) => x.ok === false && x.reason === 'invalid') && got.length === n0 + 1 && bad?.note === 'fb.invalid' && bad.warn, 'feedback-invalid', { refused, requests: got.length - n0, note: bad?.note });
+
+      status = 201;
+      const sent = await sendNow();
+      const last = got.at(-1), body = (() => { try { return JSON.parse(last.body); } catch { return null; } })();
+      const want = { message: 'hola desde AUTO', email: 'a@b.co', kind: 'idea', source: 'app', lang: 'es', appVersion: app.getVersion(), os: `Windows ${os.release()}` };
+      const after = { note: sent?.note, warn: sent?.warn, box: await box('textarea'), email: await box('.st-input'), draft: await draft(), left: await text('.st-left') };
+      check(sent?.note === 'fb.sent' && !sent.warn && last.method === 'POST' && last.url === '/api/feedback' && last.type === 'application/json' && last.origin === null
+        && isDeepStrictEqual(body, want) && q(Object.keys(body)) === q(Object.keys(want)) && after.box === '' && after.email === 'a@b.co'
+        && isDeepStrictEqual(after.draft, { kind: 'idea', message: '', email: 'a@b.co' }) && after.left === 'Quedan 4000 caracteres', 'feedback-sent', { request: { ...last, body }, after });
+      await shotSettings('feedback-sent', 'es', false);
+
+      // English, live: the open page relabels (the send's answer included), then a fresh open and a failure
+      await js(`__t.setUi({ language: 'en' })`); await sleep(500);
+      const en1 = { title: await text('[data-row="fbTitle"] .st-name'), note: await text('[data-row="fbSend"] .st-note'), tray: tray.menu.find((i) => i.action === 'feedback')?.label };
+      await shotSettings('feedback-sent', 'en', false);
+      press('Escape'); await sleep(300);
+      trayChoose('feedback'); await sleep(500);
+      await shotSettings('feedback-empty', 'en', false);
+      await type('the town is lovely');
+      process.env.VILLAGENT_FEEDBACK_URL = 'http://127.0.0.1:9/';
+      await sendNow();
+      const en2 = { note: await text('[data-row="fbSend"] .st-note'), privacy: await text('[data-row="fbSend"] .st-name') };
+      await shotSettings('feedback-failed', 'en', false);
+      await js(`document.querySelector('.st-tab[data-tab="about"]').click()`); await sleep(400);
+      await shotSettings('about', 'en', false);
+      check(en1.title === 'Send feedback' && en1.note === 'Sent. Thank you!' && en1.tray === 'Send feedback…' && /^No connection/.test(en2.note ?? '') && /^We only send/.test(en2.privacy ?? ''), 'feedback-lang', { en1, en2 });
+      press('Escape'); await sleep(300);
+      completed = true;
+    } finally {
+      srv.close();
+      delete process.env.VILLAGENT_FEEDBACK_URL;
+    }
   }
 
   // ---- the cost (spec §12, Task 30 Step 5): a 10th shell, the panel closed, 30 s per case, app.getAppMetrics.
@@ -2930,7 +3065,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : GATE ? phaseGate : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : GATE ? phaseGate : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
