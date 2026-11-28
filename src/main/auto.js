@@ -176,6 +176,7 @@
 //   themes-back (classic again, live), themes-8halls (8 groups: every hall type, clean). Shots: themes-classic-<moment>,
 //   themes-dark-<season>-<moment> (January and July), themes-props-closeup, themes-dark-8halls-<day|night>.
 //
+// (stream x: settings also walks the Isla tab's "Tema del pueblo" row: settings-theme)
 // Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
 // settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
 // settings-from-tray, settings-from-menu; Task 33b: hotkey-capture, settings-island, settings-ambience, settings-about (each one described
@@ -1244,6 +1245,15 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(ambRow === 'ambience' && ambOff.ui === false && ambOff.light?.moment === 'day' && ambOff.light?.season === 'summer' && ambOff.hemiOff && ambOn === true
       && hemiRow === 'hemisphere' && south === 'south' && north.ui === 'north' && north.row === 'north' && north.focus === 'hemisphere', 'settings-ambience',
     { ambRow, off: ambOff, on: ambOn, hemiRow, south, north });
+    // stream x: the town's theme by arrows, live (Clásico -> Dark fantasy -> Clásico), the scene's theme following
+    press('Down'); await sleep(100);
+    const themeRow = await rowNow();
+    press('Right'); await sleep(900);
+    const dark = { ui: (await fromMain()).ui.theme, scene: (await js('__t.themeInfo()')).theme, row: (await isl()).find((x) => x.id === 'theme').value };
+    press('Left'); await sleep(900);
+    const light = { ui: (await fromMain()).ui.theme, scene: (await js('__t.themeInfo()')).theme, focus: await rowNow() };
+    check(themeRow === 'theme' && dark.ui === 'dark-fantasy' && dark.scene === 'dark-fantasy' && dark.row === 'dark-fantasy' && light.ui === 'classic' && light.scene === 'classic' && light.focus === 'theme',
+      'settings-theme', { themeRow, dark, light });
     press('Down'); await sleep(100); press(' '); await sleep(400); // hide on fullscreen: off
     const hf = (await fromMain()).ui.hideFullscreen;
     press('Down'); await sleep(100); press(' '); await sleep(400); // reduce motion: on
