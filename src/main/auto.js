@@ -2144,6 +2144,23 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       check(still ? !up.snap.length && !down.snap.length : conv(up.snap) && (STG || conv(down.snap)) && !loose.snap.length, 'drag-snap',
         { up: up.snap.length, down: down.snap.length, loose: loose.snap.length, upPath: up.snap.slice(0, 3).concat(up.snap.slice(-2)), still });
     }
+    // feedback item 1 (stream w): the island stays where it is dropped. On 1 (vertical, docked at the bottom from `down`)
+    // the title bar drags it 150 right and 400 up, a free spot away from the dock: what the town draws (its client rect on
+    // the work area) moved by exactly that, the place is loose there; a preset change keeps its top-left
+    {
+      const townAt = async () => { const g = await js('__t.geometry()'), c = (await js('__t.scene()')).client.town; return c && { x: Math.round(c.x - g.area.x), y: Math.round(c.y - g.area.y) }; };
+      await sleep(800); // the last drop's landing slide over
+      const g0 = await js('__t.geometry()'), t0 = await townAt(), i0 = { x: D1.x + g0.island.x - g0.area.x, y: D1.y + g0.island.y - g0.area.y };
+      const r = await dragOnce({ x: i0.x + 150, y: i0.y - 400 }); await sleep(400);
+      const t1 = await townAt(), g1 = await js('__t.geometry()'), at1 = { x: g1.island.x - g1.area.x, y: g1.island.y - g1.area.y };
+      await js(`window.api.invoke('setPlace', { preset: 'grande' })`); await sleep(700);
+      const g2 = await js('__t.geometry()'), at2 = { x: g2.island.x - g2.area.x, y: g2.island.y - g2.area.y }, place2 = (await fromMain()).layout.places['1'];
+      await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(500);
+      const moved = t0 && t1 && { x: t1.x - t0.x, y: t1.y - t0.y };
+      check(!!moved && Math.abs(moved.x - 150) <= 1 && Math.abs(moved.y + 400) <= 1 && r.display === '1' && r.place.docked === false && r.mid.magnet === null
+        && q(at2) === q(at1) && place2.docked === false && place2.x === r.place.x && place2.y === r.place.y,
+        'drag-stays', { before: t0, after: t1, moved, place: r.place, island: [g0.island, g1.island], preset: { at1, at2, place2 } });
+    }
     // the pace (spec §5.1): a burst of 40 pointer moves 2 ms apart gives at most one tick per frame, each at its frame's
     // rAF time (never the old 16 ms timer: none logs a move without a tick)
     {
