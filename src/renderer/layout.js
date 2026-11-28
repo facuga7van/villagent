@@ -200,9 +200,12 @@ const last = { h: null, w: null }; // the size a double click goes back to, per 
 let live = null; // the panel's rect a grip shows now (window px), over main's; null = main's
 // ends a grip drag without applying it: the panel closed, or its maximum or side changed under it (layout.js, app.js)
 export let cancelGrip = () => {};
+// a grip drag, or its release easing: a blur then never closes the panel (app.js blurCloses)
+export let gripBusy = () => false;
 function grips() {
   let drag = null; // { el, grip, g, size, raw, x, y }
   let busy = false; // a release, a cancel or a double click easing or in flight: no new drag until it lands
+  gripBusy = () => !!drag || busy;
   let frame = 0, ease = 0;
   const plateEl = document.getElementById('grip-plate');
   const show = (r) => { live = { ...r }; rect('panel', r); };

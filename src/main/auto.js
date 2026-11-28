@@ -1014,13 +1014,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     press('Left'); await sleep(500); // English -> Español
     const back = { lang: (await fromMain()).lang, word: await word() };
 
-    // a toggle with Space: the login row is greyed out here (not packaged), so Down goes Idioma, Atajo, closeOnBlur
+    // the login row is greyed out here (not packaged), so Down goes Idioma, Atajo, closeOnBlur (stream w: a choice, Auto
+    // first; Right = Siempre), then a toggle with Space: notify
     press('Down'); await sleep(150); press('Down'); await sleep(150);
     const on = await rowNow();
-    press(' '); await sleep(400);
+    press('Right'); await sleep(400);
     const cob = (await fromMain()).ui.closeOnBlur;
+    press('Down'); await sleep(150);
+    const on2 = await rowNow(), n0 = (await fromMain()).ui.notify;
+    press(' '); await sleep(400);
+    const n1 = (await fromMain()).ui.notify;
+    press(' '); await sleep(400); // notify back as it was
     const login = (await st()).rows.find((x) => x.id === 'login');
-    check(back.lang === 'es' && back.word === 'libre' && on === 'closeOnBlur' && cob === true && login?.disabled === true, 'settings-toggle', { back, focus: on, closeOnBlur: cob, login });
+    check(back.lang === 'es' && back.word === 'libre' && on === 'closeOnBlur' && cob === 'always' && on2 === 'notify' && n1 === !n0 && login?.disabled === true,
+      'settings-toggle', { back, focus: on, closeOnBlur: cob, toggle: { focus: on2, before: n0, after: n1 }, login });
 
     // closeOnBlur vs our own menus (Step 5b): AUTO never has the real focus, __t.fakeFocus stands in for it
     const blurDuring = async (focused) => {
@@ -1035,7 +1042,25 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const plain = !(await js(`(async () => { window.dispatchEvent(new Event('blur')); await new Promise((r) => setTimeout(r, 50)); return __t.panel().open; })()`));
     await js('__t.fakeFocus(null)');
     check(keptOpen && closedGone && plain, 'close-on-blur-guard', { menuCancelKeepsOpen: keptOpen, focusGoneCloses: closedGone, plainBlurCloses: plain });
-    await js(`(async () => { await window.api.invoke('patch', { ui: { closeOnBlur: false } }); })()`);
+    // stream w: Auto (the default) closes on a landscape monitor and keeps the panel on a vertical one (a geometry through
+    // the real path, its orientation flipped); Nunca never closes. Back to Auto
+    {
+      const blurOpen = async (patch, flip) => {
+        await js(`__t.ui({ closeOnBlur: ${q(patch)} })`); await sleep(100);
+        const g = await js('__t.geometry()');
+        if (flip) await js(`__t.setGeometry(${q({ ...g, vertical: !g.vertical })})`);
+        await js('__t.panel(true)'); await sleep(150);
+        const v = !!(await js('__t.geometry()')).vertical;
+        const open = await js(`(async () => { window.dispatchEvent(new Event('blur')); await new Promise((r) => setTimeout(r, 50)); return __t.panel().open; })()`);
+        if (flip) await js(`__t.setGeometry(${q(g)})`);
+        return { vertical: v, open };
+      };
+      const a = await blurOpen('auto', false), b = await blurOpen('auto', true), n = await blurOpen('never', false);
+      const land = a.vertical ? b : a, vert = a.vertical ? a : b;
+      check(a.vertical !== b.vertical && !land.open && vert.open && n.open, 'close-on-blur-auto', { auto: [a, b], never: n });
+      await js(`__t.ui({ closeOnBlur: 'auto' })`);
+      await js('__t.panel(true)'); await sleep(150);
+    }
 
     // the volume by keys: one patch when they stop, never a sound in AUTO
     await js('__t.panel(true)');
@@ -1175,7 +1200,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     press('Escape'); await sleep(300);
 
     // the values phase settings2 must get back from aldea.json
-    await js(`window.api.invoke('patch', { ui: { language: 'en', notify: false, muteFullscreen: true, closeOnBlur: true, windowMode: false } })`);
+    await js(`window.api.invoke('patch', { ui: { language: 'en', notify: false, muteFullscreen: true, closeOnBlur: 'always', windowMode: false } })`);
     await sleep(800); // main's save is debounced 300 ms
     fs.copyFileSync(path.join(app.getPath('userData'), 'aldea.json'), path.join(logDir, 'seed-settings.json'));
     completed = true;
@@ -1200,7 +1225,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const got = { lang: s.lang, language: u.language, volume: u.volume, notify: u.notify, muteFullscreen: u.muteFullscreen, closeOnBlur: u.closeOnBlur, windowMode: u.windowMode,
       mode: await js('__t.mode()'), hotkey: u.hotkey, villagerSize: u.villagerSize, motion: u.motion, fontSize: u.fontSize, hideFullscreen: u.hideFullscreen, tipsSeen: u.tipsSeen,
       ambience: u.ambience, hemisphere: u.hemisphere };
-    check(isDeepStrictEqual(got, { lang: 'en', language: 'en', volume: 85, notify: false, muteFullscreen: true, closeOnBlur: true, windowMode: false, mode: 'overlay',
+    check(isDeepStrictEqual(got, { lang: 'en', language: 'en', volume: 85, notify: false, muteFullscreen: true, closeOnBlur: 'always', windowMode: false, mode: 'overlay',
       hotkey: 'Ctrl+Shift+M', villagerSize: 'chico', motion: false, fontSize: 16, hideFullscreen: false, tipsSeen: [], ambience: true, hemisphere: 'north' }), 'settings-restart', got);
     completed = true;
   }

@@ -78,11 +78,11 @@ test('Task 52: ui.ambience is a boolean, ui.hemisphere auto, south or north; any
 test('the settings keys: valid values apply, anything else is dropped', () => {
   const d = D();
   Object.assign(d.ui, { language: 'auto', volume: 100, hotkey: 'Ctrl+Shift+Space', hideFullscreen: true, villagerSize: 'normal', updates: true,
-    closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [], windowMode: false });
-  applyPatch(d, { ui: { language: 'en', volume: 0, hideFullscreen: false, villagerSize: 'grande', updates: false, closeOnBlur: true, notify: false,
+    closeOnBlur: 'auto', notify: true, muteFullscreen: false, tipsSeen: [], windowMode: false });
+  applyPatch(d, { ui: { language: 'en', volume: 0, hideFullscreen: false, villagerSize: 'grande', updates: false, closeOnBlur: 'always', notify: false,
     muteFullscreen: true, tipsSeen: ['first-attn', 'first-terminal'], windowMode: true } });
   assert.deepEqual({ ...d.ui, recentCwds: undefined, active: undefined, muted: undefined, motion: undefined, fontSize: undefined }, {
-    language: 'en', volume: 0, hotkey: 'Ctrl+Shift+Space', hideFullscreen: false, villagerSize: 'grande', updates: false, closeOnBlur: true,
+    language: 'en', volume: 0, hotkey: 'Ctrl+Shift+Space', hideFullscreen: false, villagerSize: 'grande', updates: false, closeOnBlur: 'always',
     notify: false, muteFullscreen: true, tipsSeen: ['first-attn', 'first-terminal'], windowMode: true,
     recentCwds: undefined, active: undefined, muted: undefined, motion: undefined, fontSize: undefined,
   });
@@ -92,7 +92,7 @@ test('the settings keys: valid values apply, anything else is dropped', () => {
   for (const ui of [
     { language: 'de' }, { language: null }, { volume: 101 }, { volume: -1 }, { volume: 50.5 }, { volume: '50' },
     { hotkey: 'Ctrl+K' }, { hideFullscreen: 1 }, { villagerSize: 'enorme' }, { villagerSize: 'chica' }, { updates: 'no' },
-    { closeOnBlur: null }, { notify: 0 }, { muteFullscreen: 'true' }, { windowMode: 1 },
+    { closeOnBlur: null }, { closeOnBlur: true }, { closeOnBlur: 'sometimes' }, { notify: 0 }, { muteFullscreen: 'true' }, { windowMode: 1 },
     { tipsSeen: ['first-terminal', 'nope'] }, { tipsSeen: ['first-attn', 'first-attn'] }, { tipsSeen: 'first-attn' }, { tipsSeen: [1] },
   ]) applyPatch(d, { ui });
   assert.equal(JSON.stringify(d), before);

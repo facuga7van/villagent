@@ -48,7 +48,9 @@ export function rows(tab, ui, info = {}) {
       options: [opt('auto', 'set.lang.auto'), opt('es', 'set.lang.es'), opt('en', 'set.lang.en')] },
     hotkeyRow(ui, info),
     toggle('login', 'set.login', info.login?.on, { ui: null, op: 'login', disabled: !info.login?.available, note: info.login?.available ? null : 'set.login.off' }),
-    toggle('closeOnBlur', 'set.closeOnBlur', ui.closeOnBlur),
+    // stream w: auto closes on a landscape monitor only (shared/panel-rule.js closesOnBlur)
+    { id: 'closeOnBlur', kind: 'choice', label: 'set.closeOnBlur', value: ['always', 'never'].includes(ui.closeOnBlur) ? ui.closeOnBlur : 'auto', ui: 'closeOnBlur', note: null, disabled: false,
+      options: [opt('auto', 'set.cob.auto'), opt('always', 'set.cob.always'), opt('never', 'set.cob.never')] },
     toggle('notify', 'set.notify', ui.notify),
     toggle('windowMode', 'set.windowMode', ui.windowMode, { note: 'set.windowMode.help' }),
   ];

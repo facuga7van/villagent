@@ -12,7 +12,7 @@ const defaults = () => ({
   layout: { collapsed: false, display: null, places: {} }, // places: per display key (placement.js), only setPlace writes them
   ui: {
     active: null, muted: false, motion: true, fontSize: 14, recentCwds: [], language: 'auto', volume: 100, hotkey: 'Ctrl+Shift+Space',
-    hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [],
+    hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: 'auto', notify: true, muteFullscreen: false, tipsSeen: [],
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
     lastVersion: null, // main writes it (Task 35)
     feedback: emptyDraft(), // the feedback page's draft (kind, message, email) until a send works
@@ -26,6 +26,8 @@ export function load(file) {
     const p = JSON.parse(raw), d = defaults();
     const { village, villageHeight, window, places, display, ...layout } = p.layout ?? {}; // v1 keys the overlay dropped
     const out = { ...d, ...p, layout: { ...d.layout, ...layout }, ui: { ...d.ui, ...p.ui } };
+    // closeOnBlur was a toggle until stream w: on = 'always'; off was the default nobody chose, so it takes the new one
+    if (typeof out.ui.closeOnBlur === 'boolean') out.ui.closeOnBlur = out.ui.closeOnBlur ? 'always' : 'auto';
     // places go through setPlace's validators: a hand-edited file never reaches setBounds as NaN
     if (places && typeof places === 'object' && !Array.isArray(places)) for (const [k, v] of Object.entries(places)) setPlace(out, k, v);
     out.layout.display = typeof display === 'string' && Object.hasOwn(out.layout.places, display) ? display : null;

@@ -51,8 +51,15 @@ test('overlay defaults: layout places per display, the new ui keys', () => {
   const { volume, hotkey, hideFullscreen, villagerSize, updates, closeOnBlur, notify, muteFullscreen, tipsSeen, language, windowMode } = d.ui;
   assert.deepEqual({ volume, hotkey, hideFullscreen, villagerSize, updates, closeOnBlur, notify, muteFullscreen, tipsSeen, language, windowMode }, {
     volume: 100, hotkey: 'Ctrl+Shift+Space', hideFullscreen: true, villagerSize: 'normal', updates: true,
-    closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [], language: 'auto', windowMode: false,
+    closeOnBlur: 'auto', notify: true, muteFullscreen: false, tipsSeen: [], language: 'auto', windowMode: false,
   });
+});
+
+test('stream w: the old closeOnBlur toggle loads as the choice (on = always, the default off = auto)', () => {
+  for (const [was, now] of [[true, 'always'], [false, 'auto'], ['never', 'never']]) {
+    const f = tmp(); fs.writeFileSync(f, JSON.stringify({ version: 1, groups: [], terminals: [], ui: { closeOnBlur: was } }));
+    assert.equal(load(f).ui.closeOnBlur, now);
+  }
 });
 
 test('Task 52: time of day and seasons on by default, the hemisphere from the system', () => {
