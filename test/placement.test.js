@@ -227,8 +227,11 @@ test('panelRect, full + vertical (Facu, 2026-11-27): the panel lowers so the tow
   assert.deepEqual(nine, { x: 0, y: 0, width: 864, height: 796 });
   // the free rect below it holds the town whole at S 2: no crop past the cut, no pan
   assert.deepEqual(pickScale({ boxW: 864, boxH: full.height - nine.height, scaleFactor: 1.25, figureH: 18, size: 'normal', need: { minW: 421, minH: 432 } }), { S: 2, w: 540, h: 432 });
-  // a small town leaves the 70 % as it was (never a bigger panel than before)
-  assert.equal(panelRect(V, full, P, town(150)).rect.height, 1042);
+  // a small town (Facu, 2026-11-28: the terminal always wins): the AUTOMATIC height passes the 70 % cap until the panel
+  // reaches the town (1488 - 240), never ~79 DIP of empty box under it. A chosen height keeps the cap (below)
+  assert.equal(panelRect(V, full, P, town(150)).rect.height, 1488 - 240);
+  assert.ok(panelRect(V, full, P, town(150)).rect.height > Math.round(1488 * 0.7));
+  assert.equal(panelRect(V, full, { w: 1, h: 1, fit: false }, town(150)).rect.height, 1042); // the grips' max: the cap
   // a town too tall for even the smallest panel: the panel at its minimum (the town pans in what is left)
   assert.equal(panelRect(V, full, P, town(900)).rect.height, termMin(14, 1.25));
   assert.equal(panelRect(V, full, P, town(900, 20)).rect.height, termMin(20, 1.25)); // the minimum follows the font
