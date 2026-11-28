@@ -721,6 +721,9 @@ async function linkCheck(id, texts, probe = false) {
 // { url } (http/https only) or { text, how: 'open' | 'reveal' }. AUTO logs the call and never makes it (a browser or an
 // Explorer window would take the focus): the driver reads the log
 async function linkOpen(id, req) {
+  try { return await openLink(id, req); } catch (e) { logErr(`open failed ${e?.message ?? e}`); return { error: tr('link.failed', String(e?.message ?? e)) }; }
+}
+async function openLink(id, req) {
   const run = (what, fn) => { log(`open ${what}${AUTO ? ' auto-skip' : ''}`); return AUTO ? '' : fn(); };
   if (typeof req?.url === 'string') {
     let u = null;

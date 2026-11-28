@@ -3913,12 +3913,14 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const opens = (t0) => since(t0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => l.startsWith('open '));
     const inputs = (t0) => since(t0).filter((l) => l.includes(`input ${id} `)).map((l) => l.split(' ').slice(3).join(' '));
     const askNow = () => js('__t.ask()');
-    const click = (p, modifiers = [], button = 'left') => {
+    // a hover first, as a hand would (a path's link comes from main: xterm activates only the link it already shows)
+    const click = async (p, modifiers = [], button = 'left') => {
       ev({ type: 'mouseMove', x: p.x, y: p.y, modifiers });
+      await sleep(400);
       ev({ type: 'mouseDown', x: p.x, y: p.y, button, clickCount: 1, modifiers });
       ev({ type: 'mouseUp', x: p.x, y: p.y, button, clickCount: 1, modifiers });
     };
-    const ctrlClick = async (p) => { click(p, ['control']); return waitFor('__t.ask().open', 3000); };
+    const ctrlClick = async (p) => { await click(p, ['control']); return waitFor('__t.ask().open', 3000); };
     const shotT = async (name) => {
       const rc = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; })()`);
       try { fs.writeFileSync(path.join(logDir, `t2-${name}.png`), (await wc.capturePage(rc)).toPNG()); } catch (e) { log(`auto shot-error ${name} ${e.message}`); }
@@ -3935,7 +3937,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(hov.tip === 'Ctrl+clic para abrir' && hov.pointer, 'link-hover', hov);
     await shotT('hover');
     let t0 = Date.now();
-    click(pPng); await sleep(600);
+    await click(pPng); await sleep(600);
     check(!(await askNow()).open && !opens(t0).length, 'link-plain-click', { ask: (await askNow()).open, opens: opens(t0) });
 
     // Ctrl+click: the confirm, every time; Enter = Abrir (logged, never made); the keyboard back in xterm
@@ -3949,7 +3951,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(!!opened && !(await askNow()).open && (await focusOk()), 'link-open', { opens: opens(t0), focus: await focusOk() });
     // Mostrar en la carpeta, by a real click on its button
     await ctrlClick(pPng);
-    t0 = Date.now(); click((await askNow()).buttons.find((b) => b.id === 'reveal').at); await sleep(600);
+    t0 = Date.now(); await click((await askNow()).buttons.find((b) => b.id === 'reveal').at); await sleep(600);
     check(q(opens(t0)) === q([`reveal ${png} auto-skip`]) && (await focusOk()), 'link-reveal', { opens: opens(t0), focus: await focusOk() });
     // Esc and a press beside the box: nothing opens
     await ctrlClick(pPng);
@@ -3957,7 +3959,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const esc = { open: (await askNow()).open, focus: await focusOk() };
     await ctrlClick(pPng);
     const box = await js(`(() => { const r = document.querySelector('.ask-box').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y - 6) }; })()`);
-    click(box); await sleep(400);
+    await click(box); await sleep(400);
     check(!esc.open && esc.focus && !(await askNow()).open && !opens(t0).length && (await focusOk()), 'link-cancel', { esc, beside: (await askNow()).open, opens: opens(t0) });
 
     // a program: only its folder; main refuses to open it even when asked straight
@@ -3980,11 +3982,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // URLs: Ctrl+click opens (logged), a plain click doesn't, OSC 8 too (never xterm's confirm()); other schemes refused
     const pUrl = await at('https://example.com/aldea-auto');
-    t0 = Date.now(); click(pUrl); await sleep(500);
+    t0 = Date.now(); await click(pUrl); await sleep(500);
     const plainUrl = opens(t0);
-    t0 = Date.now(); click(pUrl, ['control']); await sleep(600);
+    t0 = Date.now(); await click(pUrl, ['control']); await sleep(600);
     check(!plainUrl.length && q(opens(t0)) === q(['url https://example.com/aldea-auto auto-skip']) && !(await askNow()).open, 'link-url', { plain: plainUrl, ctrl: opens(t0) });
-    t0 = Date.now(); click(await at('osc8 link'), ['control']); await sleep(600);
+    t0 = Date.now(); await click(await at('osc8 link'), ['control']); await sleep(600);
     check(q(opens(t0)) === q(['url https://example.com/osc8 auto-skip']), 'link-osc8', { opens: opens(t0) });
     t0 = Date.now();
     const bad = await js(`Promise.all(['file:///C:/Windows/notepad.exe', 'javascript:alert(1)', 'ms-settings:'].map((url) => window.api.invoke('linkOpen', null, { url })))`);
@@ -3993,12 +3995,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // right click: pastes with no selection, copies with one; Ctrl+Shift+C copies and never sends ^C
     const mid = await js(`__t.cell(${q(id)}, 10, 2)`);
     await js(`window.api.send('clipWrite', 'echo rc-paste')`); await sleep(100);
-    t0 = Date.now(); click(mid, [], 'right'); await sleep(700);
+    t0 = Date.now(); await click(mid, [], 'right'); await sleep(700);
     check(inputs(t0).includes('"echo rc-paste"'), 'right-click-paste', { inputs: inputs(t0) });
     press('Escape'); await sleep(200); // PSReadLine: the line typed by the paste goes
     const urow = (await linesOf()).findLastIndex((l) => l.startsWith('https://example.com/aldea-auto')), vy = await js(`__t.viewportY(${q(id)})`);
     await js(`__t.select(${q(id)}, 0, ${urow}, 19)`); await sleep(100);
-    t0 = Date.now(); click(mid, [], 'right'); await sleep(500);
+    t0 = Date.now(); await click(mid, [], 'right'); await sleep(500);
     const rc = await js(`window.api.invoke('clipRead')`);
     check(rc === 'https://example.com' && !inputs(t0).length, 'right-click-copy', { clip: rc, inputs: inputs(t0), row: urow - vy });
     await js(`window.api.send('clipWrite', '')`);
@@ -4029,8 +4031,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js(`document.querySelector('.ask-check').click()`); await sleep(100);
     press('Enter'); await sleep(800);
     const wrote = inputs(t0), warn = (await fromMain()).ui.pasteWarn;
+    press('Escape'); await sleep(200); // the last pasted line waits at the prompt: gone
     t0 = Date.now(); press('V', ['control']); await sleep(800);
     const again = { ask: (await askNow()).open, inputs: inputs(t0) };
+    press('Escape'); await sleep(200);
     check(!none.length && wrote.includes(q('echo one\r\necho two')) && warn === false && !again.ask && again.inputs.includes(q('echo one\r\necho two')) && (await focusOk()),
       'paste-never-again', { none, wrote, warn, again });
     await js(`__t.setUi({ pasteWarn: true })`);
