@@ -29,7 +29,7 @@ export function build(d = DATA) {
 }
 
 // ---- PNG in/out (8-bit RGBA, filter 0 out; palette/RGB/RGBA in), no dependency ----
-function readPng(file) {
+export function readPng(file) {
   const b = fs.readFileSync(file); let o = 8, w, h, ct, pal, trns; const idat = [];
   while (o < b.length) {
     const n = b.readUInt32BE(o), t = b.toString('latin1', o + 4, o + 8), d = b.subarray(o + 8, o + 8 + n);
