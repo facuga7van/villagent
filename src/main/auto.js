@@ -3514,7 +3514,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const pl = await plateNow();
     await cut('placa-config', '#plate');
     await cut('placa-config-island', '#scene');
-    const badLine = since(T0).find((l) => / config-bad /.test(l)), badCopy = badLine?.split(' config-bad ')[1];
+    const badLine = since(0).find((l) => / config-bad /.test(l)), badCopy = badLine?.split(' config-bad ')[1]; // logged at boot, before T0
     let t0 = Date.now();
     await click('#plate .line-btn');
     const opened = since(t0).some((l) => l.endsWith('open data auto-skip'));
