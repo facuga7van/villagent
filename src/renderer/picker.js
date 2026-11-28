@@ -97,9 +97,11 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
 
   function draw() {
     if (!open) return;
+    const had = document.activeElement === input; // before the input moves into its new box (moving it drops the focus)
     const m = M(), { out, total } = rowsNow(), base = merge({ open: m.terminals, own: m.ui.projects ?? {}, claude }, now()).length;
     rows = out;
     sel = Math.max(0, Math.min(sel, rows.length - 1));
+    input.placeholder = tr('pk.search'); // the language may have changed (Opciones)
     const kids = [];
     if (!embedded) {
       const head = h('div', 'pk-head');
@@ -125,7 +127,6 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
     kids.push(body);
     if (!embedded) kids.push(foot());
     kids.push(h('div', 'pk-keys', tr(embedded ? 'pk.keys.first' : drop ? 'pk.keys.drop' : 'pk.keys')));
-    const had = document.activeElement === input;
     el.replaceChildren(...kids);
     if (had) input.focus({ preventScroll: true });
     box.querySelector('.pk-row.on')?.scrollIntoView({ block: 'nearest' });
@@ -265,7 +266,8 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
 
   function state() {
     const r = current();
-    return { open, query, sel, kind, drop: drop && { sel: drop.sel, items: items(r?.cwd).map((x) => ({ id: x.id, off: !!x.off })) }, focusIn: document.activeElement === input,
+    const ae = document.activeElement;
+    return { active: ae ? `${ae.tagName}.${ae.className}` : null, visible: !!input.offsetParent, connected: input.isConnected, open, query, sel, kind, drop: drop && { sel: drop.sel, items: items(r?.cwd).map((x) => ({ id: x.id, off: !!x.off })) }, focusIn: document.activeElement === input,
       rows: rows.map((x) => ({ kind: x.kind, cwd: x.cwd ?? null, name: x.name ?? null, open: x.open ?? 0, hits: x.hits ?? [] })), group: r?.cwd ? groupOf(r.cwd) : null, note: !!el.querySelector('.pk-note') };
   }
   return me;

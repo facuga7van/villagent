@@ -576,7 +576,8 @@ api.on('removed', ({ id }) => {
 document.addEventListener('keydown', (ev) => {
   if (ev.defaultPrevented) return;
   const t = ev.target;
-  if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.classList.contains('xterm-helper-textarea')) return;
+  // (the picker's search box is no text to protect from them: Aldea keys work there too, its own keys never get here)
+  if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.classList.contains('xterm-helper-textarea') && !t.classList.contains('pk-input')) return;
   const k = aldeaKey(ev);
   if (k) { ev.preventDefault(); if (fires(ev, k)) run(k); }
 });

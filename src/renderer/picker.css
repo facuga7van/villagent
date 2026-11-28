@@ -26,7 +26,7 @@
   border: var(--px) solid var(--text-strong); box-sizing: border-box; cursor: text; }
 .pk-prompt { color: var(--muted); text-box: trim-both cap alphabetic; }
 .pk-input { flex: 1; min-width: 0; font: inherit; color: var(--text-strong); background: none; border: 0; padding: 0; margin: 0; outline: none;
-  caret-color: var(--text-strong); text-box: trim-both cap alphabetic; }
+  caret-color: var(--text-strong); line-height: calc(13 * var(--px)); height: calc(13 * var(--px)); }
 .pk-input::placeholder { color: var(--dim); opacity: 1; }
 .pk-input::selection { background: var(--border); }
 
@@ -39,7 +39,7 @@
 .picker.embedded .pk-rows { flex: none; overflow: visible; }
 .pk-row { flex: none; position: relative; height: calc(13 * var(--px)); padding: 0 calc(4 * var(--px)); display: flex; align-items: center;
   gap: calc(5 * var(--px)); white-space: nowrap; cursor: pointer; }
-.pk-row > span { text-box: trim-both cap alphabetic; }
+.pk-row > span { line-height: calc(13 * var(--px)); } /* untrimmed: the cut boxes keep their descenders (p, g) */
 .pk-row.on { background: var(--surface); }
 .pk-row.on::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--px); background: var(--text-strong); }
 .pk-nm { flex: none; width: calc(66 * var(--px)); overflow: hidden; text-overflow: ellipsis; color: var(--text); }
@@ -61,13 +61,13 @@
   border-top: var(--px) solid var(--border); white-space: nowrap; }
 .pk-field { display: flex; align-items: center; gap: calc(3 * var(--px)); }
 .pk-l { color: var(--muted); text-box: trim-both cap alphabetic; }
-.picker .pk-chip { display: flex; align-items: center; gap: calc(3 * var(--px)); height: calc(11 * var(--px)); padding: 0 calc(3 * var(--px)); border: var(--px) solid var(--border);
+.picker .pk-chip { display: flex; align-items: center; gap: calc(3 * var(--px)); height: calc(13 * var(--px)); padding: 0 calc(3 * var(--px)); border: var(--px) solid var(--border);
   color: var(--text-strong); box-sizing: border-box; }
-.picker .pk-chip > span { text-box: trim-both cap alphabetic; }
+.picker .pk-chip > span { line-height: calc(11 * var(--px)); }
 .picker .pk-chip.focus, .picker .pk-chip:hover { border-color: var(--text-strong); }
 .pk-seg { display: flex; }
-.picker .pk-seg button { height: calc(11 * var(--px)); padding: 0 calc(3 * var(--px)); border: var(--px) solid var(--border); color: var(--muted); box-sizing: border-box;
-  text-box: trim-both cap alphabetic; }
+.picker .pk-seg button { height: calc(13 * var(--px)); padding: 0 calc(3 * var(--px)); border: var(--px) solid var(--border); color: var(--muted); box-sizing: border-box;
+  line-height: calc(11 * var(--px)); }
 .picker .pk-seg button + button { border-left: 0; }
 .picker .pk-seg button.on { background: var(--border); color: var(--text-strong); }
 .picker .pk-seg button:hover:not(.on) { color: var(--text-strong); }
@@ -79,7 +79,7 @@
 .pk-drop { position: absolute; left: calc(29 * var(--px)); bottom: calc(15 * var(--px)); width: calc(150 * var(--px)); z-index: 2; background: var(--bg);
   border: var(--px) solid var(--text-strong); display: flex; flex-direction: column; padding: calc(2 * var(--px)) 0; }
 .pk-it { height: calc(11 * var(--px)); padding: 0 calc(5 * var(--px)); display: flex; align-items: center; gap: calc(3 * var(--px)); white-space: nowrap; cursor: pointer; }
-.pk-it > span { text-box: trim-both cap alphabetic; }
+.pk-it > span { line-height: calc(11 * var(--px)); }
 .pk-it.on { background: var(--surface); color: var(--text-strong); }
 .pk-it.off { color: var(--dim); cursor: default; }
 .pk-it .pk-n { margin-left: auto; color: var(--muted); }

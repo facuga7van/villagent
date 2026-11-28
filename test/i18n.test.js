@@ -50,13 +50,15 @@ test('every key used in src/ exists in both languages', () => {
 test('every menus.build label is a table key in both languages (data labels aside)', () => {
   const data = (o = {}) => ({
     groups: [{ id: 'g1', name: 'Personal', color: PALETTE[0], order: 0 }, { id: 'g2', name: 'A&B', color: PALETTE[1], order: 1 }],
-    terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'C:/work/x' }],
-    layout: { village: 'bottom' }, ui: { muted: false, recentCwds: ['D:/r&d'] }, ...o,
+    terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'C:/work/x' }, { id: 't2', group: null, order: 0, cwd: 'D:/r&d' }],
+    layout: { village: 'bottom' }, ui: { muted: false, projects: {} }, ...o,
   });
   const DATA = new Set(['A&&B', 'Personal', 'D:/r&&d']); // group names and cwds: data, never translated
   const screens = { list: [{ id: 1, scaleFactor: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } }, { id: 2, scaleFactor: 1.25, bounds: { x: 1920, y: 0, width: 864, height: 1536 } }], primary: 1, current: '2' };
-  const cases = [['island', null, data(), screens], ['island', null, data({ layout: { village: 'top' }, ui: { muted: true, recentCwds: [] } })],
-    ['group', 'g1', data()], ['group', 'g2', data()], ['terminal', 't1', data()]];
+  const eight = data({ groups: PALETTE.map((c, i) => ({ id: `g${i + 1}`, name: 'Personal', color: c, order: i, site: i })) });
+  const cases = [['island', null, data(), screens], ['island', null, data({ layout: { village: 'top' }, ui: { muted: true, projects: {} } })],
+    ['group', 'g1', data()], ['group', 'g2', data()], ['terminal', 't1', data()], ['terminal', 't2', data()], ['plaza', null, data()],
+    ['island', null, eight], ['terminal', 't1', eight], ['plaza', null, eight]];
   for (const lang of ['es', 'en']) {
     setLang(lang);
     const walk = (items) => {

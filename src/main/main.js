@@ -59,8 +59,6 @@ const PANP = AUTO && process.env.ALDEA_AUTO_PHASE === 'pan';
 const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
 // AUTO first-run phase (Task 34): a fresh first run, the welcome card and the tips
 const FIRST = AUTO && process.env.ALDEA_AUTO_PHASE === 'first';
-// AUTO groups phase (the groups design): a fresh first run on the geo phase's displays, like the first-run phase
-const GROUPSP = AUTO && process.env.ALDEA_AUTO_PHASE === 'groups';
 // the stage window (the smoothness spec §3.3, P2; its gate passed 2026-11-28): the window is the island monitor's work
 // area and the clip is the content, so changes inside the monitor need no setBounds. ALDEA_STAGE=0: today's tight window
 const STAGE = process.env.ALDEA_STAGE !== '0';
@@ -1027,7 +1025,7 @@ app.whenReady().then(async () => {
   if (GROW) save(FILE, growSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
   if (SETTINGS2) fs.copyFileSync(path.join(LOGDIR, 'seed-settings.json'), FILE); // missing = the settings phase didn't run with this ALDEA_LOGDIR
-  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (PANP ? PAN_DISPLAYS : GEO || SHOTS || FIRST || GROUPSP ? GEO_DISPLAYS : ''));
+  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (PANP ? PAN_DISPLAYS : GEO || SHOTS || FIRST ? GEO_DISPLAYS : ''));
   if (fake) log(`fake-displays ${JSON.stringify(fake)}`);
   // the first run's group is named in the system language ('auto' = the default); then the saved setting wins
   // an invalid pin falls back like 'auto'
