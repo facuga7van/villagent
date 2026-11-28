@@ -89,7 +89,7 @@ test('dock: the taskbar side; left, right or hidden -> bottom', () => {
   // docked islands sit on that edge, in the right corner (landscape) or centered (vertical)
   assert.deepEqual(rect(at(D(9, 1920, 1080, 1, 'top'), 'normal')), { x: 1056, y: 48, width: 864, height: 877 });
   assert.deepEqual(rect(at(D(9, 1920, 1080, 1, 'left'), 'normal')), { x: 1078, y: 162, width: 842, height: 918 });
-  assert.deepEqual(rect(at(D(9, 1920, 1080, 1, 'none'), 'normal')), { x: 1056, y: 162, width: 864, height: 918 });
+  assert.deepEqual(rect(at(D(9, 1920, 1080, 1, 'none'), 'normal')), { x: 1056, y: 160, width: 864, height: 918 }); // 2 px over a hidden taskbar's edge
   assert.equal(islandBox(V, { ...defaultPlace(), preset: null, w: 0.5, h: 0.3 }, NONE, SC).x, 216); // narrow on the vertical: centered
 });
 
@@ -373,4 +373,21 @@ test('panelRect, landscape: the bigger of above and beside (the terminal wins), 
   // vertical: the panel's auto height reaches the town (8 px apart)
   const v = at(V, 'normal', SMALLTOWN), pv = panelRect(V, v, { w: 1, h: 1 });
   assert.equal(pv.rect.y + pv.rect.height + 8, v.y);
+});
+
+// audit item 17: an auto-hidden taskbar leaves the work area = the monitor; the island keeps 2 px free at the bottom edge
+// (dock() can't see a hidden bar's side), so the mouse still reaches the row that reveals it
+test('auto-hidden taskbar: 2 px free at the dock edge for every size, docked or dropped against it', () => {
+  const H = D(20, 1920, 1080, 1, 'none'), HV = D(21, 864, 1536, 1.25, 'none');
+  for (const d of [H, HV]) for (const preset of SIZES) {
+    const b = at(d, preset);
+    assert.equal(b.y + b.height, d.workArea.height - 2, JSON.stringify({ d: d.id, preset, b }));
+  }
+  assert.equal(at(H, 'normal', SMALLTOWN).y + at(H, 'normal', SMALLTOWN).height, 1078);
+  // a loose drop past the bottom edge is clamped 2 px above it too; a visible taskbar changes nothing
+  assert.equal(at(H, 'chica', NEED, { docked: false, x: 0, y: 5000 }).y + at(H, 'chica', NEED, { docked: false, x: 0, y: 5000 }).height, 1078);
+  assert.equal(at(L, 'chica').y + at(L, 'chica').height, L.workArea.height);
+  // the isla mini too
+  const s = stripBox(H, defaultPlace());
+  assert.equal(s.y + s.height, 1078);
 });

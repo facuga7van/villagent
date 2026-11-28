@@ -37,15 +37,20 @@ export function dock({ bounds: b, workArea: a }) {
 // never turns off the full screen's town fit)
 export const defaultPlace = () => ({ docked: true, x: null, y: null, preset: 'normal', panel: { w: 1, h: 1 }, panelFull: { w: 1, h: 1 } });
 
+// an auto-hidden taskbar (audit item 17): the work area is the whole monitor, so an island on the edge would hold the one
+// row the mouse reveals the bar with. 2 px stay free at the dock edge (dock() can't see a hidden bar's side: bottom)
+const whole = ({ bounds: b, workArea: a }) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+export const reveal = (d) => (whole(d) ? 2 : 0);
+
 // where x null puts a box `width` wide, relative to the work area: the right corner on landscape, centered on vertical
 const nullX = (d, width) => (vertical(d) ? (d.workArea.width - width) / 2 : d.workArea.width - width);
 
 // a width x height island placed by `place` on d: docked -> on the dock edge; loose -> where it was; always inside
 function position(d, place, width, height) {
-  const a = d.workArea;
+  const a = d.workArea, top = dock(d) === 'top', lo = top ? reveal(d) : 0, hi = a.height - height - (top ? 0 : reveal(d));
   const x = place.x ?? nullX(d, width);
-  const y = place.docked || place.y == null ? (dock(d) === 'top' ? 0 : a.height - height) : place.y;
-  return { x: a.x + Math.round(clamp(x, 0, a.width - width)), y: a.y + Math.round(clamp(y, 0, a.height - height)), width, height };
+  const y = place.docked || place.y == null ? (top ? lo : hi) : place.y;
+  return { x: a.x + Math.round(clamp(x, 0, a.width - width)), y: a.y + Math.round(clamp(y, lo, Math.max(lo, hi))), width, height };
 }
 
 // the preset's (or the place's own fractions') size, before the need: { width, height } in DIP
@@ -62,11 +67,11 @@ export function presetSize(d, place) {
 // never shrunk to the town (townBox): the size frame edits it, its guides are the presets' rooms
 export function islandBox(d, place, need, { figureH, size }, room = false) {
   const a = d.workArea;
-  if (place.preset === 'full') return { ...a, full: true };
+  if (place.preset === 'full') return { ...a, height: a.height - reveal(d), full: true };
   const S = floorScale(d.scaleFactor, figureH, size), min = (n) => Math.ceil(n * S / d.scaleFactor);
   const p = presetSize(d, place);
   const width = clamp(Math.max(p.width, min(need.minW)), 0, a.width);
-  const height = clamp(Math.max(p.height, min(need.minH)), 0, a.height);
+  const height = clamp(Math.max(p.height, min(need.minH)), 0, a.height - reveal(d));
   const t = room ? null : townBox(d, width, height, need, { figureH, size });
   return { ...position(d, place, t?.width ?? width, t?.height ?? height), full: false };
 }
