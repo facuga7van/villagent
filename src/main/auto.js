@@ -3562,6 +3562,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const c1 = await mk('claude');
     if (!(await claudeReady(c1))) throw new Error(`${c1} never showed the prompt`);
     for (const end = Date.now() + 20000; !(await sessionOf(c1)) && Date.now() < end;) await sleep(300);
+    // a session with no message can't be resumed (claude --resume exits 1): one short prompt makes it a conversation
+    await goto(1, c1);
+    let tp = Date.now();
+    await type('say hi in one word'); press('Enter');
+    if (!(await waitLog(new RegExp(`hook ${c1} Stop`), tp, 90000))) throw new Error(`${c1} never answered`);
     const sid = await sessionOf(c1);
     if (!sid) throw new Error(`${c1} never got its sessionId`);
     const s1 = await mk('shell');
@@ -3616,6 +3621,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // reopen-resume (d1): Ctrl+Shift+T makes it again in its group and resumes its conversation (--resume: the SessionStart
     // says resume), through the wake path; the panel opens on it and the list drops it
+    const before = (stored().closed ?? []).length;
     t0 = Date.now();
     press('T', ['control', 'shift']);
     await waitFor(`window.api.invoke('snapshot').then((s) => s.terminals.some((t) => t.kind === 'claude' && t.sessionId === ${q(sid)}))`, 8000);
@@ -3627,7 +3633,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await cut('reopen', '#panel');
     const c2rec = (await terms()).find((t) => t.id === c2);
     check(!!c2 && c2rec?.group === 'g1' && c2rec?.cwd === SANDBOX && spawnLine.endsWith(' resume') && since(t0).some((l) => l.endsWith(`reopen ${c2} resume`)) && !!resumed
-      && (await active()) === c2 && pan.open && !(stored().closed ?? []).length, 'reopen-resume', { c2, spawn: spawnLine.split(' ').slice(1).join(' '), sessionStart: resumed, active: await active(), panel: pan.open, left: (stored().closed ?? []).length });
+      && (await active()) === c2 && pan.open && (stored().closed ?? []).length === before - 1 && /say hi/.test(await dump(c2)), 'reopen-resume', { c2, spawn: spawnLine.split(' ').slice(1).join(' '), sessionStart: resumed, active: await active(), panel: pan.open, closed: `${before} -> ${(stored().closed ?? []).length}`, conversation: /say hi/.test(await dump(c2)) });
     if (!(await claudeReady(c2))) throw new Error(`${c2} never showed the prompt after the reopen`);
 
     // dead-line-enter (d2): a shell that exits: the line says so and how to go on; Enter wakes it (a new spawn), the line goes
