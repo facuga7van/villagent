@@ -1,5 +1,7 @@
 # Credits
 
+Villagent's code is MIT licensed (see LICENSE). That license covers the code only: the art and the font below keep their own licenses.
+
 ## Art: Sunnyside World
 
 Pixel art by **Daniel Diggle** ([danieldiggle](https://danieldiggle.itch.io/sunnyside)), the free *Sunnyside World* asset pack. Villagent bundles the sprites it draws inside the packaged app only. The pack itself is not in this repository and is never redistributed on its own.

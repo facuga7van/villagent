@@ -70,7 +70,7 @@ npm run dist       # installer + portable in dist/ (copies only the art files it
 
 `ALDEA_PACK_DIR=<folder>` points the build at a pack outside the repo.
 
-The source is public so the app can update itself from GitHub without a token. It is not open source: all rights reserved. Credits are in [CREDITS.md](CREDITS.md).
+The code is MIT licensed ([LICENSE](LICENSE)). The Sunnyside art bundled in the released app keeps its own license and is not covered by it. Credits are in [CREDITS.md](CREDITS.md).
 
 ---
 
@@ -142,4 +142,4 @@ npm run dist       # instalador + portable en dist/ (copia solo el arte que usa;
 
 `ALDEA_PACK_DIR=<carpeta>` usa un pack que está fuera del repositorio.
 
-El código es público para que la aplicación pueda actualizarse desde GitHub sin un token. No es código abierto: todos los derechos reservados. Los créditos están en [CREDITS.md](CREDITS.md).
+El código tiene licencia MIT ([LICENSE](LICENSE)). El arte de Sunnyside que incluye la aplicación publicada mantiene su propia licencia y no está cubierto por ella. Los créditos están en [CREDITS.md](CREDITS.md).
