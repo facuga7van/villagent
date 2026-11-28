@@ -27,7 +27,7 @@
 //   + auto-setters-logged (Task 20a: pointer and press on the title bar log `ignore 0` / `focusable 1` with auto-skip,
 //     no dangerous setter was really called (setFocusable not even false: Electron's Deactivate hands the foreground to
 //     the window below, Task 30), the window is still not focusable, not on top, click-through: ex-style)
-//   + first-run (no aldea.json: one empty "Personal" group, the welcome card instead of a hint, the panel open: Tasks 26a,
+//   + first-run (no aldea.json: no group at all (groups design 1.B), the welcome card instead of a hint, the panel open: Tasks 26a,
 //     34), first-run-hint-gone (after __t.create: no card, no line)
 //   Phase 1 ends writing <logDir>/seed-phase2.json: its t1 (answered "say hi") active, t2, a claude with a fake
 //   sessionId, and the primary's place set to PLACE2 (a loose Chica island, a smaller panel).
@@ -276,6 +276,7 @@ const SETTINGS2 = process.env.ALDEA_AUTO_PHASE === 'settings2';
 const FIRST = process.env.ALDEA_AUTO_PHASE === 'first';
 const FEEDBACK = process.env.ALDEA_AUTO_PHASE === 'feedback';
 const MOTION = process.env.ALDEA_AUTO_PHASE === 'motion'; // the smoothness spec: frame timing, motion checks, review frames
+const GROUPS = process.env.ALDEA_AUTO_PHASE === 'groups'; // the groups design: sin grupo, the picker, the well, the cap, the new-terminal hotkey
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -289,9 +290,37 @@ const DSF = Number(process.env.ALDEA_DSF) || 1;
 const PLACE2 = { docked: false, x: 40, y: 40, preset: 'chica', panel: { w: 0.8, h: 0.6 } };
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude }) {
+// the picker's Claude Code projects under AUTO (groups design 2.B): a fake ~/.claude/projects, never the real one. Four
+// projects whose sessions point at folders in the sandbox (their uses and ages set their order: horno, colmena,
+// campanas, faro), one whose folder is gone and one with no session (both never listed)
+export const FIXTURE_NAMES = ['horno', 'colmena', 'campanas', 'faro'];
+function projectsFixture() {
+  const root = path.join(os.tmpdir(), 'villagent-projects-fixture');
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(path.join(SANDBOX, 'gone-folder'), { recursive: true, force: true });
+  const mk = (folder, cwd, age, n) => {
+    const d = path.join(root, folder);
+    fs.mkdirSync(d, { recursive: true });
+    for (let i = 0; i < n; i++) {
+      const f = path.join(d, `s${i}.jsonl`), t = (Date.now() - age) / 1000;
+      fs.writeFileSync(f, `{"type":"summary"}\n${JSON.stringify({ cwd, sessionId: `s${i}` })}\n`);
+      fs.utimesSync(f, t, t);
+    }
+  };
+  for (const n of FIXTURE_NAMES) fs.mkdirSync(path.join(SANDBOX, n), { recursive: true });
+  mk('x--horno', path.join(SANDBOX, 'horno'), 5 * 60e3, 6);
+  mk('x--colmena', path.join(SANDBOX, 'colmena'), 26 * 3600e3, 3);
+  mk('x--campanas', path.join(SANDBOX, 'campanas'), 3 * 86400e3, 2);
+  mk('x--faro', path.join(SANDBOX, 'faro'), 9 * 86400e3, 1);
+  mk('x--gone', path.join(SANDBOX, 'gone-folder'), 3600e3, 1);
+  fs.mkdirSync(path.join(root, 'only-memory', 'memory'), { recursive: true });
+  return root;
+}
+
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys }) {
   const wc = win.webContents;
   fs.mkdirSync(SANDBOX, { recursive: true });
+  process.env.ALDEA_CLAUDE_PROJECTS = projectsFixture(); // before main's first scan (it runs after the window loads)
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
   const EVENTS = path.join(logDir, 'events.log');
   const AUTO_LOG = path.join(logDir, 'auto.log');
@@ -388,6 +417,25 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     catch (e) { log(`auto shot-error ${name} ${e.message}`); }
   };
 
+  // cut from the whole page in device pixels (capturePage(rect) at 125 % resamples a CSS rect, blurring the pixel grid):
+  // an element (a selector) or a client rect { x, y, width, height }
+  const shotEl = async (name, sel) => {
+    const r = await js(`(() => { const r = ${typeof sel === 'string' ? `document.querySelector(${q(sel)}).getBoundingClientRect()` : q(sel)}, d = devicePixelRatio, x = Math.max(0, Math.round(r.x * d)), y = Math.max(0, Math.round(r.y * d));
+      return { x, y, width: Math.round((r.x + r.width) * d) - x, height: Math.round((r.y + r.height) * d) - y }; })()`);
+    try { fs.writeFileSync(path.join(SCREENS ?? logDir, `${name}.png`), nativeImage.createFromBuffer((await wc.capturePage()).toPNG()).crop(r).toPNG()); }
+    catch (e) { log(`auto shot-error ${name} ${e.message}`); }
+  };
+  // "Nuevo grupo" from the island menu (groups design 3.A: its name box opens at once, prefilled and selected): typed
+  // over, or Esc keeps the prefilled one. -> the new group (null: none made)
+  const newGroupMenu = async (name = null) => {
+    const before = new Set((await fromMain()).groups.map((g) => g.id));
+    menuQueue.push({ action: 'newGroup' });
+    const done = js(`__t.menu('island', null)`);
+    if (await waitFor(`!!document.querySelector('.rename')`, 3000)) { if (name) { await type(name); press('Enter'); } else press('Escape'); }
+    await done; await sleep(300);
+    return (await fromMain()).groups.find((g) => !before.has(g.id)) ?? null;
+  };
+
   // ready = the input prompt and no trust dialog. A folder Claude hasn't seen asks to trust it first (Enter = yes)
   async function claudeReady(id) {
     const ready = `(() => { const d = __t.dump(${q(id)}) || ''; return /❯/.test(d) && !${TRUST}.test(d); })()`;
@@ -401,13 +449,13 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     return false;
   }
 
-  // the first run (phase 1 and the first-run phase): one empty "Personal" group, the panel open by itself, the welcome card
-  // in it (Task 34) and no hint line
+  // the first run (phase 1 and the first-run phase): no group (groups design 1.B: nothing imposed; the strip says "sin
+  // grupo"), the panel open by itself, the welcome card in it (Task 34) with the picker embedded (2.4), no hint line
   async function firstRun() {
     const fresh = await fromMain();
     const names = await js(`[...document.querySelectorAll('#strip .grp .gname')].map((g) => g.textContent)`);
     const hint = await msgText(), firstPanel = await js('__t.panel()'), w = await js('__t.welcome()');
-    check(fresh.groups.length === 1 && fresh.groups[0].name === 'Personal' && !fresh.terminals.length && q(names) === '["Personal"]' && hint === null && w.shown && firstPanel.open,
+    check(!fresh.groups.length && !fresh.terminals.length && q(names) === '["sin grupo"]' && hint === null && w.shown && firstPanel.open,
       'first-run', { groups: fresh.groups.map((g) => g.name), terminals: fresh.terminals.length, strip: names, hint, welcome: w, panel: firstPanel });
   }
   // a terminal exists: no card, no line
@@ -432,7 +480,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // ---- setup: t1, t2 claude, t3 shell (list positions 1, 2, 3) ----
     const mk = async (kind) => {
-      const r = await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: ${q(kind)} })`);
+      const r = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: ${q(kind)} })`);
       if (!r?.terminal) throw new Error(`create ${kind}: ${q(r)}`);
       return r.terminal.id;
     };
@@ -737,22 +785,28 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(r === 'rename' && opened2 && keptBox && tbAfter === 'api' && !leaked.length && !(await renameOpen()) && (await focusOk()),
       'menu-rename-esc', { menu: r, opened: opened2, ctrl2Ignored: keptBox, tbLabel: tbAfter, leaked, focus: await focusOk() });
 
-    // groups: new (island), rename, color, move a middle terminal in (the source stays dense), delete refused, move back, delete
-    r = await viaMenu(await js('__t.island()'), { action: 'newGroup' });
-    const ng = (await fromMain()).groups.find((g) => g.id !== 'g1');
-    if (!ng) throw new Error(`newGroup made nothing (menu ${r})`);
+    // groups (groups design): new from the island menu (its name box opens at once, prefilled "Grupo 1" and selected: typed
+    // over), rename, color, move a middle terminal in (sin grupo stays dense), back to "sin grupo (plaza)", delete (empty)
+    t0 = Date.now();
+    menuQueue.push({ action: 'newGroup' });
+    const making = js(`__t.menu('island', null)`);
+    const boxed = await waitFor(`!!document.querySelector('.rename')`, 3000);
+    const pre = await js(`(() => { const b = document.querySelector('.rename'); return b && { value: b.value, all: b.selectionStart === 0 && b.selectionEnd === b.value.length }; })()`);
+    await type('Colmena'); press('Enter'); await making; await sleep(400);
+    const ng = (await fromMain()).groups[0];
+    if (!ng) throw new Error('newGroup made nothing');
     const gSel = `.grp[data-id="${ng.id}"] .gname`;
-    check(r === 'newGroup' && ng.name === 'Grupo 2' && ng.color === '#56B4E9' && ng.building === 'deposito' && (await js(`!!document.querySelector(${q(gSel)})`)) && (await focusOk()),
-      'menu-new-group', { menu: r, group: ng, focus: await focusOk() });
+    check(boxed && pre?.value === 'Grupo 1' && pre.all && ng.name === 'Colmena' && ng.color === '#E69F00' && ng.building === 'granja' && (await js(`!!document.querySelector(${q(gSel)})`)) && !leaks(t0, t1).length && (await focusOk()),
+      'menu-new-group', { prefilled: pre, group: ng, leaked: leaks(t0, t1), focus: await focusOk() });
 
     r = await viaMenu(gSel, { action: 'renameGroup' });
     const overGroup = await covers(gSel);
-    await type('Colmena');
+    await type('Colmena2');
     await shot('rename-group', 'chunk2');
     press('Enter'); await sleep(400);
     const gText = await js(`document.querySelector(${q(gSel)}).textContent`);
     const gSaved = (await fromMain()).groups.find((g) => g.id === ng.id)?.name;
-    check(r === 'renameGroup' && overGroup && gText === 'Colmena' && gSaved === 'Colmena' && (await focusOk()), 'menu-rename-group', { menu: r, overGroup, gText, gSaved, focus: await focusOk() });
+    check(r === 'renameGroup' && overGroup && gText === 'Colmena2' && gSaved === 'Colmena2' && (await focusOk()), 'menu-rename-group', { menu: r, overGroup, gText, gSaved, focus: await focusOk() });
 
     r = await viaMenu(gSel, { action: 'color', value: '#009E73' });
     const gColor = await js(`document.querySelector(${q(gSel)}).style.color`);
@@ -766,16 +820,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(r === 'move' && at(t2).group === ng.id && at(t2).order === 0 && at(t1).order === 0 && at(t3).order === 1 && inGroup && (await active()) === t1 && (await focusOk()),
       'menu-move', { menu: r, orders: ts.map((t) => `${t.id}:${t.group}/${t.order}`), inGroup, focus: await focusOk() });
 
-    r = await viaMenu(gSel, { action: 'deleteGroup' }); // disabled in the menu: no choice
-    const direct = await js(`window.api.invoke('deleteGroup', ${q(ng.id)})`);
-    const g1Busy = await js(`window.api.invoke('deleteGroup', 'g1')`);
-    const kept = (await fromMain()).groups.some((g) => g.id === ng.id);
-    check(r === 'null' && !!direct?.error && !!g1Busy?.error && kept && (await focusOk()), 'menu-delete-refused', { menu: r, direct, g1: g1Busy, kept, focus: await focusOk() });
-
-    r = await viaMenu(markSel(t2), { action: 'move', value: 'g1' });
+    r = await viaMenu(markSel(t2), { action: 'move', value: null });
     ts = (await fromMain()).terminals;
-    const back = r === 'move' && at(t2).group === 'g1' && at(t2).order === 2;
-    r = await viaMenu(gSel, { action: 'deleteGroup' });
+    const back = r === 'move' && at(t2).group === null && at(t2).order === 2 && (await js(`!!document.querySelector('.grp.loose .mark[data-id="${t2}"]')`));
+    r = await viaMenu(gSel, { action: 'deleteGroup' }); // empty: no question
     const gone = !(await fromMain()).groups.some((g) => g.id === ng.id) && !(await js(`!!document.querySelector(${q(gSel)})`));
     check(back && r === 'deleteGroup' && gone && (await focusOk()), 'menu-delete-group', { movedBack: back, menu: r, gone, orders: ts.map((t) => `${t.id}:${t.group}/${t.order}`), focus: await focusOk() });
 
@@ -808,8 +856,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const seed = {
       version: 1, groups: end.groups, ui: { ...end.ui, active: t1 },
       layout: end.layout,
-      terminals: [...keep.map((t, i) => ({ ...t, group: 'g1', order: i })),
-        { id: 'tfake', group: 'g1', order: 2, kind: 'claude', cwd: SANDBOX, label: 'fake', sessionId: FAKE_SESSION }],
+      terminals: [...keep.map((t, i) => ({ ...t, group: null, order: i })),
+        { id: 'tfake', group: null, order: 2, kind: 'claude', cwd: SANDBOX, label: 'fake', sessionId: FAKE_SESSION }],
     };
     fs.writeFileSync(path.join(logDir, 'seed-phase2.json'), JSON.stringify(seed, null, 1));
     log(`auto seed t1=${t1} session=${keep[0].sessionId}`);
@@ -922,15 +970,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
     await sleep(500);
-    const s = await fromMain(), hint = await js(`document.querySelector('#welcome .wc-foot')?.textContent ?? null`); // Task 34: the card's foot
+    const s = await fromMain(), hint = await js(`document.querySelector('#welcome .pk-input')?.placeholder ?? document.querySelector('#welcome .wc-foot')?.textContent ?? null`); // Task 34: the card's picker (groups design 2.4)
     const none = await js(`document.querySelector('#titlebar .tb-none')?.textContent ?? null`);
     const pend = await js(`document.querySelector('#strip .pend .w')?.textContent ?? null`);
-    check(s.lang === 'en' && s.ui.language === 'en' && hint === 'Ctrl+Shift+O: new terminal · right-click the village: groups' && none === 'no active terminal' && pend === 'pending',
+    check(s.lang === 'en' && s.ui.language === 'en' && ['Search a project or paste a path', 'Click the well or Ctrl+Shift+O: new terminal · right-click the village: groups'].includes(hint) && none === 'no active terminal' && pend === 'pending',
       'en-chrome', { lang: s.lang, setting: s.ui.language, hint, none, pend });
     const labels = (target, id) => menus.build(target, id, s, os.homedir()).map((i) => i.label ?? '-');
-    const island = labels('island', null), group = labels('group', s.groups[0].id);
-    check(q(island) === q(['New group', '-', 'Size', 'Adjust size', 'Move to', 'Back to the default place', 'Mini island', '-', 'Mute', 'Settings…', '-', 'Hide', 'Quit']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
-    const r = await js(`__t.create({ group: ${q(s.groups[0].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
+    const withG = { ...s, groups: [{ id: 'gx', name: 'X', color: '#E69F00', order: 0, site: 0 }] };
+    const island = labels('island', null), group = menus.build('group', 'gx', withG, os.homedir()).map((i) => i.label ?? '-');
+    check(q(island) === q(['New group', '-', 'Size', 'Adjust size', 'Move to', 'Back to the default place', 'Mini island', '-', 'Mute', 'Settings…', '-', 'Hide', 'Quit']) && group[1] === 'New terminal here…' && group.at(-1) === 'Delete group…', 'en-menus', { island, group });
+    const r = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
       ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
     check(!!r?.terminal && word === 'idle', 'en-state-word', { created: !!r?.terminal, word });
@@ -953,7 +1002,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js('__t.ready');
     await sleep(500);
     const st = () => js('__t.settings()');
-    const r = await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
+    const r = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const id = r?.terminal?.id;
     if (!id || !(await waitFor(`/PS /.test(__t.dump(${q(id)}) || '')`))) throw new Error('the shell never showed the prompt');
     const tabNow = () => js(`document.activeElement?.closest('.st-tabs') ? document.activeElement.dataset.tab : null`);
@@ -1196,7 +1245,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
     await sleep(500);
-    const r = await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
+    const r = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const id = r?.terminal?.id;
     if (!id || !(await waitFor(`/PS /.test(__t.dump(${q(id)}) || '')`))) throw new Error('the shell never showed the prompt');
     // the endpoint's stand-in: answers `status`, keeps every request as it came
@@ -1318,7 +1367,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   // <logDir>/perf.json. Called by the scene phase and, alone, by the perf phase ----
   let readyAt = 0; // perf phase: when __t.ready resolved
   async function cost() {
-    await js(`__t.create({ group: 'g1', cwd: ${q(SANDBOX)}, kind: 'shell' })`);
+    await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     await waitFor('__t.scene().villagers === 10', 5000);
     if ((await js('__t.panel()')).open) await js('__t.panel(false)');
     await sleep(2000);
@@ -2388,7 +2437,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // (main's own records, through its commit path): closed -> open on the oldest one; open without focus -> focus (and
     // that one again); open with focus (the driver's stand-in) -> close ----
     {
-      const g1 = (await fromMain()).groups[0].id;
+      const g1 = (await fromMain()).groups[0]?.id ?? null;
       const mk = async () => (await js(`__t.create(${q({ group: g1, cwd: SANDBOX, kind: 'shell' })})`))?.terminal?.id;
       const a = await mk(), b = await mk();
       await js('__t.panel(false)'); await js('__t.fakeFocus(false)'); await sleep(300);
@@ -2439,7 +2488,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     }
 
     // ---- Task 23b: confirm is async in main; the driver's canned answers ----
-    const g1 = (await fromMain()).groups[0].id;
+    const g1 = (await fromMain()).groups[0]?.id ?? null;
     const made = await js(`__t.create(${q({ group: g1, cwd: SANDBOX, kind: 'shell' })})`);
     const id = made?.terminal?.id;
     await js(`__t.fakeState(${q({ id, kind: 'shell', state: 'working', tool: 'Bash', error: null, since: Date.now(), alive: true })})`);
@@ -2661,7 +2710,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     png('facu-2x', await js(`__t.sceneAt(${2 * need9.w}, ${2 * need9.h}, 1)`));
     // 8 groups x 3: four more groups, then terminals until each has 3 (motion off: each change stands at once)
     await js('__t.ui({ motion: false })');
-    for (let i = 0; i < 4; i++) { menuQueue.push({ action: 'newGroup' }); await js(`__t.menu('island', null)`); await sleep(400); }
+    for (let i = 0; i < 4; i++) { await newGroupMenu(); await sleep(100); }
     let snap = await fromMain();
     for (const g of snap.groups) for (let n = snap.terminals.filter((t) => t.group === g.id).length; n < 3; n++) { await js(`__t.create({ group: ${q(g.id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`); await sleep(250); }
     snap = await fromMain();
@@ -3024,7 +3073,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // 8x3, 599 x 624 logical) are cut there at any scale
     if (land) {
       await js('__t.ui({ motion: false })');
-      for (let i = 0; i < 4; i++) { menuQueue.push({ action: 'newGroup' }); await js(`__t.menu('island', null)`); await sleep(400); }
+      for (let i = 0; i < 4; i++) { await newGroupMenu(); await sleep(100); }
       let snap = await fromMain();
       for (const g of snap.groups) for (let n = snap.terminals.filter((t) => t.group === g.id).length; n < 3; n++) { await js(`__t.create({ group: ${q(g.id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`); await sleep(250); }
       snap = await fromMain();
@@ -3097,10 +3146,25 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       return { r, i0, i1, ran, waited, grew, slide, cut, moved: [...new Set(moved)], frames };
     }
     const open = (group) => change(async () => (await js(`__t.create({ group: ${q(group)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id);
+    // groups design 3.B: every group's hall stands from the start, empty; its first terminal moves in (no house is built,
+    // nothing moves) and its villager comes out by the hall's door
+    const halls0 = town(await info());
+    check(Object.keys(halls0).length === 4 && (await Promise.all(['g1', 'g2', 'g3', 'g4'].map((g) => js(`!!__t.house(${q(g)})`)))).every(Boolean),
+      'growth-halls-stand', { houses: halls0 });
     const order = ['g1', 'g2', 'g3', 'g4', 'g1', 'g3', 'g1', 'g1', 'g1'], stages = new Set([1, 2, 4, 6, 9]), ids = [];
     const report = [];
     for (let n = 1; n <= order.length; n++) {
-      const rec = n === 2 ? 'colmena' : n === 5 ? 'personal-2' : null;
+      if (n <= 4) {
+        const before = town(await info()), id = (await js(`__t.create({ group: ${q(order[n - 1])}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id;
+        await sleep(1500);
+        const after = town(await info()), v = (await js('__t.villagers()')).find((x) => x.id === id);
+        ids.push(id);
+        report.push({ n, id, born: [], hall: true, villager: v && { home: v.home, x: v.x, y: v.y } });
+        check(!!id && !kept(before, after).length && Object.keys(after).length === Object.keys(before).length && v && v.home !== 'inside', 'growth-hall-first', { n, group: order[n - 1], kept: kept(before, after), villager: v });
+        if (stages.has(n)) png(`grow-stage-${[...stages].indexOf(n) + 1}`, await js('__t.shot()'));
+        continue;
+      }
+      const rec = n === 6 ? 'horno-2' : n === 5 ? 'personal-2' : null;
       const c = rec ? await change(async () => (await js(`__t.create({ group: ${q(order[n - 1])}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id, true) : await open(order[n - 1]);
       ids.push(c.r);
       const before = town(c.i0), after = town(c.i1), born = Object.keys(after).filter((id) => !(id in before));
@@ -3113,14 +3177,15 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     }
     // the author's town (4 groups, 9 terminals) on village seeds 1, 7 and 42 (grow-seed-<n>.png), then back to 7
     for (const sd of [1, 42, 7]) { await js(`__t.seed(${sd})`); await sleep(2500); png(`grow-seed-${sd}`, await js('__t.shot()')); }
-    // Step 4: 3 more terminals and a group -> no earlier house moved
+    // Step 4: a group (its hall rises at once, groups design 3.B) and 2 more terminals -> no earlier house moved
     const base = town(await info());
-    menuQueue.push({ action: 'newGroup' }); await js(`__t.menu('island', null)`); await sleep(600);
+    const adds = [await change(async () => (await newGroupMenu())?.id, true)];
     const ng = (await fromMain()).groups.find((g) => !['g1', 'g2', 'g3', 'g4'].includes(g.id));
-    const adds = [];
-    for (const g of ['g2', 'g4', ng?.id]) if (g) adds.push(await change(async () => (await js(`__t.create({ group: ${q(g)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id, true));
+    for (const g of ['g2', 'g4']) adds.push(await change(async () => (await js(`__t.create({ group: ${q(g)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id, true));
+    const ngT = (await js(`__t.create({ group: ${q(ng?.id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id; // into its hall: nothing built
+    await sleep(1500);
     const now = town(await info());
-    check(!!ng && adds.length === 3 && adds.every((c) => c.ran && !c.moved.length && !c.cut.length) && !kept(base, now).length && Object.keys(now).length === Object.keys(base).length + 3, 'growth-add',
+    check(!!ng && !!ngT && adds.length === 3 && adds.every((c) => c.ran && !c.moved.length && !c.cut.length) && !kept(base, now).length && Object.keys(now).length === Object.keys(base).length + 3, 'growth-add',
       { group: ng?.id, moved: adds.flatMap((c) => c.moved), kept: kept(base, now), houses: Object.keys(now).length, boxFirst: adds.map((c) => c.grew), slides: adds.map((c) => c.slide), cut: adds.flatMap((c) => c.cut) });
     adds.forEach((c, i) => c.frames?.forEach((f, k) => png(`grow-build-add${i + 1}-${String(k).padStart(2, '0')}-${f.t}ms`, f.url)));
     // the box grew first for a change that needed it: the town kept its screen pixels in the bigger box (KNOWN: this
@@ -3141,14 +3206,19 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // the box in the left corner (it can grow right: no slide, every pixel kept, nothing cut), then pinned in the right
     // corner (it grows left: the town slides once before the build, then nothing moves and nothing is cut). KNOWN when
     // the box had room already (it didn't grow)
-    let tid = adds[2]?.r;
+    // (groups design 3.B: the town grows when a group is made, so the new group goes and comes back: its terminal closed, the
+    // empty group deleted, its hall gone; then made again, its hall rising on the same site)
+    let gid = ng?.id;
+    if (ngT) await js(`__t.close(${q(ngT)})`);
+    await sleep(800);
     const sides = {};
     for (const [x, name] of [[0, 'toward'], [99999, 'pinned']]) {
-      if (!tid || !ng) break;
-      await change(() => js(`__t.close(${q(tid)})`));
+      if (!gid) break;
+      menuQueue.push({ action: 'deleteGroup' });
+      await change(() => js(`__t.menu('group', ${q(gid)})`));
       await js(`window.api.invoke('setPlace', { docked: true, x: ${x} })`); await sleep(1500);
-      const c = await change(async () => (await js(`__t.create({ group: ${q(ng.id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id, true);
-      tid = c.r;
+      const c = await change(async () => (await newGroupMenu())?.id, true);
+      gid = c.r;
       // the room the town had round it in its box before the change, per side, in logical px (client rects: DIP)
       const t0 = c.i0.client?.town, b0 = c.i0.client?.box, k = c.i0.dpr / c.i0.S, r1 = (v) => Math.round(Math.max(0, v * k) * 10) / 10;
       const room = t0 && b0 ? { left: r1(t0.x - b0.x), right: r1(b0.x + b0.width - t0.x - t0.width), top: r1(t0.y - b0.y), bottom: r1(b0.y + b0.height - t0.y - t0.height) } : null;
@@ -3348,7 +3418,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await both('cmd');
     // installed meanwhile: the same button turns it green, no restart
     const n3 = await retry(null), c3 = await card(), v = (await w()).claude;
-    check(c3.status === 'ok' && n3 === 1 && !v.old && /^\d+\.\d+\.\d+$/.test(v.version ?? '') && c3.line === `Claude Code ${v.version} encontrado` && q(c3.btns) === q(['Elegir carpeta']),
+    check(c3.status === 'ok' && n3 === 1 && !v.old && /^\d+\.\d+\.\d+$/.test(v.version ?? '') && c3.line === `Claude Code ${v.version} encontrado` && !c3.btns.length && (await w()).picker,
       'welcome-retry', { reads: n3, ...c3, version: v.version, path: v.path });
     await both('ok');
 
@@ -3367,7 +3437,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js(`__t.setUi({ language: 'en' })`); await sleep(300);
     const en = await card();
     await js(`__t.setUi({ language: 'es' })`); await sleep(300);
-    check(!!en.line?.endsWith(' found') && q(en.btns) === q(['Choose folder']), 'welcome-lang', en);
+    const enPh = await js(`document.querySelector('#welcome .pk-input')?.placeholder ?? null`);
+    await js(`__t.setUi({ language: 'en' })`); await sleep(300);
+    const enPh2 = await js(`document.querySelector('#welcome .pk-input')?.placeholder ?? null`);
+    await js(`__t.setUi({ language: 'es' })`); await sleep(300);
+    check(!!en.line?.endsWith(' found') && !en.btns.length && enPh === 'Buscar proyecto o pegar una ruta' && enPh2 === 'Search a project or paste a path', 'welcome-lang', { ...en, placeholder: [enPh, enPh2] });
 
     // without Claude the card offers a shell: clicked, the first terminal exists and the card is gone
     await js('__t.tips(true)');
@@ -3448,9 +3522,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await waitFor(`!!document.querySelector('.rename')`, 3000);
     await shotOf('rename', '#titlebar');
     press('Escape'); await sleep(300);
+    const own = await newGroupMenu('Personal'); // groups design 1.B: none at first; made here for the strip's long name
+    await js(`__t.move(${q(tid)}, ${q(own?.id ?? null)})`);
     const renameGroup = async (name) => {
       menuQueue.push({ action: 'renameGroup' });
-      js(`__t.menu('group', 'g1')`);
+      js(`__t.menu('group', ${q(own?.id ?? null)})`);
       await waitFor(`!!document.querySelector('.rename')`, 3000);
       await type(name); press('Enter'); await sleep(400);
     };
@@ -3460,6 +3536,227 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await shotOf('strip-mini', '#strip');
     press('H', ['control', 'shift']); await sleep(600);
     await renameGroup('Personal');
+    completed = true;
+  }
+
+  // ---- groups phase (ALDEA_AUTO_PHASE=groups, the groups design 2026-11-28; a fresh first run on the geo displays, the
+  // fake ~/.claude/projects of projectsFixture). groups-first-run (no group; the card's picker lists the fixture's projects,
+  // the gone and the session-less ones never), well-hit / well-hover (the "+" over the well, lit with its tooltip),
+  // well-click-picker (a click on it opens the picker in the panel, the keyboard in its search box), picker-search,
+  // picker-path, picker-ctrl-enter (a shell, sin grupo), loose-plaza (its villager by the well, the strip's "sin grupo"
+  // segment, the title), picker-enter-claude + picker-no-leak (Ctrl+Shift+O, Enter = claude; nothing typed reached the PTY),
+  // group-menu-key (Ctrl+Shift+G on a loose one: the plaza's menu), loose-apart (2 loose villagers' figures apart),
+  // group-loose-rename (the plaza's "Agrupar las N sueltas": its name box prefilled with the folder and selected),
+  // folder-remembers (the well's picker sends that folder to its group), picker-tab-group (Tab opens the list, Enter picks
+  // "sin grupo"), empty-hall (a new group's hall stands with its sign), hall-stays (closing the hall's terminal leaves it),
+  // delete-loose, delete-close (the two choices), cap-8 (the 9th refused: menu greyed out, main's err.townFull, the
+  // picker's note), newkey-* (the new-terminal hotkey: beside the active one, held = one, the picker, the welcome card),
+  // settings-newkey (its Opciones row, taken and set). Shots groups-*.png in the log dir
+  async function phaseGroups() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(800);
+    const P = () => js('__t.picker()');
+    const W = () => js('__t.well()');
+    const click = async (p, button = 'left') => {
+      ev({ type: 'mouseMove', x: p.x, y: p.y });
+      ev({ type: 'mouseDown', x: p.x, y: p.y, button, clickCount: 1 });
+      ev({ type: 'mouseUp', x: p.x, y: p.y, button, clickCount: 1 });
+      await sleep(400);
+    };
+    const leaks = (t0, id) => since(t0).filter((l) => l.includes(`input ${id} `) && !/"\\u001b\[[IO]"$/.test(l));
+    const around = (p, w = 170, h = 130) => ({ x: p.x - w / 2, y: p.y - h / 3, width: w, height: h });
+    const terms = async () => (await fromMain()).terminals;
+    const newest = async (n0) => { for (let k = 0; k < 40; k++) { const t = await terms(); if (t.length > n0) return t.at(-1); await sleep(150); } return null; };
+
+    // ---- the first run: no group, the card's picker with Claude Code's projects ----
+    await firstRun();
+    await waitFor(`(__t.picker().embedded?.rows ?? []).filter((r) => r.kind === 'project').length >= 4`, 10000);
+    const emb = (await P()).embedded;
+    const names = emb.rows.filter((r) => r.kind === 'project').map((r) => r.name);
+    check(q(names) === q(FIXTURE_NAMES) && emb.rows.at(-1).kind === 'folder' && !names.includes('gone-folder'), 'groups-first-run', { rows: emb.rows.map((r) => `${r.kind}:${r.name ?? ''}`) });
+    await shotEl('groups-first-run', '#panel');
+
+    // ---- the well: its "+" always there, lit on hover with its tooltip; a click opens the picker ----
+    const w0 = await W();
+    const hitW = w0.point && (await js(`__t.hitAt(${w0.point.x}, ${w0.point.y})`));
+    await shotEl('groups-well-idle', around(w0.point));
+    check(!!w0.point && hitW?.kind === 'well' && !w0.hover, 'well-hit', { well: w0, hit: hitW });
+    ev({ type: 'mouseMove', x: w0.point.x, y: w0.point.y }); await sleep(400);
+    const w1 = await W();
+    await shotEl('groups-well-hover', around(w0.point, 260));
+    check(w1.hover && w1.tip === 'Nueva terminal · clic · Ctrl+Shift+O', 'well-hover', w1);
+    await click(w0.point);
+    const p0 = await P();
+    await shotEl('groups-picker-empty', '#panel');
+    check(p0.open && p0.panel && p0.focusIn && p0.rows.filter((r) => r.kind === 'project').length === 4 && p0.group === null, 'well-click-picker', p0);
+    await type('camp'); await sleep(300);
+    const p1 = await P();
+    await shotEl('groups-picker-search', '#panel');
+    check(p1.rows[0]?.name === 'campanas' && q(p1.rows[0].hits) === '[0,1,2,3]' && p1.rows.filter((r) => r.kind === 'project').length === 1, 'picker-search', p1.rows);
+    for (let k = 0; k < 4; k++) press('Backspace');
+    await type(path.join(SANDBOX, 'faro')); await sleep(500);
+    const p2 = await P();
+    check(p2.rows[0]?.kind === 'path' && p2.rows[0].cwd === path.join(SANDBOX, 'faro'), 'picker-path', p2.rows.slice(0, 2));
+    press('Escape'); await sleep(300);
+    check(!(await P()).open && (await js('__t.panel()')).open, 'picker-esc', await P());
+
+    // ---- Ctrl+Enter: a shell, sin grupo; its villager waits on the plaza ----
+    await click(w0.point);
+    await type('horno'); await sleep(200);
+    const n0 = (await terms()).length;
+    press('Enter', ['control']);
+    const sh = await newest(n0);
+    if (!sh || !(await waitFor(`/PS /.test(__t.dump(${q(sh.id)}) || '')`, 20000))) throw new Error(`the picker's shell never showed the prompt (${q(sh)})`);
+    check(sh.kind === 'shell' && sh.cwd === path.join(SANDBOX, 'horno') && sh.group === null && !(await P()).open && (await focusOk()), 'picker-ctrl-enter', sh);
+    await sleep(1500);
+    const vs = await js('__t.villagers()'), v = vs.find((x) => x.id === sh.id), wr = (await W()).rect;
+    const strip = await js(`[...document.querySelectorAll('#strip .grp.loose .mark')].map((m) => m.dataset.id)`), seg = await js(`document.querySelector('#strip .grp.loose .gname')?.textContent ?? null`);
+    const title = await js(`document.querySelector('#titlebar .tb-group')?.textContent ?? null`);
+    const near = !!v && !!wr && Math.abs(v.x - (wr.x + 6)) <= 40 && v.y >= wr.y - 60 && v.y <= wr.y + 160;
+    check(near && v.home !== 'inside' && q(strip) === q([sh.id]) && seg === 'sin grupo' && title === 'sin grupo', 'loose-plaza', { villager: v, well: wr, strip, seg, title });
+
+    // ---- Ctrl+Shift+O: the picker over the active one; Enter = claude; nothing typed reaches the PTY ----
+    let t0 = Date.now();
+    press('O', ['control', 'shift']); await sleep(400);
+    const p3 = await P();
+    await type('colm'); await sleep(200);
+    const n1 = (await terms()).length;
+    press('Enter');
+    const cl = await newest(n1);
+    check(p3.open && p3.focusIn && cl?.kind === 'claude' && cl.cwd === path.join(SANDBOX, 'colmena') && cl.group === null, 'picker-enter-claude', { picker: p3.open, claude: cl });
+    check(!leaks(t0, sh.id).length, 'picker-no-leak', leaks(t0, sh.id));
+    if (cl) { await js(`__t.close(${q(cl.id)})`); await sleep(500); }
+    // Ctrl+Shift+G on a loose one: the plaza's menu at the title bar
+    await goto(1, sh.id);
+    t0 = Date.now();
+    menuQueue.push(null);
+    press('G', ['control', 'shift']);
+    check(!!(await waitLog(/ menu plaza null null$/, t0, 3000)), 'group-menu-key', since(t0).filter((l) => / menu /.test(l)));
+
+    // ---- a second loose one: the two stand apart; shot of the plaza ----
+    await click(w0.point); await type('campanas'); await sleep(200);
+    const n2 = (await terms()).length;
+    press('Enter', ['control']);
+    const sh2 = await newest(n2);
+    await sleep(2500);
+    const two = (await js('__t.villagers()')).filter((x) => [sh.id, sh2?.id].includes(x.id));
+    const fig = (p) => ({ x: p.x + FIGURE.dx, y: p.y + FIGURE.dy, w: FIGURE.w, h: FIGURE.h });
+    await shotEl('groups-loose-plaza', around(w0.point, 260, 200));
+    check(two.length === 2 && !hit(fig(two[0]), fig(two[1])), 'loose-apart', two);
+
+    // ---- "Agrupar las 2 sueltas": a group named at once, prefilled with the first one's folder ----
+    t0 = Date.now();
+    menuQueue.push({ action: 'groupLoose' });
+    ev({ type: 'mouseDown', x: w0.point.x, y: w0.point.y, button: 'right', clickCount: 1 });
+    ev({ type: 'mouseUp', x: w0.point.x, y: w0.point.y, button: 'right', clickCount: 1 });
+    const boxed = await waitFor(`!!document.querySelector('.rename')`, 4000);
+    const pre = await js(`(() => { const b = document.querySelector('.rename'); return b && { value: b.value, all: b.selectionStart === 0 && b.selectionEnd === b.value.length }; })()`);
+    await type('Horno'); press('Enter'); await sleep(800);
+    let snap = await fromMain();
+    const gH = snap.groups.find((g) => g.name === 'Horno');
+    check(!!(await waitLog(/ menu plaza null groupLoose$/, t0, 1000)) && boxed && pre?.value === 'horno' && pre.all && !!gH && snap.terminals.filter((t) => t.group === gH.id).length === 2 && (await js(`!!__t.house(${q(gH?.id)})`)),
+      'group-loose-rename', { prefilled: pre, group: gH, terminals: snap.terminals.map((t) => `${t.id}:${t.group}`) });
+
+    // ---- the folder remembers its group: the well's picker (sin grupo by default) sends horno to Horno; Tab changes it ----
+    await click(w0.point); await type('horno'); await sleep(300);
+    const p4 = await P();
+    press('Tab'); await sleep(200);
+    const p5 = await P();
+    press('ArrowUp'); press('Enter'); await sleep(200);
+    const p6 = await P();
+    check(p5.drop && p5.drop.items[0].id === null && p5.drop.items.some((x) => x.id === gH?.id) && p6.group === null && !p6.drop, 'picker-tab-group', { footer: p4.group, drop: p5.drop, after: p6.group });
+    press('Tab'); await sleep(150); press('ArrowDown'); press('Enter'); await sleep(150); // back to Horno
+    const n3 = (await terms()).length;
+    press('Enter', ['control']);
+    const sh3 = await newest(n3);
+    check(p4.group === gH?.id && sh3?.group === gH?.id, 'folder-remembers', { footer: p4.group, made: sh3 });
+
+    // ---- a new group shows its hall at once, empty, with its sign; closing the hall's terminal leaves it standing ----
+    const g2 = await newGroupMenu();
+    await sleep(1500);
+    const hp = await js(`__t.house(${q(g2?.id)})`);
+    if (hp) await shotEl('groups-empty-hall', around(hp, 220, 160));
+    const label = (await js('__t.scene()')).houses?.some((x) => x.group === g2?.id);
+    check(g2?.name === 'Grupo 2' && !!hp && label, 'empty-hall', { group: g2, house: hp });
+    snap = await fromMain();
+    const hallT = snap.terminals.find((t) => t.group === gH.id && t.plot === 0), siteH = gH.site;
+    const before = (await js('__t.scene()')).houses.map((x) => x.id);
+    await js(`__t.close(${q(hallT.id)})`); await sleep(2500);
+    const after = (await js('__t.scene()')).houses.map((x) => x.id);
+    check(before.includes(`${siteH}.0`) && after.includes(`${siteH}.0`), 'hall-stays', { closed: hallT.id, before, after });
+
+    // ---- delete with terminals: the default keeps them open, sin grupo; the other closes them ----
+    const keepIds = (await fromMain()).terminals.filter((t) => t.group === gH.id).map((t) => t.id);
+    confirmQueue.push('loose');
+    menuQueue.push({ action: 'deleteGroup' });
+    await js(`__t.menu('group', ${q(gH.id)})`); await sleep(600);
+    snap = await fromMain();
+    check(!snap.groups.some((g) => g.id === gH.id) && keepIds.length > 0 && keepIds.every((id) => snap.terminals.find((t) => t.id === id)?.group === null), 'delete-loose', { kept: keepIds, terminals: snap.terminals.map((t) => `${t.id}:${t.group}`) });
+    const mover = keepIds[0];
+    await js(`__t.move(${q(mover)}, ${q(g2.id)})`); await sleep(300);
+    confirmQueue.push('close');
+    menuQueue.push({ action: 'deleteGroup' });
+    await js(`__t.menu('group', ${q(g2.id)})`); await sleep(1200);
+    snap = await fromMain();
+    check(!snap.groups.some((g) => g.id === g2.id) && !snap.terminals.some((t) => t.id === mover), 'delete-close', { closed: mover, terminals: snap.terminals.map((t) => `${t.id}:${t.group}`) });
+
+    // ---- the cap of 8 (groups design 3.E) ----
+    for (let k = (await fromMain()).groups.length; k < 8; k++) await newGroupMenu();
+    t0 = Date.now();
+    menuQueue.push({ action: 'newGroup' });
+    await js(`__t.menu('island', null)`); await sleep(300);
+    const refused = await js(`window.api.invoke('createGroup', 'Nueve')`);
+    snap = await fromMain();
+    await click(w0.point); await type('horno'); await sleep(200);
+    press('Tab'); await sleep(300);
+    const p7 = await P();
+    await shotEl('groups-picker-cap', '#panel');
+    press('Escape'); press('Escape'); await sleep(300);
+    check(snap.groups.length === 8 && !!(await waitLog(/ menu island null null$/, t0, 1000)) && /8 barrios/.test(refused?.error ?? '') && p7.drop?.items.at(-1).off && p7.note, 'cap-8',
+      { groups: snap.groups.length, refused, drop: p7.drop, note: p7.note });
+
+    // ---- the new-terminal hotkey (groups design 4.1; AUTO registers nothing: the driver presses it) ----
+    const k0 = keys();
+    check(k0.hotkeyNew.accel === 'Super+Shift+N' && k0.hotkeyNew.ok && !!(await waitLog(/ hotkeynew Super\+Shift\+N ok$/, T0, 100)), 'newkey-registered', k0);
+    const act = (await fromMain()).terminals.find((t) => t.kind === 'shell' && t.group === null);
+    const order = await js(`[...document.querySelectorAll('#strip .mark')].map((m) => m.dataset.id)`);
+    await goto(order.indexOf(act.id) + 1, act.id);
+    await sleep(300); // main hears 'focus': ui.active is this one
+    setHidden('tray', true); await sleep(400);
+    const n4 = (await terms()).length, h0 = (await js('__t.vis()')).shown;
+    newKey(); newKey(); // held: the second one inside the 600 ms guard
+    const nk = await newest(n4);
+    await sleep(800);
+    const n5 = (await terms()).length;
+    check(!!nk && nk.kind === 'claude' && nk.cwd === act.cwd && nk.group === act.group && n5 === n4 + 1 && (await js('__t.vis()')).shown > h0 && (await js('__t.panel()')).open, 'newkey-beside',
+      { from: act, made: nk, count: [n4, n5] });
+    if (nk) { await js(`__t.close(${q(nk.id)})`); await sleep(500); }
+    await js(`window.api.invoke('patch', { ui: { active: null } })`); await sleep(700);
+    newKey(); await sleep(500);
+    const p8 = await P();
+    check(p8.open && p8.focusIn, 'newkey-picker', p8);
+    press('Escape'); await sleep(300);
+    for (const t of await terms()) await js(`__t.close(${q(t.id)})`);
+    await sleep(1500);
+    await js(`__t.panel(false)`); await sleep(400);
+    await sleep(700);
+    newKey(); await sleep(600);
+    const wcard = await js('__t.welcome()');
+    check(!(await terms()).length && wcard.shown && (await js('__t.panel()')).open, 'newkey-welcome', { welcome: wcard });
+
+    // ---- its Opciones row: Win+Shift+N, taken, then set ----
+    press(',', ['control', 'shift']); await sleep(400);
+    const row = (await js('__t.settings()')).rows.find((r) => r.id === 'hotkeyNew');
+    hotkeyTaken.add('Alt+Shift+K');
+    const taken = await js(`window.api.invoke('settings', 'newSet', 'Alt+Shift+K')`);
+    const ok = await js(`window.api.invoke('settings', 'newSet', 'Alt+Shift+J')`);
+    const same = await js(`window.api.invoke('settings', 'newSet', 'Ctrl+Shift+Space')`); // the summon one: never both
+    const ui = (await fromMain()).ui;
+    await shotEl('groups-settings-newkey', '#panel');
+    press('Escape'); await sleep(200);
+    check(row?.value === 'Win+Shift+N' && taken?.result === 'taken' && ok?.result === 'ok' && same?.result === 'taken' && ui.hotkeyNew === 'Alt+Shift+J' && ui.hotkey === 'Ctrl+Shift+Space', 'settings-newkey',
+      { row: row && { value: row.value, note: row.note }, taken: taken?.result, ok: ok?.result, same: same?.result, hotkeyNew: ui.hotkeyNew });
     completed = true;
   }
 
@@ -3905,7 +4202,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (GROUPS ? phaseGroups : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
