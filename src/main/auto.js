@@ -1041,8 +1041,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     press('Left'); await sleep(500); // English -> Español
     const back = { lang: (await fromMain()).lang, word: await word() };
 
-    // a toggle with Space: the login row is greyed out here (not packaged), so Down goes Idioma, Atajo, closeOnBlur
-    press('Down'); await sleep(150); press('Down'); await sleep(150);
+    // a toggle with Space: the login row is greyed out here (not packaged), so Down goes Idioma, Atajo, Nueva terminal
+    // (global) (groups design 4.A), closeOnBlur
+    press('Down'); await sleep(150); press('Down'); await sleep(150); press('Down'); await sleep(150);
     const on = await rowNow();
     press(' '); await sleep(400);
     const cob = (await fromMain()).ui.closeOnBlur;
@@ -3363,8 +3364,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const w = () => js('__t.welcome()');
     const settled = async () => { await waitFor(`__t.welcome().claude !== null`, 10000); await sleep(150); return w(); };
     const text = (sel) => js(`[...document.querySelectorAll(${q(sel)})].map((e) => e.textContent)`);
+    // a point past the real window (the fake vertical display is taller than this notebook's 912 DIP screen) can get no
+    // real input: there the element's own click(), logged (the first-run town is shorter since groups design 1.A: its
+    // tips sit lower on the island)
     const click = async (sel) => {
       const p = await rect(sel);
+      if (p.y >= (await js('innerHeight')) || p.x >= (await js('innerWidth'))) { log(`auto click-offview ${sel} ${p.x},${p.y}`); await js(`document.querySelector(${q(sel)}).click()`); await sleep(300); return; }
       ev({ type: 'mouseMove', x: p.x, y: p.y });
       ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
       ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
@@ -3462,7 +3467,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // room over it), inside the island's box (the window's shape), at most 2 lines, and its center is the 'tip' zone
     // (click-through keeps the mouse there). Once the first house has risen: the plate follows the town as it grows
     const an = await plateFit('#tip');
-    check(fits(an) && an.zone.zone === 'tip' && an.zone.on ? true : false, 'tip-anchor', { ...an, where: an.gap >= 0 ? 'over' : 'beside' });
+    const offView = an.tip.bottom > (await js('innerHeight')); // past the real window: elementFromPoint answers nothing there
+    check(fits(an) && an.zone.zone === 'tip' && an.zone.on ? true : fits(an) && offView ? 'KNOWN' : false, 'tip-anchor', { ...an, where: an.gap >= 0 ? 'over' : 'beside', offView });
     await click('#tip');
     const seen1 = (await fromMain()).ui.tipsSeen;
     check(tip1?.id === 'first-terminal' && /Ctrl\+Shift\+Space/.test(tip1.text) && (await js('__t.tip()')) === null && q(seen1) === '["first-terminal"]',
@@ -3586,7 +3592,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const w1 = await W();
     await shotEl('groups-well-hover', around(w0.point, 260));
     check(w1.hover && w1.tip === 'Nueva terminal · clic · Ctrl+Shift+O', 'well-hover', w1);
-    await click(w0.point);
+    await click((await W()).point);
     const p0 = await P();
     await shotEl('groups-picker-empty', '#panel');
     check(p0.open && p0.panel && p0.focusIn && p0.rows.filter((r) => r.kind === 'project').length === 4 && p0.group === null, 'well-click-picker', p0);
@@ -3602,7 +3608,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(!(await P()).open && (await js('__t.panel()')).open, 'picker-esc', await P());
 
     // ---- Ctrl+Enter: a shell, sin grupo; its villager waits on the plaza ----
-    await click(w0.point);
+    await click((await W()).point);
     await type('horno'); await sleep(200);
     const n0 = (await terms()).length;
     press('Enter', ['control']);
@@ -3635,21 +3641,23 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(!!(await waitLog(/ menu plaza null null$/, t0, 3000)), 'group-menu-key', since(t0).filter((l) => / menu /.test(l)));
 
     // ---- a second loose one: the two stand apart; shot of the plaza ----
-    await click(w0.point); await type('campanas'); await sleep(200);
+    await click((await W()).point); await type('campanas'); await sleep(200);
     const n2 = (await terms()).length;
     press('Enter', ['control']);
     const sh2 = await newest(n2);
     await sleep(2500);
     const two = (await js('__t.villagers()')).filter((x) => [sh.id, sh2?.id].includes(x.id));
     const fig = (p) => ({ x: p.x + FIGURE.dx, y: p.y + FIGURE.dy, w: FIGURE.w, h: FIGURE.h });
-    await shotEl('groups-loose-plaza', around(w0.point, 260, 200));
+    ev({ type: 'mouseMove', x: 5, y: 5 }); await sleep(300); // the "+" at rest for the shot
+    await shotEl('groups-loose-plaza', around((await W()).point, 420, 330));
     check(two.length === 2 && !hit(fig(two[0]), fig(two[1])), 'loose-apart', two);
 
     // ---- "Agrupar las 2 sueltas": a group named at once, prefilled with the first one's folder ----
     t0 = Date.now();
     menuQueue.push({ action: 'groupLoose' });
-    ev({ type: 'mouseDown', x: w0.point.x, y: w0.point.y, button: 'right', clickCount: 1 });
-    ev({ type: 'mouseUp', x: w0.point.x, y: w0.point.y, button: 'right', clickCount: 1 });
+    const wp = (await W()).point; // the town re-lays out as it changes: the well's point read again
+    ev({ type: 'mouseDown', x: wp.x, y: wp.y, button: 'right', clickCount: 1 });
+    ev({ type: 'mouseUp', x: wp.x, y: wp.y, button: 'right', clickCount: 1 });
     const boxed = await waitFor(`!!document.querySelector('.rename')`, 4000);
     const pre = await js(`(() => { const b = document.querySelector('.rename'); return b && { value: b.value, all: b.selectionStart === 0 && b.selectionEnd === b.value.length }; })()`);
     await type('Horno'); press('Enter'); await sleep(800);
@@ -3659,24 +3667,24 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'group-loose-rename', { prefilled: pre, group: gH, terminals: snap.terminals.map((t) => `${t.id}:${t.group}`) });
 
     // ---- the folder remembers its group: the well's picker (sin grupo by default) sends horno to Horno; Tab changes it ----
-    await click(w0.point); await type('horno'); await sleep(300);
+    await click((await W()).point); await type('horno'); await sleep(300);
     const p4 = await P();
     press('Tab'); await sleep(200);
     const p5 = await P();
-    press('ArrowUp'); press('Enter'); await sleep(200);
+    press('Up'); press('Enter'); await sleep(200);
     const p6 = await P();
-    check(p5.drop && p5.drop.items[0].id === null && p5.drop.items.some((x) => x.id === gH?.id) && p6.group === null && !p6.drop, 'picker-tab-group', { footer: p4.group, drop: p5.drop, after: p6.group });
-    press('Tab'); await sleep(150); press('ArrowDown'); press('Enter'); await sleep(150); // back to Horno
+    check(!!p5.drop && p5.drop.items[0].id === null && p5.drop.items.some((x) => x.id === gH?.id) && p6.group === null && !p6.drop, 'picker-tab-group', { footer: p4.group, drop: p5.drop, after: p6.group });
+    press('Tab'); await sleep(150); press('Down'); press('Enter'); await sleep(150); // back to Horno
     const n3 = (await terms()).length;
     press('Enter', ['control']);
     const sh3 = await newest(n3);
-    check(p4.group === gH?.id && sh3?.group === gH?.id, 'folder-remembers', { footer: p4.group, made: sh3 });
+    check(p4.open && p4.query === 'horno' && p4.group === gH?.id && sh3?.group === gH?.id, 'folder-remembers', { open: p4.open, query: p4.query, footer: p4.group, made: sh3 });
 
     // ---- a new group shows its hall at once, empty, with its sign; closing the hall's terminal leaves it standing ----
     const g2 = await newGroupMenu();
     await sleep(1500);
     const hp = await js(`__t.house(${q(g2?.id)})`);
-    if (hp) await shotEl('groups-empty-hall', around(hp, 220, 160));
+    if (hp) await shotEl('groups-empty-hall', { x: hp.x - 200, y: hp.y - 170, width: 400, height: 280 });
     const label = (await js('__t.scene()')).houses?.some((x) => x.group === g2?.id);
     check(g2?.name === 'Grupo 2' && !!hp && label, 'empty-hall', { group: g2, house: hp });
     snap = await fromMain();
@@ -3708,18 +3716,21 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js(`__t.menu('island', null)`); await sleep(300);
     const refused = await js(`window.api.invoke('createGroup', 'Nueve')`);
     snap = await fromMain();
-    await click(w0.point); await type('horno'); await sleep(200);
+    await click((await W()).point); await type('horno'); await sleep(200);
     press('Tab'); await sleep(300);
     const p7 = await P();
+    log(`auto cap-picker ${q({ open: p7.open, query: p7.query, active: p7.active })}`);
     await shotEl('groups-picker-cap', '#panel');
     press('Escape'); press('Escape'); await sleep(300);
-    check(snap.groups.length === 8 && !!(await waitLog(/ menu island null null$/, t0, 1000)) && /8 barrios/.test(refused?.error ?? '') && p7.drop?.items.at(-1).off && p7.note, 'cap-8',
+    check(!!p7.drop && snap.groups.length === 8 && !!(await waitLog(/ menu island null null$/, t0, 1000)) && /8 barrios/.test(refused?.error ?? '') && p7.drop?.items.at(-1).off && p7.note, 'cap-8',
       { groups: snap.groups.length, refused, drop: p7.drop, note: p7.note });
 
     // ---- the new-terminal hotkey (groups design 4.1; AUTO registers nothing: the driver presses it) ----
     const k0 = keys();
-    check(k0.hotkeyNew.accel === 'Super+Shift+N' && k0.hotkeyNew.ok && !!(await waitLog(/ hotkeynew Super\+Shift\+N ok$/, T0, 100)), 'newkey-registered', k0);
-    const act = (await fromMain()).terminals.find((t) => t.kind === 'shell' && t.group === null);
+    check(k0.hotkeyNew.accel === 'Super+Shift+N' && k0.hotkeyNew.ok && !!(await waitLog(/ hotkeynew Super\+Shift\+N ok$/, 0, 100)), 'newkey-registered', k0);
+    const made = await js(`__t.create({ group: null, cwd: ${q(path.join(SANDBOX, 'faro'))}, kind: 'shell' })`);
+    const act = made?.terminal;
+    await sleep(800);
     const order = await js(`[...document.querySelectorAll('#strip .mark')].map((m) => m.dataset.id)`);
     await goto(order.indexOf(act.id) + 1, act.id);
     await sleep(300); // main hears 'focus': ui.active is this one
