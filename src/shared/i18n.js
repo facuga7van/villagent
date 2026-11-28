@@ -214,7 +214,7 @@ export const TABLE = {
     'notice.badConfig': 'No se pudo leer la configuración: se guardó una copia',
     'notice.openFolder': 'Abrir carpeta',
     'set.autoSleep': 'Dormir las terminales sin uso después de',
-    'set.autoSleep.help': 'Nunca las que trabajan, esperan una respuesta o están abiertas',
+    'set.autoSleep.help': 'Nunca las que trabajan, esperan o están abiertas',
     'set.sleep.0': 'Nunca', 'set.sleep.30': '30 min', 'set.sleep.60': '1 h', 'set.sleep.120': '2 h',
   },
   en: {
@@ -415,7 +415,7 @@ export const TABLE = {
     'notice.badConfig': "Couldn't read the settings: a copy was saved",
     'notice.openFolder': 'Open folder',
     'set.autoSleep': 'Put unused terminals to sleep after',
-    'set.autoSleep.help': 'Never one that works, waits for an answer or is open',
+    'set.autoSleep.help': 'Never ones working, waiting or open',
     'set.sleep.0': 'Never', 'set.sleep.30': '30 min', 'set.sleep.60': '1 h', 'set.sleep.120': '2 h',
   },
 };
