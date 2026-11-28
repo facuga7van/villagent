@@ -9,7 +9,20 @@ import { ask } from './ask.js';
 let api, done = () => {}; // done(error?): app.js's message line, then the keyboard back
 const tipEl = document.getElementById('link-tip');
 
-export function init(o) { ({ api, done } = o); }
+let pointer = null; // the last pointer position (rehover)
+export function init(o) {
+  ({ api, done } = o);
+  document.addEventListener('mousemove', (e) => { pointer = { x: e.clientX, y: e.clientY }; }, { passive: true, capture: true });
+}
+
+// the box covered the link: xterm dropped it and only asks again once the pointer reaches another cell. Two synthetic
+// moves (a corner, then where the pointer is) make the link under a still pointer live again
+function rehover(v) {
+  const s = v.term.element?.querySelector('.xterm-screen');
+  if (!s || !pointer) return;
+  const r = s.getBoundingClientRect();
+  for (const [x, y] of [[r.left + 1, r.top + 1], [pointer.x, pointer.y]]) s.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
+}
 
 // the plate beside the pointer, inside the window
 function tip(e) {
@@ -82,6 +95,7 @@ async function confirmPath(v, text, info) {
     info.exec ? { text: tr('link.exec'), cls: 'warn' } : { text: tr(info.dir ? 'link.howDir' : 'link.how') }];
   const buttons = [...(info.exec ? [] : [{ id: 'open', label: tr('link.open') }]), { id: 'reveal', label: tr('link.reveal') }, { id: 'cancel', label: tr('close.cancel') }];
   const r = await ask({ lines, buttons });
+  rehover(v);
   if (r.id === 'cancel') return done();
   const res = await api.invoke('linkOpen', v.id, { text, how: r.id });
   done(res?.error);
