@@ -3922,6 +3922,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     };
     const ctrlClick = async (p) => { await click(p, ['control']); return waitFor('__t.ask().open', 3000); };
     const shotT = async (name) => {
+      await sleep(400); // capturePage returns the last composited frame: let the box's pop-in land first
       const rc = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; })()`);
       try { fs.writeFileSync(path.join(logDir, `t2-${name}.png`), (await wc.capturePage(rc)).toPNG()); } catch (e) { log(`auto shot-error ${name} ${e.message}`); }
     };

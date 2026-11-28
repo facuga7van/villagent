@@ -9,6 +9,9 @@ const el = document.getElementById('ask');
 const IN = [3, -1, 0]; // the plates' pop-in (tips.js)
 let done = null; // the open question's resolve
 
+// a press beside the box lands in the terminal (#ask lets the mouse through, so xterm keeps the pointer): that cancels
+document.addEventListener('mousedown', (e) => { if (done && e.target.closest?.('.term')) done({ id: 'cancel' }); }, true);
+
 const div = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
 
 export function ask({ lines, buttons, check }) {
@@ -62,9 +65,6 @@ export function ask({ lines, buttons, check }) {
       const d = e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey) ? 1 : e.key === 'ArrowLeft' || e.key === 'Tab' ? -1 : 0;
       if (d) { e.preventDefault(); f[(i + d + f.length) % f.length].focus(); }
     });
-    // a press beside the box lands in the terminal (#ask lets the mouse through: xterm keeps the pointer, so a link under a
-    // still pointer works again after the box) and takes the keyboard: that cancels. Another window taking it doesn't
-    box.addEventListener('focusout', (e) => { if (e.relatedTarget?.classList.contains('xterm-helper-textarea')) end('cancel'); });
     el.replaceChildren(box);
     el.hidden = false;
     motion.pop('ask', box, IN);
