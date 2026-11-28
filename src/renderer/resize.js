@@ -9,6 +9,8 @@
 // area ('frame' on), so the guide can go anywhere there. Never imports app.js.
 import { freeEdges, edgeAt, frameRect, placeOfRect } from '../shared/frame.js';
 import { t as tr } from '../shared/i18n.js';
+import { gridKeyframes, EASE } from '../shared/motion.js';
+import * as motion from './motion.js';
 
 const body = document.body;
 const box = document.getElementById('frame');
@@ -85,6 +87,17 @@ function move(e) {
   const g = geo();
   // the island never moves on screen while the window grows: its rect and the pointer are read in the same window
   const r = frameRect(g.island, drag.edge, { x: e.clientX + drag.off, y: e.clientY + drag.off }, g.area, g.presets);
+  // the guide eases into a snap (a preset, a work-area edge) and out of it (60 ms, whole device px): a jump of up to 12 px
+  // otherwise. Moves after that (the snap's own 60 ms) keep easing from where it shows; then it follows 1:1
+  const snapped = `${r.preset ?? ''}|${r.rect.x},${r.rect.y},${r.rect.width},${r.rect.height}`, was = drag.last;
+  const snap = was && (was.preset ?? null) !== (r.preset ?? null);
+  if (snap) drag.snapAt = performance.now();
+  if (was && !motion.reduced() && performance.now() - (drag.snapAt ?? -1e9) < 60 && drag.shown !== snapped) {
+    const c = getComputedStyle(guide), from = ['left', 'top', 'width', 'height'].map((k) => parseFloat(c[k]));
+    motion.play('frame-snap', [[guide, gridKeyframes('r', from, [r.rect.x, r.rect.y, r.rect.width, r.rect.height], { dur: motion.ms(60), ease: EASE.out, unit: motion.devUnit(),
+      fmt: ([x, y, w, h]) => ({ left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }) })]], { dur: 60 });
+  } else if (drag.shown !== snapped) motion.stop('frame-snap');
+  drag.shown = snapped;
   drag.last = r;
   body.classList.add('framedrag');
   Object.assign(guide.style, { left: `${r.rect.x}px`, top: `${r.rect.y}px`, width: `${r.rect.width}px`, height: `${r.rect.height}px` });

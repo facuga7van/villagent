@@ -206,7 +206,8 @@ function veil(on) {
   clearTimeout(veilTimer);
   if (!on && veilFor) log(`staged${veilFor === true ? ' timeout' : ''}`);
   veilFor = on ? true : null;
-  ov?.veil(on);
+  ov?.veil(on, { fade: !on && veilFade });
+  if (!on) veilFade = false;
 }
 // display-added / -removed / -metrics-changed come in bursts (a dock, a scale change)
 function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) applyGeometry(); }, 200); }
@@ -345,8 +346,12 @@ function placeOn(id, reset) {
   const r = reconcile({ ...data.layout, display: keyOf(d) }, list, primary);
   setPlace(data, r.key, placeFor(r, reset ? defaultPlace() : {}));
   saveNow();
-  applyGeometry();
+  // a person's move (spec §5.10): out in 80 ms, the re-stage behind the veil, in again in 140 ms once the renderer drew it
+  // (a move inside the monitor: in again at once, the stage animates it). Reduced motion: the veil alone
+  if (reducedMotion() || !ov) { applyGeometry(); return; }
+  ov.fadeOut(80, () => { veilFade = true; applyGeometry(); if (!veilFor) { veilFade = false; ov.veil(true); ov.veil(false, { fade: true }); } });
 }
+let veilFade = false;
 
 function apply(id, ev) {
   if (!live.has(id)) return;

@@ -102,6 +102,7 @@ body.windowed, body.windowed #scene { background: var(--bg); }
 #scene canvas { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
 #scene.panning { cursor: grabbing !important; } /* a cut town dragged by its ground (stream v; its ground shows 'grab': scene.hover) */
 body.collapsed #scene { display: none; }
+body.collapsed.folding #scene { display: block; } /* sinking into the dock edge (layout.js foldIn) */
 /* the isla mini (Task 26c): only the strip, opaque and framed, at the island's place (main's geometry.island =
    placement.stripBox), whether the panel is open or not; the panel opens beside it without its own strip */
 body.collapsed #strip { position: fixed; z-index: 2; visibility: visible; left: var(--island-x, 0); top: var(--island-y, 0);
@@ -111,6 +112,7 @@ body.collapsed #strip { position: fixed; z-index: 2; visibility: visible; left: 
    ordered dither while the live canvas shows the complement); same scale, the town slides (WAAPI translate). The old
    3-frame pop stays as their fallback (2 art px low, 1 over, in place). translate, not transform: align() owns it */
 #ghost { position: fixed; display: none; pointer-events: none; image-rendering: pixelated; }
+#scene.gliding { overflow: visible; } /* a slide or a dissolve starts where the old town was, maybe outside the new box */
 #scene.pop canvas { animation: pop 150ms steps(1, end); }
 @keyframes pop { 0% { translate: 0 calc(2 * var(--spx, 2px)); } 33.333% { translate: 0 calc(-1 * var(--spx, 2px)); } 66.667%, 100% { translate: 0 0; } }
 /* the plates over the island, one HUD: a flat surface in a --px frame, square, m5x7, the box trimmed to the caps with

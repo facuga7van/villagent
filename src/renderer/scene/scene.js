@@ -203,7 +203,8 @@ ghost.id = 'ghost';
 wrap.parentElement.after(ghost);
 const gx = ghost.getContext('2d');
 let dissolve = null; // { t0, level, cell, off: the ghost's origin from the live canvas's (device px) }
-const LEVELS = [0.065, 0.108, 0.152, 0.195], MASKS = bayer(4);
+// the dissolve: 340 ms, eased; its 4 dither levels over the middle (both copies travel together the whole time)
+const DISSOLVE = 340, LEVELS = [0.085, 0.143, 0.197, 0.255], MASKS = bayer(4);
 // onScreen: where the canvas was at its last align() (a layout or a move); by the time a resize runs the CSS already
 // moved the box, but the canvas still holds the old pixels: those are copied, that place is used
 let onScreen = null;
@@ -211,8 +212,10 @@ function placeNow() {
   if (!W || tiny || collapsed() || !L) return null;
   const r = cv.getBoundingClientRect(), a = M().geometry?.area ?? { x: 0, y: 0 };
   // (a slide in flight: the rect is where it shows now, its translate included: a retarget, never a jump)
-  return { S, dpr, x: r.left - a.x, y: r.top - a.y, w: r.width, h: r.height, town: L.offset && !F?.pan ? townAt(r.left - a.x, r.top - a.y) : null };
+  return { S, dpr, x: r.left - a.x, y: r.top - a.y, w: r.width, h: r.height, town: L.offset && !F?.pan ? townAt(r.left - a.x, r.top - a.y) : null, mid: midAt(r.left - a.x, r.top - a.y) };
 }
+// the middle of what the town draws (its bounds) on the work area, for a canvas at (x, y): the anchor a dissolve aligns
+const midAt = (x, y) => (L?.bounds ? { x: x + ((L.bounds.x + L.bounds.w / 2 - Math.round(scrollX)) * S) / dpr, y: y + ((L.bounds.y + L.bounds.h / 2 - Math.round(scrollY)) * S) / dpr } : null);
 function shown() {
   if (!W || tiny || minimized || collapsed() || !L || !art || !onScreen) return null;
   if (dissolve) { endDissolve(); draw(now()); } // a second change mid-dissolve: from the new town, whole
@@ -226,16 +229,29 @@ function reframe(prev) {
   if (!prev || frozenMotion() || prev.dpr !== dpr) { pop(); return; }
   const r = cv.getBoundingClientRect(), a = M().geometry?.area ?? { x: 0, y: 0 }, dev = (v) => Math.round(v * dpr);
   if (prev.S !== S) {
-    // the ghost where the old canvas was on screen; the dither's cells on the live canvas's device grid
+    // the ghost where the old canvas was on screen; the dither's cells on the live canvas's device grid. Both copies travel
+    // together, the old town's middle onto the new one's (the new canvas starts where the old town was): every frame they
+    // overlap, and only the pixel scale dithers from one to the other. In whole art px of the coarser scale, on one offset
+    // (the cells stay aligned)
     Object.assign(ghost.style, { display: 'block', left: `${prev.x + a.x}px`, top: `${prev.y + a.y}px`, width: `${prev.w}px`, height: `${prev.h}px` });
-    dissolve = { t0: now(), level: 0, cell: Math.max(prev.S, S), off: { x: dev(prev.x + a.x - r.left), y: dev(prev.y + a.y - r.top) } };
+    const cell = Math.max(prev.S, S);
+    dissolve = { t0: now(), level: 0, cell, off: { x: dev(prev.x + a.x - r.left), y: dev(prev.y + a.y - r.top) } };
+    const to = midAt(r.left - a.x, r.top - a.y), u = cell / dpr, q = (v) => Math.round(v / u) * u;
+    const d = prev.mid && to && { x: q(prev.mid.x - to.x), y: q(prev.mid.y - to.y) };
+    if (d && (d.x || d.y)) {
+      const kf = (from, end) => gridKeyframes('translate', from, end, { dur: DISSOLVE * slowK(), ease: EASE.inOut, unit: u, fmt: ([x, y]) => `${x}px ${y}px` });
+      wrap.classList.add('gliding');
+      play('town', [[cv, kf([d.x, d.y], [0, 0])], [ghost, kf([0, 0], [-d.x, -d.y])]], { dur: DISSOLVE, frame: () => moved?.() }).then(() => wrap.classList.remove('gliding'));
+    }
     wake();
     return;
   }
   const to = prev.town && L.offset && !F?.pan ? townAt(r.left - a.x, r.top - a.y) : null;
   const d = to && { x: dev(prev.town.x - to.x) / dpr, y: dev(prev.town.y - to.y) / dpr };
   if (!d || (!d.x && !d.y)) return;
-  play('town', [[cv, gridKeyframes('translate', [d.x, d.y], [0, 0], { dur: DUR.long * slowK(), ease: EASE.inOut, unit: 1 / dpr, fmt: ([x, y]) => `${x}px ${y}px` })]], { dur: DUR.long, frame: () => moved?.() });
+  wrap.classList.add('gliding'); // the canvas may start outside its new box: shown whole while it slides in
+  play('town', [[cv, gridKeyframes('translate', [d.x, d.y], [0, 0], { dur: DUR.long * slowK(), ease: EASE.inOut, unit: 1 / dpr, fmt: ([x, y]) => `${x}px ${y}px` })]], { dur: DUR.long, frame: () => moved?.() })
+    .then(() => wrap.classList.remove('gliding'));
 }
 // the cells of dither levels [from, to) as a pattern on the live canvas's grid, shifted by off (the ghost's origin)
 function cells(from, to, off = { x: 0, y: 0 }) {
@@ -267,7 +283,7 @@ function dissolveAt(t) {
 function endDissolve() {
   if (!dissolve) return;
   dissolve = null;
-  ghost.style.display = 'none';
+  ghost.style.display = 'none'; // (its slide, the live canvas's twin, runs on hidden until the pair ends)
 }
 // the old 3-frame pop (Task 27a), kept as the fallback when nothing can dissolve or slide: none under reduced motion
 function pop() {
@@ -638,14 +654,18 @@ function planCrew(instant = false) {
   }
   world.crew = [...want.values()].map((w) => w.to); // villagers.js: their feet block, and nobody stops over their figures
   for (const m of crew.values()) if (!want.has(m.id) && !m.leaving) {
-    if (still) crew.delete(m.id); else { m.leaving = true; walk(m, m.door); }
+    if (still) crew.delete(m.id);
+    else { m.leaving = true; walk(m, m.door); if (!m.path.length) m.goneAt = t; } // no way to its door: it lifts out where it is
   }
   for (const [id, w] of want) {
     let m = crew.get(id);
     const moves = !m || m.leaving || m.to.x !== w.to.x || m.to.y !== w.to.y;
+    const fresh = !m;
     if (!m) crew.set(id, m = { id, x: w.door.x, y: w.door.y, path: null, leg: 0, face: 1, t0: t });
     if (moves && still) Object.assign(m, { x: w.to.x, y: w.to.y, path: null });
     else if (moves) walk(m, w.to);
+    // no way in from the door: it stands at its seat at once and pops there (never a jump across the town)
+    if (fresh && !still && !m.path?.length) Object.assign(m, { x: w.to.x, y: w.to.y, path: null, popAt: t });
     Object.assign(m, w, { leaving: false });
   }
 }
@@ -656,7 +676,7 @@ function stepCrew(dt) {
   for (const m of crew.values()) {
     if (!m.path) continue;
     if (crewOf.step(m, dt, B.SPEED)) walking = true;
-    else if (m.leaving) crew.delete(m.id);
+    else if (m.leaving && m.goneAt === undefined) crew.delete(m.id);
   }
   return walking;
 }
@@ -749,8 +769,12 @@ function draw(t) {
   for (const a of amb?.actors ?? []) if (a.on && !a.o) items.push({ y: a.z, draw: () => art.prop(bx, a.name, Math.round(a.x) - sx, Math.round(a.y) - sy - a.lift, !!a.flip, a.f, a.raw) });
   crewDrawn = 0;
   for (const m of crew.values()) {
-    // no plate, no bubble, no ring: a helper at the bench, facing it; walking in or out with the pack's walk
-    const X = Math.round(m.x) - sx, Y = Math.round(m.y) - sy, moving = !!m.path, flip = moving ? m.face < 0 : m.x > m.bench, f = still ? 0 : fr(t, m.t0, 8);
+    // no plate, no bubble, no ring: a helper at the bench, facing it; walking in or out with the pack's walk. One with no
+    // walk pops in (CREW_POP) or lifts out (markerExit), whole art px at ART_FPS; frames asked for only while they last
+    let lift = 0;
+    if (m.goneAt !== undefined) { lift = markerExit(fr(t, m.goneAt, ART_FPS)); if (lift === null) { crew.delete(m.id); continue; } }
+    else if (m.popAt !== undefined && !still) { if ((t - m.popAt) * ART_FPS < CREW_POP.length) lift = CREW_POP[fr(t, m.popAt, ART_FPS)] ?? 0; else delete m.popAt; }
+    const X = Math.round(m.x) - sx, Y = Math.round(m.y) - sy + lift, moving = !!m.path, flip = moving ? m.face < 0 : m.x > m.bench, f = still ? 0 : fr(t, m.t0, 8);
     if (!m.leaving) crewDrawn++;
     items.push({ y: Y + sy, draw: () => art.apprentice(bx, f, X, Y, flip, moving ? 'walk' : 'doing') });
   }
@@ -878,6 +902,8 @@ function zzz(o, t, still) {
 const POP = [3, -2];
 // the active villager's pointer when it changes: 3 art px above, then 1 below, then in place (the "!"'s pop grammar)
 const POINTER = [-3, 1];
+// an apprentice that appears without walking in: 2 art px low, then 1 over, then in place
+const CREW_POP = [2, -1];
 // lift: art px off its place (a marker going away, markersGone)
 function bubble(o, name, t, still, loud, active, lift = 0) {
   const ic = art.iconSize(name), w = loud ? BANG_BUBBLE.w : Math.max(ic.w + 6, 18), h = loud ? BANG_BUBBLE.h : Math.max(ic.h + 6, 17), t0 = o.v.popAt ?? o.v.stAt;

@@ -258,11 +258,13 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   }
   // the stage's re-rect veil (spec §3.2(b)): invisible while the renderer lays the new rect out; never shows a hidden island
   let veiled = false;
-  function veil(on) {
+  function veil(on, { fade = false } = {}) {
     if (veiled === !!on) return;
     veiled = !!on;
-    if (on) jump(0); else if (!hidden.size) jump(1);
+    if (on) jump(0); else if (!hidden.size) { if (fade) fadeTo(1, 140); else jump(1); }
   }
+  // a menu move's fade out (the window then re-stages behind the veil); hidden: nothing to fade, done at once
+  const fadeOut = (ms, done) => { if (hidden.size) done(); else fadeTo(0, ms, done); };
   // a fade only for a person's hide or show in overlay mode; another app going fullscreen stays instant (never linger
   // over a game, spec §12)
   const fades = (reason) => reason !== 'fullscreen' && ramp();
@@ -375,7 +377,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     win.setShape(rs);
   }
 
-  return { hit, rearm, takeFocus, move, shape, veil, releaseFocus, setMode, mode: () => mode, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
+  return { hit, rearm, takeFocus, move, shape, veil, fadeOut, releaseFocus, setMode, mode: () => mode, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
     hiddenFor: (reason) => hidden.has(reason), withFocus, onTop };
 }
 

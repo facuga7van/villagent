@@ -32,12 +32,13 @@ let frameFns = new Set(), raf = 0;
 // parts = [[el, keyframes], ...] on one timing; opts = { dur (ms, before slow), frame (called every frame while it runs
 // and once at its end: hit.redecide) }. -> a Promise: true when it finished, false when cancelled. Reduced: nothing
 // animates, it resolves true at once (the caller's end state is the element's own style)
-export function play(slot, parts, { dur, frame } = {}) {
+// delay (ms, before slow): it waits that long first, showing its first keyframe meanwhile (fill both)
+export function play(slot, parts, { dur, frame, delay = 0 } = {}) {
   stop(slot);
   if (reduced() || !(dur > 0)) { frame?.(); return Promise.resolve(true); }
   // the end state holds (fill forwards) until the caller applied it in its then() (a closed panel hidden, a faded plate
   // gone): never one frame back at rest. Then the animations go (no idle cost: getAnimations() empty)
-  const anims = parts.map(([el, kf]) => el.animate(kf, { duration: ms(dur), fill: 'forwards' }));
+  const anims = parts.map(([el, kf]) => el.animate(kf, { duration: ms(dur), delay: ms(delay), fill: 'both' }));
   const entry = { anims, frame };
   slots.set(slot, entry);
   if (frame) { frameFns.add(frame); if (!raf) raf = requestAnimationFrame(loop); }
@@ -74,8 +75,10 @@ export const slide = (axis, from, to, { dur, ease, base = 0, unit = devUnit() })
 // HUD chrome in or out (spec §5.11): opacity (allowed on chrome, never on the town) plus an optional rise of `rise` --px
 // on the --px grid. -> play()'s Promise
 const curve = (e) => `cubic-bezier(${e.join(', ')})`;
-export function fade(slot, el, show, { dur, rise = 0 }) {
-  const parts = [[el, [{ opacity: show ? 0 : 1, easing: curve(EASE.out) }, { opacity: show ? 1 : 0 }]]];
+// from = the opacity it starts at (a reverse mid-fade continues from where it shows), the duration scaled by the way left
+export function fade(slot, el, show, { dur, rise = 0, from = show ? 0 : 1 }) {
+  dur *= show ? 1 - from : from;
+  const parts = [[el, [{ opacity: from, easing: curve(EASE.out) }, { opacity: show ? 1 : 0 }]]];
   if (rise) { const u = hudUnit(); parts.push([el, slide('y', show ? rise * u : 0, show ? 0 : rise * u, { dur, ease: EASE.out, unit: u })]); }
   return play(slot, parts, { dur });
 }

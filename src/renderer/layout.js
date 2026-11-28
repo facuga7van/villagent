@@ -38,8 +38,13 @@ function snapPx() {
 
 // instant: classes and variables, no transitions (spec §4.1). The rects are main's geometry, relative to the window
 function applyLayout() {
-  const { layout, ui, geometry: g } = M();
-  body.classList.toggle('collapsed', !!layout.collapsed);
+  const { layout, ui, geometry: now } = M();
+  // the isla mini folds (spec §5.8): collapsing sinks the town into its dock edge while the strip slides out of it;
+  // expanding tucks the strip back in first (its old place held 100 ms), then the town rises out of the edge
+  const c = !!layout.collapsed, turn = foldWas !== null && c !== foldWas && !!foldPrev && !foldHold && !motion.reduced() && !!now;
+  if (turn && !c) foldOut(foldPrev, now);
+  const g = foldHold ?? now;
+  body.classList.toggle('collapsed', foldHold ? true : c);
   motion.sync(); // body.still: ui.motion false or the system's Animation effects off (one read: motion.js)
   body.classList.toggle('full', !!g?.full);
   body.classList.toggle('windowed', !!g?.opaque); // ui.windowMode at any size (Task 33a): opaque all over (a full island alone is not)
@@ -68,7 +73,42 @@ function applyLayout() {
   for (const [k, r] of [['island', g?.island], ['panel', live ?? g?.panel], ['scene', g?.island && sceneBox(g, body.classList.contains('open'))]]) {
     if (r) rect(k, r);
   }
+  if (turn && c) foldIn(foldPrev, now);
   scene.reflow(); // a move without a resize (no ResizeObserver call): realign the canvas on the device pixels
+  if (!foldHold) { foldWas = c; foldPrev = now; }
+}
+
+// ---- the isla mini's fold (spec §5.8) ----
+let foldWas = null, foldPrev = null, foldHold = null; // the last state laid out, its geometry, an expand held meanwhile
+const sceneEl = document.getElementById('scene'), stripEl = document.getElementById('strip');
+const canvasEl = () => sceneEl.querySelector('canvas');
+// along the dock's axis: +1 = into a bottom or right taskbar
+const fold = (g) => { const x = g.dock === 'left' || g.dock === 'right'; return { axis: x ? 'x' : 'y', sign: g.dock === 'bottom' || g.dock === 'right' ? 1 : -1, size: (r) => (x ? r.width : r.height) }; };
+const shift = (f, from, to, dur) => motion.slide(f.axis, from, to, { dur, ease: EASE.inOut, unit: motion.devUnit() });
+function foldIn(prev, g) {
+  const f = fold(g), box = sceneBox(prev, body.classList.contains('open')), h = f.size(box);
+  // the town's box held where it was (its static last frame: the scene loop stops in the isla mini), sinking out of it
+  Object.assign(sceneEl.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` });
+  body.classList.add('folding');
+  motion.stop('town');
+  motion.play('fold', [[canvasEl(), shift(f, 0, f.sign * h, 220)]], { dur: 220 }).then(() => {
+    body.classList.remove('folding');
+    for (const k of ['left', 'top', 'width', 'height']) sceneEl.style[k] = '';
+  });
+  const s = f.size(g.island);
+  motion.play('strip-fold', [[stripEl, motion.slide(f.axis, f.sign * s, 0, { dur: 140, ease: EASE.out, unit: motion.devUnit() })]], { dur: 140, delay: 80 });
+}
+function foldOut(prev, g) {
+  const f = fold(prev);
+  foldHold = prev;
+  motion.play('strip-fold', [[stripEl, motion.slide(f.axis, 0, f.sign * f.size(prev.island), { dur: 100, ease: EASE.out, unit: motion.devUnit() })]], { dur: 100 }).then(() => {
+    motion.stop('strip-fold');
+    foldHold = null;
+    foldWas = false; // laid out expanded now: no second fold out
+    applyLayout();
+    const box = sceneBox(M().geometry ?? g, body.classList.contains('open')), cv = canvasEl();
+    motion.play('fold', [[cv, motion.slide(f.axis, f.sign * f.size(box), 0, { dur: 260, ease: EASE.out, unit: motion.devUnit() })]], { dur: 260 });
+  });
 }
 
 const panelEl = document.getElementById('panel');

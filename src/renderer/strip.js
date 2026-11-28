@@ -35,6 +35,9 @@ export function init({ model, onChange, actions }) {
   root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some')) actions.toggleCollapse(); });
   // overflow: the vertical wheel scrolls sideways (deltaX is native); a mouse notch eases (the platform's smooth scroll),
   // a touchpad's small deltas move 1:1
+  // the row scrolling under a sliding line (a wheel, or the smooth scroll to a new mark): its target moved, so the line
+  // goes and the mark's own shows (never a line landing beside the mark)
+  row.addEventListener('scroll', () => { if (root.classList.contains('sliding')) { motion.stop('strip-ind'); root.classList.remove('sliding'); } }, { passive: true });
   row.addEventListener('wheel', (e) => {
     if (Math.abs(e.deltaY) >= 50 && !motion.reduced()) row.scrollBy({ left: e.deltaY, behavior: 'smooth' });
     else row.scrollLeft += e.deltaY;
