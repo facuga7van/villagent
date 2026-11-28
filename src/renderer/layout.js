@@ -40,7 +40,7 @@ function applyLayout() {
   body.classList.toggle('collapsed', !!layout.collapsed);
   body.classList.toggle('still', ui.motion === false);
   body.classList.toggle('full', !!g?.full);
-  body.classList.toggle('windowed', !!g?.window); // window mode at any size (ui.windowMode, Task 33a): opaque all over
+  body.classList.toggle('windowed', !!g?.opaque); // ui.windowMode at any size (Task 33a): opaque all over (a full island alone is not)
   // where the panel sits: 'down' (below the island) moves the strip and the grip, never the title bar (app.css); over the
   // island the grip is its inner edge
   body.classList.toggle('over', !!g?.over);

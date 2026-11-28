@@ -6,6 +6,7 @@ import { plan, between, keepPlace, panAt, scrollTo, keyOf, STEP, leanOf, fitShif
 import { legal, notch, NOTCH } from '../src/shared/village/island.js';
 import { prepare, ladder, place } from '../src/shared/village.js';
 import { FACU, BOX, sceneMeasure as measure, terminalsOf } from './village/village.js';
+import { townView } from '../src/renderer/scene/town-view.js';
 import { BUILDINGS, PALETTE } from '../src/shared/palette.js';
 
 const G5 = { id: 'g5', name: 'blog', color: PALETTE[4], building: BUILDINGS[4], order: 4 };
@@ -202,4 +203,17 @@ test('a change whose build waits for a slide: before its clock nothing new shows
   for (const o of P.born) assert.equal(P.sinkAt(P.anim.get(o), -0.2), null);
   for (const o of P.gone) assert.equal(P.sinkAt(P.anim.get(o), -0.2), 0);
   assert.equal(P.stage(-0.2), 0);
+});
+
+// full screen (the owner's decision, stream u): no backdrop under the town, so its island grows ring by ring as in a box,
+// and no frame of the change lays a tile around it (a transparent window shows only the island at every step)
+test('full screen: the island grows ring by ring and no frame lays ground outside the towns', () => {
+  const v = townView(measure), m0 = { groups: groupsOf(4), list: terminalsOf(groupsOf(4), FACU9) }, m1 = { groups: groupsOf(5), list: terminalsOf(groupsOf(5), { ...FACU9, g5: 1 }) };
+  const f = v.fit(m0, { ...BOX }), L0 = v.layout(m0, f, f.w, f.h, true).L, L1 = v.layout(m1, f, f.w, f.h, true, L0.offset).L, P = plan(L0, L1, measure.size);
+  assert.ok(P.frames >= 2, `${P.frames} island frames`);
+  const B = [L0.bounds, L1.bounds], x0 = Math.min(...B.map((b) => b.x)), y0 = Math.min(...B.map((b) => b.y)), x1 = Math.max(...B.map((b) => b.x + b.w)), y1 = Math.max(...B.map((b) => b.y + b.h)) + 1;
+  for (const t of P.events) for (const g of P.ground(t + 1e-6)) {
+    const z = measure.size(g.name), w = g.w ?? z.w, h = g.h ?? z.h;
+    assert.ok(g.x >= x0 && g.y >= y0 && g.x + w <= x1 && g.y + h <= y1, `${t}: ${JSON.stringify(g)}`);
+  }
 });

@@ -5,7 +5,7 @@
 //   fit(model, box)                -> the ladder's { S, w, h, crop, pan, need } (null: no town)
 //   layout(model, fit, w, h, full, offset, T) -> { L (place()'s layout), colorOf: Map group -> color } (null: no town).
 //              offset: held (Task 68: a town that grew stays where it was); T: another prepared town (the one on screen). pan: the whole cut island, the scene scrolls
-//              over it to the active terminal's neighborhood (Task 68 follows it); full, at least the view (grass under all of it)
+//              over it to the active terminal's neighborhood (Task 68 follows it); full, at least the view (the town centered in it)
 import { prepare, ladder, place } from '../../shared/village.js';
 
 // setSeason(name, spec): the season its fill grows (Task 52, manifest ambience.seasons; null: stage 5 crops)
@@ -24,9 +24,9 @@ export function townView(measure, seed = 7) {
     layout: (model, f, w, h, full, offset, T0) => {
       const t = T0 ?? town(model);
       if (!t) return null;
-      // full (grass under the whole window): never narrower or shorter than the view, the town centered across an axis it fits
+      // full: never narrower or shorter than the view, the town centered across an axis it fits (nothing drawn around it)
       const box = !f.pan ? { w, h } : full ? { w: Math.max(w, f.need.w), h: Math.max(h, f.need.h) } : { w: f.need.w, h: f.need.h };
-      return { L: place(t, { ...f, ...box }, { full, measure, offset }), colorOf: new Map(model.groups.map((g) => [g.id, g.color])) };
+      return { L: place(t, { ...f, ...box }, { measure, offset }), colorOf: new Map(model.groups.map((g) => [g.id, g.color])) };
     },
   };
 }

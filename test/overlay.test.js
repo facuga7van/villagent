@@ -153,6 +153,53 @@ test('mode window: on top off, interactive, focusable, in the taskbar, minimizab
   assert.deepEqual(win.calls.slice(5), [['setMinimizable', false], ['setFocusable', false], ['setIgnoreMouseEvents', true, { forward: true }], ['setAlwaysOnTop', true], ['send', 'rearm']]);
 });
 
+// stream u (the owner's decision): a full island is transparent around the island and passes clicks through there, the
+// overlay's per-pixel rule; the rest of window mode stays (not on top, focusable, in the taskbar, minimizable)
+test('mode window through: click-through by hit and rearm, yet focusable, in the taskbar, not on top; and back', () => {
+  const { win, ov, lines, flush } = make(false);
+  ov.setMode('window', { through: true });
+  assert.deepEqual(win.calls.slice(1), [['setAlwaysOnTop', false], ['setFocusable', true], ['setMinimizable', true], ['send', 'rearm']], 'still ignoring (with forward): the renderer decides at the pointer');
+  assert.ok(lines.includes('mode window through'));
+  win.calls.length = 0;
+  ov.hit(true); ov.hit(false); // over the island, then off it: ours, then the desktop's
+  assert.deepEqual(win.calls, [['setIgnoreMouseEvents', false], ['setIgnoreMouseEvents', true, { forward: true }]]);
+  win.calls.length = 0;
+  ov.rearm('unresponsive'); // a hung renderer can't say "pass through" here either
+  assert.deepEqual(win.calls, [['setIgnoreMouseEvents', true], ['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
+  win.calls.length = 0;
+  ov.takeFocus(); ov.releaseFocus({ restore: true }); flush(); // a normal app: focus() only, never unfocusable
+  assert.deepEqual(win.calls, [['focus']]);
+  win.calls.length = 0;
+  ov.setMode('window'); // ui.windowMode switched on over the full island: opaque, all ours
+  assert.deepEqual(win.calls, [['setIgnoreMouseEvents', false]]);
+  ov.hit(false); ov.rearm('x');
+  assert.deepEqual(win.calls, [['setIgnoreMouseEvents', false]], 'no click-through in the opaque fallback');
+  ov.setMode('window', { through: true });
+  assert.deepEqual(win.calls.slice(1), [['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
+  win.calls.length = 0;
+  ov.setMode('overlay');
+  assert.deepEqual(win.calls, [['setMinimizable', false], ['setFocusable', false], ['setAlwaysOnTop', true], ['send', 'rearm']]);
+  ov.setMode('overlay', { through: true }); // through is window mode's only
+  assert.equal(win.calls.length, 4);
+});
+
+test('mode window through, minimized and restored: hits wait while hidden, the restore rearms', () => {
+  const { win, ov } = make(false);
+  win.minimize = () => win.calls.push(['minimize']); win.showInactive = () => win.calls.push(['showInactive']);
+  ov.setMode('window', { through: true }); ov.hideOverlay('tray'); win.calls.length = 0;
+  ov.hit(true);
+  assert.deepEqual(win.calls, [], 'a hidden island never takes the mouse');
+  ov.showOverlay('tray');
+  assert.deepEqual(win.calls, [['showInactive'], ['setIgnoreMouseEvents', true], ['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
+});
+
+test('AUTO: window mode through only ever makes the safe ignore 1', () => {
+  const { win, ov, lines } = make(true);
+  ov.hit(true); ov.setMode('window', { through: true }); ov.hit(true); ov.hit(false); ov.setMode('overlay');
+  assert.deepEqual(win.calls.filter(DANGER), []);
+  assert.ok(lines.includes('mode window through') && lines.includes('ignore 0 auto-skip') && lines.includes('ignore 1'), lines.join(' | '));
+});
+
 test('rearm re-installs the mouse hook: ignore without, then with forward', () => {
   const { win, ov, lines } = make(true);
   ov.hit(true); ov.rearm('unresponsive');
@@ -371,6 +418,10 @@ test('shapeOf: the island grown by the tooltip margin on the side the tooltip an
   assert.deepEqual(shapeOf(up, false), [grown]); // closed: the margin stays, or a tooltip over a head near the edge is cut
   // ui.windowMode (Task 33a): window mode at any size; without it only a full island is
   assert.deepEqual([up.window, geometry(lay(), ds, 1, NEED23, SC23, false, null, true).window, geometry(lay({ places: { 1: { preset: 'full' } } }), ds, 1, NEED23, SC23).window], [false, true, true]);
+  // opaque = ui.windowMode alone (no transparent pixel, no click-through): a full island without it is transparent around
+  // the island (stream u)
+  const fullG = geometry(lay({ places: { 1: { preset: 'full' } } }), ds, 1, NEED23, SC23), fullWm = geometry(lay({ places: { 1: { preset: 'full' } } }), ds, 1, NEED23, SC23, false, null, true);
+  assert.deepEqual([up.opaque, geometry(lay(), ds, 1, NEED23, SC23, false, null, true).opaque, fullG.opaque, fullWm.opaque, forRenderer(fullG).opaque], [false, true, false, true, false]);
   // window mode at Normal (ui.windowMode, Task 33a): a normal opaque window, the whole of it, open or closed
   for (const open of [true, false]) assert.deepEqual(shapeOf({ ...up, window: true }, open), [{ x: 0, y: 0, width: up.want.width, height: up.want.height }]);
   const down = geometry(lay({ display: '2', places: { 2: { preset: 'chica' } } }), ds, 1, NEED23, SC23); // top dock: the panel below

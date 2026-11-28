@@ -35,6 +35,8 @@ export function legalize(p) {
 }
 
 // silhouette(cols, rows, seed, { profile: 'deep' | 'shallow', full, dips: [col], hills: [col], notches: [col], x0, yb })
+// full: a flat box, no cliff (the ground a stamp is checked on, stamps.js; tests). Not the full-screen island: that one is
+// the same floating island as in a box
 export function silhouette(cols, rows, seed, opts = {}) {
   const x0 = opts.x0 ?? 0, yb = opts.yb ?? rows * CELL;
   if (opts.full) return { x0, yb, cols, rows, top: Array(cols).fill(0), bottom: Array(cols).fill(0), cliffRows: 0, hills: [] };

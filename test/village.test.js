@@ -38,7 +38,7 @@ test('ladder 3-4: else the floor scale, the cut island\'s need reported, and it 
   assert.equal(ladder(box(100, 90), T).S, 0, 'too small for anything: strip only');
 });
 
-test('place: what the town draws rests on the bottom of the box, centered; window mode puts the sea under all of it', () => {
+test('place: what the town draws rests on the bottom of the box, centered; nothing is laid around the island', () => {
   const f = ladder(BOX, T), L = place(T, f, { measure }), B = L.bounds;
   assert.equal(B.x, Math.round((f.w - T.need.w) / 2));
   assert.equal(B.y + B.h, f.h);
@@ -50,12 +50,11 @@ test('place: what the town draws rests on the bottom of the box, centered; windo
   for (const r of past) assert.ok(r.x >= EDGE && r.x + r.w <= f.w - EDGE, JSON.stringify(r));
   const all = [...L.objects.map((o) => [o.x, o.y]), ...L.paths.map((p) => [p.x, p.y])];
   for (const [x, y] of all) assert.ok(x >= 0 && x < f.w && y >= 0 && y <= f.h, `${x},${y}`);
-  const full = place(T, f, { measure, full: true });
-  // Facu's gate: the sea under the whole window (a floating island), its 64 px tile covering every pixel, first in paint order
-  const sea = full.ground.filter((t) => t.name === 'island.sea'), covered = (x, y) => sea.some((t) => x >= t.x && x < t.x + 64 && y >= t.y && y < t.y + 64);
-  assert.ok([[0, 0], [f.w - 1, 0], [0, f.h - 1], [f.w - 1, f.h - 1], [f.w >> 1, f.h >> 1]].every(([x, y]) => covered(x, y)) && full.ground.slice(0, sea.length).every((t) => t.name === 'island.sea'));
-  assert.ok(sea.every((t) => (t.x - full.offset.x) % 64 === 0 && (t.y - full.offset.y) % 64 === 0), 'the sea is laid from the town origin');
-  assert.ok(!full.ground.some((t) => t.name === 'island.grass' && !L.ground.some((q) => q.name === t.name && q.x === t.x && q.y === t.y)), 'no grass but the island');
+  // the owner's decision (full screen too): the island floats, nothing under it. Every ground tile is inside what the town
+  // draws (no sea, no grass field, no backdrop flag), so the box's corners stay transparent
+  const tileIn = (t) => { const z = measure.size(t.name), w = t.w ?? z.w, h = t.h ?? z.h; return t.x >= B.x && t.y >= B.y && t.x + w <= B.x + B.w && t.y + h <= B.y + B.h + 1; };   // + 1: a cliff tile's 17th row
+  assert.ok(L.ground.every(tileIn), JSON.stringify(L.ground.find((t) => !tileIn(t))));
+  assert.ok(!L.ground.some((t) => /sea/.test(t.name)) && !('backdrop' in L));
   assert.deepEqual(layout(groups, terminals, BOX, 22, measure).objects, L.objects);
 });
 

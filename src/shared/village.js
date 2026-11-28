@@ -7,7 +7,8 @@
 //              3. else the floor scale (a 24 DIP villager) with the cut island's need reported (main grows the box) and
 //              4. pan: until the box grows, the scene centers the active neighborhood and cuts the rest. S 0: too small
 //              for anything (strip only)
-//   place(T, fit, { focus, full, measure, offset }) -> the layout in window space (w x h logical px):
+//   place(T, fit, { focus, measure, offset }) -> the layout in window space (w x h logical px). Only the island and what
+//              stands on it: around it nothing is drawn, in every mode (full screen too: the island floats over the desktop)
 //   width      = w, height = h (the scene scrolls over a bigger one: pan)
 //   ground     [{ name, x, y, w?, h?, sx?, sy? }]: flat tiles, top-left, in paint order (island cells, their texture,
 //              path dirt and its grass fringe, soil); w/h/sx/sy = a part of the tile (a fringe strip)
@@ -75,13 +76,9 @@ export function place(T0, f, opts = {}) {
   const halls = new Map(lots.map((l) => [l.group, l.buildings.find((b) => b.main)]));
   const labels = T.labels.map((l) => ({ ...r(l), name: fit(l.name, l.w, opts.measure.text), foot: (halls.get(l.group)?.y ?? l.y + dy) + 0.5 }));
   const island = { ...T.ground.island, x0: T.ground.island.x0 + dx, yb: T.ground.island.yb + dy };
-  // window mode (Facu's gate: a floating island, never on a field): the pack's sea under the whole window first, its 64 px
-  // tile laid from the town's origin so it never slides under the town
-  const under = [];
-  if (opts.full) for (let y = (dy % 64) - 64; y < h; y += 64) for (let x = (dx % 64) - 64; x < w; x += 64) under.push({ name: 'island.sea', x, y });
-  const ground = [...under, ...T.ground.tiles.flatMap((t) => (t.over ? [r(t), { name: t.over, x: t.x + dx, y: t.y + dy }] : [r(t)])), ...T.ground.decals.map(r)];
+  const ground = [...T.ground.tiles.flatMap((t) => (t.over ? [r(t), { name: t.over, x: t.x + dx, y: t.y + dy }] : [r(t)])), ...T.ground.decals.map(r)];
   return {
-    width: w, height: h, ground, objects: T.objects.map(obj), lots, labels, island, backdrop: !!opts.full,
+    width: w, height: h, ground, objects: T.objects.map(obj), lots, labels, island,
     walkAreas: Object.fromEntries(Object.entries(T.walkAreas).map(([g, a]) => [g, { rects: a.rects.map(r), spots: a.spots.map(r) }])),
     paths: T.paths.map(r), pens: T.pens.map((p) => ({ ...p, rect: r(p.rect), inner: r(p.inner), gate: r(p.gate), front: r(p.front) })),
     offset: { x: dx, y: dy }, bounds: r(T.bounds), need: f.need, scale: f.S, crop: f.crop, pan: f.pan, decals: T.ground.decals.map(r),

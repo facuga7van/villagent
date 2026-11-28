@@ -498,9 +498,9 @@ window.addEventListener('blur', () => {
   else if (snap?.ui.closeOnBlur && panelOpen) closePanel();
   pushPanel();
 });
-// click-through and the island drag (overlay spec §3, §4): hit.js. Window mode (a full-screen island) is a normal window
-// window mode (a full island, or ui.windowMode at any size) never passes clicks through; only a full one can't be dragged
-hit.init({ api, isWindow: () => !!snap?.geometry?.window, noDrag: () => !!snap?.geometry?.full });
+// click-through and the island drag (overlay spec §3, §4): hit.js. Every mode passes clicks through where nothing is
+// drawn (a full island too: transparent around it, stream u) but ui.windowMode, the opaque fallback; a full one can't be dragged
+hit.init({ api, through: () => !snap?.geometry?.opaque, noDrag: () => !!snap?.geometry?.full });
 // the overlay never takes the keyboard by itself (spec §8): a press inside the open panel or on a villager asks for it
 // (open but unfocused: the click then reads, spec §7). pressFocused = whether it had the focus before that press
 let pressFocused = false;

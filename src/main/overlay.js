@@ -17,7 +17,9 @@ export const NEED0 = { minW: 384, minH: 416 };
 // nudge (Task 68): where a box that grew for the town sits off its place's own spot ({ x, y } DIP, for the place it was
 // made for: nudgeFor), so it grew toward the side the town grows; clamped into the work area (a dock or the screen's
 // edge pins a side: then it grows the other way)
-// window = window mode: a full island, or any size with ui.windowMode (Task 33a, the transparency fallback)
+// window = window mode: a full island, or any size with ui.windowMode (Task 33a, the transparency fallback). opaque =
+// ui.windowMode: not one transparent pixel and no click-through. A full island alone is transparent around the island and
+// passes clicks through there like the overlay (stream u, the owner's decision)
 export function geometry(layout, displays, primaryId, need, scale, framing = false, nudge = null, windowMode = false) {
   const r = reconcile(layout, displays, primaryId), d = r.display, a = d.workArea;
   // the isla mini (layout.collapsed, Task 26c): the strip alone, at the island's dock edge (placement.stripBox); the
@@ -39,7 +41,7 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
   }));
   return { r, want, island: rel(island), panel: rel(p.rect), panelMax: rel(max), side: p.side, over: p.over, dock: dock(d),
     full: island.full, scaleFactor: d.scaleFactor, vertical: a.height > a.width, area: rel(a), presets, docked: !!r.place.docked, framing,
-    window: !!island.full || windowMode };
+    window: !!island.full || windowMode, opaque: !!windowMode };
 }
 
 // the place a nudge belongs to: another display, a drag, a preset or a move ends it
@@ -77,11 +79,12 @@ export const TIP = 48;
 
 // the clip (gate G13), relative to the window: the island grown by TIP on the tooltip's side (clamped to the window),
 // plus the panel while it is open (it covers the gap to the island beside it). The same in the `over` case: with the
-// panel closed nothing else covers a tooltip there. Full: the whole window. gripping = a grip drag in progress: the
+// panel closed nothing else covers a tooltip there. Full: the whole window (its click-through is per pixel). gripping = a grip drag in progress: the
 // panel's room is its maximum, or the guide line of a panel being grown is cut at the current edge
 export function shapeOf(g, open = true, gripping = false) {
   const { island: i, panel: p } = g;
-  // framing: the guide goes anywhere; window mode (full, or ui.windowMode at any size): a normal window, no holes
+  // framing: the guide goes anywhere; window mode (full, or ui.windowMode at any size): no clip (a full island passes
+  // clicks through per pixel, as the overlay does inside its clip: setMode's `through`)
   if (g.full || g.window || g.framing) return [{ x: 0, y: 0, width: g.want.width, height: g.want.height }];
   const top = g.dock === 'top' ? i.y : Math.max(0, i.y - TIP);
   const end = g.dock === 'top' ? Math.min(g.want.height, i.y + i.height + TIP) : i.y + i.height;
@@ -167,13 +170,14 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   }
 
   let mode = 'overlay', saved = 0, gen = 0, again = 0; // gen: a takeFocus cancels a pending release; again: see releaseFocus
+  let through = false; // window mode that passes clicks through where nothing is drawn (a full island: setMode)
   let busy = 0; // withFocus calls in progress
   const hidden = new Set(); // the reasons the island is hidden now (tray, fullscreen): hidden while any is set. Never saved
   apply('ignore', true); // click-through from the first frame
 
   // re-installs the WH_MOUSE_LL hook `forward` needs: Windows drops it silently when the main thread stalls
   function rearm(why) {
-    if (mode !== 'overlay' || dead()) return;
+    if ((mode !== 'overlay' && !through) || dead()) return;
     log(`rearm ${why}`);
     state.ignore = true;
     win.setIgnoreMouseEvents(true);
@@ -185,7 +189,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   const resync = () => { if (!dead()) win.webContents?.send('rearm'); };
 
   // the renderer says whether the pointer is over something of ours (a hidden island never takes the mouse)
-  const hit = (on) => { if (mode === 'overlay' && !hidden.size) apply('ignore', !on); };
+  const hit = (on) => { if ((mode === 'overlay' || through) && !hidden.size) apply('ignore', !on); };
 
   function focus() { if (auto) log('focus auto-skip'); else win.focus(); }
   // the foreground is still one of our windows: only then may we hand it back (never steal it from a third app or a game)
@@ -245,7 +249,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     if (!hidden.delete(reason)) return;
     log(`show ${reason}`);
     if (hidden.size) return;
-    if (hiddenAs === 'window') return win.showInactive(); // restores a minimized window without activating it
+    if (hiddenAs === 'window') { win.showInactive(); return rearm('shown'); } // restores a minimized window without activating it
     win.setOpacity(1);
     onTop();
     rearm('shown');
@@ -271,14 +275,26 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     }
   }
 
-  // window mode (full-screen island) is a normal app; overlay mode floats, passes clicks through and stays out of the taskbar
-  function setMode(m) {
-    if (m === mode) return;
-    mode = m;
+  // window mode (full-screen island) is a normal app; overlay mode floats, passes clicks through and stays out of the taskbar.
+  // through (window mode only): clicks pass through where nothing is drawn, the overlay's own per-pixel rule (a full island,
+  // transparent around it: stream u). Focusable, in the taskbar and not on top all the same: WS_EX_TRANSPARENT only changes
+  // the mouse's hit test, never the keyboard or activation. Without it (ui.windowMode, the opaque fallback) all is ours
+  function setMode(m, opts = {}) {
+    const thru = m === 'window' && !!opts.through;
+    if (m === mode && thru === through) return;
+    const was = mode;
+    mode = m; through = thru;
+    if (m === was) { // window mode, click-through on or off (ui.windowMode toggled on a full island)
+      log(`mode ${m}${thru ? ' through' : ''}`);
+      apply('ignore', thru);
+      if (thru) resync();
+      return;
+    }
     gen++; again = 0; // a pending release timer must not make window mode unfocusable
-    log(`mode ${m}`);
+    log(`mode ${m}${thru ? ' through' : ''}`);
     if (m === 'window') {
-      apply('alwaysOnTop', false); apply('ignore', false); apply('focusable', true); apply('skipTaskbar', false); apply('minimizable', true);
+      apply('alwaysOnTop', false); apply('ignore', thru); apply('focusable', true); apply('skipTaskbar', false); apply('minimizable', true);
+      if (thru) resync(); // the renderer decides at the pointer again: over the island or the panel it is ours at once
     } else {
       saved = 0;
       apply('minimizable', false); apply('focusable', false); apply('skipTaskbar', true); apply('ignore', true); apply('alwaysOnTop', true);

@@ -334,10 +334,10 @@ function art(sheets, layers, missing) {
     },
     // ground tiles and decorations, top-left; w/h/sx/sy = only that part of the tile (a path's grass fringe strip)
     tile(ctx, name, x, y, w, h, sx = 0, sy = 0) {
-      if (!sheets[M.sprites[name]?.sheet]) { // no pack: the ground still reads as grass, dirt, cliff and sea
+      if (!sheets[M.sprites[name]?.sheet]) { // no pack: the ground still reads as grass, dirt and cliff
         warn(name);
         const s = M.sprites[name] ?? { w: 16, h: 16 };
-        ctx.fillStyle = /cliff/.test(name) ? '#733e39' : /sea/.test(name) ? '#0099db' : /^island/.test(name) ? '#63c74d' : /^path\.(top|bottom|left|right)/.test(name) ? '#3e8948' : /^(path|decal)/.test(name) ? '#c28569' : '#8b9bb4';
+        ctx.fillStyle = /cliff/.test(name) ? '#733e39' : /^island/.test(name) ? '#63c74d' : /^path\.(top|bottom|left|right)/.test(name) ? '#3e8948' : /^(path|decal)/.test(name) ? '#c28569' : '#8b9bb4';
         return ctx.fillRect(x, y, w ?? s.w, h ?? s.h);
       }
       const c = lit(sprite(name), `s:${name}`);

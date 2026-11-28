@@ -194,7 +194,7 @@ function layout(before) {
   grow = null;
   if (waitBox) { clearTimeout(waitBox.timer); waitBox = null; } // laid out at once (a shot, a resize of its own)
   // the town (generated again only when its groups or terminals change: the box only re-runs the ladder), placed in the
-  // box; full: grass under the whole window (spec §6)
+  // box; full screen too: only the island is drawn, around it the window stays transparent (overlay spec §6)
   const prev = L, T = view.town(M());
   let v = prev?.offset && before ? view.layout(M(), F, W, H, full(), prev.offset) : null;
   if (!G.keepPlace(before, F, v?.L)) v = view.layout(M(), F, W, H, full());

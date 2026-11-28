@@ -118,7 +118,7 @@ export function plan(L0, L1, size) {
   // ---- the island: a ring of new ground per frame from s2 (unchanged: no frame; a shrink: one step at s2)
   const isle0 = L0.ground.filter(isIsle), isle1 = L1.ground.filter(isIsle);
   const changed = isle0.length !== isle1.length || isle1.some((t) => !g0.has(tileKey(t)));
-  const frames = !changed ? [] : (!L1.backdrop && L0.island && L1.island && between(L0.island, L1.island)) || [L1.island];
+  const frames = !changed ? [] : (L0.island && L1.island && between(L0.island, L1.island)) || [L1.island];
   const K = frames.length, isleTiles = frames.map((s, i) => (i === K - 1 ? isle1 : tilesOf(s, L1.offset)));
   const groundAt = (c) => { const i = frames.findIndex((s) => s && inside(s, c)); return s2 + (i < 0 ? Math.max(0, K - 1) : i) * STEP; };
 

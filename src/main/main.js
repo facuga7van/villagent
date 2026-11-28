@@ -167,8 +167,9 @@ function applyGeometry() {
   const got = win && !win.isDestroyed() ? setRect(win, target(g)) : null;
   const was = ov?.mode();
   // spec §2, §6: a full-screen island is a normal window; so is any size with ui.windowMode, the transparency fallback
-  // (Task 33a: ~5% of GPUs paint a transparent window gray or black, electron#40515): opaque, no click-through
-  ov?.setMode(g.window ? 'window' : 'overlay');
+  // (Task 33a: ~5% of GPUs paint a transparent window gray or black, electron#40515): opaque, no click-through. A full
+  // island without it is transparent around the island and passes clicks through there (stream u)
+  ov?.setMode(g.window ? 'window' : 'overlay', { through: !g.opaque });
   if (was !== 'window' && ov?.mode() === 'window') updatePending(true); // the title carries the count again
   if (ov && was !== ov.mode()) sendReasons(); // window mode drops the fullscreen reason (overlay.setMode)
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);

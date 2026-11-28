@@ -7,7 +7,7 @@ import * as frame from './resize.js';
 
 const body = document.body;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-let api, isWindow = () => false, noDrag = () => false;
+let api, through = () => true, noDrag = () => false;
 let hitOn = false; // what main was last told (false = it ignores the mouse)
 let last = null; // the last pointer position: re-decided when the scene moves under a still pointer, or after a rearm
 let pressed = false; // a press that began in THIS document (another app's drag passing over never counts)
@@ -38,7 +38,7 @@ export function redecide() {
   const r = at(last.x, last.y);
   if (!pressed && !moving) frame.track(last.x, last.y, r.zone); // the size grip of an edge band, after 150 ms of rest
   scene.hover(r.sceneHit); // the hover outline follows the same answer: one scene hit per move
-  if (isWindow()) return; // window mode: always interactive, main isn't ignoring (a rearm on the way back resets hitOn)
+  if (!through()) return; // ui.windowMode (opaque): always interactive, main isn't ignoring (a rearm on the way back resets hitOn)
   if (r.on !== hitOn) { hitOn = r.on; api.send('hit', r.on); }
 }
 
@@ -77,14 +77,14 @@ function magnet({ edge, drop: dropped } = {}) {
 }
 
 export function init(o) {
-  api = o.api; isWindow = o.isWindow; noDrag = o.noDrag ?? o.isWindow;
+  api = o.api; through = o.through; noDrag = o.noDrag;
   addEventListener('mousemove', (e) => { last = { x: e.clientX, y: e.clientY }; redecide(); });
   // the pointer left the window: nothing of ours under it (a drag of ours keeps the mouse, rule 1)
   document.addEventListener('mouseleave', () => {
     last = null;
     scene.hover(null);
     frame.track(null);
-    if (!isWindow() && hitOn && !pressed && !moving) { hitOn = false; api.send('hit', false); }
+    if (through() && hitOn && !pressed && !moving) { hitOn = false; api.send('hit', false); }
   });
   document.addEventListener('mousedown', () => { pressed = true; }, true);
   addEventListener('mouseup', () => { pressed = false; redecide(); }, true);
