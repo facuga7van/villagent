@@ -192,8 +192,8 @@ function renderBar() {
   bar.classList.toggle('empty', !t);
   if (!t) { bar.title = ''; return; }
   const g = groups.find((x) => x.id === t.group);
-  tb.group.textContent = g?.name ?? '?';
-  tb.group.style.color = g?.color ?? ''; // group color is data (Okabe-Ito), not a theme value
+  tb.group.textContent = g?.name ?? tr('group.none'); // a loose one: "sin grupo · horno · (cwd) · libre" (groups design 3.1)
+  tb.group.style.color = g?.color ?? 'var(--muted)'; // group color is data (Okabe-Ito), not a theme value; sin grupo is muted
   tb.label.textContent = label(t, list);
   tb.path.textContent = t.cwd;
   bar.title = t.cwd;

@@ -10,6 +10,7 @@
 //   disabled: shown but greyed out; note says why
 import { KINDS, MAX, EMAIL_MAX, emptyDraft, isDraft } from './feedback.js';
 import { AUTO_SLEEP } from './life.js';
+import { accelLabel } from './accel.js';
 
 export const TABS = ['general', 'island', 'sound', 'about'];
 // a page with no tab of its own: Acerca de's button and the tray open it, the bar keeps Acerca de marked
@@ -35,10 +36,14 @@ const text = (id, label, o = {}) => ({ id, kind: 'text', label, note: null, disa
 
 // the hotkey row's note: listening (Task 33b), main's answer to the last try or the busy flag its registration left
 // (Task 28a, both warnings); idle, the hint (from any app, a click changes it: what the first-terminal tip leaves out)
-function hotkeyRow(ui, info) {
-  const warn = info.recording ? null : info.hotkeyNote?.key ?? (info.hotkey?.ok === false ? 'set.hotkey.busy' : null);
-  return { id: 'hotkey', kind: 'hotkey', label: 'set.hotkey', value: ui.hotkey, recording: !!info.recording, disabled: false, warn: !!warn,
-    note: info.recording ? 'set.hotkey.recording' : warn ?? 'set.hotkey.hint', noteArgs: info.hotkeyNote?.args };
+// which = 'hotkey' (summon) or 'hotkeyNew' (groups design 4.A: a new terminal where the last active one is, the same
+// capture). info.recording: the row listening (true = the summon one); info.hotkeyNote.row: whose answer (none = summon's)
+function hotkeyRow(ui, info, which = 'hotkey') {
+  const mine = (v) => (which === 'hotkey' ? v === true || v === 'hotkey' : v === which), rec = mine(info.recording);
+  const note = mine(info.hotkeyNote?.row ?? true) ? info.hotkeyNote : null;
+  const warn = rec ? null : note?.key ?? (info[which]?.ok === false ? 'set.hotkey.busy' : null);
+  return { id: which, kind: 'hotkey', label: which === 'hotkey' ? 'set.hotkey' : 'set.hotkeyNew', value: accelLabel(ui[which]), accel: ui[which], recording: rec, disabled: false, warn: !!warn,
+    note: rec ? 'set.hotkey.recording' : warn ?? (which === 'hotkey' ? 'set.hotkey.hint' : 'set.hotkeyNew.hint'), noteArgs: note?.args };
 }
 
 // ui = the store's ui; info = main's settingsInfo() ({ login, hotkey: { accel, ok }, version, preset, fullscreen,
@@ -48,6 +53,7 @@ export function rows(tab, ui, info = {}) {
     { id: 'language', kind: 'choice', label: 'set.language', value: ui.language, ui: 'language', note: null, disabled: false,
       options: [opt('auto', 'set.lang.auto'), opt('es', 'set.lang.es'), opt('en', 'set.lang.en')] },
     hotkeyRow(ui, info),
+    hotkeyRow(ui, info, 'hotkeyNew'),
     toggle('login', 'set.login', info.login?.on, { ui: null, op: 'login', disabled: !info.login?.available, note: info.login?.available ? null : 'set.login.off' }),
     // stream w: auto closes on a landscape monitor only (shared/panel-rule.js closesOnBlur)
     { id: 'closeOnBlur', kind: 'choice', label: 'set.closeOnBlur', value: ['always', 'never'].includes(ui.closeOnBlur) ? ui.closeOnBlur : 'auto', ui: 'closeOnBlur', note: null, disabled: false,

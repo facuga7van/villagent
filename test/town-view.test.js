@@ -1,7 +1,7 @@
 // The scene's town and its sleepers' z's, without the DOM (src/renderer/scene/town-view.js, zees.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { townView } from '../src/renderer/scene/town-view.js';
+import { townView, villagerList } from '../src/renderer/scene/town-view.js';
 import { zees } from '../src/renderer/scene/zees.js';
 import { FACU, BOX, sceneMeasure as measure, terminalsOf } from './village/village.js';
 import { boxAt, BODY } from '../src/shared/village/geom.js';
@@ -19,7 +19,11 @@ test('the town is generated again only when its groups or terminals change', () 
   const v = townView(measure), m = model(), a = v.town(m);
   assert.equal(v.town({ ...m, ui: { motion: false } }), a);
   assert.notEqual(v.town({ ...m, list: m.list.slice(1) }), a);
-  assert.equal(v.layout({ ...m, groups: [] }, { S: 2, w: 100, h: 100 }, 100, 100, false), null);
+  // no groups: the terminals wait on the plaza (groups design 1.A); nothing at all: the plaza and its well still stand (2.F)
+  const loose = v.layout({ ...m, groups: [] }, { S: 2, w: 400, h: 400 }, 400, 400, false).L;
+  assert.deepEqual(loose.lots.map((l) => [l.group, l.homes.length]), [['~plaza', m.list.length]]);
+  const none = townView(measure).layout({ ...m, groups: [], list: [] }, { S: 2, w: 200, h: 200 }, 200, 200, false).L;
+  assert.deepEqual([none.lots.length, none.objects.some((o) => o.id === 'plaza.well')], [0, true]);
 });
 
 test('full and panned (a free rect too short for the town): the layout spans the view, the town centered across an axis it fits, nothing around it', () => {
@@ -41,4 +45,11 @@ test("a sleeper's z's rise over its own head, inside its body's width, never 20 
     assert.ok(Z.length >= 1 && Z.length <= 3);
     for (const z of Z) assert.ok(z.x >= body.x - 2 && z.x + 6 <= body.x + body.w + 2 && z.y < 200 - 21 && z.y >= 200 - 21 - 20, `${flip} ${f}: ${JSON.stringify(z)}`);
   }
+});
+
+test('villagerList: a loose terminal (no group, or one that no longer exists) belongs to the plaza lot; the rest untouched', () => {
+  const m = { groups: [{ id: 'g1' }], list: [{ id: 'a', group: 'g1' }, { id: 'b', group: null }, { id: 'c', group: 'gone' }] };
+  assert.deepEqual(villagerList(m).map((t) => t.group), ['g1', '~plaza', '~plaza']);
+  const all = { groups: [{ id: 'g1' }], list: [{ id: 'a', group: 'g1' }] };
+  assert.equal(villagerList(all), all.list); // nothing loose: the same list (no copy every frame)
 });

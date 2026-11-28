@@ -8,7 +8,8 @@
 //                   toggleCollapse, toggleMute, menu(target, id, x, y) (the context menu and its choice, Task 12)
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
 import { ordered, label, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
-import { moveTo } from '../shared/groups.js';
+import { moveTo, nameFor } from '../shared/groups.js';
+import * as picker from './picker.js';
 import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
 import * as layout from './layout.js';
@@ -51,12 +52,12 @@ function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
 function changed(id = null) { if (!snap) return; welcome.sync(); renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); settings.refresh(); pushPanel(); }
 // where the keyboard goes back after anything: Opciones while it shows, the welcome card while there's no terminal (Task
 // 34), else the active terminal
-// (an open question keeps it; the search box has it while it's open)
-const focusBack = () => (settings.isOpen() ? settings.focus() : !snap?.terminals.length ? welcome.focus() : ask.open() ? null : find.isOpen() ? find.focus() : T.focusActive());
+// (the project picker while it shows: its search box, groups design 2.3; an open question keeps it; the search box has it
+// while it's open)
+const focusBack = () => (settings.isOpen() ? settings.focus() : pk?.isOpen() ? pk.focus() : !snap?.terminals.length ? welcome.focus() : ask.open() ? null : find.isOpen() ? find.focus() : T.focusActive());
 
 const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
-const firstGroup = () => [...snap.groups].sort((a, b) => a.order - b.order)[0]?.id;
 
 // btns (stream l): [{ k, label, run }] after the text, clickable (#msg passes the mouse elsewhere). Rebuilt only when
 // something in it changed: a focused button (Tab from a dead terminal) keeps the keyboard across repaints
@@ -106,8 +107,9 @@ function renderMsg() {
   if (dead) return showMsg(tr(`dead.${dead}`), false);
   if (!snap.terminals.length && !welcome.isShown()) {
     return showMsg(tr('empty.none'), false, [
-      { k: 'new', label: tr('empty.new'), run: () => actions.newPick() },
-      ...(snap.ui.recentCwds?.length ? [{ k: 'recent', label: tr('empty.recent'), run: () => { const r = msgEl.querySelector('[data-k="recent"]').getBoundingClientRect(); actions.menu('recent', firstGroup(), r.left, r.bottom); } }] : []),
+      // both open the picker (groups design 2.A): Recientes only once the picker's own history has a folder
+      { k: 'new', label: tr('empty.new'), run: () => actions.newPick('well') },
+      ...(Object.keys(snap.ui.projects ?? {}).length ? [{ k: 'recent', label: tr('empty.recent'), run: () => actions.newPick('well') }] : []),
     ]);
   }
   showMsg(id || !snap.terminals.length ? '' : tr('hint.pick'), false);
@@ -176,6 +178,7 @@ function closePanel() {
   if (!panelOpen) return;
   layout.cancelGrip(); // a grip drag in progress ends unapplied
   settings.hide(); // the next open is the terminal's
+  hidePicker();
   panelOpen = false;
   document.body.classList.add('closing');
   api.send('panelFocus', false); // main hands the foreground back to the app that had it
@@ -201,7 +204,7 @@ function pushPanel() {
 // the failed-resume rule (the error line's Empezar de cero / Reintentar)
 async function goId(id, { open = true, wake = true, fresh: fresh0 } = {}) {
   if (!snap.terminals.some((t) => t.id === id)) return;
-  if (open) settings.hide(); // going to a terminal leaves Opciones
+  if (open) { settings.hide(); hidePicker(); } // going to a terminal leaves Opciones and the picker
   const fresh = !T.view(id); // a new view on a live PTY (after a renderer crash) needs the program to repaint
   T.ensureView(id, snap.terminals.find((t) => t.id === id).kind);
   const t0 = performance.now();
@@ -227,13 +230,18 @@ async function goId(id, { open = true, wake = true, fresh: fresh0 } = {}) {
   } finally { waking.delete(id); }
 }
 
+// a new claude beside t (Ctrl+Shift+N, the new-terminal hotkey): its group, in a shell's real folder (its prompt says
+// where it cd'd: main's cwdOf), else where the terminal started
+async function beside(t) {
+  const cwd = t.kind === 'shell' ? (await api.invoke('cwdOf', t.id)) ?? t.cwd : t.cwd;
+  return create({ group: t.group, cwd, kind: 'claude' });
+}
+
 // a terminal main just made (create, reopen): in the model, its view shown, the panel open on it
 function adopt(r) {
   snap.terminals.push(r.terminal);
-  // main's recent list took the folder too (store.pushRecent): the empty state's Recientes reads it here
-  const cwd = r.terminal.cwd;
-  snap.ui.recentCwds = [cwd, ...(snap.ui.recentCwds ?? []).filter((c) => c.toLowerCase() !== cwd.toLowerCase())].slice(0, 8);
   states[r.terminal.id] = r.state;
+  if (r.projects) snap.ui.projects = r.projects; // the folder's count, date and group (the picker's next order)
   relist();
   T.ensureView(r.terminal.id, r.terminal.kind);
   T.show(r.terminal.id);
@@ -301,22 +309,78 @@ async function closeOk(id) {
   return !key || modalInvoke('confirm', key);
 }
 
+// ---- the project picker (groups design 2.A): in the panel, over the terminal. Opening it opens the panel; Esc goes back
+// to the terminal, or closes the panel again when it was closed ----
+let pk = null, pickWasOpen = false;
+const pickerBox = document.getElementById('picker');
+function openPicker(o) {
+  settings.hide();
+  if (!pk.isOpen()) pickWasOpen = panelOpen;
+  pickerBox.hidden = false;
+  pk.show(o);
+  openPanel(); // its focusBack lands in the search box
+}
+function hidePicker() { if (!pk?.isOpen()) return; pk.hide(); pickerBox.hidden = true; }
+const cancelPicker = () => actions.run(() => { hidePicker(); if (!pickWasOpen) closePanel(); });
+// a group made by the person (groups design 3.A): named at once, the rename box over its strip name, prefilled and selected
+async function newGroup(name, fill) {
+  const r = await api.invoke('createGroup', name);
+  if (r?.error) { flash = r.error; return null; }
+  snap.groups.push(r.group);
+  relist();
+  await fill?.(r.group);
+  changed();
+  return r.group;
+}
+async function nameIt(g) {
+  openPanel(); // the rename box needs its anchor on screen (the strip)
+  changed();
+  const name = await menu.rename('group', g.id, g.name);
+  if (name && name !== g.name) await setItems('groups', [{ id: g.id, name }]);
+}
+const chosen = (c) => actions.run(async () => {
+  hidePicker();
+  let group = c.group ?? null, g = null;
+  if (c.newGroup) { g = await newGroup(c.newGroup); if (!g) return; group = g.id; }
+  await create({ group, cwd: c.cwd, kind: c.kind });
+  if (g) await nameIt(g);
+});
+// the terminals of no group (the plaza's)
+const loose = () => snap.terminals.filter((t) => !snap.groups.some((g) => g.id === t.group));
+
 // a context-menu choice -> what it does. id = the group or terminal the menu was opened on
 const choose = {
-  newClaude: async (g) => { const cwd = await modalInvoke('pickFolder'); return cwd && create({ group: g, cwd, kind: 'claude' }); },
-  recent: (g, cwd) => create({ group: g, cwd, kind: 'claude' }),
-  newShell: (g, cwd) => create({ group: g, cwd, kind: 'shell' }),
+  // a hall (groups design 3.x): the picker with that group fixed (Tab still changes it), or a claude in its last folder
+  newHere: (g) => openPicker({ fixed: g }),
+  newClaude: (g, cwd) => create({ group: g, cwd, kind: 'claude' }),
+  // the plaza (the well's right-click): the picker, sin grupo; its loose ones into a new group, named at once
+  newPick: () => openPicker({ context: null }),
+  groupLoose: async () => {
+    const ls = loose().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    if (!ls.length) return;
+    const g = await newGroup(nameFor(snap.groups, ls[0].cwd), async (grp) => { for (const t of ls) await setItems('terminals', moveTo(snap.terminals, t.id, grp.id)); });
+    if (g) await nameIt(g);
+  },
   renameGroup: async (g) => {
     openPanel(); // the rename box needs its anchor on screen (the strip)
     const name = await menu.rename('group', g, snap.groups.find((x) => x.id === g)?.name ?? '');
     if (name) await setItems('groups', [{ id: g, name }]); // a group name can't be empty: empty = cancel
   },
   color: (g, color) => setItems('groups', [{ id: g, color }]),
+  // groups design 3.C: with terminals it asks first (main's dialog): keep them open without a group (the default), or
+  // close them through the normal close path (a working one asks); whatever is left goes loose
   deleteGroup: async (g) => {
+    const mine = snap.terminals.filter((t) => t.group === g).map((t) => t.id);
+    const mode = mine.length ? await modalInvoke('askDelete', g) : 'loose';
+    if (!mode) return;
+    if (mode === 'close') for (const id of mine) await raw.close(id);
     const r = await api.invoke('deleteGroup', g);
-    if (r?.error) flash = r.error; else snap.groups = snap.groups.filter((x) => x.id !== g);
+    if (r?.error) { flash = r.error; return; }
+    for (const u of r.terminals ?? []) Object.assign(snap.terminals.find((t) => t.id === u.id) ?? {}, u);
+    snap.groups = snap.groups.filter((x) => x.id !== g);
+    relist();
   },
-  newGroup: async () => { const r = await api.invoke('createGroup'); if (r?.group) snap.groups.push(r.group); },
+  newGroup: async () => { const g = await newGroup(null); if (g) await nameIt(g); },
   frame: () => resize.enter(), // "Ajustar tamaño": the size frame until Enter, Esc or a click outside (Task 27b)
   mini: () => raw.toggleCollapse(),
   // Ctrl+= / Ctrl+- / Ctrl+0 (keys.js): the font a step up or down, 0 = the default 14, through setUi (fontTo, one patch)
@@ -329,7 +393,14 @@ const choose = {
     const s = t ? await menu.rename('terminal', id, shown) : null;
     if (s !== null && s !== shown) await setItems('terminals', [{ id, label: s || null }]); // empty = back to the folder name
   },
-  move: (id, g) => setItems('terminals', moveTo(snap.terminals, id, g)),
+  move: (id, g) => setItems('terminals', moveTo(snap.terminals, id, g)), // g null: sin grupo (the plaza)
+  // "Mover a ▸ Nuevo grupo…" (groups design 1.C): a group named after its folder, it moves in, then the name box
+  moveNew: async (id) => {
+    const t = snap.terminals.find((x) => x.id === id);
+    if (!t) return;
+    const g = await newGroup(nameFor(snap.groups, t.cwd), (grp) => setItems('terminals', moveTo(snap.terminals, id, grp.id)));
+    if (g) await nameIt(g);
+  },
   restart: async (id) => {
     const t = snap.terminals.find((x) => x.id === id);
     if (!t || !(await stopOk(id, 'confirm.restart'))) return;
@@ -346,8 +417,8 @@ const choose = {
     if (states[id]?.state === 'working' && !(await modalInvoke('confirm', 'confirm.sleep'))) return;
     await api.invoke('sleep', [id]);
   },
-  sleepGroup: async (g) => {
-    const ids = snap.terminals.filter((t) => t.group === g && states[t.id]?.alive).map((t) => t.id);
+  sleepGroup: async (g) => { // g null: the plaza's loose ones ("Dormir las sueltas")
+    const ids = (g ? snap.terminals.filter((t) => t.group === g) : loose()).filter((t) => states[t.id]?.alive).map((t) => t.id);
     if (ids.some((id) => states[id]?.state === 'working') && !(await modalInvoke('confirm', 'confirm.sleepGroup'))) return;
     await api.invoke('sleep', ids);
   },
@@ -372,17 +443,10 @@ const raw = {
   },
   next: () => { const id = nextNeedsYou(list, states); return id && goId(id); },
   cycle: (d) => { const id = nextAwake(list, states, T.active(), d); return id && goId(id); },
-  // a shell's real folder (its prompt says where it cd'd: main's cwdOf), else where the terminal started
-  newSame: async () => {
-    const t = activeTerm();
-    if (!t) return raw.newPick();
-    const cwd = t.kind === 'shell' ? (await api.invoke('cwdOf', t.id)) ?? t.cwd : t.cwd;
-    return create({ group: t.group, cwd, kind: 'claude' });
-  },
-  newPick: async () => {
-    const cwd = await modalInvoke('pickFolder');
-    return cwd && create({ group: activeTerm()?.group ?? firstGroup(), cwd, kind: 'claude' });
-  },
+  newSame: () => { const t = activeTerm(); return t ? beside(t) : raw.newPick(); },
+  // the picker (groups design 2.1): Ctrl+Shift+O with the active terminal's group as the fallback; 'well' (a click on
+  // the well or the strip's "+") with none
+  newPick: (from) => openPicker({ context: from === 'well' ? null : activeTerm()?.group ?? null }),
   create,
   close: async (id = T.active()) => {
     if (!id || !(await closeOk(id))) return;
@@ -419,6 +483,14 @@ const raw = {
     const r = document.querySelector('#titlebar .tb-label').getBoundingClientRect();
     return raw.menu('terminal', id, r.left, r.bottom);
   },
+  // Ctrl+Shift+G (groups design 3.D): the active terminal's group menu at the title bar; the plaza's for a loose one
+  groupMenu: () => {
+    const t = activeTerm();
+    if (!t) return null;
+    openPanel();
+    const r = document.querySelector('#titlebar .tb-group').getBoundingClientRect(), g = snap.groups.some((x) => x.id === t.group);
+    return raw.menu(g ? 'group' : 'plaza', g ? t.group : null, r.left, r.bottom);
+  },
   // Opciones (Task 33a): Ctrl+Shift+, (again closes it), the island menu, the ≡ button, the tray. In the panel, over the terminal
   settings: async (tab) => {
     if (settings.isOpen() && tab === undefined) return settings.hide();
@@ -432,6 +504,10 @@ const raw = {
       if (s === 'close') closePanel();
       else if (s === 'open' || s === 'focus') openPanel();
       else if (s.startsWith('open:')) await goId(s.slice(5)); // switches, opens and asks for the keyboard
+      // the new-terminal hotkey (groups design 4.1): a claude beside that one, the picker, or the welcome card
+      else if (s.startsWith('new:')) { const t = snap.terminals.find((x) => x.id === s.slice(4)); if (t) await beside(t); }
+      else if (s === 'pick') openPicker({ context: null });
+      else if (s === 'welcome') openPanel();
     }
   },
   // a choice from a menu main showed by itself (the tray): the same as the island menu's
@@ -450,6 +526,7 @@ const actions = Object.fromEntries(Object.entries(raw).map(([k, fn]) => [k, asyn
   try { return await fn(...a); } catch (e) { flash = e.message; console.error(e); } finally { focusBack(); changed(); }
 }]));
 const run = ([name, arg]) => actions[name](arg);
+actions.run = async (fn) => { if (!snap) return null; flash = null; try { return await fn(); } catch (e) { flash = e.message; console.error(e); } finally { focusBack(); changed(); } };
 
 // test hooks for the driver (src/main/auto.js, Task 9): defined before boot; wait on __t.ready
 let bootDone;
@@ -488,6 +565,7 @@ window.__t = {
   dragging: () => hit.dragging(),
   panning: () => hit.panningNow(), // stream v: a drag on a cut town's ground in progress
   menu: (target, id) => actions.menu(target, id), // the real menu action (its choice from main's canned queue in AUTO)
+  move: (id, g) => actions.choose({ action: 'move', id, value: g }), // "Mover a" without a menu (g null: sin grupo)
   frame: () => resize.state(), // the size frame: menu mode, the armed edge, a drag, the work-area window asked (Task 27b)
   at: (x, y) => scene.clientOf(x, y), // a logical scene point (as villagers() reports it) as a client point
   house: (gid) => scene.housePoint(gid),
@@ -497,6 +575,8 @@ window.__t = {
   mode: () => (snap?.geometry?.window ? 'window' : 'overlay'), // a full island, or ui.windowMode at any size (spec §2, §6; Task 33a)
   settings: () => settings.state(), // Opciones: open, tab, the keyboard inside it, its rows (Task 33a)
   welcome: () => welcome.state(), // Task 34: shown, Claude Code's status as read, displays on the mini map, focus inside
+  picker: () => ({ ...pk.state(), panel: pickerBox.hidden ? null : true, embedded: welcome.picker() }), // groups design 2.A: the panel's picker
+  well: () => ({ point: scene.wellPoint(), ...scene.wellState() }), // groups design 2.F: the well's "+" as a client point, lit or not
   welcomeRead: () => welcome.reread(), // Task 34: the card reads main again (as Reintentar, which a found Claude doesn't show)
   tips: (on) => tips.enable(on), // Task 34: AUTO shows no tip unless the driver turns them on
   tip: () => tips.current(), // the plate up now: { id, text, rect } or null
@@ -589,6 +669,7 @@ function onGeometry(g) {
 }
 api.on('geometry', onGeometry);
 api.on('summon', (steps) => actions.summon(steps));
+api.on('projects', (p) => picker.onProjects(p?.claude)); // a fresh scan of Claude Code's projects landed
 api.on('menu', (c) => actions.choose(c));
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
 api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; exited.add(id); changed(id); });
@@ -613,7 +694,8 @@ api.on('removed', ({ id }) => {
 document.addEventListener('keydown', (ev) => {
   if (ev.defaultPrevented) return;
   const t = ev.target;
-  if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.classList.contains('xterm-helper-textarea')) return;
+  // (the picker's search box is no text to protect from them: Aldea keys work there too, its own keys never get here)
+  if ((t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.classList.contains('xterm-helper-textarea') && !t.classList.contains('pk-input')) return;
   const k = aldeaKey(ev);
   if (k) { ev.preventDefault(); if (fires(ev, k)) run(k); }
 });
@@ -679,7 +761,9 @@ try {
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art, villageDebug: !!boot.villageDebug, clock: boot.clock ?? null };
   relist();
   motion.init({ motion: () => snap?.ui.motion }); // body.still: the system's Animation effects off, or ui.motion false
-  welcome.init({ model, api, actions }); // first: changed() syncs the card from here on
+  pk = picker.create({ model, api, onChoose: chosen, onCancel: cancelPicker });
+  pickerBox.append(pk.el);
+  welcome.init({ model, api, actions, onChoose: chosen }); // first: changed() syncs the card from here on
   tips.init({ model, setUi, hidden: () => hiddenNow, enabled: !auto });
   layout.init({ model, onChange, actions, T, closePanel }); // the × closes straight, never through the villager rule
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer

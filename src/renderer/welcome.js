@@ -1,27 +1,33 @@
 // The welcome card (overlay spec §14.1, Task 34): in the terminal area while there is no terminal at all, in place of the
 // old hint line. Three steps: where the island goes (2+ displays: a pixel mini map, a click = "Mover a"), Claude Code
-// (found / old / npm only / missing, with what to do, the official guide and "Reintentar"), and the first terminal
-// ("Elegir carpeta"; without Claude, "Abrir una shell"). Gone once a terminal exists. Never imports app.js.
+// (found / old / npm only / missing, with what to do, the official guide and "Reintentar"), and the first terminal: the
+// project picker embedded (groups design 2.4: the search, the first projects, "Abrir carpeta..."; its foot teaches the well
+// and Ctrl+Shift+O); without Claude, "Abrir una shell". Gone once a terminal exists. Never imports app.js.
 import { svg } from './glyphs.js';
+import * as pickerMod from './picker.js';
 import { t as tr } from '../shared/i18n.js';
 import * as motion from './motion.js';
 
-let M, api, A, el;
+let M, api, A, el, pick = null;
 let claude = null, screens = [], shown = false, asking = 0;
 const MAP_W = 120, MAP_H = 44; // the mini map's box, in sprite px
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const px = (n) => `calc(${n} * var(--px))`;
 
-// model() -> app's model; api -> window.api; actions -> app's actions (newPick, create)
+// model() -> app's model; api -> window.api; actions -> app's actions (create); onChoose -> app's picker choice (a new
+// terminal, sin grupo by default: the first run has no group, groups design 1.B)
 export function init(o) {
   ({ model: M, api, actions: A } = o);
   el = document.getElementById('welcome');
+  pick = pickerMod.create({ model: M, api, embedded: true, onChoose: o.onChoose });
 }
 
 export const isShown = () => shown;
 export const reread = () => read();
-export const state = () => ({ shown, claude: claude && { ...claude }, screens: screens.length, focusIn: !!el && el.contains(document.activeElement) });
+export const state = () => ({ shown, claude: claude && { ...claude }, screens: screens.length, focusIn: !!el && el.contains(document.activeElement), picker: !!pick?.el.isConnected });
+// the embedded picker's state (AUTO), null while it isn't on the card
+export const picker = () => (shown && pick?.el.isConnected ? pick.state() : null);
 
 // app's changed(): shows while there are no terminals; the first show (and every "Reintentar") reads main again
 export function sync() {
@@ -33,6 +39,7 @@ export function sync() {
   if (!want) { el.style.pointerEvents = 'none'; motion.fade('welcome', el, false, { dur: 120 }).then(() => { if (!shown) el.hidden = true; el.style.pointerEvents = ''; }); return; }
   motion.stop('welcome');
   el.hidden = false;
+  pick.show({ context: null });
   draw(); read();
 }
 
@@ -50,8 +57,11 @@ async function read() {
 // the language changed (Opciones): the words again
 export function relabel() { if (shown) draw(); }
 
-// the keyboard on the card's first button (app's focusBack while it shows and Opciones doesn't)
-export function focus() { if (shown && !el.contains(document.activeElement)) el.querySelector('button:not(:disabled)')?.focus({ preventScroll: true }); }
+// the keyboard in the picker's search box, else on the card's first button (app's focusBack while it shows and Opciones doesn't)
+export function focus() {
+  if (!shown || el.contains(document.activeElement)) return;
+  if (pick.el.isConnected) pick.focus(); else el.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+}
 
 function button(text, fn, cls = '') {
   const b = h('button', `wc-btn${cls}`, text);
@@ -75,7 +85,7 @@ function draw() {
   if (screens.length > 1) card.append(step(n++, tr('wc.where'), map(), h('div', 'wc-note', tr('wc.where.note'))));
   card.append(step(n++, 'Claude Code', ...claudeRows()));
   card.append(step(n, tr('wc.start'), ...startRows()));
-  if (!claude || claude.status === 'ok') card.append(h('div', 'wc-foot', tr('hint.first'))); // stream l: no Ctrl+Shift+O hint a missing Claude can't honor
+  // no foot: the picker's own (.pk-keys) teaches the well and Ctrl+Shift+O; without Claude nothing offers them (stream l)
   el.replaceChildren(card);
   el.setAttribute('aria-label', 'Villagent');
   if (keep) el.querySelector(`[data-k="${keep}"]`)?.focus({ preventScroll: true });
@@ -132,14 +142,11 @@ function claudeRows() {
 }
 
 function startRows() {
-  const group = [...M().groups].sort((a, b) => a.order - b.order)[0];
   if (claude && claude.status !== 'ok') {
-    const b = button(tr('wc.shell'), () => A.create({ group: group?.id, cwd: claude.home, kind: 'shell' }), ' main');
+    const b = button(tr('wc.shell'), () => A.create({ group: null, cwd: claude.home, kind: 'shell' }), ' main');
     b.dataset.k = 'shell';
     return [h('div', 'wc-note', tr('wc.shell.note')), b];
   }
-  const b = button(tr('wc.pick'), () => A.newPick(), ' main');
-  b.dataset.k = 'pick';
-  b.disabled = !claude; // still looking: which one is right isn't known yet
-  return [h('div', 'wc-note', tr('wc.pick.note', group?.name ?? '')), b];
+  pick.refresh();
+  return [h('div', 'wc-note', tr('wc.pick.note')), pick.el];
 }

@@ -2,7 +2,8 @@
 // the terminal's own copy and paste (terminals.js): Ctrl+C with a selection, Ctrl+Shift+C, Ctrl+V and Ctrl+Shift+V.
 // Task 26c: E = the active terminal's menu at the title bar, Comma (Ctrl+Shift+,) = Opciones (overlay spec §8).
 // F = search the active terminal's scrollback (find.js). stream l: T = reopen the last closed terminal (the browser's Ctrl+Shift+T)
-const SHIFTED = { KeyA: 'next', KeyN: 'newSame', KeyO: 'newPick', KeyW: 'close', KeyH: 'toggleCollapse', KeyM: 'toggleMute', KeyE: 'termMenu', Comma: 'settings', KeyF: 'search', KeyT: 'reopen' };
+// groups design 3.D: G = the active terminal's group menu (the plaza's for a loose one)
+const SHIFTED = { KeyA: 'next', KeyN: 'newSame', KeyO: 'newPick', KeyW: 'close', KeyH: 'toggleCollapse', KeyM: 'toggleMute', KeyE: 'termMenu', KeyG: 'groupMenu', Comma: 'settings', KeyF: 'search', KeyT: 'reopen' };
 
 // -> [action, arg] or null
 export function aldeaKey(ev) {
