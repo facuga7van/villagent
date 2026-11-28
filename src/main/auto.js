@@ -1315,11 +1315,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // REAL: the desktop compositor's own CPU too (dwm.exe, the stage window's composition cost: the smoothness spec §3.3)
     const dwmMs = () => { try { return +execFileSync('powershell', ['-NoProfile', '-Command', '(Get-Process dwm).TotalProcessorTime.TotalMilliseconds'], { encoding: 'utf8' }).trim(); } catch { return null; } };
     const measure = async () => {
-      const d0 = REAL ? dwmMs() : null;
+      const d0 = null; // dwmMs(): unreadable without admin (always 0); kept off
       app.getAppMetrics(); const f0 = await js('__t.frames()');
       await sleep(30000);
       const ms = app.getAppMetrics(), f1 = await js('__t.frames()');
-      const d1 = REAL ? dwmMs() : null;
+      const d1 = null;
       const r = ms.find((m) => m.pid === pid)?.cpu.percentCPUUsage;
       const g = ms.filter((m) => m.type === 'GPU').reduce((n, m) => n + m.cpu.percentCPUUsage, 0);
       return { rendererPct: r === undefined ? null : +r.toFixed(2), gpuPct: +g.toFixed(2), drawsPerSec: +((f1 - f0) / 30).toFixed(1), frames: f1 - f0,
@@ -1331,6 +1331,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     out.ramMB = Math.round(app.getAppMetrics().reduce((n, m) => n + m.memory.workingSetSize, 0) / 1024);
     out.privateMB = Math.round(app.getAppMetrics().reduce((n, m) => n + (m.memory.privateBytes ?? 0), 0) / 1024);
     out.readyMs = readyAt ? Math.round(readyAt - process.getCreationTime()) : null;
+    // REAL: dwm.exe's GPU engines during that window (performance counters: its CPU time isn't readable without admin)
+    if (REAL && process.env.ALDEA_DWM_PS1) spawn('powershell', ['-NoProfile', '-File', process.env.ALDEA_DWM_PS1, '-Delay', '3', '-Seconds', '22', '-Out', path.join(logDir, 'dwm.json')], { stdio: 'ignore' });
     out.normal = await measure();
     check(ok(out.normal), 'scene-cpu', { case: 'normal, panel closed', ...out.normal, real: REAL });
     if (REAL) {
@@ -3540,10 +3542,14 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     out.shots.push(await scrub('preset', `window.api.invoke('setPlace', { preset: 'grande' }); void document.body.offsetWidth`, 10));
     await sleep(800);
     await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(800);
-    if (fresh) { // the new scale dissolving in (the scene's own clock, slowed 8x); the whole window: it changes size
-      const S0 = (await js('__t.scene()')).S;
+    if (fresh) { // a new scale dissolving in (the scene's own clock, slowed 8x), between two presets whose scale differs here
+      const Sof = {};
+      for (const p of ['chica', 'normal', 'grande']) { await js(`window.api.invoke('setPlace', { preset: '${p}' })`); await sleep(700); Sof[p] = (await js('__t.scene()')).S; }
+      const pairs = [['grande', 'chica'], ['normal', 'chica'], ['grande', 'normal']], pick = pairs.find(([a, b]) => Sof[a] !== Sof[b]) ?? ['grande', 'chica'];
+      await js(`window.api.invoke('setPlace', { preset: '${pick[0]}' })`); await sleep(800);
       await slow(8);
-      out.shots.push({ ...(await film('preset-dissolve', () => js(`window.api.invoke('setPlace', { preset: 'grande' })`), 2600, 30, true)), S: [S0, (await js('__t.scene()')).S] });
+      const f = await film('preset-dissolve', () => js(`window.api.invoke('setPlace', { preset: '${pick[1]}' })`), 2600, 30, true);
+      out.shots.push({ ...f, from: pick[0], to: pick[1], S: Sof });
       await slow(1); await sleep(300);
       await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(800);
     }
@@ -3574,8 +3580,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
             out.shots.push(await film('pan-fling', async () => {
               ev({ type: 'mouseMove', x: p.x, y: p.y }); await sleep(60);
               ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
-              for (let k = 1; k <= 5; k++) { ev({ type: 'mouseMove', x: p.x - k * 14, y: p.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(8); }
-              ev({ type: 'mouseUp', x: p.x - 70, y: p.y, button: 'left', clickCount: 1 });
+              // along the axis with room, toward the far edge
+              const c = await js('__t.scene()'), vy = c.scrollH > c.H, d = (vy ? c.scroll.y > (c.scrollH - c.H) / 2 : c.scroll.x > (c.scrollW - c.W) / 2) ? 14 : -14;
+              const at = (k) => (vy ? { x: p.x, y: p.y + k * d } : { x: p.x + k * d, y: p.y });
+              for (let k = 1; k <= 5; k++) { ev({ type: 'mouseMove', ...at(k), button: 'left', modifiers: ['leftButtonDown'] }); await sleep(8); }
+              ev({ type: 'mouseUp', ...at(5), button: 'left', clickCount: 1 });
             }, 2400, 40));
             await slow(1);
           }
@@ -3664,9 +3673,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // the union of before and after until it lands, then today's clip; a hung renderer leaves no dead zone past the clip
     if ((await js('__t.geometry()'))?.stage) {
       const ex = win32.exStyle(win32.handle(win)) ?? 0, a = (await js('__t.geometry()')).area;
-      const flags = { toolWindow: !!(ex & 0x80), appWindow: !!(ex & 0x40000), noActivate: !!(ex & 0x08000000), focusable: win.isFocusable(), ex: `0x${(ex >>> 0).toString(16)}` };
+      // (Electron keeps a skipTaskbar window off the taskbar through ITaskbarList, not WS_EX_TOOLWINDOW: the same flags as
+      // without the stage; NOACTIVATE keeps it out of alt-tab and the focus order)
+      const flags = { appWindow: !!(ex & 0x40000), noActivate: !!(ex & 0x08000000), clickThrough: !!(ex & 0x20), focusable: win.isFocusable(), ex: `0x${(ex >>> 0).toString(16)}` };
       const area = { x: -a.x, y: -a.y, width: a.width, height: a.height }, b0 = win.getBounds();
-      check(flags.toolWindow && !flags.appWindow && flags.noActivate && !flags.focusable, 'stage-window', { flags, bounds: b0, area });
+      check(!flags.appWindow && flags.noActivate && flags.clickThrough && !flags.focusable && q(b0) === q(area), 'stage-window', { flags, bounds: b0, area });
       const shapes = (from) => since(from).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^shape /.test(l));
       const rows = [];
       for (const p of ['grande', 'chica', 'normal']) {
@@ -3677,16 +3688,60 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         rows.push({ p, setBounds: q(win.getBounds()) !== q(wb), shapes: all.length, union: mid[0]?.split(' ').length - 1, final: all.at(-1)?.split(' ').length - 1 });
       }
       check(rows.every((r) => !r.setBounds && r.shapes <= 2 && r.union >= r.final), 'stage-glide', rows);
-      // the renderer hangs 7 s with the pointer on the island (its last answer: ours): main's unresponsive path rearms (the
-      // whole window passes clicks again); meanwhile the dead zone is the clip, never the work area
+      // the in-stage drag (spec §5.1 P2): the window never moves, the page follows the pointer 1:1 in whole device px, a
+      // docked drop lands from where it shows; then a drag out of the monitor carries the window (behind the veil) and its
+      // drop re-stages (veil, staged)
+      {
+        await js('__t.panel(true)'); await sleep(400);
+        const bar = await rect('#titlebar .tb-fill'), wb = win.getBounds(), s1 = Date.now(), cur = (x, y) => ({ x: wb.x + x, y: wb.y + y });
+        ev({ type: 'mouseMove', x: bar.x, y: bar.y }); await sleep(100);
+        ev({ type: 'mouseDown', x: bar.x, y: bar.y, button: 'left', clickCount: 1 });
+        drag.to(cur(bar.x + 10, bar.y)); ev({ type: 'mouseMove', x: bar.x + 10, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] });
+        await waitLog(/ drag start /, s1, 3000);
+        const path = [];
+        for (let k = 1; k <= 8; k++) {
+          const x = bar.x + 10 - k * 15, y = bar.y + k * 9;
+          drag.to(cur(x, y)); ev({ type: 'mouseMove', x, y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(40);
+          path.push({ want: [x - bar.x, y - bar.y], got: (await js(`getComputedStyle(document.body).translate`)).split(' ').map(parseFloat) });
+        }
+        const g0 = await js('__t.geometry()'), dpr = await js('devicePixelRatio');
+        ev({ type: 'mouseUp', x: bar.x - 110, y: bar.y + 72, button: 'left', clickCount: 1 });
+        await waitLog(/ drag end /, s1, 3000); await sleep(700);
+        const ls = since(s1).map((l) => l.split(' ').slice(1).join(' '));
+        const inStage = { moves: ls.filter((l) => /^move /.test(l)).length, carry: ls.includes('drag carry'), bounds: q(win.getBounds()) === q(wb),
+          path, after: await js(`getComputedStyle(document.body).translate`), lastShape: ls.filter((l) => /^shape /.test(l)).at(-1) };
+        const whole = (v) => Math.abs(v * dpr - Math.round(v * dpr)) < 0.01;
+        const follows = path.every((p) => Math.abs(p.got[0] - p.want[0]) <= 1 && Math.abs((p.got[1] ?? 0) - p.want[1]) <= 1 && p.got.every(whole));
+        // out of the monitor: carried
+        const s2 = Date.now(), bar2 = await rect('#titlebar .tb-fill');
+        ev({ type: 'mouseDown', x: bar2.x, y: bar2.y, button: 'left', clickCount: 1 });
+        drag.to(cur(bar2.x + 10, bar2.y)); ev({ type: 'mouseMove', x: bar2.x + 10, y: bar2.y, button: 'left', modifiers: ['leftButtonDown'] });
+        await waitLog(/ drag start /, s2, 3000);
+        drag.to({ x: wb.x - 300, y: wb.y + 300 }); ev({ type: 'mouseMove', x: bar2.x + 14, y: bar2.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(300);
+        const carried = { translate: await js(`getComputedStyle(document.body).translate`), stage: (await js('__t.geometry()')).stage };
+        drag.to({ x: wb.x + 400, y: wb.y + 300 }); ev({ type: 'mouseMove', x: bar2.x + 18, y: bar2.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(100);
+        ev({ type: 'mouseUp', x: bar2.x + 18, y: bar2.y, button: 'left', clickCount: 1 });
+        await waitLog(/ drag end /, s2, 3000); await sleep(900);
+        const l2 = since(s2).map((l) => l.split(' ').slice(1).join(' ')), seq = l2.filter((l) => /^(drag carry|staged|opacity|drag end|move )/.test(l)).map((l) => l.split(' ').slice(0, 2).join(' '));
+        const restaged = (await js('__t.geometry()')).stage && q(win.getBounds()) === q(wb);
+        const order = (a, b) => seq.indexOf(a) >= 0 && seq.indexOf(a) < seq.lastIndexOf(b);
+        check(follows && !inStage.moves && !inStage.carry && inStage.bounds && inStage.after === 'none' && l2.includes('drag carry') && carried.translate === 'none' && !carried.stage
+          && order('drag carry', 'staged') && restaged && win.getOpacity() === 1, 'stage-drag', { inStage, follows, carried, seq: seq.slice(0, 14), restaged, island: g0.island });
+        await js(`window.api.invoke('setPlace', ${q({ docked: true, x: null, preset: 'normal' })})`); await sleep(600);
+      }
+      // the renderer hangs 20 s (Chromium calls it unresponsive after ~15 s of unanswered input): main's unresponsive path
+      // rearms (the whole window passes clicks again); meanwhile the dead zone is the clip, never the work area, and never
+      // more than today's window (the island and the biggest panel's bounding box)
+      const gg = await js('__t.geometry()'), bb = (a, b) => (Math.max(a.x + a.width, b.x + b.width) - Math.min(a.x, b.x)) * (Math.max(a.y + a.height, b.y + b.height) - Math.min(a.y, b.y));
+      const today = bb(gg.island, gg.panelMax);
       const t0 = Date.now(), last = shapes(T0).at(-1);
       const rects = (last ?? '').split(' ').slice(1).map((r) => /(-?\d+),(-?\d+),(\d+)x(\d+)/.exec(r)).filter(Boolean).map((m) => +m[3] * +m[4]);
       const dead = rects.reduce((n, x) => n + x, 0), stage = b0.width * b0.height;
-      wc.executeJavaScript('{ const e = Date.now() + 7000; while (Date.now() < e); }');
-      for (let k = 0; k < 20; k++) { await sleep(400); ev({ type: 'mouseMove', x: 10 + k, y: 10 }); }
-      const rearm = await waitLog(/ rearm unresponsive$/, t0, 15000);
-      await sleep(2500);
-      check(!!rearm && dead > 0 && dead < stage, 'stage-failsafe', { rearmMs: rearm ? rearm - t0 : null, deadZone: dead, clip: last, stageArea: stage, ratio: Math.round((dead / stage) * 100) / 100 });
+      wc.executeJavaScript('{ const e = Date.now() + 20000; while (Date.now() < e); }');
+      for (let k = 0; k < 50; k++) { await sleep(400); ev({ type: 'mouseMove', x: 10 + k, y: 10 }); }
+      const rearm = await waitLog(/ rearm unresponsive$/, t0, 30000);
+      await sleep(3000);
+      check(!!rearm && dead > 0 && dead < stage && dead <= today, 'stage-failsafe', { rearmMs: rearm ? rearm - t0 : null, deadZone: dead, todayWindow: today, clip: last, stageArea: stage, ratio: Math.round((dead / stage) * 100) / 100 });
     }
 
     // ---- a real drag (REAL only): the probe moves the real cursor at 1 kHz; main's moves against the display's frames ----
@@ -3697,8 +3752,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const a = scr(bar), z = scr({ x: bar.x - 260, y: bar.y - 160 });
       const t0 = Date.now(), frames = sample(2600);
       const probe = await new Promise((res) => {
-        const c = spawn(process.execPath, [fileURLToPath(new URL('../../tools/drag-probe.mjs', import.meta.url)), a.x, a.y, z.x, z.y, 1200, 150].map(String), { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
-        let o = ''; c.stdout.on('data', (d) => { o += d; }); c.on('close', () => { try { res(JSON.parse(o)); } catch { res(null); } });
+        const c = spawn(process.execPath, [fileURLToPath(new URL('../../tools/drag-probe.mjs', import.meta.url)), process.pid, a.x, a.y, z.x, z.y, 1200, 150].map(String), { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+        let o = ''; c.stdout.on('data', (d) => { o += d; }); c.on('close', () => { try { const r = JSON.parse(o); res(r.refused ? null : r); log(`auto probe ${o.trim()}`); } catch { res(null); } });
       });
       const ft = (await frames).map((x) => x.t);
       await sleep(800);

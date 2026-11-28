@@ -242,7 +242,9 @@ function dragStart(offset) {
   if (drag || !win || win.isDestroyed() || lastG?.full || !ok(offset?.x) || !ok(offset?.y)) return;
   if (settling) endSettle(); // a new drag during the last one's slide: from where it is
   const g = computeGeometry();
-  drag = { offset: { x: offset.x, y: offset.y }, island: g.island, at: null, edge: null, timer: 0 };
+  // the stage (spec §5.1 P2): inside the monitor the window never moves, the page follows the pointer (the renderer);
+  // box = the stage's rect: a cursor out of it carries the window across (carry())
+  drag = { offset: { x: offset.x, y: offset.y }, island: g.island, at: null, edge: null, timer: 0, stage: !!g.stage, box: g.want };
   // the clip is in the old display's physical px (Chromium scales it once, when set): crossing to another DPI would cut
   // the island, so no clip at all until the drop
   ov.shape([], g.scaleFactor);
@@ -263,9 +265,24 @@ function dragTo(pt) {
   const x = Math.round(pt.x - drag.offset.x), y = Math.round(pt.y - drag.offset.y);
   if (drag.at?.x === x && drag.at?.y === y) return;
   drag.at = { x, y };
-  ov.move(x, y);
+  if (!drag.stage) ov.move(x, y);
+  else if (!inside(pt, drag.box)) carry();
   const { edge } = dropAt(drag);
   if (edge !== drag.edge) { drag.edge = edge; send('magnet', { edge, drop: false }); }
+}
+const inside = (p, r) => p.x >= r.x && p.y >= r.y && p.x < r.x + r.width && p.y < r.y + r.height;
+// the cursor left the stage's monitor mid-drag: the window becomes the tight island + panel rect again, where the island
+// shows now, behind the veil (the renderer lays it out first: spec §3.2(b)), and is carried as before; the drop re-stages
+function carry() {
+  const d = drag, gt = computeGeometry(nudge, false), dx = d.at.x - d.box.x, dy = d.at.y - d.box.y;
+  d.offset = { x: d.offset.x - (gt.want.x - d.box.x), y: d.offset.y - (gt.want.y - d.box.y) };
+  d.island = gt.island; d.stage = false;
+  log('drag carry');
+  veil(true);
+  setRect(win, target({ want: { ...gt.want, x: gt.want.x + dx, y: gt.want.y + dy } }));
+  send('geometry', forRenderer(gt));
+  veilFor = true; veilTimer = setTimeout(() => veil(false), 500);
+  d.at = { x: gt.want.x + dx, y: gt.want.y + dy };
 }
 function dragEnd() {
   if (!drag) return;
@@ -273,6 +290,9 @@ function dragEnd() {
   clearInterval(d.timer);
   drag = null;
   if (!win || win.isDestroyed()) return; // closing: nothing to place or tell
+  // click-through again until the renderer re-decides at the pointer: a renderer that hung mid-drag leaves no dead zone
+  // once the button is up (main's failsafe ends the drag)
+  ov.rearm('drag end');
   const p = d.at && dropAt(d); // never moved: nothing to store
   if (p) { setPlace(data, p.key, p.place); saveNow(); }
   log(`drag end ${p ? `${p.key} ${p.place.docked ? `docked ${p.edge}` : `${p.place.x},${p.place.y}`}` : 'still'}`);
@@ -280,8 +300,15 @@ function dragEnd() {
   // loose drop or reduced motion: the geometry at once, as before
   const g = p?.place.docked && p.key === computeGeometry().r.key ? computeGeometry() : null;
   const to = g && { x: g.want.x + g.island.x - d.island.x, y: g.want.y + g.island.y - d.island.y };
-  if (to && !reducedMotion() && (to.x !== d.at.x || to.y !== d.at.y)) return settle(d.at, to, p.edge);
+  if (!d.stage && to && !reducedMotion() && (to.x !== d.at.x || to.y !== d.at.y)) return settle(d.at, to, p.edge);
   applyGeometry(); // the clip comes back too
+  // an in-stage drop: the renderer lands the island from where it shows (up to the magnet's 24 DIP off its new place):
+  // the whole stage stays in the clip while it does
+  if (d.stage && lastG?.stage) {
+    union = [{ x: 0, y: 0, width: lastG.want.width, height: lastG.want.height }];
+    ov.shape(union, lastG.scaleFactor);
+    clearTimeout(unionTimer); unionTimer = setTimeout(() => { union = null; reshape(); }, 420);
+  }
   send('magnet', { edge: p?.edge ?? null, drop: true });
 }
 // the docked drop's slide: setPosition on a ~16 ms timer (fine for a short settle, never for following the pointer:

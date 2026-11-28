@@ -400,7 +400,7 @@ function start(off, v, d, moved) {
   const L0 = view.layout(M(), F, W, H, full(), off, laidT).L, slide = !!(d && (d.x || d.y));
   lastBox = { n: (lastBox?.n ?? 0) + 1, moved, slide: d ?? { x: 0, y: 0 }, refit: false };
   run(L0, v, G.plan(L0, v.L, measure.size), slide ? G.PAN + G.STEP : 0);
-  if (slide) { scrollX = d.x; scrollY = d.y; pan = camera({ x: 0, y: 0 }); }
+  if (slide) { scrollX = d.x; scrollY = d.y; pan = null; pan = camera({ x: 0, y: 0 }); } // from the slide's start, never a running camera's
 }
 // the old town laid out at the new town's fit first (another scale: the pop), then the build there
 function refitFirst(p, moved) {

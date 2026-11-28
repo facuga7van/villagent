@@ -99,7 +99,7 @@ function wipe(open) {
   panelEl.className = `wipe wipe-${w.edge}`;
   const kf = (sign) => motion.slide(w.axis, sign * was, sign * to, { dur: open ? DUR.base : 120, ease: EASE.out, unit });
   return motion.play('panel', [[panelEl, kf(1)], [panelIn, kf(-1)]], { dur: open ? DUR.base : 120, frame: hit.redecide }).then((ok) => {
-    if (ok) panelEl.className = '';
+    if (!motion.running('panel')) panelEl.className = ''; // a reverse already set its own
     return ok;
   });
 }
@@ -130,7 +130,7 @@ function closePanel() {
   api.send('panelFocus', false); // main hands the foreground back to the app that had it
   changed();
   wipe(false).then((ok) => {
-    if (!ok || panelOpen) return; // reopened mid-way: it reverses from where it was
+    if (panelOpen) return; // reopened mid-way: it reverses from where it was; stopped (the isla mini): closed now
     document.body.classList.remove('open', 'closing');
     T.detachGL();
     changed();
@@ -467,10 +467,12 @@ api.on('shown', () => { vis.shown++; hiddenNow = false; if (panelOpen) T.attachG
 // the first island drag that landed: its tip once the new geometry is in (Task 34)
 api.on('magnet', (m) => { if (m?.drop) setTimeout(() => tips.want('first-drag'), 300); });
 function onGeometry(g) {
+  hit.geometry(snap?.geometry ?? lastGeo, g); // an in-stage drop lands from where it shows; a carry drops the page's translate
   lastGeo = g;
   if (snap) { snap.geometry = g; changed(); }
-  // the stage (spec §3.2(b)): main may be holding the window invisible for this one: laid out, two frames, then 'staged'
-  if (g?.stage) requestAnimationFrame(() => requestAnimationFrame(() => api.send('staged')));
+  // main may be holding the window invisible for this one (the stage's re-rect, a carry: spec §3.2(b)): laid out, two
+  // frames, then 'staged' (main ignores it when nothing is veiled)
+  requestAnimationFrame(() => requestAnimationFrame(() => api.send('staged')));
 }
 api.on('geometry', onGeometry);
 api.on('summon', (steps) => actions.summon(steps));
@@ -536,7 +538,7 @@ window.addEventListener('blur', () => {
 });
 // click-through and the island drag (overlay spec §3, §4): hit.js. Every mode passes clicks through where nothing is
 // drawn (a full island too: transparent around it, stream u) but ui.windowMode, the opaque fallback; a full one can't be dragged
-hit.init({ api, through: () => !snap?.geometry?.opaque, noDrag: () => !!snap?.geometry?.full });
+hit.init({ api, through: () => !snap?.geometry?.opaque, noDrag: () => !!snap?.geometry?.full, stage: () => !!snap?.geometry?.stage });
 // the overlay never takes the keyboard by itself (spec §8): a press inside the open panel or on a villager asks for it
 // (open but unfocused: the click then reads, spec §7). pressFocused = whether it had the focus before that press
 let pressFocused = false;

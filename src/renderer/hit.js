@@ -5,7 +5,8 @@ import { decide } from '../shared/hit-rule.js';
 import { dragKind, dragged } from '../shared/pan.js';
 import * as scene from './scene/scene.js';
 import * as frame from './resize.js';
-import { reduced } from './motion.js';
+import { reduced, play, running, devUnit, dev } from './motion.js';
+import { gridKeyframes, DUR, EASE } from '../shared/motion.js';
 
 const body = document.body;
 let api, through = () => true, noDrag = () => false;
@@ -60,8 +61,16 @@ function grab(e) {
 }
 // the island drag's pace (spec §5.1): one tick per frame the pointer moved in, at the frame's rAF (vsync), and main moves
 // the window to the cursor then. Never a timer: a 16 ms one beats against 144 Hz (two moves in a frame, then none)
-let tickRaf = 0;
-const tick = (t) => { tickRaf = 0; if (moving) api.send('dragTick', t); };
+// The stage (spec §5.1 P2): inside the monitor no window moves; the page itself follows the pointer (the body's
+// translate, whole device px, in the frame the pointer moved: no IPC in between), main only answers the magnet. stage =
+// { x, y }, the press, while one runs; landing = where the page showed at the drop, until main's new geometry lands it
+let tickRaf = 0, stage = null, landing = null, landEdge = null;
+const tick = (t) => {
+  tickRaf = 0;
+  if (!moving) return;
+  if (stage) body.style.translate = `${dev(last.x - stage.x)}px ${dev(last.y - stage.y)}px`;
+  api.send('dragTick', t);
+};
 function follow(e) {
   if (panning) { scene.panDrag(e.clientX - pending.x, e.clientY - pending.y); return; }
   if (moving) { if (!tickRaf) tickRaf = requestAnimationFrame(tick); return; }
@@ -73,6 +82,7 @@ function follow(e) {
     scene.panDrag(e.clientX - pending.x, e.clientY - pending.y); // from the press point: the first 4 px count too
   } else {
     moving = true;
+    stage = inStage() ? { x: pending.x, y: pending.y } : null;
     api.send('dragStart', { x: pending.x, y: pending.y }); // the press point: main keeps it under the cursor
   }
   redecide(); // rule 1: ours until the drop
@@ -82,6 +92,7 @@ function drop() {
   pending = null;
   if (!moving) return;
   moving = false; swallow = true;
+  if (stage) { const [x = '0', y = '0'] = (body.style.translate || '0 0').split(' '); landing = { x: parseFloat(x) || 0, y: parseFloat(y) || 0 }; stage = null; }
   api.send('dragEnd');
   redecide();
 }
@@ -90,13 +101,15 @@ function drop() {
 function magnet({ edge, drop: dropped } = {}) {
   if (edge && !dropped) body.dataset.magnet = edge; else delete body.dataset.magnet;
   if (!dropped || !edge || reduced()) return;
+  if (running('land')) { landEdge = edge; return; } // the bump when the landing slide arrives
   body.classList.remove('settle-top', 'settle-bottom');
   void body.offsetWidth; // restart the animation on a second drop in a row
   body.classList.add(`settle-${edge}`);
 }
 
+let inStage = () => false;
 export function init(o) {
-  api = o.api; through = o.through; noDrag = o.noDrag;
+  api = o.api; through = o.through; noDrag = o.noDrag; inStage = o.stage ?? inStage;
   addEventListener('mousemove', (e) => { last = { x: e.clientX, y: e.clientY }; redecide(); });
   // the pointer left the window: nothing of ours under it (a drag of ours keeps the mouse, rule 1)
   document.addEventListener('mouseleave', () => {
@@ -126,5 +139,19 @@ export function init(o) {
   scene.onMoved(redecide);
 }
 
+// main's geometry after an in-stage drop (app.js, before the layout applies it): the page shows the island where it was
+// dropped; it slides from there to its new place (a docked drop: the last px into the dock; a drop past the work area:
+// back inside), then the bump. A carry (main went back to moving the window): the page's translate goes
+export function geometry(prev, g) {
+  if (stage && !g?.stage) { stage = null; body.style.translate = ''; return; }
+  if (!landing || !prev?.island || !g?.island) return;
+  const l = landing, d = { x: prev.island.x + l.x - g.island.x, y: prev.island.y + l.y - g.island.y };
+  landing = null;
+  body.style.translate = '';
+  const u = devUnit(), q = (v) => Math.round(v / u) * u;
+  if ((!q(d.x) && !q(d.y)) || reduced()) return;
+  const kf = gridKeyframes('translate', [q(d.x), q(d.y)], [0, 0], { dur: DUR.base, ease: EASE.out, unit: u, fmt: ([x, y]) => `${x}px ${y}px` });
+  play('land', [[body, kf]], { dur: DUR.base, frame: redecide }).then((ok) => { if (ok && landEdge) { const e = landEdge; landEdge = null; magnet({ edge: e, drop: true }); } });
+}
 export const dragging = () => moving;
 export const panningNow = () => panning;
