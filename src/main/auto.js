@@ -285,6 +285,7 @@ import { pickScale, floorScale, ladderFit } from '../shared/scale.js';
 import { boxAt, hit, FIGURE, MINI } from '../shared/village/geom.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
 import { xtermOptions } from '../shared/term-opts.js';
+import { sceneBox } from '../shared/panel-rule.js';
 
 // the terminals' folder: ALDEA_SANDBOX, else villagent-sandbox in the temp folder (not aldea-auto-*: every AUTO start deletes those)
 const SANDBOX = process.env.ALDEA_SANDBOX || path.join(os.tmpdir(), 'villagent-sandbox');
@@ -2413,8 +2414,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
           const want = wants(s1).at(-1), size = sn.ui.villagerSize;
           const box = box4(islandBox(r.display, r.place, need0, { figureH, size }));
           const abs = want && { x: want.x + g.island.x, y: want.y + g.island.y, width: g.island.width, height: g.island.height };
-          // the scene's S = its fit ladder's over the town's two needs (stream w: a small town's box is the town itself)
-          const sb = { boxW: g.island.width, boxH: g.island.height, scaleFactor: i.dpr, figureH, size };
+          // the scene's S = its fit ladder's over the town's two needs (stream w: a small town's box is the town itself), in
+          // what the open panel leaves of the box (stream s: a full vertical's auto panel reaches down to the town's top)
+          const sx = sceneBox(g, !!(await js('__t.panel()'))?.open);
+          const sb = { boxW: sx.width, boxH: sx.height, scaleFactor: i.dpr, figureH, size };
           const ps = need0.fullW ? ladderFit(sb, { w: need0.fullW, h: need0.fullH }, () => ({ w: need0.minW, h: need0.minH })) : pickScale({ ...sb, need: need0 });
           // one bake per box size change; a town that is its own box in two presets keeps it (no change, no bake)
           const changed = gb.island.width !== g.island.width || gb.island.height !== g.island.height || p === 'full' || gb.full;
