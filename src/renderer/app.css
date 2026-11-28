@@ -253,7 +253,7 @@ body.still .mark.s-attn .px { animation: none; }
   text-box: trim-both cap alphabetic; }
 .ask-btn:hover { background: var(--border); }
 .ask-btn.cur { border-color: var(--text-strong); }
-.ask-check { align-self: flex-start; display: flex; align-items: flex-start; gap: calc(3 * var(--px)); padding: calc(2 * var(--px)); border: var(--px) solid transparent;
+.ask-check { align-self: flex-start; margin-left: calc(-3 * var(--px)); display: flex; align-items: flex-start; gap: calc(3 * var(--px)); padding: calc(2 * var(--px)); border: var(--px) solid transparent;
   background: none; color: var(--muted); }
 .ask-check[aria-checked='true'] { color: var(--text-strong); }
 .ask-check:hover { background: var(--border); color: var(--text-strong); }
