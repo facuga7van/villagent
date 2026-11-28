@@ -20,7 +20,7 @@ import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError, afterDelete } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
 import { pendingCount, decideSound } from '../shared/signals.js';
-import { ordered, nextNeedsYou, label } from '../shared/order.js';
+import { ordered, oldestAttn, label } from '../shared/order.js';
 import { createTray } from './tray.js';
 import { summon as summonSteps, newSteps } from './summon.js';
 import { runAuto, sceneSeed, growSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
@@ -637,7 +637,9 @@ function summon(why) {
   if (ov.mode() === 'window' && win.isMinimized() && !ov.hiddenFor('tray')) win.restore(); // minimized by its own button
   const list = ordered(data.groups, data.terminals), states = Object.fromEntries(live);
   const last = list.some((t) => t.id === data.ui.active) ? data.ui.active : list[0]?.id ?? null;
-  const steps = summonSteps({ hidden: ov.hiddenFor('tray'), panelOpen: panelState.open, focused: panelState.focused, pending: nextNeedsYou(list, states), last });
+  // r1: an attn may win over the last one, never the one the open panel shows (a listo never wins)
+  const attn = oldestAttn(list, states, panelState.open ? panelState.active : null);
+  const steps = summonSteps({ hidden: ov.hiddenFor('tray'), panelOpen: panelState.open, focused: panelState.focused, attn, last, prefer: data.ui.summonTo });
   log(`summon ${why} ${steps.join(' ')}`);
   if (steps[0] === 'show') setHidden('tray', false);
   send('summon', steps);

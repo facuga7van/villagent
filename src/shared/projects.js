@@ -49,7 +49,8 @@ export function merge({ open = [], own = {}, claude = [] }, now) {
 }
 
 // name prefix 3 > name substring 2 > name subsequence 1 > path substring 0.5; ties by frecency. hits: the name's indices
-function score(p, q) {
+// (the quick switcher scores a terminal's label and folder with it too: shared/switcher.js)
+export function score(p, q) {
   const name = p.name.toLowerCase(), path = p.cwd.toLowerCase();
   const span = (i) => Array.from({ length: q.length }, (_, k) => i + k);
   if (name.startsWith(q)) return [3, span(0)];

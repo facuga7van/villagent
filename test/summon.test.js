@@ -2,28 +2,33 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { summon } from '../src/main/summon.js';
 
-const S = (o) => summon({ hidden: false, panelOpen: false, focused: false, pending: null, last: 't1', ...o });
+// r1 (decided): back where you were. attn = the oldest attn other than the panel's active one (main's oldestAttn); only it
+// may win over `last`, and only with prefer 'attn' (Opciones, the default)
+const S = (o) => summon({ hidden: false, panelOpen: false, focused: false, attn: null, last: 't1', prefer: 'attn', ...o });
 
-test('panel closed: opens on the next one that needs you, else on the last active', () => {
-  assert.deepEqual(S({ pending: 't3' }), ['open:t3']);
+test('panel closed: back to the last active one; an attn wins over it (prefer attn, the default)', () => {
   assert.deepEqual(S({}), ['open:t1']);
+  assert.deepEqual(S({ attn: 't3' }), ['open:t3']);
+  assert.deepEqual(S({ attn: 't3', prefer: 'last' }), ['open:t1']); // "volver a la última": never
 });
 
-test('panel open without focus: takes the focus, and jumps to the next one that needs you when there is one', () => {
+test('panel open without focus: takes the focus, or goes to a waiting attn', () => {
   assert.deepEqual(S({ panelOpen: true }), ['focus']);
-  assert.deepEqual(S({ panelOpen: true, pending: 't3' }), ['open:t3']);
+  assert.deepEqual(S({ panelOpen: true, attn: 't3' }), ['open:t3']);
+  assert.deepEqual(S({ panelOpen: true, attn: 't3', prefer: 'last' }), ['focus']);
 });
 
-test('panel open with focus: closes it (with or without pending)', () => {
+test('panel open with focus: another attn pending = go there instead of closing; else close', () => {
   assert.deepEqual(S({ panelOpen: true, focused: true }), ['close']);
-  assert.deepEqual(S({ panelOpen: true, focused: true, pending: 't3' }), ['close']);
+  assert.deepEqual(S({ panelOpen: true, focused: true, attn: 't3' }), ['open:t3']);
+  assert.deepEqual(S({ panelOpen: true, focused: true, attn: 't3', prefer: 'last' }), ['close']);
 });
 
 test('hidden from the tray: shows it, then goes on as above', () => {
   assert.deepEqual(S({ hidden: true }), ['show', 'open:t1']);
-  assert.deepEqual(S({ hidden: true, pending: 't3' }), ['show', 'open:t3']);
+  assert.deepEqual(S({ hidden: true, attn: 't3' }), ['show', 'open:t3']);
   assert.deepEqual(S({ hidden: true, panelOpen: true }), ['show', 'focus']);
-  assert.deepEqual(S({ hidden: true, panelOpen: true, pending: 't3' }), ['show', 'open:t3']);
+  assert.deepEqual(S({ hidden: true, panelOpen: true, attn: 't3' }), ['show', 'open:t3']);
 });
 
 test('no terminals at all: opens the panel on nothing (the first-run card)', () => {

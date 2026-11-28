@@ -7,9 +7,11 @@
 //   actions      -> go(n), goId(id), pick(id), wake(id), next, cycle(d), newSame, newPick, create(o), close(id?),
 //                   toggleCollapse, toggleMute, menu(target, id, x, y) (the context menu and its choice, Task 12)
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
-import { ordered, label, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
-import { moveTo, nameFor } from '../shared/groups.js';
+import { ordered, label, nextNeedsYou, cycle as nextAwake, goTarget } from '../shared/order.js';
+import { moveTo, nameFor, dropTo, reorderGroups } from '../shared/groups.js';
 import * as picker from './picker.js';
+import * as switcher from './switcher.js';
+import * as strip from './strip.js'; // only its state() for the driver: layout.js owns its init
 import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
 import * as layout from './layout.js';
@@ -37,6 +39,7 @@ const api = window.api;
 const msgEl = document.querySelector('#msg span');
 
 let snap = null, list = [], flash = null, auto = false;
+let hotkeyOk = true; // b3: Windows gave us the summon hotkey (boot, then each Opciones answer): a tip never teaches a dead one
 let updateFace = false; // Task 35: an update found, downloading or ready (main says so): the tray's update face
 let lastGeo = null; // a 'geometry' that lands before snap exists (between the snapshot reply and boot's assignment)
 const soundMem = { byTerm: {}, lastAny: 0 }, sounds = { decided: 0, played: 0 };
@@ -54,7 +57,8 @@ function changed(id = null) { if (!snap) return; welcome.sync(); renderMsg(); ba
 // 34), else the active terminal
 // (the project picker while it shows: its search box, groups design 2.3; an open question keeps it; the search box has it
 // while it's open)
-const focusBack = () => (settings.isOpen() ? settings.focus() : pk?.isOpen() ? pk.focus() : !snap?.terminals.length ? welcome.focus() : ask.open() ? null : find.isOpen() ? find.focus() : T.focusActive());
+// (the quick switcher while it shows: its search box, a1)
+const focusBack = () => (settings.isOpen() ? settings.focus() : pk?.isOpen() ? pk.focus() : sw?.isOpen() ? sw.focus() : !snap?.terminals.length ? welcome.focus() : ask.open() ? null : find.isOpen() ? find.focus() : T.focusActive());
 
 const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
@@ -179,6 +183,7 @@ function closePanel() {
   layout.cancelGrip(); // a grip drag in progress ends unapplied
   settings.hide(); // the next open is the terminal's
   hidePicker();
+  hideSwitcher();
   panelOpen = false;
   document.body.classList.add('closing');
   api.send('panelFocus', false); // main hands the foreground back to the app that had it
@@ -204,7 +209,7 @@ function pushPanel() {
 // the failed-resume rule (the error line's Empezar de cero / Reintentar)
 async function goId(id, { open = true, wake = true, fresh: fresh0 } = {}) {
   if (!snap.terminals.some((t) => t.id === id)) return;
-  if (open) { settings.hide(); hidePicker(); } // going to a terminal leaves Opciones and the picker
+  if (open) { settings.hide(); hidePicker(); hideSwitcher(); } // going to a terminal leaves Opciones, the picker and the switcher
   const fresh = !T.view(id); // a new view on a live PTY (after a renderer crash) needs the program to repaint
   T.ensureView(id, snap.terminals.find((t) => t.id === id).kind);
   const t0 = performance.now();
@@ -315,6 +320,7 @@ let pk = null, pickWasOpen = false;
 const pickerBox = document.getElementById('picker');
 function openPicker(o) {
   settings.hide();
+  hideSwitcher();
   if (!pk.isOpen()) pickWasOpen = panelOpen;
   pickerBox.hidden = false;
   pk.show(o);
@@ -322,6 +328,21 @@ function openPicker(o) {
 }
 function hidePicker() { if (!pk?.isOpen()) return; pk.hide(); pickerBox.hidden = true; }
 const cancelPicker = () => actions.run(() => { hidePicker(); if (!pickWasOpen) closePanel(); });
+
+// ---- the quick switcher (a1): in the panel like the picker; Enter goes to the terminal (waking it), Esc goes back, or
+// closes the panel again when it was closed ----
+let sw = null, swWasOpen = false;
+const switcherBox = document.getElementById('switcher');
+function openSwitcher() {
+  settings.hide();
+  hidePicker();
+  if (!sw.isOpen()) swWasOpen = panelOpen;
+  switcherBox.hidden = false;
+  sw.show();
+  openPanel(); // its focusBack lands in the search box
+}
+function hideSwitcher() { if (!sw?.isOpen()) return; sw.hide(); switcherBox.hidden = true; }
+const cancelSwitcher = () => actions.run(() => { hideSwitcher(); if (!swWasOpen) closePanel(); });
 // a group made by the person (groups design 3.A): named at once, the rename box over its strip name, prefilled and selected
 async function newGroup(name, fill) {
   const r = await api.invoke('createGroup', name);
@@ -429,7 +450,7 @@ const choose = {
 };
 
 const raw = {
-  go: (n) => list[n - 1] && goId(list[n - 1].id),
+  go: (n) => { const t = goTarget(list, n); return t && goId(t.id); }, // Ctrl+9: the last one (as in browsers)
   goId: (id) => goId(id),
   wake: (id) => goId(id, { open: false }), // switch and wake, the panel stays as it is (boot)
   // a click on a villager or its strip mark: open / switch / close / focus (the rule: shared/panel-rule.js). focused =
@@ -441,8 +462,19 @@ const raw = {
     if (r === 'focus') return openPanel();
     return goId(id);
   },
-  next: () => { const id = nextNeedsYou(list, states); return id && goId(id); },
-  cycle: (d) => { const id = nextAwake(list, states, T.active(), d); return id && goId(id); },
+  // Ctrl+Shift+A (a5): the next one waiting after the active one; none left = a short note says so
+  next: () => {
+    const id = nextNeedsYou(list, states, T.active()), a = T.active();
+    if (id) return goId(id);
+    if (a) layout.note(tr('next.none'), a, 3000); else layout.plate(tr('next.none'), 3000);
+  },
+  // Ctrl+Tab (a2): every terminal, the dormant ones too: the one it lands on wakes (goId)
+  cycle: (d) => { const id = nextAwake(list, states, T.active(), d, true); return id && goId(id); },
+  // Ctrl+Shift+P (a1): the quick switcher; again closes it
+  switcher: () => (sw.isOpen() ? cancelSwitcher() : openSwitcher()),
+  // a strip drag (a4 + groups design 3.D): a mark dropped in a group (null: sin grupo) at an index; a group label at an index
+  reorder: (id, group, index) => setItems('terminals', dropTo(snap.terminals, id, group, index)),
+  reorderGroup: (id, index) => setItems('groups', reorderGroups(snap.groups, id, index)),
   newSame: () => { const t = activeTerm(); return t ? beside(t) : raw.newPick(); },
   // the picker (groups design 2.1): Ctrl+Shift+O with the active terminal's group as the fallback; 'well' (a click on
   // the well or the strip's "+") with none
@@ -491,9 +523,16 @@ const raw = {
     const r = document.querySelector('#titlebar .tb-group').getBoundingClientRect(), g = snap.groups.some((x) => x.id === t.group);
     return raw.menu(g ? 'group' : 'plaza', g ? t.group : null, r.left, r.bottom);
   },
+  // Ctrl+Shift+I (b5): the island menu at the title bar's ≡, no mouse needed
+  islandMenu: () => {
+    openPanel();
+    const r = document.querySelector('#titlebar .tb-menu').getBoundingClientRect();
+    return raw.menu('island', null, r.left, r.bottom);
+  },
   // Opciones (Task 33a): Ctrl+Shift+, (again closes it), the island menu, the ≡ button, the tray. In the panel, over the terminal
   settings: async (tab) => {
     if (settings.isOpen() && tab === undefined) return settings.hide();
+    hideSwitcher();
     openPanel();
     await settings.show(tab);
   },
@@ -576,6 +615,8 @@ window.__t = {
   settings: () => settings.state(), // Opciones: open, tab, the keyboard inside it, its rows (Task 33a)
   welcome: () => welcome.state(), // Task 34: shown, Claude Code's status as read, displays on the mini map, focus inside
   picker: () => ({ ...pk.state(), panel: pickerBox.hidden ? null : true, embedded: welcome.picker() }), // groups design 2.A: the panel's picker
+  switcher: () => ({ ...sw.state(), panel: switcherBox.hidden ? null : true }), // a1: the quick switcher
+  strip: () => strip.state(), // a3, a4, the overflow cue: the strip's names, marks, scroll and drag
   well: () => ({ point: scene.wellPoint(), ...scene.wellState() }), // groups design 2.F: the well's "+" as a client point, lit or not
   welcomeRead: () => welcome.reread(), // Task 34: the card reads main again (as Reintentar, which a found Claude doesn't show)
   tips: (on) => tips.enable(on), // Task 34: AUTO shows no tip unless the driver turns them on
@@ -755,6 +796,7 @@ try {
   auto = !!boot.auto;
   updateFace = !!boot.update; // a reloaded renderer keeps the tray's update face
   setLang(boot.lang); // before anything renders a word
+  hotkeyOk = boot.hotkey?.ok !== false;
   T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run, intercept: deadKey, ui: () => snap?.ui ?? {}, setUi,
     done: (err) => { if (err) flash = err; focusBack(); changed(); } }); // a link or a paste confirm ended: its error, the keyboard back
   for (const r of boot.states) states[r.id] = r;
@@ -763,14 +805,18 @@ try {
   motion.init({ motion: () => snap?.ui.motion }); // body.still: the system's Animation effects off, or ui.motion false
   pk = picker.create({ model, api, onChoose: chosen, onCancel: cancelPicker });
   pickerBox.append(pk.el);
+  sw = switcher.create({ model, onGo: (id) => actions.goId(id), onCancel: cancelSwitcher });
+  switcherBox.append(sw.el);
   welcome.init({ model, api, actions, onChoose: chosen }); // first: changed() syncs the card from here on
-  tips.init({ model, setUi, hidden: () => hiddenNow, enabled: !auto });
+  tips.init({ model, setUi, hidden: () => hiddenNow, enabled: !auto, hotkeyOk: () => hotkeyOk });
   layout.init({ model, onChange, actions, T, closePanel }); // the × closes straight, never through the villager rule
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer
   resize.init({ model, api, redecide: hit.redecide });
   menu.init({ model, actions });
   settings.init({
-    model, patch: setUi, op: (name, arg) => api.invoke('settings', name, arg), close: () => actions.closeSettings(), sendFeedback: (d) => api.sendFeedback(d),
+    // every op answers with main's info: whether Windows holds the summon hotkey now (the tips read it, b3)
+    model, patch: setUi, op: async (name, arg) => { const r = await api.invoke('settings', name, arg); if (r?.hotkey) hotkeyOk = r.hotkey.ok !== false; return r; },
+    close: () => actions.closeSettings(), sendFeedback: (d) => api.sendFeedback(d),
     blip: (v) => { if (!auto && !snap.ui.muted) try { sound.play('soft', v); } catch (e) { console.error(e); } }, // AUTO never sounds
   });
   if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the welcome card lives in the panel
