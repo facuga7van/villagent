@@ -360,3 +360,9 @@ kbd.wide { min-width: 180px; }
   .town.ready.float #scene, .hint-arrow, .b-keys.press kbd, .term-body .caret, .term.open { animation: none; }
   .chapter { transition: none; }
 }
+
+/* text over the live sky: a hard ink outline, one chrome pixel each way, so a passing cloud or the sun never washes a
+   word out (pixel style: no blur) */
+.story-text h1, .story-text h2, .story-text p, .desk h2, .desk p {
+  text-shadow: var(--u) 0 0 #181425, calc(-1 * var(--u)) 0 0 #181425, 0 var(--u) 0 #181425, 0 calc(-1 * var(--u)) 0 #181425, var(--u) var(--u) 0 #181425;
+}
