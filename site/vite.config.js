@@ -16,6 +16,8 @@ const SWAPS = [
 // the scene never draws a villager under 24 DIP (src/shared/scale.js); a phone's stage would then only show part of the
 // town, so the site may lower that floor (town.js sets it on small screens): the whole island stays in view
 const SCALE_SWAPS = [["const FLOOR_DIP = 24;", "const FLOOR_DIP = globalThis.__villagentFloorDip ?? 24;"]];
+// the villager tooltip names its app shortcut (Ctrl+2); in a browser Ctrl+2 switches tabs, so the page leaves it out
+const SCENE_SWAPS = [["+ (n ? ` · Ctrl+${n}` : '')", '']];
 const swap = (code, list, file) => {
   for (const [from, to] of list) {
     if (!code.includes(from)) throw new Error(`villagent-engine: ${file} changed, update the swap for: ${from}`);
@@ -31,6 +33,7 @@ const engine = {
     const f = id.replace(/\\/g, '/');
     if (f.endsWith('/src/renderer/scene/sprites.js')) return swap(code, SWAPS, 'sprites.js');
     if (f.endsWith('/src/shared/scale.js')) return swap(code, SCALE_SWAPS, 'scale.js');
+    if (f.endsWith('/src/renderer/scene/scene.js')) return swap(code, SCENE_SWAPS, 'scene.js');
     return null;
   },
 };

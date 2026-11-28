@@ -65,18 +65,26 @@ export function open(id, from, viaKeyboard = false) {
   let s = sessions.get(id);
   if (!s) { s = { box: el('div'), n: [...id].reduce((a, c) => a + c.charCodeAt(0), 0) % SCRIPTS.length, running: false }; sessions.set(id, s); }
   body.replaceChildren(s.box);
-  if (from) { const r = win.getBoundingClientRect(); win.style.setProperty('--from', `${from.x > r.right ? '100%' : '0%'} 50%`); }
+  // in the hero (wide screens) the window sits over the stage, on the side away from its villager: never over the CTA
+  const st = document.getElementById('stage').getBoundingClientRect(), hero = document.documentElement.dataset.ch === '0' && innerWidth >= 900;
+  win.classList.toggle('over', hero);
+  win.style.left = '';
   win.hidden = false;
+  if (hero) win.style.left = `${Math.round(from && from.x > st.left + st.width / 2 ? st.left : st.right - win.offsetWidth)}px`;
+  if (from) { const r = win.getBoundingClientRect(); win.style.setProperty('--from', `${from.x > r.left + r.width / 2 ? '100%' : '0%'} 50%`); }
   win.classList.remove('open'); void win.offsetWidth; win.classList.add('open');
   town.setActive(id);
   if (!s.running && !s.box.childElementCount) run(id, s);
   body.scrollTop = body.scrollHeight;
   if (viaKeyboard) document.getElementById('term-x').focus();
 }
-export function close() {
+// refocus: back to what opened it (a strip mark is rebuilt on every change: the one with the same id)
+export function close(refocus = true) {
   if (!shown) return;
   win.hidden = true; shown = null; town.setActive(null);
-  opener?.focus(); opener = null;
+  const back = opener?.isConnected ? opener : opener?.dataset.id && document.querySelector(`#strip-bar button[data-id="${opener.dataset.id}"]`);
+  if (refocus) back?.focus();
+  opener = null;
 }
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, reduce.matches ? Math.min(ms, 500) : ms));

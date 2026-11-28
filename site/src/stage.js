@@ -81,10 +81,16 @@ export async function init() {
   for (const c of document.querySelectorAll('[data-ch]')) io.observe(c);
   // pause the life and the sky while the story is off screen
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; lens.setVisible(visible); if (visible) life(); else clearTimeout(lifeTimer); }, { rootMargin: '0px' }).observe(story());
+  // the demo terminal belongs to the story: it closes once the story no longer reaches the middle of the screen
+  new IntersectionObserver(([e]) => { if (!e.isIntersecting) term.close(false); }, { rootMargin: '-50% 0px -50% 0px' }).observe(story());
   // the sky goes on under the rest of the page: the story's light while it shows, then the night
   new IntersectionObserver(([e]) => sky.setMoment(e.isIntersecting ? currentMoment : 'deep'), { rootMargin: '0px 0px -40% 0px' }).observe(story());
   setInterval(tickClock, 15000); tickClock();
-  document.getElementById('moments').addEventListener('click', (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (m) { picked.m = m; clock(); } });
+  // a picked moment holds until "auto" gives the light back to the chapters
+  document.getElementById('moments').addEventListener('click', (e) => {
+    const m = e.target.closest('[data-m]')?.dataset.m;
+    if (m === 'auto') { picked = { m: null, s: null }; showLight(town.setClock(ch === 7 ? null : iso(CHAPTERS[ch].m, null))); } else if (m) { picked.m = m; clock(); }
+  });
   document.getElementById('seasons').addEventListener('click', (e) => { const s = e.target.closest('[data-s]')?.dataset.s; if (s) { picked.s = s; clock(); } });
   addEventListener('resize', pixel);
   hintLoop();
@@ -118,6 +124,7 @@ function pixel() { const i = town.sceneInfo(); if (i?.S) document.getElementById
 function apply(n, first = false) {
   if (n === ch) return;
   ch = n;
+  document.documentElement.dataset.ch = n; // the demo terminal reads it (in the hero it keeps clear of the CTA)
   for (const c of document.querySelectorAll('[data-ch]')) c.classList.toggle('on', +c.dataset.ch === n);
   story().classList.toggle('c7', n === 7);
   tick = 0;
@@ -184,7 +191,7 @@ function showLight(l) {
   if (!l) return;
   currentMoment = l.moment;
   sky.setMoment(l.moment);
-  for (const b of document.querySelectorAll('#moments [data-m]')) b.setAttribute('aria-pressed', String(b.dataset.m === l.moment));
+  for (const b of document.querySelectorAll('#moments [data-m]')) b.setAttribute('aria-pressed', String(b.dataset.m === (picked.m ?? 'auto')));
   for (const b of document.querySelectorAll('#seasons [data-s]')) b.setAttribute('aria-pressed', String(b.dataset.s === l.season));
 }
 
@@ -220,7 +227,10 @@ export function renderStrip() {
     }
     kids.push(g);
   }
+  // rebuilt on every change of the town: the keyboard focus stays on the same terminal's mark
+  const had = strip.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   strip.replaceChildren(...kids);
+  if (had) strip.querySelector(`button[data-id="${had}"]`)?.focus({ preventScroll: true });
   // the taskbar's tray icon: the pending count on the house, like the app's tray face
   const c = document.getElementById('tb-count');
   c.textContent = pending > 9 ? '9+' : String(pending); c.hidden = !pending;

@@ -28,7 +28,7 @@
   "applicationCategory": "DeveloperApplication",
   "description": "A pixel-art village overlay for Windows where each Claude Code terminal is a villager that shows what Claude is doing.",
   "url": "https://villagent.wampaland.com.ar/",
-  "downloadUrl": "https://github.com/facuga7van/villagent/releases/latest",
+  "downloadUrl": "https://villagent.wampaland.com.ar/download/setup",
   "license": "https://opensource.org/licenses/MIT",
   "image": "https://villagent.wampaland.com.ar/og.png",
   "author": { "@type": "Person", "name": "facuga7van", "url": "https://github.com/facuga7van" },
@@ -62,8 +62,9 @@
         <div class="hero" data-ch="0">
           <h1 id="hero-title" data-i18n="hero.title">A pixel village for your Claude Code terminals.</h1>
           <p class="lede" data-i18n="hero.sub">Each terminal is a villager on a tiny island over your taskbar. See who works, who needs you, who is done.</p>
+          <p class="what" data-i18n-html="hero.what"><a href="https://code.claude.com/docs/en/overview">Claude Code</a> is Anthropic’s coding agent. It runs in your terminal.</p>
           <div class="ctas">
-            <a class="btn primary" href="https://github.com/facuga7van/villagent/releases/latest" data-i18n="hero.cta">Download for Windows</a>
+            <a class="btn primary" href="/download/setup" data-dl="setup"><span data-i18n="hero.cta">Download for Windows</span><span class="size" data-size="setup"></span></a>
             <a class="btn ghost" href="https://github.com/facuga7van/villagent" data-i18n="hero.cta2">View source</a>
           </div>
         </div>
@@ -91,7 +92,7 @@
         <nav class="strip" id="strip-bar" aria-label="Terminals in the village" data-i18n-label="strip.label"></nav>
         <div class="tb-right">
           <div class="seg" role="group" aria-label="Time of day" data-i18n-label="stage.time" id="moments">
-            <button type="button" data-m="morning" data-i18n="m.morning">morning</button><button type="button" data-m="day" data-i18n="m.day">day</button><button type="button" data-m="dusk" data-i18n="m.dusk">dusk</button><button type="button" data-m="night" data-i18n="m.night">night</button>
+            <button type="button" data-m="auto" data-i18n="m.auto" aria-pressed="true">auto</button><button type="button" data-m="morning" data-i18n="m.morning">morning</button><button type="button" data-m="day" data-i18n="m.day">day</button><button type="button" data-m="dusk" data-i18n="m.dusk">dusk</button><button type="button" data-m="night" data-i18n="m.night">night</button>
           </div>
           <div class="seg seasons" role="group" aria-label="Season" data-i18n-label="stage.season" id="seasons">
             <button type="button" data-s="spring" data-i18n="s.spring">spring</button><button type="button" data-s="summer" data-i18n="s.summer">summer</button><button type="button" data-s="autumn" data-i18n="s.autumn">autumn</button><button type="button" data-s="winter" data-i18n="s.winter">winter</button>
@@ -127,7 +128,11 @@
       <h2 id="shots-title" data-i18n="shots.t">The real app.</h2>
       <p class="sub" data-i18n="shots.b">Captures of Villagent itself. No mockups.</p>
     </div>
-    <div class="reel" tabindex="0" aria-label="Screenshots">
+    <div class="reel-nav wrap">
+      <button type="button" class="btn ghost arrow prev" id="reel-prev" aria-label="Previous screenshot" data-i18n-label="reel.prev"><i></i></button>
+      <button type="button" class="btn ghost arrow next" id="reel-next" aria-label="Next screenshot" data-i18n-label="reel.next"><i></i></button>
+    </div>
+    <div class="reel" id="reel" tabindex="0" aria-label="Screenshots" data-i18n-label="reel.label">
       <figure class="r-states"><img src="/shots/states.webp" width="421" height="432" loading="lazy" alt="Villagers working, waiting with an orange !, done with a check, failed with a cross and asleep." data-i18n-alt="shot.states"><figcaption data-i18n="shot.states">Working, needs you, done, error and asleep, in the same town.</figcaption></figure>
       <figure class="r-panel"><img src="/shots/panel.webp" width="916" height="438" loading="lazy" alt="Villagent at Normal size: the terminal panel on the left and the island on the right." data-i18n-alt="shot.panel"><figcaption data-i18n="shot.panel">Normal size, with the terminal panel open next to the island.</figcaption></figure>
       <figure class="r-moments"><img src="/shots/moments.webp" width="1708" height="432" loading="lazy" alt="The same town in the morning, at midday, at dusk and at night." data-i18n-alt="c7.t"><figcaption data-i18n="c7.t">Morning to night, all year.</figcaption></figure>
@@ -146,16 +151,19 @@
             <div class="tray-bar" aria-hidden="true"><img src="/icon-32.png" width="32" height="32" alt=""><span>12:41</span></div>
           </div>
           <h3 data-i18n="f.tray.t">The tray keeps count.</h3><p data-i18n="f.tray.b">The tray icon shows how many terminals need you. One click does what the shortcut does.</p>
-          <p class="b-also"><span data-i18n="f.update.t">Updates itself.</span> <span data-i18n="f.update.b">New versions come from GitHub Releases and are offered in the tray.</span></p>
         </article>
         <article class="b-keys">
           <div class="keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd class="wide">Space</kbd></div>
           <div class="keys small" aria-hidden="true"><kbd>Ctrl</kbd><kbd>1</kbd><span>…</span><kbd>9</kbd></div>
-          <h3 data-i18n="f.keys.t">Keyboard first.</h3><p data-i18n="f.keys.b">Ctrl+Shift+Space opens the next terminal that needs you. Ctrl+1 to 9 jump straight to one.</p>
+          <h3 data-i18n="f.keys.t">Keyboard first.</h3><p data-i18n="f.keys.b">Ctrl+Shift+Space opens the next terminal that needs you. Ctrl+1 to 9 jump straight to one. Ctrl+Shift+O opens a new terminal.</p>
         </article>
         <article class="b-size">
-          <div class="sizes" aria-hidden="true"><img src="/icon-16.png" width="32" height="32" alt=""><img src="/icon-24.png" width="48" height="48" alt=""><img src="/icon-32.png" width="64" height="64" alt=""><img src="/icon-32.png" width="96" height="96" alt=""></div>
-          <ul class="size-names"><li data-i18n="size.small">Small</li><li data-i18n="size.normal">Normal</li><li data-i18n="size.large">Large</li><li data-i18n="size.full">Full screen</li></ul>
+          <ul class="sizes">
+            <li><img src="/icon-16.png" width="32" height="32" alt=""><span data-i18n="size.small">Small</span></li>
+            <li><img src="/icon-24.png" width="48" height="48" alt=""><span data-i18n="size.normal">Normal</span></li>
+            <li><img src="/icon-32.png" width="64" height="64" alt=""><span data-i18n="size.large">Large</span></li>
+            <li><img src="/icon-32.png" width="96" height="96" alt=""><span data-i18n="size.full">Full screen</span></li>
+          </ul>
           <h3 data-i18n="f.size.t">Four sizes, any monitor.</h3><p data-i18n="f.size.b">Small, Normal, Large or full screen, on landscape or vertical monitors.</p>
         </article>
         <article class="b-local">
@@ -164,6 +172,10 @@
   "tool_name": "Bash", ... }
 <b>200</b></pre>
           <h3 data-i18n="f.local.t">Local and private.</h3><p data-i18n="f.local.b">Hooks post to a server on 127.0.0.1. Villagent never edits your settings.json, and there is no telemetry.</p>
+        </article>
+        <article class="b-update">
+          <ul class="tray-menu" aria-hidden="true"><li class="hot" data-i18n="f.update.m1">Update to v0.2.0</li><li data-i18n="f.update.m2">Hide</li><li data-i18n="f.update.m3">Mute</li><li data-i18n="f.update.m4">Settings…</li><li data-i18n="f.update.m5">Quit</li></ul>
+          <h3 data-i18n="f.update.t">Updates itself.</h3><p data-i18n="f.update.b">New versions come from GitHub Releases and are offered in the tray.</p>
         </article>
       </div>
     </div>
@@ -175,10 +187,12 @@
         <h2 id="dl-title" data-i18n="dl.t">Get Villagent.</h2>
         <p class="sub" data-i18n="dl.b">Free and open source, MIT license. Windows 10 or 11, 64-bit.</p>
         <dl class="flavors">
-          <div><dt data-i18n="dl.installer">Installer</dt><dd data-i18n="dl.installer.b">Installs for your user only, no admin rights. Updates itself and can start with Windows.</dd></div>
-          <div><dt data-i18n="dl.portable">Portable</dt><dd data-i18n="dl.portable.b">One file, nothing installed. It does not update itself.</dd></div>
+          <div><dt data-i18n="dl.installer">Installer</dt><dd><span data-i18n="dl.installer.b">Recommended. Installs for your user only, no admin rights. Updates itself and can start with Windows.</span> <code data-name="setup">Villagent-Setup-x.y.z.exe</code></dd></div>
+          <div><dt data-i18n="dl.portable">Portable</dt><dd><span data-i18n="dl.portable.b">One file, nothing installed. It does not update itself.</span> <code data-name="portable">Villagent-x.y.z-portable.exe</code></dd></div>
         </dl>
-        <a class="btn primary big" href="https://github.com/facuga7van/villagent/releases/latest" data-i18n="dl.cta">Download from GitHub</a>
+        <a class="btn primary big" href="/download/setup" data-dl="setup"><span data-i18n="dl.cta">Download the installer</span><span class="size" data-size="setup"></span></a>
+        <p class="alt-dl"><a href="/download/portable" data-dl="portable"><span data-i18n="dl.alt">or the portable version</span><span class="size" data-size="portable"></span></a> · <a href="https://github.com/facuga7van/villagent/releases" data-i18n="dl.all">all releases</a></p>
+        <p class="req" data-i18n="dl.install">It installs for your user and shows up in the Start menu. Uninstall it from Settings > Apps: your terminals and settings stay in %APPDATA%\Villagent.</p>
         <p class="req" data-i18n="dl.req">Needs Claude Code 2.1.78 or newer, the native build. If you installed it with npm, run claude install once.</p>
       </div>
       <div class="ss">
@@ -196,6 +210,15 @@
         </ol>
         <p class="note" data-i18n="ss.hash">Each release lists the SHA-256 of its files, so you can check what you downloaded.</p>
       </div>
+    </div>
+    <div class="wrap first" id="first-steps">
+      <h3 data-i18n="first.t">First steps</h3>
+      <ol class="first-steps">
+        <li><b data-i18n="first.1.t">Install Claude Code</b><p data-i18n-html="first.1.b">Villagent runs Claude Code in each terminal. Install the native build with <a href="https://code.claude.com/docs/en/setup">the official guide</a>.</p></li>
+        <li><b data-i18n="first.2.t">Install Villagent</b><p data-i18n="first.2.b">Run the installer. It opens by itself when it is done; next time, find it in the Start menu.</p></li>
+        <li><b data-i18n="first.3.t">Open your first terminal</b><p data-i18n="first.3.b">A welcome card checks Claude Code. Choose a folder and claude starts there, with its villager.</p></li>
+        <li><b data-i18n="first.4.t">Open more</b><p><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>O</kbd> <span data-i18n="first.4.o">a new terminal in another folder.</span></p><p><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>N</kbd> <span data-i18n="first.4.n">another claude in the same folder.</span></p></li>
+      </ol>
     </div>
   </section>
 
