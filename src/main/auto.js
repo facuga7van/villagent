@@ -3844,7 +3844,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await sleep(600);
     await cut('reopen', '#panel');
     const c2rec = (await terms()).find((t) => t.id === c2);
-    check(!!c2 && c2rec?.group === G && c2rec?.cwd === SANDBOX && spawnLine.endsWith(' resume') && since(t0).some((l) => l.endsWith(`reopen ${c2} resume`)) && !!resumed
+    check(!!c2 && c2rec?.group === G && c2rec?.cwd === SANDBOX && / \d+x\d+ resume /.test(spawnLine) && since(t0).some((l) => l.endsWith(`reopen ${c2} resume`)) && !!resumed
       && (await active()) === c2 && pan.open && (stored().closed ?? []).length === before - 1 && /say hi/.test(await dump(c2)), 'reopen-resume', { c2, spawn: spawnLine.split(' ').slice(1).join(' '), sessionStart: resumed, active: await active(), panel: pan.open, closed: `${before} -> ${(stored().closed ?? []).length}`, conversation: /say hi/.test(await dump(c2)) });
     if (!(await claudeReady(c2))) throw new Error(`${c2} never showed the prompt after the reopen`);
 
@@ -3927,7 +3927,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js(`__t.menu('group', ${q(G)})`); await sleep(1000);
     const st = await fromMain(), asleep = st.terminals.map((t) => stateIn(st, t.id)).filter((x) => x && !x.alive && x.state === 'dormido').length;
     check(stillAlive && askedSleep && !slept.alive && slept.state === 'dormido' && keptRec?.sessionId === sid && sl?.text === 'Dormida · Enter la despierta · Ctrl+Shift+W cierra'
-      && sp2.endsWith(' resume') && !!resumed2 && asleep === st.terminals.length && st.terminals.length === 2,
+      && / \d+x\d+ resume /.test(sp2) && !!resumed2 && asleep === st.terminals.length && st.terminals.length === 2,
       'sleep-wake', { askedFirst: askedSleep, stillAlive, slept: `${slept.state}${slept.alive ? '+' : ''}`, sessionId: keptRec?.sessionId, line: sl?.text, wake: sp2.split(' ').slice(1).join(' '), resumed: !!resumed2, groupAsleep: `${asleep}/${st.terminals.length}` });
 
     // close-shows-next (d6): closing the active one with nothing else awake shows the next in order as it is (asleep, not
