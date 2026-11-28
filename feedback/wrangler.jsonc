@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "villagent-feedback",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "villagent-feedback.wampaland.com.ar", "custom_domain": true }],
+  "d1_databases": [
+    { "binding": "DB", "database_name": "villagent-feedback", "database_id": "508e80c6-7ba4-4960-98cf-5b4975f853d4", "migrations_dir": "migrations" }
+  ],
+  // Off on purpose: invocation logs would keep request metadata (IP). Use `wrangler tail` to debug live.
+  "observability": { "enabled": false }
+  // Secret IP_SALT (random, never printed): openssl rand -hex 32 | npx wrangler secret put IP_SALT
+}

@@ -3,7 +3,8 @@
 // as a pixel HUD and sends the changes. Everything applies at once, no Save. Never imports app.js: it gets everything in
 // init(). Keys: Tab walks the tab bar and every control; Left/Right switch tabs on the bar and change a choice, the
 // volume or the font size; Up/Down walk the rows; Space/Enter press; Esc closes (this isn't a terminal, spec §14.2)
-import { TABS, rows, stepValue, nextStop, volumeAt } from '../shared/settings.js';
+import { TABS, PAGES, rows, stepValue, nextStop, volumeAt } from '../shared/settings.js';
+import { emptyDraft, isDraft } from '../shared/feedback.js';
 import { accelOf } from '../shared/accel.js';
 import { svg } from './glyphs.js';
 import { t as tr } from '../shared/i18n.js';
@@ -12,14 +13,20 @@ let M, patch, op, onClose, blip;
 let el, bar, body, tab = 'general', shown = false, info = {}, drawn = '', lastFocus = null, poll = 0, drawing = false;
 // the hotkey row (Task 33b): listening for a combination, and main's answer to the last one ({ key, args } | null)
 let recording = false, hotkeyNote = null;
+// the feedback page: the draft as typed (the source of truth here; ui.feedback is its copy in aldea.json, kept 300 ms after
+// the last key), the last send's state (null | 'sending' | 'sent' | a failure reason) and main's send
+let fb = emptyDraft(), fbState = null, keepTimer = 0, sendFb;
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const now = () => rows(tab, M().ui, { ...info, recording, hotkeyNote });
+const now = () => rows(tab, M().ui, { ...info, recording, hotkeyNote, feedback: fbState });
+const barTab = () => (tab === 'feedback' ? 'about' : tab); // the feedback page is Acerca de's
 
 // model() -> app's model; patch(ui) -> Promise (main stores it); op(name, arg) -> Promise<info> (main's settings ops);
-// close() -> app closes Opciones (and puts the keyboard back in the terminal); blip(volume) -> the soft sound
+// close() -> app closes Opciones (and puts the keyboard back in the terminal); blip(volume) -> the soft sound;
+// sendFeedback(draft) -> Promise<{ ok } | { ok: false, reason }> (main posts it)
 export function init(o) {
-  ({ model: M, patch, op, close: onClose, blip } = o);
+  ({ model: M, patch, op, close: onClose, blip, sendFeedback: sendFb } = o);
+  if (isDraft(M().ui.feedback)) fb = { ...M().ui.feedback };
   el = document.getElementById('settings');
   bar = h('div', 'st-tabs');
   bar.setAttribute('role', 'tablist');
@@ -38,12 +45,13 @@ export const state = () => ({ open: shown, tab, recording, focusIn: !!el && el.c
 // opens on `to` (default: the last tab), main's info read fresh (Iniciar con Windows is Windows' own setting). While
 // Acerca de shows, the info is read once a second (a download's progress)
 export async function show(to = tab) {
-  if (TABS.includes(to)) tab = to;
+  if (PAGES.includes(to)) tab = to;
   shown = true;
   el.hidden = false;
   hotkeyNote = null;
+  if (fbState !== 'sending') fbState = null; // a send's answer shows until Opciones closes
   draw();
-  focusTab();
+  focusPage();
   clearInterval(poll);
   poll = setInterval(async () => { if (shown && tab === 'about') { info = (await op('info')) ?? info; refresh(); } }, 1000);
   info = (await op('info')) ?? {};
@@ -53,6 +61,7 @@ export async function show(to = tab) {
 export function hide() {
   if (!shown) return;
   if (recording) stopRecording(null);
+  if (keepTimer) keepDraft(); // what was typed in the last 300 ms
   shown = false;
   el.hidden = true;
   lastFocus = null;
@@ -62,9 +71,11 @@ export function hide() {
 // the keyboard back where it was in Opciones (after an action, a menu, the window's focus coming back)
 export function focus() {
   if (lastFocus?.isConnected && !lastFocus.disabled) lastFocus.focus({ preventScroll: true });
-  else focusTab();
+  else focusPage();
 }
 const focusTab = () => bar.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+// a page's first stop when it opens: the tab, or the message box on the feedback page (it's there to type)
+const focusPage = () => (tab === 'feedback' ? body.querySelector('textarea')?.focus({ preventScroll: true }) : focusTab());
 
 // the model changed (a patch landed, the tray toggled window mode, the language): redrawn only when what shows changed
 export function refresh() { if (shown && key() !== drawn) draw(); }
@@ -77,8 +88,8 @@ function draw() {
   bar.replaceChildren(...TABS.map((t) => {
     const b = h('button', 'st-tab', tr(`set.tab.${t}`));
     b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', String(t === tab));
-    b.tabIndex = t === tab ? 0 : -1;
+    b.setAttribute('aria-selected', String(t === barTab()));
+    b.tabIndex = t === barTab() ? 0 : -1;
     b.dataset.tab = t;
     b.addEventListener('click', () => setTab(t));
     return b;
@@ -93,7 +104,7 @@ function draw() {
 async function setTab(t) {
   tab = t;
   draw();
-  focusTab();
+  focusPage();
   if (t === 'about' || t === 'island') { info = (await op('info')) ?? info; refresh(); } // the preset, the updater: main's now
 }
 
@@ -106,7 +117,7 @@ function rowEl(r) {
   const label = h('div', 'st-label');
   if (r.label) label.append(h('span', 'st-name', tr(r.label, ...(r.labelArgs ?? []))));
   if (r.text) label.append(h('span', 'st-raw', r.text)); // release notes: data, as they come
-  if (r.note) label.append(h('span', `st-note${r.warn ? ' warn' : ''}`, tr(r.note, ...(r.noteArgs ?? []))));
+  if (r.note) label.append(h('span', `st-note${r.warn ? ' warn' : ''}${r.ok ? ' ok' : ''}`, tr(r.note, ...(r.noteArgs ?? []))));
   row.append(label);
   const c = control(r);
   if (c) row.append(c);
@@ -158,7 +169,50 @@ function control(r) {
     return b;
   }
   if (r.kind === 'button') return button('st-btn', tr(r.button), r, () => change(r));
+  if (r.kind === 'textarea' || r.kind === 'input') return field(r);
   return null; // text
+}
+
+// the feedback page's text boxes: what's typed goes to `fb` at once (a redraw makes them again from it) and to aldea.json
+// once the keys stop. The message box takes the row's width under its label, with the characters left beside the label
+function field(r) {
+  const area = r.kind === 'textarea', f = h(area ? 'textarea' : 'input', `st-field st-${r.kind}`);
+  if (area) f.rows = 6; else { f.type = 'text'; f.autocomplete = 'email'; f.inputMode = 'email'; }
+  f.spellcheck = false;
+  f.maxLength = r.max;
+  f.value = fb[r.draft];
+  f.dataset.stop = '';
+  f.setAttribute('aria-label', tr(r.label));
+  const left = area ? h('span', 'st-note st-left') : null, count = () => { if (left) left.textContent = tr('fb.left', r.max - f.value.length); };
+  count();
+  f.addEventListener('input', () => {
+    fb[r.draft] = f.value;
+    count();
+    clearTimeout(keepTimer);
+    keepTimer = setTimeout(keepDraft, 300);
+  });
+  if (!area) return f;
+  const both = document.createDocumentFragment();
+  both.append(left, f);
+  return both;
+}
+
+function keepDraft() {
+  clearTimeout(keepTimer); keepTimer = 0;
+  return patch({ feedback: { ...fb } });
+}
+
+// Enviar: the draft is kept first (a crash mid-send loses nothing), main posts it; only a send that worked empties the
+// message (the kind and the email stay for the next one). A failure keeps everything and says why
+async function submit() {
+  if (fbState === 'sending') return;
+  fbState = 'sending';
+  refresh();
+  await keepDraft();
+  const r = await sendFb({ ...fb }).catch(() => null);
+  fbState = r?.ok ? 'sent' : r?.reason ?? 'server';
+  if (r?.ok) { fb.message = ''; await keepDraft(); }
+  refresh();
 }
 
 // the volume: a track of 100 sprite px (one per step of 1, so the fill is on the grid), a 3 px thumb, the number.
@@ -230,7 +284,10 @@ let numTimer = 0, pending = null;
 async function change(r, v) {
   if (r.disabled) return;
   if (r.kind === 'hotkey') return recording ? stopRecording(null) : startRecording();
-  if (r.op) info = (await op(r.op, v)) ?? info;
+  if (r.go) return setTab(r.go);
+  if (r.send) return submit();
+  if (r.draft) { fb[r.draft] = v; await keepDraft(); }
+  else if (r.op) info = (await op(r.op, v)) ?? info;
   else if (r.put) await patch(r.put);
   else if (r.kind === 'slider' || r.kind === 'stepper') {
     clearTimeout(numTimer); pending = null;
@@ -254,9 +311,11 @@ function onKey(e) {
   }
   if (e.ctrlKey || e.altKey || e.metaKey) return; // Aldea keys (Ctrl+...) go on to app.js
   if (e.key === 'Escape') return stop(onClose);
+  // a text box keeps its keys (Space, arrows, Home/End); the one-line email box lets Up/Down walk the rows
+  if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
   if ((e.key === 'Enter' || e.key === ' ') && t.closest('[data-row="hotkey"]')) return stop(startRecording);
   if (t.closest('.st-tabs')) {
-    const i = TABS.indexOf(tab);
+    const i = TABS.indexOf(barTab());
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') return stop(() => setTab(TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]));
     if (e.key === 'ArrowDown') return stop(() => body.querySelector('[data-stop]')?.focus());
     return;

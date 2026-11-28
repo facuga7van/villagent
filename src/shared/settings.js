@@ -1,13 +1,18 @@
 // Opciones (overlay spec §14.2; Tasks 33a/33b), pure: which rows each tab has, their values, and what a key does to
 // them. renderer/settings.js draws these rows and sends the changes. A row:
-//   { id, kind: 'toggle' | 'choice' | 'slider' | 'stepper' | 'hotkey' | 'button' | 'text', label: i18n key, labelArgs,
+//   { id, kind: 'toggle' | 'choice' | 'slider' | 'stepper' | 'hotkey' | 'button' | 'text' | 'textarea' | 'input', label: i18n key, labelArgs,
 //     value, note: i18n key | null, noteArgs, ... }
 //   ui: the ui key a change patches (invert: the toggle shows the opposite, "Reducir movimiento" = motion false)
 //   op: main's settings op instead of a patch (login, preset, check, download, install, releases, data)
 //   put: the patch a button sends (tips)
 //   button: a button row's own word; text: a text row's raw text (release notes: data, never translated)
+//   go: the page a button opens (Acerca de -> feedback); draft: the feedback draft's key a row edits; send: the send button
 //   disabled: shown but greyed out; note says why
+import { KINDS, MAX, EMAIL_MAX, emptyDraft, isDraft } from './feedback.js';
+
 export const TABS = ['general', 'island', 'sound', 'about'];
+// a page with no tab of its own: Acerca de's button and the tray open it, the bar keeps Acerca de marked
+export const PAGES = [...TABS, 'feedback'];
 
 const opt = (value, label) => ({ value, label });
 const toggle = (id, label, value, o = {}) => ({ id, kind: 'toggle', label, value: !!value, note: null, disabled: false, ui: id, ...o });
@@ -72,9 +77,23 @@ export function rows(tab, ui, info = {}) {
       ...(u.off === 'portable' ? [] : [toggle('updates', 'set.updates', ui.updates, { disabled: u.off === 'dev' || u.off === 'auto' })]),
       { id: 'data', kind: 'button', label: 'set.data', button: 'set.open', op: 'data', note: null, disabled: false },
       { id: 'tips', kind: 'button', label: 'set.tips', button: 'set.tips.again', put: { tipsSeen: [] }, note: null, disabled: !ui.tipsSeen?.length },
+      { id: 'feedback', kind: 'button', label: 'fb.about', button: 'fb.open', go: 'feedback', note: null, disabled: false },
       text('creditArt', 'set.credit.art'),
       text('creditFont', 'set.credit.font'),
       text('affiliation', 'set.affiliation', { muted: true }),
+    ];
+  }
+  // the feedback page: the text boxes carry no value (the renderer keeps what's typed: a redraw while typing would drop the
+  // caret); info.feedback = the last send: null | 'sending' | 'sent' | a failure reason (shared/feedback.js)
+  if (tab === 'feedback') {
+    const d = isDraft(ui.feedback) ? ui.feedback : emptyDraft(), s = info.feedback ?? null;
+    return [
+      text('fbTitle', 'fb.title'),
+      { id: 'fbKind', kind: 'choice', label: 'fb.kind', value: d.kind, draft: 'kind', note: null, disabled: false, options: KINDS.map((k) => opt(k, `fb.kind.${k}`)) },
+      { id: 'fbMessage', kind: 'textarea', label: 'fb.message', draft: 'message', max: MAX, note: null, disabled: false },
+      { id: 'fbEmail', kind: 'input', label: 'fb.email', draft: 'email', max: EMAIL_MAX, note: null, disabled: false },
+      { id: 'fbSend', kind: 'button', label: 'fb.privacy', button: 'fb.send', send: true, muted: true, disabled: false,
+        note: s && `fb.${s}`, warn: !!s && s !== 'sending' && s !== 'sent', ok: s === 'sent' },
     ];
   }
   if (tab === 'sound') return [

@@ -22,6 +22,7 @@ import { createTray } from './tray.js';
 import { summon as summonSteps } from './summon.js';
 import { runAuto, sceneSeed, growSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
+import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
@@ -412,6 +413,8 @@ function trayChoose(action) {
   else if (action === 'quit') quit();
   else if (action === 'download') updates?.download(); // Task 35: the tray's update item
   else if (action === 'install') updates?.install();
+  // the feedback form needs the island on screen: a tray-hidden one comes back first
+  else if (action === 'feedback') { if (ov.hiddenFor('tray')) setHidden('tray', false); send('menu', { action }); }
   // the transparency fallback from the tray: applied here, the renderer hears the new value (an open Opciones follows)
   else if (action === 'windowMode') { patch({ ui: { windowMode: !data.ui.windowMode } }); send('ui', { windowMode: data.ui.windowMode }); }
   else send('menu', { action }); // mute, settings: the renderer's, as from the island menu
@@ -611,6 +614,15 @@ const handlers = {
   guide: () => { log(`open guide${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openExternal(INSTALL_URL); return true; },
 };
 for (const [ch, fn] of Object.entries(handlers)) ipcMain.handle(ch, (_e, ...a) => fn(...a));
+// the feedback page's send (shared/feedback.js validates again: the renderer is never trusted). Main adds the UI language,
+// the version and Windows' own; nothing else leaves. VILLAGENT_FEEDBACK_URL overrides the endpoint (tests); AUTO without
+// it posts to a closed local port, never the real one. The log says how it went, never what was written
+ipcMain.handle('feedback:send', async (_e, draft) => {
+  const url = process.env.VILLAGENT_FEEDBACK_URL || (AUTO ? 'http://127.0.0.1:9/' : FEEDBACK_URL);
+  const r = await sendFeedback(draft, { lang, appVersion: app.getVersion(), os: `Windows ${os.release()}` }, { url });
+  log(`feedback ${r.ok ? 'sent' : r.reason}`);
+  return r;
+});
 
 ipcMain.on('write', (_e, id, d) => ptys.write(id, d));
 ipcMain.on('resizeAll', (_e, cols, rows) => ptys.resizeAll(cols, rows));

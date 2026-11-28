@@ -63,7 +63,8 @@ test('the hotkey row: recording, then what main answered (taken: which one stays
 });
 
 test('Acerca de: version, the update row by state, the opt-out, data folder, tips, credits, the non-affiliation line', () => {
-  assert.deepEqual(ids('about'), ['version', 'update', 'updates', 'data', 'tips', 'creditArt', 'creditFont', 'affiliation']);
+  assert.deepEqual(ids('about'), ['version', 'update', 'updates', 'data', 'tips', 'feedback', 'creditArt', 'creditFont', 'affiliation']);
+  assert.deepEqual([row('about', 'feedback').kind, row('about', 'feedback').go], ['button', 'feedback']); // opens the feedback page
   assert.deepEqual(row('about', 'version').labelArgs, ['0.3.0']);
   const upd = (u) => row('about', 'update', UI, { ...INFO_B, updates: { ...INFO_B.updates, ...u } });
   assert.deepEqual([upd({}).label, upd({}).op, upd({}).disabled], ['set.upd.idle', 'check', false]);
@@ -125,4 +126,28 @@ test('nextStop: Up/Down walk the rows without wrapping, Home/End jump', () => {
 
 test('volumeAt: a point on the track -> 0..100 in steps of 5, clamped', () => {
   assert.deepEqual([volumeAt(0, 200), volumeAt(200, 200), volumeAt(101, 200), volumeAt(-9, 200), volumeAt(999, 200), volumeAt(7, 200)], [0, 100, 50, 0, 100, 5]);
+});
+
+// the feedback page (Acerca de's button, the tray's item): not a tab of its own (the bar keeps Acerca de marked). The
+// text boxes carry no value in their rows (typing must never redraw); the kind does, and the send row says how it went
+test('feedback: kind, message, email, what is sent and the send row by state', () => {
+  assert.ok(!TABS.includes('feedback'));
+  const ui = (feedback) => ({ ...UI, feedback });
+  assert.deepEqual(ids('feedback', ui({ kind: 'idea', message: 'x', email: '' })), ['fbTitle', 'fbKind', 'fbMessage', 'fbEmail', 'fbSend']);
+  const kind = row('feedback', 'fbKind', ui({ kind: 'idea', message: '', email: '' }));
+  assert.deepEqual([kind.kind, kind.value, kind.draft, kind.options.map((o) => o.value)], ['choice', 'idea', 'kind', ['bug', 'idea', 'other']]);
+  assert.equal(stepValue(kind, 'ArrowRight'), 'other');
+  assert.equal(row('feedback', 'fbKind', ui(undefined)).value, 'bug'); // no draft yet (or a broken one): the empty one
+  assert.equal(row('feedback', 'fbKind', ui({ kind: 'zzz' })).value, 'bug');
+  const msg = row('feedback', 'fbMessage'), mail = row('feedback', 'fbEmail');
+  assert.deepEqual([msg.kind, msg.draft, msg.max, Object.hasOwn(msg, 'value')], ['textarea', 'message', 4000, false]);
+  assert.deepEqual([mail.kind, mail.draft, Object.hasOwn(mail, 'value')], ['input', 'email', false]);
+  const sendRow = (feedback) => row('feedback', 'fbSend', UI, { ...INFO_B, feedback });
+  assert.deepEqual([sendRow(null).label, sendRow(null).button, sendRow(null).send, sendRow(null).note, sendRow(null).warn], ['fb.privacy', 'fb.send', true, null, false]);
+  assert.deepEqual([sendRow('sending').note, sendRow('sending').warn, sendRow('sent').note, sendRow('sent').warn], ['fb.sending', false, 'fb.sent', false]);
+  assert.deepEqual([sendRow('sent').ok, sendRow('offline').ok, sendRow(null).ok], [true, false, false]);
+  for (const r of ['offline', 'rate_limited', 'invalid', 'server']) assert.deepEqual([sendRow(r).note, sendRow(r).warn], [`fb.${r}`, true]);
+  for (const s of [null, 'sending', 'sent', 'offline', 'rate_limited', 'invalid', 'server']) for (const r of rows('feedback', UI, { ...INFO_B, feedback: s })) {
+    for (const k of [r.label, r.note, r.button, ...(r.options ?? []).map((o) => o.label)].filter(Boolean)) assert.ok(has(k, 'es') && has(k, 'en'), k);
+  }
 });

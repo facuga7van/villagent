@@ -14,4 +14,6 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.on(ch, f);
     return () => ipcRenderer.removeListener(ch, f);
   },
+  // the feedback page's one way out (main validates and posts it): { kind, message, email } -> { ok } | { ok: false, reason }
+  sendFeedback: (draft) => ipcRenderer.invoke('feedback:send', draft),
 });

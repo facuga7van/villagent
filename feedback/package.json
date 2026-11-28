@@ -1,0 +1,11 @@
+{
+  "name": "villagent-feedback",
+  "private": true,
+  "type": "module",
+  "description": "Villagent feedback receiver: Cloudflare Worker + D1, outside the Electron build",
+  "scripts": {
+    "test": "node --test",
+    "migrate": "npx wrangler@4 d1 migrations apply villagent-feedback --remote",
+    "deploy": "node --test && npx wrangler@4 deploy"
+  }
+}

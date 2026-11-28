@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { trayMenu, tooltip, createTray } from '../src/main/tray.js';
 import { setLang, has, t } from '../src/shared/i18n.js';
 
-test('trayMenu: show or hide by state, the other sound state, Opciones, data folder, quit', () => {
+test('trayMenu: show or hide by state, the other sound state, Opciones, feedback, data folder, quit', () => {
   setLang('es');
   const labels = (s) => trayMenu(s).map((i) => i.label ?? '-');
-  assert.deepEqual(labels({ hidden: false, muted: false }), ['Ocultar', 'Silenciar', 'Opciones…', 'Modo ventana (sin transparencia)', 'Abrir carpeta de datos', '-', 'Salir']);
+  assert.deepEqual(labels({ hidden: false, muted: false }), ['Ocultar', 'Silenciar', 'Opciones…', 'Enviar comentarios…', 'Modo ventana (sin transparencia)', 'Abrir carpeta de datos', '-', 'Salir']);
   assert.deepEqual(labels({ hidden: true, muted: true }).slice(0, 2), ['Mostrar', 'Activar sonido']);
-  assert.deepEqual(trayMenu({ hidden: true, muted: false }).filter((i) => i.action).map((i) => i.action), ['toggle', 'mute', 'settings', 'windowMode', 'data', 'quit']);
+  assert.deepEqual(trayMenu({ hidden: true, muted: false }).filter((i) => i.action).map((i) => i.action), ['toggle', 'mute', 'settings', 'feedback', 'windowMode', 'data', 'quit']);
 });
 
 // Task 33a: the transparency fallback is reachable where a gray or black island can't be clicked: the tray
