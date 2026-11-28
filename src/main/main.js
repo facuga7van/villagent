@@ -24,6 +24,7 @@ import { runAuto, sceneSeed, growSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
 import { spring, SPRING } from '../shared/motion.js';
+import { pushClosed, sleepDue } from '../shared/life.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
@@ -57,12 +58,16 @@ const PANP = AUTO && process.env.ALDEA_AUTO_PHASE === 'pan';
 const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
 // AUTO first-run phase (Task 34): a fresh first run, the welcome card and the tips
 const FIRST = AUTO && process.env.ALDEA_AUTO_PHASE === 'first';
+// AUTO life2 phase (stream l, "no perder trabajo"): a fresh first run that boots on a corrupt aldea.json (its placa)
+const LIFE2 = AUTO && process.env.ALDEA_AUTO_PHASE === 'life2';
 // the stage window (the smoothness spec §3.3, P2; its gate passed 2026-11-28): the window is the island monitor's work
 // area and the clip is the content, so changes inside the monitor need no setBounds. ALDEA_STAGE=0: today's tight window
 const STAGE = process.env.ALDEA_STAGE !== '0';
 // Claude Code's official install guide (Task 34, checked 2026-11-27: docs.claude.com's old setup page 301s here). The only
 // URL the welcome card opens: the renderer never passes one
 const INSTALL_URL = 'https://code.claude.com/docs/en/setup';
+// the README's hooks section (stream l: "Villagent no recibe los estados de Claude"), in the UI's language
+const HOOKS_HELP = { es: 'https://github.com/facuga7van/villagent#c%C3%B3mo-sabe-qu%C3%A9-hace-claude-hooks', en: 'https://github.com/facuga7van/villagent#how-it-knows-what-claude-is-doing-hooks' };
 // the villager's height in art px (overlay spec §5): the preset floor is computed with it
 const FIGURE_H = JSON.parse(fs.readFileSync(path.join(here, '..', '..', 'assets', 'manifest.json'), 'utf8')).human.figureH;
 
@@ -125,6 +130,9 @@ let hotkey = { accel: '', ok: true }; // the global hotkey and whether Windows g
 // loses its click handler), how many fired (the driver's count: AUTO shows none), the balloon's terminal
 const notifyMem = { byTerm: {}, lastAny: 0 }, toasts = new Set();
 let notified = 0, balloonId = null;
+// stream l: the corrupt aldea.json's copy (load's info.bad, the placa at boot); "no hooks" said once this run
+const loadInfo = {};
+let hooksWarned = false;
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
 const term = (id) => data.terminals.find((t) => t.id === id);
@@ -377,11 +385,27 @@ function onEvent(id, name, p, nonce) {
   const t = term(id);
   // session_id changes with /clear and /compact: the last one is what --resume uses
   if (name === 'SessionStart') s.started = true;
+  s.hooked = true; // stream l: hooks reach us (the "no hooks" notice's timer stands down)
   if (name === 'SessionStart' && t && typeof p.session_id === 'string' && p.session_id !== t.sessionId) { t.sessionId = p.session_id; scheduleSave(); }
   apply(id, { type: 'hook', name, payload: p });
 }
 
+// stream l (d5): a claude that got an Enter and no hook at all within 15 s: Villagent can't see its states (an old Claude,
+// disableAllHooks, a policy, a broken curl). Said once per run, on the island, with the README's hooks section
+const HOOKS_MS = 15000;
+function watchHooks(id, d) {
+  const s = spawned.get(id);
+  if (hooksWarned || !s || s.hooked || s.hookTimer || !d.includes('\r') || term(id)?.kind !== 'claude') return;
+  s.hookTimer = setTimeout(() => {
+    if (hooksWarned || spawned.get(id) !== s || s.hooked) return;
+    hooksWarned = true;
+    log(`hooks-missing ${id}`);
+    send('notice', 'hooks');
+  }, HOOKS_MS);
+}
+
 function onInput(id, d) {
+  watchHooks(id, d);
   apply(id, { type: 'input' });
   // Ctrl+C with a selection is consumed by the renderer, so \x03 here is always an interrupt
   if (d === '\x1b' || d === '\x03') apply(id, { type: 'interrupt' });
@@ -397,6 +421,11 @@ function onExit(id, code) {
 }
 
 const ptys = createPtyManager({ send, onExit, onInput, log });
+// a shell's real folder now (its prompt's OSC 9;9, pty.js), if it still exists; null = never said or gone
+function liveCwd(id) {
+  const c = ptys.info(id)?.cwd;
+  try { return c && fs.statSync(c).isDirectory() ? c : null; } catch { return null; }
+}
 
 function spawnTerm(t, cols, rows, resumeId) {
   let r;
@@ -425,13 +454,16 @@ const snapshot = () => ({
   hotkey, // { accel, ok }: a hotkey another program holds is said once on the island (Task 28a)
   update: updateFace, // Task 35: an update found, downloading or ready: the tray shows its update face
   updatedTo: updated, // Task 35: the version this launch was updated to, announced once
+  badConfig: loadInfo.bad ?? null, // stream l: aldea.json couldn't be read, this is the copy (a placa at boot)
 });
 
 function wake(id, cols, rows) {
   const t = term(id);
   if (!t) return { error: tr('err.noTerm', id) };
   if (ptys.has(id)) return { ok: true };
-  return spawnTerm(t, cols, rows, t.kind === 'claude' ? t.sessionId : null);
+  const r = spawnTerm(t, cols, rows, t.kind === 'claude' ? t.sessionId : null);
+  // stream l (d5): a claude woken without a sessionId (its SessionStart never came) starts a new conversation: say so
+  return r.ok && t.kind === 'claude' && !t.sessionId ? { ...r, noSession: true } : r;
 }
 
 function restart(id, cols, rows) {
@@ -442,22 +474,69 @@ function restart(id, cols, rows) {
   return spawnTerm(t, cols, rows, null);
 }
 
-function create({ group, cwd, kind } = {}, cols, rows) {
+// Claude Code as spawn will find it (the welcome card's check, ALDEA_FAKE_CLAUDE included)
+const claudeNow = () => (fakeClaude === 'missing' ? { status: 'missing', path: null }
+  : fakeClaude === 'cmd' ? { status: 'cmd', path: 'C:\\fake\\npm\\claude.cmd' } : detectClaude(freshPath()));
+const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
+
+// from (stream l, a reopen): the closed terminal's label and sessionId; it starts through wake (its --resume)
+function create({ group, cwd, kind } = {}, cols, rows, from = null) {
   if (!data.groups.some((g) => g.id === group)) return { error: tr('err.noGroup', group) };
   if (kind !== 'claude' && kind !== 'shell') return { error: tr('err.badKind', kind) };
   if (typeof cwd !== 'string' || !cwd) return { error: tr('err.noCwd') };
-  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: null, sessionId: null };
+  // stream l (d4): what can't start never becomes a villager (a broken one, saved, per try)
+  if (!isDir(cwd)) return { error: tr('err.noFolder', cwd) };
+  if (kind === 'claude') { const c = claudeNow(); if (c.status !== 'ok') return { error: tr(c.status === 'cmd' ? 'err.claudeCmd' : 'err.noClaude') }; }
+  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: from?.label ?? null, sessionId: from?.sessionId ?? null };
   data = pushRecent(data, cwd);
   data.terminals.push(t);
   live.set(t.id, record(t));
   saveNow();
-  spawnTerm(t, cols, rows, null);
+  const r = from ? wake(t.id, cols, rows) : spawnTerm(t, cols, rows, null);
   // the state comes back here too: the renderer must not depend on 'state' events for an id it doesn't know yet
-  return { terminal: t, state: withAlive(live.get(t.id)) };
+  return { terminal: t, state: withAlive(live.get(t.id)), ...(r.noSession && { noSession: true }) };
 }
+
+// stream l (d1): Ctrl+Shift+T / "Reabrir la última cerrada": the newest closed one again, in its group (the first one if
+// that group is gone), with its label, resumed with --resume <sessionId>. One whose folder is gone is dropped
+const SESSION = /^[\w-]{1,100}$/;
+function reopen(cols, rows) {
+  const list = Array.isArray(data.closed) ? data.closed : [], c = list[0];
+  if (!c || typeof c !== 'object') { data.closed = []; return { error: tr('err.noClosed') }; }
+  const group = data.groups.some((g) => g.id === c.group) ? c.group : [...data.groups].sort((a, b) => a.order - b.order)[0]?.id;
+  const from = { label: typeof c.label === 'string' && c.label.length <= 60 ? c.label : null, sessionId: c.kind === 'claude' && SESSION.test(c.sessionId ?? '') ? c.sessionId : null };
+  const r = create({ group, cwd: c.cwd, kind: c.kind }, cols, rows, from);
+  if (!r.error || !isDir(c.cwd)) { data.closed = list.slice(1); saveNow(); }
+  log(`reopen ${r.terminal?.id ?? r.error}${from.sessionId ? ' resume' : ''}`);
+  return r;
+}
+
+// stream l (e1): Dormir (a terminal, a group) and the auto-sleep: the PTY goes, the record and its sessionId stay, dormido.
+// A click or Ctrl+n wakes it with --resume (wake)
+function sleepTerms(ids) {
+  for (const id of Array.isArray(ids) ? ids : [ids]) {
+    if (!live.has(id) || !ptys.has(id)) continue;
+    ptys.kill(id); spawned.delete(id);
+    log(`sleep ${id}`);
+    // always sent, changed or not: the renderer must hear that the process is gone
+    commit(id, reduce(live.get(id), { type: 'sleep' }, { now: Date.now() }));
+  }
+  return { ok: true };
+}
+// once a minute: every live terminal idle past ui.autoSleep (sleepDue: never working, attn, the active one, nor a claude
+// without its sessionId or any shell: a wake can't give those back)
+setInterval(() => {
+  const minutes = data?.ui.autoSleep;
+  if (!minutes || closing) return;
+  for (const id of ptys.ids()) {
+    const t = term(id), r = live.get(id), i = ptys.info(id);
+    if (t && r && i && sleepDue(withAlive(r), { active: data.ui.active, idleMs: i.idleMs, minutes, resumable: t.kind === 'claude' && !!t.sessionId })) { log(`autosleep ${id}`); sleepTerms([id]); }
+  }
+}, 60e3).unref();
 
 function close(id) {
   if (!term(id)) return { error: tr('err.noTerm', id) };
+  data.closed = pushClosed(data.closed, term(id)); // stream l: Ctrl+Shift+T brings it back, conversation included
   ptys.kill(id); spawned.delete(id);
   data.terminals = data.terminals.filter((t) => t.id !== id);
   live.delete(id);
@@ -575,7 +654,7 @@ function registerHotkey(accel = data.ui.hotkey) {
 async function menu({ target, id, x, y } = {}) {
   if (!data) return null;
   const { list, primary } = displays(), { r } = computeGeometry();
-  const items = menus.build(target, id, data, os.homedir(), { list, primary, current: r.key, preset: r.place.preset });
+  const items = menus.build(target, id, data, os.homedir(), { list, primary, current: r.key, preset: r.place.preset }, { alive: (x) => ptys.has(x), cwd: liveCwd });
   if (!items) return null;
   const c = AUTO ? menus.pick(items, menuQueue.shift()) : await ov.withFocus(() => menus.popup(win, items, x, y));
   log(`menu ${target} ${id} ${c?.action ?? 'null'}`);
@@ -589,7 +668,8 @@ async function menu({ target, id, x, y } = {}) {
 }
 
 // every yes/no question (spec §2: never a sync dialog, it stalls the mouse hook): the key's question, its own yes button
-const CONFIRM = { 'confirm.close': 'close.ok', 'confirm.restart': 'confirm.restartOk', 'close.busy': 'close.ok' };
+const CONFIRM = { 'confirm.close': 'close.ok', 'confirm.restart': 'confirm.restartOk', 'close.busy': 'close.ok',
+  'confirm.closeAttn': 'close.ok', 'confirm.closeShell': 'close.ok', 'confirm.sleep': 'confirm.sleepOk', 'confirm.sleepGroup': 'confirm.sleepOk' };
 async function confirm(key) {
   if (!Object.hasOwn(CONFIRM, key)) return false;
   const yes = AUTO ? confirmQueue.shift() ?? true : (await ov.withFocus(() => dialog.showMessageBox(win, {
@@ -634,8 +714,7 @@ function deleteGroup(id) {
 // "Reintentar" read again. Only this check is faked: spawn still looks for itself
 let fakeClaude = AUTO ? process.env.ALDEA_FAKE_CLAUDE || null : null;
 async function claudeInfo() {
-  const c = fakeClaude === 'missing' ? { status: 'missing', path: null }
-    : fakeClaude === 'cmd' ? { status: 'cmd', path: 'C:\\fake\\npm\\claude.cmd' } : detectClaude(freshPath());
+  const c = claudeNow();
   const version = c.status === 'ok' ? await claudeVersion(c.path) : null; // claude.cmd can't be run without a shell: no version
   const r = { ...c, version, old: isOld(version), min: MIN_CLAUDE, home: os.homedir() }; // home: where "Abrir una shell" opens
   log(`claude ${r.status} ${version ?? '-'}${r.old ? ' old' : ''}`);
@@ -693,6 +772,10 @@ const settingsOp = (op, arg) => (Object.hasOwn(SETTINGS_OPS, op) ? SETTINGS_OPS[
 const handlers = {
   snapshot,
   wake, restart, create, close, patch,
+  reopen, sleep: sleepTerms, // stream l
+  cwdOf: (id) => liveCwd(id) ?? term(id)?.cwd ?? null, // Ctrl+Shift+N: a shell's real folder, else where it started
+  shellBusy: (id) => !!ptys.info(id)?.busy, // the close confirm: a command still running in a shell
+  help: () => { log(`open help${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openExternal(HOOKS_HELP[lang] ?? HOOKS_HELP.en); return true; },
   clipRead: () => clip.readText(),
   pickFolder: async () => {
     const r = await ov.withFocus(() => dialog.showOpenDialog(win, { properties: ['openDirectory'] }));
@@ -943,7 +1026,9 @@ app.whenReady().then(async () => {
   // an invalid pin falls back like 'auto'
   const pickLang = (setting) => { lang = resolveLang(LANG_PIN || setting, app.getLocale()); setLang(lang); };
   pickLang('auto');
-  data = load(FILE);
+  if (LIFE2) fs.writeFileSync(FILE, '{ "groups": [ not json'); // its placa: "No se pudo leer la configuración"
+  data = load(FILE, loadInfo);
+  if (loadInfo.bad) logErr(`config-bad ${loadInfo.bad}`);
   pickLang(data.ui.language);
   log(`lang ${lang} locale=${app.getLocale()} setting=${data.ui.language}`);
   // Task 35: announced once after an update. ui.lastVersion is main's alone (patch.js has no rule for it)

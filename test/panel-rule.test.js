@@ -46,3 +46,8 @@ test('sceneBox: a narrower panel leaves an L: the biggest rect of it, never one 
 test('sceneBox: the island off the window origin keeps its own coordinates', () => {
   assert.deepEqual(sceneBox({ full: true, island: R(10, 20, 1000, 800), panel: R(510, 20, 500, 800) }, true), R(10, 20, 500, 800));
 });
+
+test('stream l: open on a dead active terminal (no process), a click wakes it (switch = goId) instead of closing', () => {
+  for (const focused of [true, false]) assert.equal(pick({ open: true, active: 't1', id: 't1', focused, dead: true }), 'switch');
+  assert.equal(pick({ open: false, active: 't1', id: 't1', focused: true, dead: true }), 'open');
+});

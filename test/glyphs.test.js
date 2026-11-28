@@ -20,7 +20,7 @@ test('state words: never color alone', () => {
   assert.equal(stateWord(undefined), 'dormido');
   assert.equal(stateWord({ state: 'working', tool: 'Bash' }), 'trabajando Bash');
   assert.equal(stateWord({ state: 'working', tool: null }), 'trabajando');
-  assert.equal(markTitle('Personal', 'aldea', { state: 'error', error: 'exit 1' }), 'Personal · aldea · error: exit 1');
+  assert.equal(markTitle('Personal', 'aldea', { state: 'error', error: 'exit 1' }), 'Personal · aldea · error: claude se cerró con un error (código 1)'); // stream l: in words
   assert.equal(markTitle('Personal', 'aldea', { state: 'attn' }), 'Personal · aldea · te necesita');
 });
 

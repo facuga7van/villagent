@@ -63,6 +63,22 @@ export const claudeVersion = (file) => new Promise((resolve) => {
 const REPORT = /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3})+$/;
 export const isReport = (data) => REPORT.test(data);
 
+// stream l (f2): the shell's prompt says where it is. PowerShell gets a prompt wrapper that prefixes the prompt the user
+// already has (their profile ran first) with OSC 9;9 <folder> (the Windows Terminal sequence; ConPTY passes it through).
+// Main reads it from the output: the real folder for Ctrl+Shift+N and "Nueva shell", and when the last prompt showed
+// (an Enter after it = a command still running: the close confirm). No double quotes: nothing to escape on the command line
+export const PROMPT_HOOK = "$__vg=$function:prompt;function global:prompt{$p=& $__vg;-join([char]27,']9;9;',$PWD.ProviderPath,[char]7,$p)}";
+const OSC_CWD = /\x1b\]9;9;"?([^\x07\x1b"]*)"?(?:\x07|\x1b\\)/g, MARK = '\x1b]9;9;';
+// -> { cwd: the last folder announced in tail + chunk (null: none), tail: an unfinished mark to prepend to the next chunk }
+export function scanCwd(tail, chunk) {
+  const s = tail + chunk;
+  let cwd = null, end = 0;
+  for (const m of s.matchAll(OSC_CWD)) { cwd = m[1]; end = m.index + m[0].length; }
+  const i = s.lastIndexOf('\x1b'), seg = i >= end ? s.slice(i) : '';
+  const open = seg && seg.length <= 1024 && !seg.includes('\x07') && (seg.length < MARK.length ? MARK.startsWith(seg) : seg.startsWith(MARK));
+  return { cwd, tail: open ? seg : '' };
+}
+
 const FLOW_HIGH = 512 * 1024, FLOW_LOW = 128 * 1024, FLUSH_MS = 8, FLUSH_MAX = 64 * 1024;
 const KEEP_CLAUDE = /^CLAUDE_CODE_(NO_FLICKER|SCROLL_SPEED)$|^CLAUDE_CONFIG_DIR$/;
 export const validSize = (cols, rows) => [cols, rows].every((n) => Number.isInteger(n) && n >= 1 && n <= 1000);
@@ -106,16 +122,24 @@ export function createPtyManager({ send, onExit, onInput, log }) {
       if (process.env.ALDEA_AUTO === '1') args.push(...(process.env.ALDEA_CLAUDE_ARGS ?? '--permission-mode default').replace(/\{id\}/g, id).split(' ').filter(Boolean));
     } else {
       file = which(env.Path, 'pwsh.exe') || which(env.Path, 'powershell.exe') || 'powershell.exe';
+      args = ['-NoLogo', '-NoExit', '-Command', PROMPT_HOOK];
     }
     let proc;
     try { proc = pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd, env }); }
     catch (e) { log(`spawn-error ${id} ${e.message}`); return { error: e.message }; }
-    log(`spawn ${id} ${kind} ${cols}x${rows}`);
-    const t = { proc, cols, rows, pending: '', timer: null, unacked: 0, paused: false };
+    log(`spawn ${id} ${kind} ${cols}x${rows}${resumeId ? ' resume' : ''}`);
+    // last: the last byte in or out (auto-sleep); cwd / promptAt / ranAt: the shell's prompt marks (scanCwd)
+    const t = { proc, cols, rows, pending: '', timer: null, unacked: 0, paused: false, kind, last: Date.now(), cwd: null, oscTail: '', promptAt: 0, ranAt: 0 };
     t.exited = new Promise((r) => proc.onExit(r)); // killAll waits on it, killed or not
     terms.set(id, t);
     proc.onData((d) => {
       if (terms.get(id) !== t) return;
+      t.last = Date.now();
+      if (kind === 'shell') {
+        const r = scanCwd(t.oscTail, d);
+        t.oscTail = r.tail;
+        if (r.cwd !== null) { t.cwd = r.cwd; t.promptAt = t.last; log(`prompt ${id}`); } // the log: AUTO / ALDEA_LOG only
+      }
       t.pending += d;
       if (t.pending.length >= FLUSH_MAX) flush(id, t);
       else if (!t.timer) t.timer = setTimeout(() => flush(id, t), FLUSH_MS);
@@ -134,7 +158,7 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     const t = terms.get(id);
     if (!t || typeof data !== 'string') return;
     log(`input ${id} ${JSON.stringify(data)}`);
-    if (!isReport(data)) onInput(id, data); // before the write: main derives input/interrupt from it
+    if (!isReport(data)) { onInput(id, data); t.last = Date.now(); if (data.includes('\r')) t.ranAt = t.last; } // before the write: main derives input/interrupt from it
     t.proc.write(data);
   }
 
@@ -191,5 +215,13 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     return Promise.race([Promise.all(done), new Promise((r) => { timer = setTimeout(r, ms); })]).finally(() => clearTimeout(timer));
   }
 
-  return { spawn, write, resizeAll, nudge, resetFlow, ack, kill, killAll, has: (id) => terms.has(id) };
+  // stream l: a live PTY's folder as its shell last said (null: never said, or not a shell), whether a command runs (an
+  // Enter after the last prompt; a shell that never drew a prompt mark is never busy) and how long since the last byte
+  function info(id) {
+    const t = terms.get(id);
+    if (!t) return null;
+    return { cwd: t.cwd, busy: t.kind === 'shell' && t.promptAt > 0 && t.ranAt > t.promptAt, idleMs: Date.now() - t.last };
+  }
+
+  return { spawn, write, resizeAll, nudge, resetFlow, ack, kill, killAll, info, has: (id) => terms.has(id), ids: () => [...terms.keys()] };
 }

@@ -108,3 +108,10 @@ test('ui.feedback: a valid draft is stored, anything else dropped', () => {
     assert.deepEqual(d.ui.feedback, { kind: 'idea', message: ' hola ', email: '' });
   }
 });
+
+test('stream l: ui.autoSleep takes only nunca / 30 / 60 / 120 minutes', () => {
+  const d = { ui: { autoSleep: 0 }, layout: {}, groups: [], terminals: [] };
+  applyPatch(d, { ui: { autoSleep: 60 } }); assert.equal(d.ui.autoSleep, 60);
+  for (const v of [15, '30', -1, null, 600]) { applyPatch(d, { ui: { autoSleep: v } }); assert.equal(d.ui.autoSleep, 60, String(v)); }
+  applyPatch(d, { ui: { autoSleep: 0 } }); assert.equal(d.ui.autoSleep, 0);
+});

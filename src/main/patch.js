@@ -3,6 +3,7 @@ import { PALETTE } from '../shared/palette.js';
 import { freePlot } from './store.js';
 import { TIPS } from '../shared/tips.js';
 import { isDraft } from '../shared/feedback.js';
+import { AUTO_SLEEP } from '../shared/life.js';
 
 const bool = (v) => typeof v === 'boolean';
 const order = (v) => Number.isInteger(v) && v >= 0;
@@ -16,6 +17,7 @@ const RULES = {
   ui: {
     muted: bool, motion: bool, ambience: bool, hemisphere: oneOf('auto', 'south', 'north'), fontSize: (v) => Number.isInteger(v) && v >= 8 && v <= 32, active: (v, d) => v === null || d.terminals.some((t) => t.id === v),
     language: oneOf('auto', 'es', 'en'), volume: (v) => Number.isInteger(v) && v >= 0 && v <= 100, villagerSize: oneOf('chico', 'normal', 'grande'),
+    autoSleep: oneOf(...AUTO_SLEEP), // stream l: minutes, 0 = nunca
     hideFullscreen: bool, updates: bool, closeOnBlur: bool, notify: bool, muteFullscreen: bool, windowMode: bool,
     tipsSeen: (v) => Array.isArray(v) && v.every((x) => TIPS.includes(x)) && new Set(v).size === v.length,
     feedback: isDraft, // the feedback page's draft, as typed: kept until a send works

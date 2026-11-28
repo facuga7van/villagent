@@ -14,7 +14,7 @@ const row = (tab, id, ui = UI, info = INFO_B) => rows(tab, ui, info).find((r) =>
 
 test('four tabs; General and Sonido have their rows, with the values from ui and main', () => {
   assert.deepEqual(TABS, ['general', 'island', 'sound', 'about']);
-  assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'login', 'closeOnBlur', 'notify', 'windowMode']);
+  assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'login', 'closeOnBlur', 'notify', 'windowMode', 'autoSleep']);
   assert.deepEqual(rows('sound', UI, INFO).map((r) => r.id), ['muted', 'volume', 'muteFullscreen']);
   const g = by('general', { ...UI, language: 'en', closeOnBlur: true, windowMode: true }, { ...INFO, login: { available: true, on: true } });
   assert.deepEqual([g.language.value, g.closeOnBlur.value, g.notify.value, g.windowMode.value, g.login.value], ['en', true, true, true, true]);
@@ -150,4 +150,13 @@ test('feedback: kind, message, email, what is sent and the send row by state', (
   for (const s of [null, 'sending', 'sent', 'offline', 'rate_limited', 'invalid', 'server']) for (const r of rows('feedback', UI, { ...INFO_B, feedback: s })) {
     for (const k of [r.label, r.note, r.button, ...(r.options ?? []).map((o) => o.label)].filter(Boolean)) assert.ok(has(k, 'es') && has(k, 'en'), k);
   }
+});
+
+test('stream l: the auto-sleep row, nunca by default, its four choices; the arrows step through them', () => {
+  const r = rows('general', UI, INFO).find((x) => x.id === 'autoSleep');
+  assert.equal(r.value, 0);
+  assert.deepEqual(r.options.map((o) => [o.value, o.label]), [[0, 'set.sleep.0'], [30, 'set.sleep.30'], [60, 'set.sleep.60'], [120, 'set.sleep.120']]);
+  assert.equal(r.ui, 'autoSleep');
+  assert.equal(stepValue(r, 'ArrowRight'), 30);
+  assert.equal(stepValue({ ...r, value: 120 }, 'ArrowRight'), 0);
 });

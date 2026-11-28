@@ -20,7 +20,7 @@ let panning = false; // stream v: a drag on a cut town's ground pans it instead 
 function zoneOf(el) {
   if (!el || el === body || el === document.documentElement) return 'none';
   if (el.closest('.rename')) return 'rename';
-  if (el.closest('#tip')) return 'tip'; // a first-time tip's plate (Task 34): a click dismisses it
+  if (el.closest('#tip, #plate.act')) return 'tip'; // a first-time tip's plate (Task 34): a click dismisses it; a plate with a button (stream l)
   if (el.closest('#frame')) return 'frame'; // a size grip (only hit once it shows: resize.js)
   if (el.closest('#strip')) return 'strip';
   if (el.closest('#scene')) return 'canvas';

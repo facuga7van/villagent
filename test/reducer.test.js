@@ -164,3 +164,11 @@ test('Task 70: nothing changed = the same object (no apprentices field added by 
   assert.equal(reduce(w, hook('SubagentStop', { agent_id: 'nope' }), ctx), w);
   assert.equal(reduce(w, hook('Stop', { background_tasks: [] }), { ...ctx, isActive: false }).apprentices.length, 0);
 });
+
+test('stream l: sleep (Dormir, auto-sleep) -> dormido from any state, its apprentices gone; a dormido one is untouched', () => {
+  for (const st of ['idle', 'listo', 'working', 'attn', 'error']) assert.equal(reduce(T(st), { type: 'sleep' }, ctx).state, 'dormido', st);
+  const crew = T('working', { apprentices: [{ id: 'a', since: 0 }] });
+  assert.deepEqual(reduce(crew, { type: 'sleep' }, ctx).apprentices, []);
+  const d = T('dormido');
+  assert.equal(reduce(d, { type: 'sleep' }, ctx), d);
+});

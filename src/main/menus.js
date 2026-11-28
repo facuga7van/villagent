@@ -23,10 +23,15 @@ const screen = (d, i, { primary, current }) => item(d.id === primary ? 'menu.dis
 const size = (preset) => item('menu.size', { submenu: SIZES.map((p) => item(`size.${p}`, { type: 'radio', checked: p === preset, action: 'size', value: p })) });
 
 // screens (island only) = { list: the displays, primary: its id, current: the island's display key, preset: its size }
-export function build(target, id, data, home, screens) {
+// live (stream l) = main's PTYs: alive(id) -> it has a process (Dormir), cwd(id) -> a shell's real folder now or null
+export function build(target, id, data, home, screens, live = {}) {
+  const alive = live.alive ?? (() => false), reopen = item('menu.reopen', { action: 'reopen', enabled: !!data.closed?.length });
+  // the empty state's "Recientes" (stream l): the recent folders alone, each a new claude in the first group
+  if (target === 'recent') return data.ui.recentCwds.length ? data.ui.recentCwds.map((cwd) => ({ label: amp(cwd), action: 'recent', value: cwd })) : null;
   // the island menu (overlay spec §11; Task 28a): the same one the title bar's ≡ opens. Size and place, then the app
   if (target === 'island') return [
     item('menu.newGroup', { action: 'newGroup' }),
+    reopen,
     sep,
     size(screens?.preset),
     item('menu.frame', { action: 'frame', enabled: !data.layout.collapsed }), // the isla mini has no island to frame
@@ -43,11 +48,14 @@ export function build(target, id, data, home, screens) {
   if (target === 'group') {
     const g = data.groups.find((x) => x.id === id);
     if (!g) return null;
-    const last = ordered(data.groups, data.terminals).filter((t) => t.group === id).at(-1);
+    const mine = ordered(data.groups, data.terminals).filter((t) => t.group === id), last = mine.at(-1);
+    // the active terminal's folder (a shell's real one) when it's in this group, else the group's last terminal's
+    const act = mine.find((t) => t.id === data.ui.active), here = act ? live.cwd?.(act.id) ?? act.cwd : last?.cwd;
     return [
       item('menu.newClaude', { action: 'newClaude' }),
       sub('menu.recent', data.ui.recentCwds.map((cwd) => ({ label: amp(cwd), action: 'recent', value: cwd }))),
-      item('menu.newShell', { action: 'newShell', value: last?.cwd ?? home }), // ponytail: "last used" = the group's last terminal; a timestamp if that feels wrong
+      item('menu.newShell', { action: 'newShell', value: here ?? home }), // ponytail: "last used" = the group's last terminal; a timestamp if that feels wrong
+      item('menu.sleepGroup', { action: 'sleepGroup', enabled: mine.some((t) => alive(t.id)) }),
       sep,
       item('menu.rename', { action: 'renameGroup' }),
       item('menu.color', { submenu: PALETTE.map((c, i) => item(`color.${i}`, { type: 'radio', checked: c === g.color, action: 'color', value: c })) }),
@@ -63,8 +71,11 @@ export function build(target, id, data, home, screens) {
       item('menu.rename', { action: 'rename' }),
       sub('menu.moveTo', others.map((g) => ({ label: amp(g.name), action: 'move', value: g.id }))),
       sep,
+      item('menu.sleep', { action: 'sleep', enabled: alive(id) }),
       item('menu.restart', { action: 'restart' }),
       item('menu.close', { action: 'close' }),
+      sep,
+      reopen,
     ];
   }
   return null;

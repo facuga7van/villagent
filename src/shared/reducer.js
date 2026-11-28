@@ -79,6 +79,7 @@ export function reduce(t, ev, ctx) {
     case 'interrupt': return t.state === 'working' ? to(t, 'idle', ctx, null) : t;
     case 'exit': return t.kind === 'shell' || ev.code === 0 ? to(noCrew(t), 'dormido', ctx, null) : to(noCrew(t), 'error', ctx, null, `exit ${ev.code}`);
     case 'spawnError': return to(noCrew(t), 'error', ctx, null, ev.message);
+    case 'sleep': return to(noCrew(t), 'dormido', ctx, null); // Dormir / auto-sleep (stream l): main killed the PTY, the record stays
     default: return t;
   }
 }
