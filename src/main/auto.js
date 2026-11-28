@@ -4756,7 +4756,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js(`document.querySelector('#strip .groups').scrollLeft = 0`); await sleep(400);
     const st0 = await S(), u = await js(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px'))`);
     const shortOk = st0.groups.filter((g) => /^Grupo \d+$/.test(g.name)).every((g) => g.shown === `G${g.name.split(' ')[1]}`) && st0.groups.find((g) => g.name === 'Mi Proyecto Web')?.shown === 'MPW';
-    check(shortOk, 'strip-short-names', st0.groups.map((g) => `${g.name} -> ${g.shown}`));
+    check(shortOk && st0.groups.at(-1).shown === 'sin grupo', 'strip-short-names', st0.groups.map((g) => `${g.name} -> ${g.shown}`));
     await shotEl('nav-strip-overflow', '#strip');
     const whole = (v) => Math.abs(v / u - Math.round(v / u)) < 0.01;
     const okBefore = st0.cut && !st0.edgeL && !!st0.edgeR && !!st0.bar && !!st0.thumb && st0.thumb.width < st0.bar.width && st0.thumb.x === st0.bar.x && whole(st0.thumb.width) && whole(st0.bar.width);

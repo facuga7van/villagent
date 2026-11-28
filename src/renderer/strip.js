@@ -113,8 +113,8 @@ function all() {
 // it apart ("G6", "MPW", "...api": shared/groups.js shortName), never "Grup..." repeated. All full first, read once, then
 // the short ones written
 function names() {
-  const els = [...row.querySelectorAll('.gname')];
-  for (const e of els) if (e.textContent !== e.dataset.name) e.textContent = e.dataset.name;
+  for (const e of row.querySelectorAll('.gname')) if (e.textContent !== e.dataset.name) e.textContent = e.dataset.name;
+  const els = [...row.querySelectorAll('.grp:not(.loose) .gname')]; // "sin grupo" keeps its own words (CSS cuts them)
   // squeezed = cut AND under its 10ch: a long name with room keeps its own start ("Mi Proyect...")
   const squeezed = (e) => { const c = getComputedStyle(e); return e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) < parseFloat(c.maxWidth) - 0.5; };
   const all = els.map((e) => e.dataset.name), cut = els.filter((e) => e.scrollWidth > e.clientWidth + 0.5 && squeezed(e));
@@ -214,7 +214,7 @@ function finish(commit) {
 function dragging() {
   row.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || drag) return;
-    const m = e.target.closest('.mark'), g = !m && e.target.closest('.gname'), gid = g?.parentElement.dataset.id;
+    const m = e.target.closest('.mark'), g = m ? null : e.target.closest('.gname'), gid = g?.parentElement.dataset.id;
     if (!m && !(g && gid !== LOOSE)) return;
     drag = { kind: m ? 'mark' : 'group', id: m ? m.dataset.id : gid, el: m ?? g, x: e.clientX, y: e.clientY, pid: e.pointerId, on: false, at: null, cx: e.clientX };
   });

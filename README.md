@@ -32,7 +32,7 @@ Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/d
 <!-- shortcuts:en -->
 | Keys | What it does |
 | --- | --- |
-| Ctrl+Shift+P | Find a terminal by name, folder, group or state |
+| Ctrl+Shift+P | Find a terminal (name, folder, group, state) |
 | Ctrl+Shift+A | Go to the next one waiting |
 | Ctrl+Shift+N | Another claude in the same folder |
 | Ctrl+Shift+O | New terminal in another folder |
@@ -136,7 +136,7 @@ Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com
 <!-- shortcuts:es -->
 | Teclas | Qué hace |
 | --- | --- |
-| Ctrl+Shift+P | Buscar una terminal por nombre, carpeta, grupo o estado |
+| Ctrl+Shift+P | Buscar una terminal (nombre, carpeta, grupo, estado) |
 | Ctrl+Shift+A | Ir a la próxima que espera |
 | Ctrl+Shift+N | Otra claude en la misma carpeta |
 | Ctrl+Shift+O | Nueva terminal en otra carpeta |
