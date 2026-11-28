@@ -57,8 +57,9 @@ const PANP = AUTO && process.env.ALDEA_AUTO_PHASE === 'pan';
 const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
 // AUTO first-run phase (Task 34): a fresh first run, the welcome card and the tips
 const FIRST = AUTO && process.env.ALDEA_AUTO_PHASE === 'first';
-// the stage window (the smoothness spec §3.3, P2): ALDEA_STAGE=1 while it's measured
-let STAGE = process.env.ALDEA_STAGE === '1';
+// the stage window (the smoothness spec §3.3, P2; its gate passed 2026-11-28): the window is the island monitor's work
+// area and the clip is the content, so changes inside the monitor need no setBounds. ALDEA_STAGE=0: today's tight window
+const STAGE = process.env.ALDEA_STAGE !== '0';
 // Claude Code's official install guide (Task 34, checked 2026-11-27: docs.claude.com's old setup page 301s here). The only
 // URL the welcome card opens: the renderer never passes one
 const INSTALL_URL = 'https://code.claude.com/docs/en/setup';

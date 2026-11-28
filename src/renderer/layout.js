@@ -6,7 +6,7 @@ import * as strip from './strip.js';
 import * as scene from './scene/scene.js';
 import { t as tr } from '../shared/i18n.js';
 import { gripSize, toggleFrac, gripRect } from '../shared/grip.js';
-import { spring, bezier, SPRING, DUR, EASE } from '../shared/motion.js';
+import { spring, bezier, SPRING, DUR, EASE, gridKeyframes } from '../shared/motion.js';
 import { place, IN, out } from './tips.js';
 import { sceneBox } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
@@ -56,6 +56,14 @@ function applyLayout() {
   if (g?.side) body.dataset.side = g.side;
   // the scene's box: the island, or over a full one with the panel open the rect it leaves free (the town reframes
   // there: the scene's ResizeObserver and reflow() refit it, and back to the whole window on close)
+  // the stage (spec §5.5): an open panel that keeps its size slides to its new place with the island (260 ms, eased,
+  // whole device px); a new size jumps (one fit, one PTY resize)
+  const pr = live ?? g?.panel, was = shownPanel;
+  shownPanel = pr && { ...pr };
+  if (g?.stage && was && pr && !live && body.classList.contains('open') && !motion.running('panel') && pr.width === was.width && pr.height === was.height && (pr.x !== was.x || pr.y !== was.y)) {
+    const u = motion.devUnit(), q = (v) => Math.round(v / u) * u;
+    motion.play('panel-move', [[panelEl, gridKeyframes('translate', [q(was.x - pr.x), q(was.y - pr.y)], [0, 0], { dur: motion.ms(DUR.long), ease: EASE.inOut, unit: u, fmt: ([x, y]) => `${x}px ${y}px` })]], { dur: DUR.long });
+  }
   // the panel: a grip's live rect while one drags or eases (spec §5.4), else main's; the scene's box never follows it
   for (const [k, r] of [['island', g?.island], ['panel', live ?? g?.panel], ['scene', g?.island && sceneBox(g, body.classList.contains('open'))]]) {
     if (r) rect(k, r);
@@ -63,6 +71,8 @@ function applyLayout() {
   scene.reflow(); // a move without a resize (no ResizeObserver call): realign the canvas on the device pixels
 }
 
+const panelEl = document.getElementById('panel');
+let shownPanel = null; // the panel's rect as last laid out (the stage's slide starts there)
 const rect = (k, r) => { for (const [v, n] of [['x', r.x], ['y', r.y], ['w', r.width], ['h', r.height]]) body.style.setProperty(`--${k}-${v}`, `${n}px`); };
 
 const span = (cls, text = '') => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
@@ -182,8 +192,9 @@ function grips() {
     drag = null;
     cancelAnimationFrame(frame); frame = 0;
     plateEl.hidden = true;
+    if (!d.size) { settle(); return; } // a click on the grip (no move): nothing to ease, never in a double click's way
     busy = true;
-    if (!commit || !d.size) { await easeTo(d.g.panel); settle(); return; }
+    if (!commit) { await easeTo(d.g.panel); settle(); return; }
     // a height is the person's (fit false: it holds even where the town is cut, stream v), or the snap back to the town's
     const s = d.size, sent = A.setPanel(s.axis === 'h' ? { h: s.frac, fit: !!s.fit } : { w: s.frac }).catch((e) => console.error(e)); // main re-applies the geometry
     await Promise.all([sent, easeTo(gripRect(d.g, d.grip, s))]); // the magnet: onto the auto height

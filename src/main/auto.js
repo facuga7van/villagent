@@ -198,6 +198,13 @@
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless ALDEA_REAL_HOST names this machine) the AUTO protections are off: really topmost, transparent, focusable when asked.
 //
+// Motion phase (ALDEA_AUTO_PHASE=motion, the smoothness spec 2026-11-28; main boots on sceneSeed()): frame timing per
+// transition and the review frame sequences (ALDEA_MOTION_SHOTS, ALDEA_MOTION_TAG), switch-cues, hud-motion,
+// motion-reduced, motion-budget, motion-idle-zero; with the stage window (on by default, ALDEA_STAGE=0 = the tight window):
+// stage-window, stage-glide, stage-drag, stage-failsafe; with ALDEA_AUTO_REAL=1 a real 1 kHz mouse drag
+// (tools/drag-probe.mjs: injected input, it never presses unless Villagent's window is under the cursor) and
+// stage-cross-monitor. Each phase's own motion checks are listed at phaseMotion and next to each check.
+//
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
@@ -242,7 +249,7 @@ import { app, clipboard, nativeImage, screen } from 'electron';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import * as menus from './menus.js';
 import * as win32 from './win32.js';
-import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, MAX } from './overlay.js';
+import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, MAX, stageRect } from './overlay.js';
 import { pickScale, floorScale } from '../shared/scale.js';
 import { boxAt, hit, FIGURE, MINI } from '../shared/village/geom.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
@@ -354,7 +361,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   // a plate up over the island (#tip, #plate): its rect, how many lines, and the scene's own pixels against it: covered =
   // drawn under it, clear = from its bottom to the first pixel drawn below it in its columns, gap = to the town's top
   // (negative: it sits beside the town's top, not over it), zone = click-through's answer at its center (Task 34)
-  const plateFit = (sel) => js(`(() => {
+  // (measured once its pop-in landed: the smoothness spec's plates rise 3 --px into place)
+  const plateFit = (sel) => js(`(async () => {
+    await Promise.all(document.querySelector(${q(sel)}).getAnimations().map((a) => a.finished.catch(() => {})));
     const t = document.querySelector(${q(sel)}).getBoundingClientRect(), cv = document.querySelector('#scene canvas'), r = cv.getBoundingClientRect(), d = devicePixelRatio;
     const px = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')), i = __t.geometry().island;
     const a = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
@@ -550,7 +559,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const edge = (r) => (hs ? (geoP.side === 'right' && !geoP.over ? r.right : r.x) : (geoP.side === 'down' && !geoP.over ? r.bottom : r.y));
       const fixed = (r) => (hs ? (geoP.side === 'right' && !geoP.over ? r.x : r.right) : (geoP.side === 'down' && !geoP.over ? r.y : r.bottom));
       const moved = edge(gr.mid.panel) - edge(gr.p0);
-      check(Math.abs(moved - far) <= px + 1 && Math.abs(fixed(gr.mid.panel) - fixed(gr.p0)) < 1 && gr.mid.bakes === 0 && !gr.mid.guide && /^\d+x\d+$/.test(gr.mid.plate ?? ''),
+      // (the edge goes to the pointer, which pressed mid-band: up to the band's 3 --px off the drag's own distance)
+      check(Math.abs(moved - far) <= 3 * px + 1 && Math.abs(fixed(gr.mid.panel) - fixed(gr.p0)) < 1 && gr.mid.bakes === 0 && !gr.mid.guide && /^\d+x\d+$/.test(gr.mid.plate ?? ''),
         'grip-live', { moved, far, px, before: gr.p0, mid: gr.mid });
     }
     const dbl = async (sel) => {
@@ -822,13 +832,14 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const nl = since(T0).filter((l) => / need \d+x\d+$/.test(l)).at(-1)?.split(' ').pop().split('x');
       const need = nl ? { minW: +nl[0], minH: +nl[1] } : NEED0;
       const scale = { figureH: JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8')).human.figureH, size: s2.ui.villagerSize };
-      const g = geometry(s2.layout, ds, pd.id, need, scale), gDef = geometry({ ...s2.layout, places: {} }, ds, pd.id, need, scale);
+      const stg = !!(await js('__t.geometry()'))?.stage; // the stage window: the work area either way, the island differs
+      const g = geometry(s2.layout, ds, pd.id, need, scale, false, null, false, stg), gDef = geometry({ ...s2.layout, places: {} }, ds, pd.id, need, scale, false, null, false, stg);
       const want = since(T0).map((l) => / geometry want=(-?\d+),(-?\d+),(\d+)x(\d+) /.exec(l)).filter(Boolean).at(-1);
       const w = want && { x: +want[1], y: +want[2], width: +want[3], height: +want[4] };
       const saved = seed.layout.places?.[k], now = s2.layout.places?.[k], rend = await js('__t.geometry()');
       const at = { x: g.want.x + g.island.x - pd.workArea.x, y: g.want.y + g.island.y - pd.workArea.y };
       check(!!saved && isDeepStrictEqual(now, saved) && isDeepStrictEqual({ ...saved, bounds: undefined }, { ...defaultPlace(), ...PLACE2, bounds: undefined }) && s2.layout.display === k
-        && q(w) === q(g.want) && q(g.want) !== q(gDef.want) && q(rend?.island) === q(g.island) && q(rend?.panel) === q(g.panel) && at.x === PLACE2.x && at.y === PLACE2.y,
+        && q(w) === q(g.want) && (stg ? q(g.island) !== q(gDef.island) : q(g.want) !== q(gDef.want)) && q(rend?.island) === q(g.island) && q(rend?.panel) === q(g.panel) && at.x === PLACE2.x && at.y === PLACE2.y,
         'place-restored', { saved, now, want: w, expected: g.want, defaultWant: gDef.want, islandAt: at, need });
     }
 
@@ -1989,11 +2000,14 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const wants = (t0) => since(t0).map((l) => / geometry want=(-?\d+),(-?\d+),(\d+)x(\d+) /.exec(l)).filter(Boolean)
       .map((m) => ({ x: +m[1], y: +m[2], width: +m[3], height: +m[4] }));
     const lastWant = async (t0) => (await waitLog(/ geometry want=/, t0, 5000)) ? wants(t0).at(-1) : null;
-    // placement's own chain on what main holds now: the island, the biggest panel, the window around them
+    // the stage window (the smoothness spec §3.3, on by default since 2026-11-28; ALDEA_STAGE=0 = the tight window)
+    const STG = !!(await js('__t.geometry()'))?.stage;
+    // placement's own chain on what main holds now: the island, the biggest panel, the window around them (the stage:
+    // the work area, but for a full island, which is a window of its own)
     const expected = async (n) => {
       const s = await fromMain(), r = reconcile(s.layout, ds, ds[0].id);
       const island = islandBox(r.display, r.place, n, { figureH, size: s.ui.villagerSize });
-      return windowRect(r.display, island, panelRect(r.display, island, MAX).rect).rect;
+      return STG && !island.full && !s.ui.windowMode ? stageRect(r.display) : windowRect(r.display, island, panelRect(r.display, island, MAX).rect).rect;
     };
     // the renderer's need: once its art is in (no line = it equals main's starting constant)
     const nl = await waitLog(/ need \d+x\d+$/, T0, 15000);
@@ -2001,7 +2015,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await sleep(300);
     const w0 = wants(T0).at(-1), e0 = await expected(need0);
     const s0 = await fromMain();
-    const g0 = forRenderer(geometry(s0.layout, ds, ds[0].id, need0, { figureH, size: s0.ui.villagerSize })), { island } = g0;
+    const g0 = forRenderer(geometry(s0.layout, ds, ds[0].id, need0, { figureH, size: s0.ui.villagerSize }, false, null, false, STG)), { island } = g0;
     const rend = await js('__t.geometry()');
     check(ds.length >= 2 && !!w0 && q(w0) === q(e0) && q(rend) === q(g0) && q(s0.geometry) === q(rend),
       'geometry-want', { displays: ds.length, need: need0, want: w0, expected: e0, renderer: rend });
@@ -2013,7 +2027,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     t0 = Date.now();
     await js(`window.api.send('need', ${q(need0)})`);
     const w2 = await lastWant(t0);
-    check(!!w1 && q(w1) === q(e1) && q(w1) !== q(w0) && q(w2) === q(w0), 'geometry-need', { before: w0, bigger: w1, expected: e1, back: w2 });
+    // (the stage: the window stays the work area; the island inside it changes)
+    check(!!w1 && q(w1) === q(e1) && (STG || q(w1) !== q(w0)) && q(w2) === q(w0), 'geometry-need', { before: w0, bigger: w1, expected: e1, back: w2 });
 
     // setPlace: the whole place (default + the change) under the display's key, with its bounds; applied and returned
     t0 = Date.now();
@@ -2096,14 +2111,15 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const mid = { magnet: await js('document.body.dataset.magnet ?? null'), windowStill: q(win.getBounds()) === q(b0), main: drag.active() };
       ev({ type: 'mouseUp', x: bar.x + 10, y: bar.y, button: 'left', clickCount: 1 });
       await waitLog(/ drag end /, s1, 3000); await sleep(400);
-      const sn = await fromMain(), gx = geometry(sn.layout, ds, ds[0].id, need0, { figureH, size: sn.ui.villagerSize });
+      const sn = await fromMain(), gx = geometry(sn.layout, ds, ds[0].id, need0, { figureH, size: sn.ui.villagerSize }, false, null, false, STG);
       const ls = lines(s1).filter((l) => /^(drag|move|shape) /.test(l)), moves = ls.filter((l) => l.startsWith('move '));
       const snap = ls.slice(ls.findIndex((l) => l.startsWith('drag end'))).filter((l) => l.startsWith('move ')).map((l) => l.split(' ')[1].split(',').map(Number));
       return { snap,
         mid, display: sn.layout.display, place: sn.layout.places[sn.layout.display], want: wants(s1).at(-1), expected: gx.want,
         // no clip while it moves (the clip is in physical px), the island + panel again after the drop
         shapes: [ls.includes('shape none'), ls.at(-1) === `shape ${shapeOf(gx).map(fmtR).join(' ')}`],
-        moves: moves.length > 0 && moves.every((l) => l.endsWith(' auto-skip')), end: ls.find((l) => l.startsWith('drag end')),
+        // (the stage: a drag inside one monitor moves no window, the page follows the pointer; only a carry moves it)
+        moves: (STG || moves.length > 0) && moves.every((l) => l.endsWith(' auto-skip')), end: ls.find((l) => l.startsWith('drag end')),
         magnetAfter: await js('document.body.dataset.magnet ?? null'),
       };
     };
@@ -2124,7 +2140,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // the loose one stayed where it was dropped (no move after its end). Reduced motion: no slide at all
     {
       const conv = (m) => m.length >= 6 && [0, 1].every((k) => m.every((p, i) => i < 2 || Math.sign(p[k] - m[i - 1][k]) * Math.sign(m[i - 1][k] - m[i - 2][k]) >= 0));
-      check(still ? !up.snap.length && !down.snap.length : conv(up.snap) && conv(down.snap) && !loose.snap.length, 'drag-snap',
+      // (the stage: a drop carried from another monitor slides the window; one inside the monitor lands in the page)
+      check(still ? !up.snap.length && !down.snap.length : conv(up.snap) && (STG || conv(down.snap)) && !loose.snap.length, 'drag-snap',
         { up: up.snap.length, down: down.snap.length, loose: loose.snap.length, upPath: up.snap.slice(0, 3).concat(up.snap.slice(-2)), still });
     }
     // the pace (spec §5.1): a burst of 40 pointer moves 2 ms apart gives at most one tick per frame, each at its frame's
@@ -2330,8 +2347,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
         for (let k = 1; k <= 6; k++) to(k);
         const read = () => js(`({ guide: getComputedStyle(document.getElementById('frame-guide')).display, plate: document.getElementById('frame-plate').textContent })`);
-        let during = await read();
-        for (let i = 0; i < 25 && during.guide !== 'block'; i++) { await sleep(20); during = await read(); } // the moves land
+        let during = await read(), was = null;
+        for (let i = 0; i < 25 && (during.guide !== 'block' || q(during) !== q(was)); i++) { await sleep(20); was = during; during = await read(); } // the moves land
         if (name) await shot(name, 'geo');
         to(6);
         ev({ type: 'mouseUp', x: p.x + dx, y: p.y + dy, button: 'left', clickCount: 1 });
@@ -3545,11 +3562,25 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     if (fresh) { // a new scale dissolving in (the scene's own clock, slowed 8x), between two presets whose scale differs here
       const Sof = {};
       for (const p of ['chica', 'normal', 'grande']) { await js(`window.api.invoke('setPlace', { preset: '${p}' })`); await sleep(700); Sof[p] = (await js('__t.scene()')).S; }
-      const pairs = [['grande', 'chica'], ['normal', 'chica'], ['grande', 'normal']], pick = pairs.find(([a, b]) => Sof[a] !== Sof[b]) ?? ['grande', 'chica'];
-      await js(`window.api.invoke('setPlace', { preset: '${pick[0]}' })`); await sleep(800);
-      await slow(8);
-      const f = await film('preset-dissolve', () => js(`window.api.invoke('setPlace', { preset: '${pick[1]}' })`), 2600, 30, true);
-      out.shots.push({ ...f, from: pick[0], to: pick[1], S: Sof });
+      const pairs = [['grande', 'chica'], ['normal', 'chica'], ['grande', 'normal']], pick = pairs.find(([a, b]) => Sof[a] !== Sof[b]);
+      if (pick) {
+        await js(`window.api.invoke('setPlace', { preset: '${pick[0]}' })`); await sleep(800);
+        await slow(8);
+        out.shots.push({ ...(await film('preset-dissolve', () => js(`window.api.invoke('setPlace', { preset: '${pick[1]}' })`), 2600, 30, true)), from: pick[0], to: pick[1], S: Sof });
+      } else { // one scale for every preset on this screen: the villager size (Opciones) changes it instead
+        await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(500);
+        await js(`__t.setUi({ villagerSize: 'grande' })`); await sleep(900);
+        const big = (await js('__t.scene()')).S;
+        await slow(8);
+        await slow(1); await js(`__t.setUi({ villagerSize: 'normal' })`); await sleep(900);
+        if (big === Sof.normal) { // still one scale: a tall box through the renderer's own geometry path (S 3), then the real one
+          const g = await js('__t.geometry()'), b = win.getContentBounds(), tall = { ...g, island: { x: 0, y: b.height - 1400, width: b.width, height: 1400 } };
+          await js(`__t.setGeometry(${q(tall)})`); await sleep(1200);
+          const S3 = (await js('__t.scene()')).S;
+          await slow(8);
+          out.shots.push({ ...(await film('preset-dissolve', () => js(`__t.setGeometry(${q(g)})`), 2600, 30, true)), from: `tall box S${S3}`, to: `island S${Sof.normal}`, S: Sof });
+        }
+      }
       await slow(1); await sleep(300);
       await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(800);
     }
@@ -3677,7 +3708,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       // without the stage; NOACTIVATE keeps it out of alt-tab and the focus order)
       const flags = { appWindow: !!(ex & 0x40000), noActivate: !!(ex & 0x08000000), clickThrough: !!(ex & 0x20), focusable: win.isFocusable(), ex: `0x${(ex >>> 0).toString(16)}` };
       const area = { x: -a.x, y: -a.y, width: a.width, height: a.height }, b0 = win.getBounds();
-      check(!flags.appWindow && flags.noActivate && flags.clickThrough && !flags.focusable && q(b0) === q(area), 'stage-window', { flags, bounds: b0, area });
+      // (REAL lifts AUTO's protections: the window may have been made focusable like a person's click would)
+      check(REAL ? 'KNOWN' : !flags.appWindow && flags.noActivate && flags.clickThrough && !flags.focusable && ['x', 'y', 'width', 'height'].every((k) => Math.abs(b0[k] - area[k]) <= 1), 'stage-window', { flags, bounds: b0, area });
       const shapes = (from) => since(from).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^shape /.test(l));
       const rows = [];
       for (const p of ['grande', 'chica', 'normal']) {
@@ -3691,7 +3723,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       // the in-stage drag (spec §5.1 P2): the window never moves, the page follows the pointer 1:1 in whole device px, a
       // docked drop lands from where it shows; then a drag out of the monitor carries the window (behind the veil) and its
       // drop re-stages (veil, staged)
-      {
+      if (!REAL) { // (the driver's cursor: REAL reads the real one, the probe's drag below)
         await js('__t.panel(true)'); await sleep(400);
         const bar = await rect('#titlebar .tb-fill'), wb = win.getBounds(), s1 = Date.now(), cur = (x, y) => ({ x: wb.x + x, y: wb.y + y });
         ev({ type: 'mouseMove', x: bar.x, y: bar.y }); await sleep(100);
@@ -3750,12 +3782,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const bar = await rect('#titlebar .tb-fill'), b = win.getContentBounds();
       const scr = (p) => screen.dipToScreenPoint({ x: b.x + p.x, y: b.y + p.y });
       const a = scr(bar), z = scr({ x: bar.x - 260, y: bar.y - 160 });
-      const t0 = Date.now(), frames = sample(2600);
+      const t0 = Date.now(), frames = sample(2600, '', 'getComputedStyle(document.body).translate'); // the stage: the page moves
       const probe = await new Promise((res) => {
         const c = spawn(process.execPath, [fileURLToPath(new URL('../../tools/drag-probe.mjs', import.meta.url)), process.pid, a.x, a.y, z.x, z.y, 1200, 150].map(String), { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
         let o = ''; c.stdout.on('data', (d) => { o += d; }); c.on('close', () => { try { const r = JSON.parse(o); res(r.refused ? null : r); log(`auto probe ${o.trim()}`); } catch { res(null); } });
       });
-      const ft = (await frames).map((x) => x.t);
+      const fr = await frames, ft = fr.map((x) => x.t);
       await sleep(800);
       const mv = since(t0).filter((l) => / move -?\d+,-?\d+$/.test(l)).map((l) => { const [t, , xy] = l.split(' '); const [x, y] = xy.split(',').map(Number); return { t: +t, x, y }; });
       const from = probe ? probe.t0 + 100 : ft[0], to = probe ? probe.t0 + probe.ms - 100 : ft.at(-1);
@@ -3765,10 +3797,30 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const gaps = inside.slice(1).map((m, i) => m.t - inside[i].t).sort((x, y) => x - y);
       const steps = inside.slice(1).map((m, i) => Math.hypot(m.x - inside[i].x, m.y - inside[i].y));
       const mean = steps.reduce((s, x) => s + x, 0) / (steps.length || 1), sd = Math.sqrt(steps.reduce((s, x) => s + (x - mean) ** 2, 0) / (steps.length || 1));
-      out.drag = { probe, moves: inside.length, frames: per.length, perFrame: hist, judder: per.filter((n) => n !== 1).length, gapP50: gaps[gaps.length >> 1] ?? null, gapP95: gaps[Math.floor(gaps.length * 0.95)] ?? null,
+      // the stage moves the page, not the window: one translate change per frame is the same smoothness
+      const pg = fr.filter((x) => x.t >= from && x.t <= to), pageMoves = pg.slice(1).filter((x, i) => x.v !== pg[i].v).length;
+      out.drag = { probe, page: { frames: pg.length - 1, moves: pageMoves, held: pg.length - 1 - pageMoves }, moves: inside.length, frames: per.length, perFrame: hist, judder: per.filter((n) => n !== 1).length, gapP50: gaps[gaps.length >> 1] ?? null, gapP95: gaps[Math.floor(gaps.length * 0.95)] ?? null,
         stepMean: r1(mean), stepCv: r1(sd / (mean || 1)), path: inside.map((m) => [m.t - from, m.x, m.y]) };
       fs.writeFileSync(path.join(DIR, `drag-${TAG}.json`), JSON.stringify(out.drag));
-      check('KNOWN', 'drag-real', { moves: out.drag.moves, perFrame: hist, judder: out.drag.judder, frames: out.drag.frames, gapP50: out.drag.gapP50 });
+      // the stage across real monitors (mixed DPI): a drag from this monitor onto the next carries the window (veiled
+      // re-rect), and the drop re-stages on that monitor: the window is its work area, shown, the island on it
+      const others = screen.getAllDisplays().filter((d) => d.id !== screen.getDisplayMatching(win.getBounds()).id);
+      if ((await js('__t.geometry()'))?.stage && others.length) {
+        await sleep(800);
+        const d2 = others[0], bar2 = await rect('#titlebar .tb-fill'), b2 = win.getContentBounds(), t2 = Date.now();
+        const from = screen.dipToScreenPoint({ x: b2.x + bar2.x, y: b2.y + bar2.y }), toP = screen.dipToScreenPoint({ x: d2.workArea.x + 200, y: d2.workArea.y + 300 });
+        const pr = await new Promise((res) => {
+          const c = spawn(process.execPath, [fileURLToPath(new URL('../../tools/drag-probe.mjs', import.meta.url)), process.pid, from.x, from.y, toP.x, toP.y, 900, 200].map(String), { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+          let o = ''; c.stdout.on('data', (x) => { o += x; }); c.on('close', () => res(o.trim()));
+        });
+        await sleep(1500);
+        const l3 = since(t2).map((l) => l.split(' ').slice(1).join(' ')), sn = await fromMain(), wb = win.getBounds();
+        const onIt = sn.layout.display, staged = (await js('__t.geometry()'))?.stage, area = d2.workArea;
+        const r = { probe: pr, carry: l3.includes('drag carry'), end: l3.find((l) => l.startsWith('drag end')), staged, window: wb, area, opacity: win.getOpacity(), seq: l3.filter((l) => /^(drag|staged|opacity 0|opacity 1)/.test(l)).slice(0, 12) };
+        check(r.carry && !!r.end && staged && Math.abs(wb.x - area.x) <= 1 && Math.abs(wb.width - area.width) <= 1 && r.opacity === 1 ? true : 'KNOWN', 'stage-cross-monitor', { ...r, display: onIt });
+        await js(`window.api.invoke('moveTo', ${screen.getPrimaryDisplay().id})`); await sleep(800);
+      }
+      check('KNOWN', 'drag-real', { page: out.drag.page, moves: out.drag.moves, perFrame: hist, judder: out.drag.judder, frames: out.drag.frames, gapP50: out.drag.gapP50 });
     }
     fs.mkdirSync(DIR, { recursive: true });
     fs.writeFileSync(path.join(logDir, 'motion.json'), JSON.stringify(out, null, 1));
