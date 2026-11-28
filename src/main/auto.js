@@ -3638,8 +3638,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // dead-line-enter (d2): a shell that exits: the line says so and how to go on; Enter wakes it (a new spawn), the line goes
     await goto(await pos(s1), s1);
-    await type('exit'); press('Enter');
-    await waitLog(new RegExp(`state ${s1} dormido`), Date.now() - 3000, 10000); await sleep(400);
+    { const te = Date.now(); await type('exit'); press('Enter'); await waitLog(new RegExp(`state ${s1} dormido`), te, 10000); } await sleep(400);
     const dl = await msgLine();
     await cut('dead-ended', '#panel');
     await cut('dead-ended-line', '#msg span');
@@ -3652,8 +3651,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'dead-line-enter', { line: dl, woke: !!woke, alive: ms1.alive, after, focus: await focusOk() });
 
     // dead-click-wakes (d2): exited again, a click on its strip mark (the panel open on it, focused) wakes it, never closes
-    await type('exit'); press('Enter');
-    await waitLog(new RegExp(`state ${s1} dormido`), Date.now() - 3000, 10000); await sleep(400);
+    { const te = Date.now(); await type('exit'); press('Enter'); await waitLog(new RegExp(`state ${s1} dormido`), te, 10000); } await sleep(400);
     await js('__t.fakeFocus(true)');
     t0 = Date.now();
     await click(`.mark[data-id="${s1}"]`);
@@ -3665,8 +3663,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // error-buttons (d3): an error line in words with its three buttons; Tab reaches them, the arrows walk them, Esc goes
     // back; Reintentar wakes it. (The error record is the renderer's: a shell never errors; a crashed claude reads the same)
-    await type('exit'); press('Enter');
-    await waitLog(new RegExp(`state ${s1} dormido`), Date.now() - 3000, 10000); await sleep(300);
+    { const te = Date.now(); await type('exit'); press('Enter'); await waitLog(new RegExp(`state ${s1} dormido`), te, 10000); } await sleep(300);
     const fakeErr = (error) => js(`__t.fakeState(${q({ id: s1, kind: 'shell', state: 'error', tool: null, error, since: Date.now(), alive: false })})`);
     await fakeErr('exit 1'); await sleep(300);
     const e1 = await msgLine();
