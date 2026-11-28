@@ -75,7 +75,7 @@ Notebook, mismo probe (`tools/overlay-probe.ps1 -Gates G12` y `-Gates G15,G12`),
 
 **Decisión (Tarea 23b).** Modo overlay: ocultar = soltar el foco si lo tenía, ignorar el mouse y `setOpacity(0)`; mostrar = `setOpacity(1)`, siempre-arriba de nuevo y `rearm()`. Nunca `hide()`. Modo ventana (activable, no le pasa): `minimize()` y `showInactive()`. Esto se aparta del §10 del diseño ("ocultar = `win.hide()`, no transparencia"): queda una ventana siempre-arriba invisible y transparente al mouse sobre la app en pantalla completa. Si en la Tarea 29 eso le cuesta rendimiento a un juego (DWM la sigue componiendo), el paso siguiente es además sacar la ventana del monitor mientras está oculta, nunca volver a `hide()`.
 
-Captura: `docs/screens/overlay-gate-g12-retest-opacity-shown.png` (vuelve entera, arriba de la ventana de abajo, recortada a la app). La captura de "oculta" se retirÃ³: no mostraba nada de la isla.
+Captura: `docs/internal/screens/overlay-gate-g12-retest-opacity-shown.png` (vuelve entera, arriba de la ventana de abajo, recortada a la app). La captura de "oculta" se retirÃ³: no mostraba nada de la isla.
 
 **G15: PASA** con el `withFocus` de la 23b (menú del grupo con foco tomado, "Nuevo claude", diálogo de carpeta 10 s, Esc): después el click en el hueco pasa y el de la franja no. Log: `rearm withFocus` después del menú y del diálogo. La captura del diÃ¡logo se retirÃ³: mostraba carpetas personales.
 
