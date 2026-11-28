@@ -7,7 +7,7 @@
 // The desktop overlay (overlay spec §3, §5): the scene is an island. Its box is #scene, placed by layout.js at main's
 // geometry.island; nothing outside what the layout paints is drawn (transparent), and a 1-bit mask of the baked
 // ground tells click-through where the island is.
-import { townView } from './town-view.js';
+import { townView, villagerList } from './town-view.js';
 import * as G from './growth.js';
 import * as Amb from '../../shared/village/ambient.js';
 import { ambienceOf, nextChange } from '../../shared/village/ambience.js';
@@ -91,7 +91,8 @@ let snapping = false; // sceneAt: villagers land on their new places at once (a 
 const env = () => ({ frozen: snapping || frozenMotion(), hairs: art.hairs, skins: art.skins, tool: (n) => art.tool(n) });
 
 export async function init({ model, onChange, actions }) {
-  M = model; A = actions;
+  M = () => { const m = model(); return { ...m, list: villagerList(m) }; }; // loose terminals: the plaza's lot (groups design 1.A)
+  A = actions;
   art = await sprites.load({ missing: M().art === 'missing' });
   // text = a label plate's width (the name + its color chip and ends, plate() below); catalog = the generator's stamps
   measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) + 16, roof: (c) => art.roof(c), catalog: STAMPS };
@@ -113,9 +114,10 @@ export async function init({ model, onChange, actions }) {
   menu.setSceneTarget(hitMenu);
   // the scene never takes focus itself (spec §8): a villager click is an action (app.js: it opens, switches, closes or
   // focuses the panel)
-  wrap.addEventListener('click', (e) => { const v = hit(e.clientX, e.clientY); if (v?.kind === 'terminal') A.pick(v.id); });
+  // the well (groups design 2.F): a click opens the project picker, sin grupo by default
+  wrap.addEventListener('click', (e) => { const v = hit(e.clientX, e.clientY); if (v?.kind === 'terminal') A.pick(v.id); else if (v?.kind === 'well') A.newPick('well'); });
   // hover comes from hit.js (one scene hit per mouse move, shared with click-through)
-  wrap.addEventListener('mouseleave', () => press(null));
+  wrap.addEventListener('mouseleave', () => { press(null); if (wellHover) { wellHover = false; redraw(); refreshTip(); } });
   wrap.addEventListener('pointerdown', (e) => { const v = e.button === 0 && hit(e.clientX, e.clientY); press(v?.kind === 'terminal' ? v.id : null); });
   addEventListener('pointerup', () => press(null));
   addEventListener('blur', () => { press(null); if (hold.blur()) redraw(); });
@@ -786,6 +788,7 @@ function draw(t) {
     else items[j++].draw();
   }
   bx.drawImage(front, sx, sy, W, H, 0, 0, W, H);
+  plusBubble(sx, sy);
   // overlays ALWAYS last (spec §4): numbers, the pointer, the z's, smoke, then the bubbles ("!" on top of everything)
   platesDrawn = 0;
   if (hold.shown(performance.now())) for (const o of overlays) platesDrawn += number(o, numberOf(list, o.x.id), o.x.id === active);
@@ -810,6 +813,44 @@ function draw(t) {
   if (rec && grow) rec.t0 = grow.t0;
   refreshTip();
 }
+
+// ---- the well's "+" (groups design 2.F): a 13x15 bubble over the well, always there and faint (the pack's ink box in
+// --border with a --muted "+" and rim, so the orange "!" keeps winning); hovered it lights up (cream box, ink "+", white
+// rim) and the tooltip says what a click does. A click opens the picker; a right-click, the plaza's menu
+let wellHover = false;
+const PLUS = ['.......', '...#...', '...#...', '.#####.', '...#...', '...#...', '.......'];
+const wellOf = () => L?.objects.find((o) => o.id === 'plaza.well');
+function wellRect() {
+  const o = wellOf();
+  if (!o || !art) return null;
+  const z = art.size(o.name);
+  return { x: o.x - (z.w >> 1), y: o.y - z.foot, w: z.w, h: z.h };
+}
+// its top-left: centered on the well, its tail's tip 1 px over the well's top
+function plusRect() { const r = wellRect(); return r && { x: r.x + (r.w >> 1) - 6, y: r.y - 16, w: 13, h: 15 }; }
+function plusBubble(sx, sy) {
+  const p = plusRect();
+  if (!p || collapsed()) return;
+  const x = p.x - sx, y = p.y - sy, on = wellHover, R = (a, b, w, h, c) => { bx.fillStyle = c; bx.fillRect(x + a, y + b, w, h); };
+  const rim = on ? '#ffffff' : '#8b9bb4';
+  R(1, 0, 11, 13, rim); R(0, 1, 13, 11, rim); R(5, 13, 3, 1, rim); R(6, 14, 1, 1, rim);
+  R(2, 1, 9, 11, INK); R(1, 2, 11, 9, INK); R(6, 12, 1, 1, INK);
+  R(2, 2, 9, 9, on ? '#ead4aa' : '#3a4466');
+  PLUS.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') R(3 + i, 3 + j, 1, 1, on ? INK : '#8b9bb4'); });
+}
+function wellTip() {
+  const p = plusRect();
+  tip.textContent = tr('well.tip');
+  tip.hidden = false;
+  const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight, below = M().geometry?.dock === 'top';
+  const x = r.left + ((p.x + 13 - scrollX) * S) / dpr + 4, y = below ? r.top + ((p.y + 15 - scrollY) * S) / dpr + 4 : r.top + ((p.y - scrollY) * S) / dpr - hh - 2;
+  const clamp = (n, hi) => Math.round(Math.max(4, Math.min(n, hi - 4)));
+  tip.style.left = `${clamp(x, innerWidth - w)}px`;
+  tip.style.top = `${clamp(y, innerHeight - hh)}px`;
+}
+// AUTO: the well's "+" as a client point (its middle), and whether it shows lit
+export function wellPoint() { const p = plusRect(); return p && clientOf(p.x + 6, p.y + 6); }
+export const wellState = () => ({ hover: wellHover, rect: plusRect(), tip: tip.hidden ? null : tip.textContent });
 
 // overlays never cover a group's name: a screen-logical rect clear of every label?
 function clearOfNames(x, y, w, h) {
@@ -957,6 +998,8 @@ export function hit(cx, cy) {
   const order = [
     ...(L?.lots ?? []).flatMap((l) => l.buildings.map((b) => ({ y: b.y, k: 0, rect: b.rect, out: { kind: 'group', id: l.group } }))),
     ...(L?.labels ?? []).map((l) => ({ y: Infinity, k: 0, rect: l, out: { kind: 'group', id: l.group } })),
+    // the well and its "+" bubble (groups design 2.F): the bubble is an overlay, in front of everything but the labels
+    ...(wellRect() ? [{ y: wellOf().y, k: 0, rect: wellRect(), out: { kind: 'well', id: null } }, { y: Infinity, k: 0, rect: plusRect(), out: { kind: 'well', id: null } }] : []),
     ...vs.map((v) => ({ y: Math.round(v.sy), k: 1, rect: box(v, 0.5), out: { kind: 'terminal', id: v.id } })),
     // Task 70: an apprentice is never its own target: it answers with its parent (app = which one, for the tooltip)
     ...[...crew.values()].filter((m) => !m.leaving).map((m) => ({ y: Math.round(m.y), k: 1, rect: { x: m.x + crewOf.SPRITE.dx, y: m.y + crewOf.SPRITE.dy, w: crewOf.SPRITE.w, h: crewOf.SPRITE.h }, out: { kind: 'terminal', id: m.parent, app: m.id } })),
@@ -976,7 +1019,7 @@ export function townTop() {
 }
 // for Task 25's drag: is this client point island ground?
 export function solidAt(cx, cy) { return hit(cx, cy)?.kind === 'island'; }
-function hitMenu(cx, cy) { const h = hit(cx, cy); return h && { target: h.kind, id: h.id }; }
+function hitMenu(cx, cy) { const h = hit(cx, cy); return h && { target: h.kind === 'well' ? 'plaza' : h.kind, id: h.id }; } // the well's right-click: the plaza's menu
 
 // hit.js's answer for the pointer (a hit() result, or null off the scene)
 export function hover(h) {
@@ -984,7 +1027,8 @@ export function hover(h) {
   const id = h?.kind === 'terminal' ? h.id : null;
   hoverApp = (id && h.app) || null;
   if (id !== hoverId) { hoverId = id; redraw(); }
-  wrap.style.cursor = hoverId ? 'pointer' : h?.kind === 'island' && cut() ? 'grab' : ''; // a cut town's ground pans (stream v)
+  if ((h?.kind === 'well') !== wellHover) { wellHover = h?.kind === 'well'; redraw(); }
+  wrap.style.cursor = hoverId || wellHover ? 'pointer' : h?.kind === 'island' && cut() ? 'grab' : ''; // a cut town's ground pans (stream v)
   refreshTip();
 }
 export const onMoved = (fn) => { moved = fn; };
@@ -1015,10 +1059,11 @@ function redraw() { if (!raf && !paused()) draw(now()); }
 // head when the island docks at the bottom, under the feet when at the top), where the window has room, clamped to it
 function refreshTip() {
   const v = hoverId && world.V.get(hoverId), { groups, list, states } = M(), t = v && list.find((x) => x.id === hoverId);
+  if (!v && wellHover && !tiny && wellOf()) return wellTip();
   if (!v || !t || v.home === 'inside' || tiny) { tip.hidden = true; return; }
   const n = numberOf(list, hoverId), m = hoverApp && crew.get(hoverApp); // Task 71: the shortcut (the plate needs Ctrl)
   // Task 70: over an apprentice, its own words, at it (a click still goes to its parent)
-  tip.textContent = m ? tr('apprentice.tip', m.desc || '?') : markTitle(groups.find((g) => g.id === t.group)?.name ?? '?', label(t, list), states[hoverId]) + (n ? ` · Ctrl+${n}` : '');
+  tip.textContent = m ? tr('apprentice.tip', m.desc || '?') : markTitle(groups.find((g) => g.id === t.group)?.name ?? tr('group.none'), label(t, list), states[hoverId]) + (n ? ` · Ctrl+${n}` : '');
   tip.hidden = false;
   const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight, ax = m ? m.x : v.sx, ay = m ? m.y : v.sy;
   const x = r.left + ((ax - scrollX) * S) / dpr, below = M().geometry?.dock === 'top';

@@ -21,7 +21,7 @@ const RULES = {
     feedback: isDraft, // the feedback page's draft, as typed: kept until a send works
   },
   groups: { name: (v) => str(v) && v.length > 0, color: (v) => PALETTE.includes(v), order },
-  terminals: { label: (v) => v === null || str(v), group: (v, d) => d.groups.some((g) => g.id === v), order },
+  terminals: { label: (v) => v === null || str(v), group: (v, d) => v === null || d.groups.some((g) => g.id === v), order }, // null: "sin grupo"
 };
 
 const ok = (rules, key, v, d) => Object.hasOwn(rules, key) && rules[key](v, d);

@@ -3,18 +3,23 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { load, save, pushRecent, newId, setPlace } from '../src/main/store.js';
+import { load, save, newId, setPlace, townFull, freeSite, freePlot } from '../src/main/store.js';
+import { keyOf } from '../src/shared/projects.js';
 import { reconcile, islandBox, panelRect, windowRect } from '../src/main/placement.js';
 
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-')), 'aldea.json');
 
-test('load on missing file returns defaults with one group Personal', () => {
+test('load on missing file returns defaults with no group (groups design 1.B: nothing imposed)', () => {
   const d = load(tmp());
-  assert.equal(d.groups.length, 1); assert.equal(d.groups[0].name, 'Personal');
+  assert.deepEqual(d.groups, []);
   assert.deepEqual(d.terminals, []);
+  assert.deepEqual(d.ui.projects, {});
+  assert.equal(d.ui.hotkeyNew, 'Super+Shift+N');
+  assert.equal('recentCwds' in d.ui, false);
 });
 test('save then load round-trips', () => {
   const f = tmp(); const d = load(f);
+  d.groups.push({ id: 'g1', name: 'P', color: '#E69F00', building: 'granja', order: 0, site: 0 });
   d.terminals.push({ id: 'a1', group: 'g1', order: 0, plot: 0, kind: 'claude', cwd: 'D:\\x', label: null, sessionId: null });
   save(f, d);
   assert.deepEqual(load(f), d);
@@ -22,15 +27,32 @@ test('save then load round-trips', () => {
 });
 test('corrupted file -> defaults and a .bad- file', () => {
   const f = tmp(); fs.writeFileSync(f, '{nope');
-  assert.equal(load(f).groups[0].name, 'Personal');
+  assert.deepEqual(load(f).groups, []);
   assert.ok(fs.readdirSync(path.dirname(f)).some((n) => n.startsWith('aldea.json.bad-')));
 });
-test('pushRecent dedupes case-insensitively, max 8, newest first', () => {
-  let d = load(tmp());
-  d = pushRecent(d, 'C:\\work\\x'); d = pushRecent(d, 'c:\\WORK\\x');
-  assert.deepEqual(d.ui.recentCwds, ['c:\\WORK\\x']);
-  for (let i = 0; i < 10; i++) d = pushRecent(d, 'D:\\p' + i);
-  assert.equal(d.ui.recentCwds.length, 8); assert.equal(d.ui.recentCwds[0], 'D:\\p9');
+test('recentCwds migrates to ui.projects: one use each, newest first, no group; existing groups stay', () => {
+  const f = tmp();
+  fs.writeFileSync(f, JSON.stringify({ groups: [{ id: 'g1', name: 'Personal', color: '#E69F00', building: 'granja', order: 0, site: 0 }], ui: { recentCwds: ['D:\b', 'C:\a'] } }));
+  const d = load(f);
+  assert.equal(d.groups[0].name, 'Personal'); // an existing user keeps their group: it's their data
+  assert.equal('recentCwds' in d.ui, false);
+  const b = d.ui.projects[keyOf('D:\b')], a = d.ui.projects[keyOf('C:\a')];
+  assert.deepEqual([b.cwd, b.n, b.group, a.cwd], ['D:\b', 1, null, 'C:\a']);
+  assert.ok(b.at > a.at);
+  save(f, d); assert.deepEqual(load(f), d); // idempotent
+});
+test('a terminal whose group is gone is loose ("sin grupo"), with its own plot among the loose ones', () => {
+  const f = tmp();
+  fs.writeFileSync(f, JSON.stringify({ groups: [], terminals: [{ id: 'a', group: 'g1', order: 0, kind: 'shell', cwd: 'D:/x' }, { id: 'b', group: null, order: 1, plot: 0, kind: 'shell', cwd: 'D:/x' }] }));
+  const d = load(f);
+  assert.deepEqual(d.terminals.map((t) => [t.id, t.group, t.plot]), [['a', null, 1], ['b', null, 0]]);
+  assert.equal(freePlot(d.terminals, null), 2);
+});
+test('townFull: 8 sites taken, no ninth group', () => {
+  const gs = Array.from({ length: 8 }, (_, i) => ({ id: `g${i}`, site: i }));
+  assert.equal(townFull(gs.slice(0, 7)), false);
+  assert.equal(freeSite(gs.slice(0, 7)), 7);
+  assert.equal(townFull(gs), true);
 });
 test('missing keys are filled from defaults', () => {
   const f = tmp(); fs.writeFileSync(f, JSON.stringify({ groups: [{ id: 'z', name: 'Z', color: '#fff', building: 'forja', order: 0 }] }));
@@ -72,7 +94,7 @@ test('a v1 file loads without village, villageHeight and window, and keeps the r
   const d = load(f);
   assert.deepEqual(d.layout, { collapsed: true, display: null, places: {} });
   assert.deepEqual(d.groups, [{ ...v1.groups[0], site: 0 }]); assert.deepEqual(d.terminals, [{ ...v1.terminals[0], plot: 0 }]);
-  assert.deepEqual([d.ui.active, d.ui.muted, d.ui.fontSize, d.ui.recentCwds, d.ui.volume], ['a1', true, 16, ['D:/x'], 100]);
+  assert.deepEqual([d.ui.active, d.ui.muted, d.ui.fontSize, d.ui.projects[keyOf('D:/x')].cwd, d.ui.volume], ['a1', true, 16, 'D:/x', 100]);
 });
 
 test('setPlace merges a valid place into layout.places[key] and makes that display current', () => {
@@ -144,7 +166,7 @@ test('a new group gets the lowest free site (0-7), null when all 8 are taken', a
   assert.equal(freeSite([{ site: 0 }, { site: 2 }]), 1);
   assert.equal(freeSite([{ site: 1 }, { site: 0 }, { site: 2 }]), 3);
   assert.equal(freeSite([0, 1, 2, 3, 4, 5, 6, 7].map((site) => ({ site }))), null);
-  assert.equal(load(tmp()).groups[0].site, 0);   // the first group of a new file
+  assert.deepEqual(load(tmp()).groups, []);   // a new file has none: the first one created takes site 0
 });
 
 test('a new terminal gets the lowest free plot of its own group', async () => {

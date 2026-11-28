@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { load, save, pushRecent, newId, setPlace, freeSite, freePlot } from './store.js';
+import { load, save, newId, setPlace, freeSite, freePlot, townFull } from './store.js';
+import { record as recordProject, hide as hideProject } from '../shared/projects.js';
+import { scan as scanProjects, dirsFor } from './projects.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE } from './pty.js';
 import { applyPatch } from './patch.js';
@@ -14,12 +16,12 @@ import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
 import { createUpdates, updatedTo, freeInstallDir, RELEASES_URL } from './updates.js';
 import { validAccel } from '../shared/accel.js';
 import * as menus from './menus.js';
-import { nextGroup, nextOrder, deleteGroupError } from '../shared/groups.js';
+import { nextGroup, nextOrder, deleteGroupError, afterDelete } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
 import { pendingCount, decideSound } from '../shared/signals.js';
 import { ordered, nextNeedsYou, label } from '../shared/order.js';
 import { createTray } from './tray.js';
-import { summon as summonSteps } from './summon.js';
+import { summon as summonSteps, newSteps } from './summon.js';
 import { runAuto, sceneSeed, growSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
@@ -57,6 +59,8 @@ const PANP = AUTO && process.env.ALDEA_AUTO_PHASE === 'pan';
 const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
 // AUTO first-run phase (Task 34): a fresh first run, the welcome card and the tips
 const FIRST = AUTO && process.env.ALDEA_AUTO_PHASE === 'first';
+// AUTO groups phase (the groups design): a fresh first run on the geo phase's displays, like the first-run phase
+const GROUPSP = AUTO && process.env.ALDEA_AUTO_PHASE === 'groups';
 // the stage window (the smoothness spec §3.3, P2; its gate passed 2026-11-28): the window is the island monitor's work
 // area and the clip is the content, so changes inside the monitor need no setBounds. ALDEA_STAGE=0: today's tight window
 const STAGE = process.env.ALDEA_STAGE !== '0';
@@ -120,7 +124,9 @@ let gripping = false; // a panel grip drag in progress (renderer's gripDrag): th
 let framing = false; // the island's size frame is on screen (Task 27b): the window spans the work area
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empty = yes: AUTO never asks)
-let hotkey = { accel: '', ok: true }; // the global hotkey and whether Windows gave it to us (the settings row reads it)
+// the global hotkeys and whether Windows gave them to us (the settings rows read them): summon (Task 28a) and a new
+// terminal where the last active one is (groups design 4.A)
+const keys = { hotkey: { accel: '', ok: true }, hotkeyNew: { accel: '', ok: true } };
 // the attn notification (Task 28b): the sound's debounce, the toasts kept alive until clicked or closed (a collected one
 // loses its click handler), how many fired (the driver's count: AUTO shows none), the balloon's terminal
 const notifyMem = { byTerm: {}, lastAny: 0 }, toasts = new Set();
@@ -422,7 +428,8 @@ const snapshot = () => ({
   villageDebug: process.env.ALDEA_VILLAGE_DEBUG === '1', // Task 53: the village debug overlay (never DevTools)
   clock: process.env.ALDEA_NOW || null, // Task 52: the scene's clock fixed (ALDEA_NOW=2026-07-01T22:00), for the driver
   geometry: geo, // the island, the panel and the rest, relative to the window (Task 23a)
-  hotkey, // { accel, ok }: a hotkey another program holds is said once on the island (Task 28a)
+  hotkey: keys.hotkey, // { accel, ok }: a hotkey another program holds is said once on the island (Task 28a)
+  hotkeyNew: keys.hotkeyNew,
   update: updateFace, // Task 35: an update found, downloading or ready: the tray shows its update face
   updatedTo: updated, // Task 35: the version this launch was updated to, announced once
 });
@@ -442,18 +449,20 @@ function restart(id, cols, rows) {
   return spawnTerm(t, cols, rows, null);
 }
 
-function create({ group, cwd, kind } = {}, cols, rows) {
-  if (!data.groups.some((g) => g.id === group)) return { error: tr('err.noGroup', group) };
+// group null: "sin grupo" (groups design 1.A), the plaza. Every open is remembered for the picker (ui.projects: the
+// folder's count, date and group, groups design 2.B/2.E)
+function create({ group = null, cwd, kind } = {}, cols, rows) {
+  if (group !== null && !data.groups.some((g) => g.id === group)) return { error: tr('err.noGroup', group) };
   if (kind !== 'claude' && kind !== 'shell') return { error: tr('err.badKind', kind) };
   if (typeof cwd !== 'string' || !cwd) return { error: tr('err.noCwd') };
   const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: null, sessionId: null };
-  data = pushRecent(data, cwd);
+  data.ui.projects = recordProject(data.ui.projects, cwd, group, Date.now());
   data.terminals.push(t);
   live.set(t.id, record(t));
   saveNow();
   spawnTerm(t, cols, rows, null);
   // the state comes back here too: the renderer must not depend on 'state' events for an id it doesn't know yet
-  return { terminal: t, state: withAlive(live.get(t.id)) };
+  return { terminal: t, state: withAlive(live.get(t.id)), projects: data.ui.projects };
 }
 
 function close(id) {
@@ -555,20 +564,46 @@ function summon(why) {
   send('summon', steps);
 }
 
-// one global shortcut (spec §8). Never in AUTO (the driver calls summon). A combination another program holds fails:
-// the island says so once (a plate, at the renderer's boot) and the settings row reads the flag
-// accel: a new one to try (Opciones' capture, Task 33b); taken -> false and `hotkey` untouched (the caller puts the old one
-// back). AUTO registers nothing: the driver's hotkeyTaken set stands in for another program
+// the global shortcuts (spec §8; groups design 4.A). Never in AUTO (the driver calls summon / newKey). A combination
+// another program holds fails: the island says so once (a plate, at the renderer's boot) and the settings row reads the flag
+// which: 'hotkey' (summon) | 'hotkeyNew'; accel: a new one to try (Opciones' capture, Task 33b); taken -> false and the
+// key untouched (the caller puts the old one back). AUTO registers nothing: the driver's hotkeyTaken set stands in for
+// another program. The two never share a combination
 const hotkeyTaken = new Set();
-function registerHotkey(accel = data.ui.hotkey) {
-  globalShortcut.unregisterAll();
+const ACTION = { hotkey: () => summon('hotkey'), hotkeyNew: () => newKey('hotkey') };
+const other = (which) => (which === 'hotkey' ? 'hotkeyNew' : 'hotkey');
+function registerKey(which, accel = data.ui[which]) {
+  const was = keys[which].accel;
+  if (!AUTO && was && keys[which].ok) try { globalShortcut.unregister(was); } catch {}
   let ok = true;
-  if (AUTO) ok = !hotkeyTaken.has(accel);
-  else if (accel) try { ok = globalShortcut.register(accel, () => summon('hotkey')); } catch { ok = false; }
-  log(`hotkey ${accel} ${ok ? 'ok' : 'busy'}`);
-  if (!ok && accel !== data.ui.hotkey) return false;
-  hotkey = { accel, ok };
+  if (accel && accel === keys[other(which)].accel) ok = false;
+  else if (AUTO) ok = !hotkeyTaken.has(accel);
+  else if (accel) try { ok = globalShortcut.register(accel, ACTION[which]); } catch { ok = false; }
+  log(`${which === 'hotkey' ? 'hotkey' : 'hotkeynew'} ${accel} ${ok ? 'ok' : 'busy'}`);
+  if (!ok && accel !== data.ui[which]) return false;
+  keys[which] = { accel, ok };
   return ok;
+}
+function registerHotkeys() {
+  globalShortcut.unregisterAll();
+  keys.hotkey = { accel: '', ok: true }; keys.hotkeyNew = { accel: '', ok: true };
+  registerKey('hotkey'); registerKey('hotkeyNew');
+}
+
+// the new-terminal hotkey (groups design 4.1): a claude in the last active terminal's folder and group, shown and focused;
+// the picker without one, the welcome card without any terminal. Never toggles; a held key (or a bounce) within 600 ms of
+// the last press does nothing
+let lastNew = -Infinity;
+function newKey(why) {
+  if (!win || win.isDestroyed() || !data) return;
+  const list = ordered(data.groups, data.terminals), now = Date.now();
+  const steps = newSteps({ hidden: ov.hiddenFor('tray'), active: list.some((t) => t.id === data.ui.active) ? data.ui.active : null, count: list.length, now, last: lastNew });
+  lastNew = now;
+  log(`newkey ${why} ${steps.join(' ') || 'guard'}`);
+  if (!steps.length) return;
+  if (ov.mode() === 'window' && win.isMinimized() && !ov.hiddenFor('tray')) win.restore();
+  if (steps[0] === 'show') setHidden('tray', false);
+  send('summon', steps.filter((x) => x !== 'show'));
 }
 
 // the user's choice from the native menu; AUTO answers from the driver's queue and never pops a real one (it takes focus)
@@ -613,19 +648,67 @@ async function quit() {
   } finally { quitting = false; }
 }
 
-function createGroup() {
-  const g = { id: newId('g'), ...nextGroup(data.groups), site: freeSite(data.groups) };
+// name: the one the person gave (a folder's name, "Grupo N" if none, groups design 3.A). No site left = no group: the
+// 9th never exists (groups design 3.E: main enforces the cap, the menus only say it)
+function createGroup(name) {
+  if (townFull(data.groups)) return { error: tr('err.townFull') };
+  const auto = nextGroup(data.groups), ok = typeof name === 'string' && name.trim() && name.length <= 60;
+  const g = { id: newId('g'), ...auto, ...(ok && { name: name.trim() }), site: freeSite(data.groups) };
   data.groups.push(g);
   saveNow();
   return { group: g };
 }
 
+// groups design 3.C: any group can go. mode 'loose' (the default): its terminals stay open, "sin grupo", on the plaza;
+// 'close' is the renderer's (it closes them through the normal path first, a working one asks): what is left here goes loose
 function deleteGroup(id) {
   const error = deleteGroupError(data, id);
   if (error) return { error };
+  const { moves } = afterDelete(data.terminals, id, 'loose');
+  for (const m of moves) {
+    const t = term(m.id);
+    Object.assign(t, { group: null, order: m.order, plot: freePlot(data.terminals.filter((x) => x !== t), null) });
+  }
   data.groups = data.groups.filter((g) => g.id !== id);
   saveNow();
-  return { ok: true };
+  return { ok: true, terminals: moves.map((m) => ({ id: m.id, group: null, order: term(m.id).order, plot: term(m.id).plot })) };
+}
+
+// the question before deleting a group with terminals (groups design 3.C, Facu's two choices): -> 'loose' (the default
+// button), 'close', or null (cancel). AUTO answers from the driver's queue ('loose' | 'close' | false; empty = 'loose')
+async function askDelete(id) {
+  const g = data.groups.find((x) => x.id === id), n = data.terminals.filter((t) => t.group === id).length;
+  if (!g) return null;
+  if (!n) return 'loose';
+  const choices = ['loose', 'close', null];
+  const r = AUTO ? confirmQueue.shift() ?? 'loose' : choices[(await ov.withFocus(() => dialog.showMessageBox(win, {
+    type: 'question', buttons: [tr('del.loose', n), tr('del.close', n), tr('close.cancel')], defaultId: 0, cancelId: 2, noLink: true,
+    message: tr('del.ask', n, g.name), detail: tr('del.note'),
+  }))).response];
+  log(`askdelete ${id} ${r || 'cancel'}`);
+  return r || null;
+}
+
+// ---- the picker's projects (groups design 2.B): Claude Code's, scanned async and cached (stale-while-revalidate: the
+// cache answers at once, a fresh scan goes on behind and the renderer hears 'projects' when it lands) ----
+let claudeProjects = [], scanning = null, scannedAt = 0;
+function rescan() {
+  if (scanning || Date.now() - scannedAt < 5000) return scanning;
+  const t0 = Date.now();
+  scanning = dirsFor(process.env, os.homedir()).then(scanProjects).then((list) => {
+    claudeProjects = list; scannedAt = Date.now();
+    log(`projects ${list.length} ${Date.now() - t0}ms`);
+    send('projects', { claude: list });
+  }).catch((e) => logErr(`projects ${e.message}`)).finally(() => { scanning = null; });
+  return scanning;
+}
+const projects = () => { rescan(); return { claude: claudeProjects, own: data.ui.projects }; };
+// Supr on a row: out of the list until it is opened again
+function hideProjectIpc(cwd) {
+  if (typeof cwd !== 'string' || !cwd || cwd.length > 1000) return data.ui.projects;
+  data.ui.projects = hideProject(data.ui.projects, cwd);
+  scheduleSave();
+  return data.ui.projects;
 }
 
 // ---- the welcome card (Task 34, overlay spec §14.1) ----
@@ -656,7 +739,7 @@ let checked = false; // Acerca de's "Buscar ahora" ran this session: idle then r
 function settingsInfo(result) {
   const available = loginAvailable();
   return {
-    login: { available, on: available && app.getLoginItemSettings().openAtLogin }, hotkey,
+    login: { available, on: available && app.getLoginItemSettings().openAtLogin }, hotkey: keys.hotkey, hotkeyNew: keys.hotkeyNew,
     version: app.getVersion(), preset: computeGeometry().r.place.preset ?? null, fullscreen: !!fsWatch?.available(),
     updates: { off: updatesOff(), ...(updates?.state() ?? { status: 'idle', version: null, percent: 0, error: null, notes: null }), checked },
     ...(result && { result }),
@@ -669,17 +752,12 @@ const SETTINGS_OPS = {
     if (loginAvailable() && typeof on === 'boolean') { app.setLoginItemSettings({ openAtLogin: on }); log(`login ${on ? 1 : 0}`); }
     return settingsInfo();
   },
-  // the hotkey capture (Task 33b): nothing registered while the row listens; then the new one, or the old one back
+  // the hotkey capture (Task 33b): nothing registered while a row listens; then the new one, or the old one back. new*:
+  // the new-terminal row (groups design 4.A), the same flow
   hotkeyPause: () => { globalShortcut.unregisterAll(); log('hotkey pause'); return settingsInfo(); },
-  hotkeyCancel: () => { registerHotkey(); return settingsInfo(); },
-  hotkeySet: (accel) => {
-    if (!validAccel(accel)) { registerHotkey(); return settingsInfo('invalid'); } // the renderer's accelOf never sends one
-    if (!registerHotkey(accel)) { registerHotkey(); return settingsInfo('taken'); }
-    data.ui.hotkey = accel;
-    saveNow();
-    send('ui', { hotkey: accel }); // the renderer's model (the row, the first-terminal tip) follows
-    return settingsInfo('ok');
-  },
+  hotkeyCancel: () => { registerHotkeys(); return settingsInfo(); },
+  hotkeySet: (accel) => setKey('hotkey', accel),
+  newSet: (accel) => setKey('hotkeyNew', accel),
   preset: (p) => { if (SIZES.includes(p)) placeIpc({ preset: p }); return settingsInfo(); }, // seen live on the island (Task 27a)
   check: async () => { if (updates) { await updates.check(); checked = true; } return settingsInfo(); },
   download: () => { updates?.download(); return settingsInfo(); }, // its progress: Acerca de reads the info every second
@@ -688,6 +766,15 @@ const SETTINGS_OPS = {
   releases: () => { log(`open releases${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openExternal(RELEASES_URL); return settingsInfo(); },
   data: () => { log(`open data${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openPath(USER); return settingsInfo(); },
 };
+function setKey(which, accel) {
+  if (!validAccel(accel)) { registerHotkeys(); return settingsInfo('invalid'); } // the renderer's accelOf never sends one
+  registerHotkeys();
+  if (!registerKey(which, accel)) { registerHotkeys(); return settingsInfo('taken'); }
+  data.ui[which] = accel;
+  saveNow();
+  send('ui', { [which]: accel }); // the renderer's model (the row, the first-terminal tip) follows
+  return settingsInfo('ok');
+}
 const settingsOp = (op, arg) => (Object.hasOwn(SETTINGS_OPS, op) ? SETTINGS_OPS[op](arg) : { error: `op: ${op}` });
 
 const handlers = {
@@ -698,7 +785,10 @@ const handlers = {
     const r = await ov.withFocus(() => dialog.showOpenDialog(win, { properties: ['openDirectory'] }));
     return r.canceled ? null : r.filePaths[0];
   },
-  menu, createGroup, deleteGroup, confirm,
+  menu, createGroup, deleteGroup, askDelete, confirm,
+  projects, hideProject: hideProjectIpc,
+  // the picker's typed path (groups design 2.2): an existing folder gets its "Abrir <ruta>" row (~ is the home)
+  isDir: (p) => { if (typeof p !== 'string' || !p || p.length > 1000) return false; try { return fs.statSync(p.replace(/^~(?=[\\/])/, os.homedir())).isDirectory(); } catch { return false; } },
   setPlace: placeIpc,
   settings: settingsOp,
   claude: claudeInfo,
@@ -849,7 +939,7 @@ async function createWindow() {
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
   if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: (pt) => { autoCursor = pt; }, active: () => !!drag, settling: () => !!settling }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
-    tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; } });
+    tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; }, newKey: () => newKey('hotkey'), keys: () => ({ ...keys }) });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 
@@ -937,7 +1027,7 @@ app.whenReady().then(async () => {
   if (GROW) save(FILE, growSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
   if (SETTINGS2) fs.copyFileSync(path.join(LOGDIR, 'seed-settings.json'), FILE); // missing = the settings phase didn't run with this ALDEA_LOGDIR
-  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (PANP ? PAN_DISPLAYS : GEO || SHOTS || FIRST ? GEO_DISPLAYS : ''));
+  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (PANP ? PAN_DISPLAYS : GEO || SHOTS || FIRST || GROUPSP ? GEO_DISPLAYS : ''));
   if (fake) log(`fake-displays ${JSON.stringify(fake)}`);
   // the first run's group is named in the system language ('auto' = the default); then the saved setting wins
   // an invalid pin falls back like 'auto'
@@ -950,12 +1040,13 @@ app.whenReady().then(async () => {
   updated = updatedTo(data.ui.lastVersion, app.getVersion());
   if (!AUTO && data.ui.lastVersion !== app.getVersion()) { data.ui.lastVersion = app.getVersion(); saveNow(); }
   for (const t of data.terminals) live.set(t.id, record(t));
-  registerHotkey();
+  registerHotkeys();
   hook = await startHookServer(onEvent);
   log(`boot pid=${process.pid} hookport=${hook.port} userData=${USER}`);
   log(`win32 ${(await win32.load()) ? 'ok' : `unavailable ${win32.loadError}`}`);
   await createWindow();
   startUpdates();
+  setTimeout(rescan, AUTO ? 0 : 3000); // the picker's list, warm before the first open (never in the way of the boot)
 }).catch((e) => {
   // a failed boot must not leave an invisible process holding the single-instance lock
   logErr(`boot-error ${e.stack}`);

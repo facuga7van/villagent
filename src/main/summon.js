@@ -12,3 +12,16 @@ export function summon({ hidden, panelOpen, focused, pending, last }) {
   else steps.push('close');
   return steps;
 }
+
+// The new-terminal hotkey (groups design 4.1), pure: "otra igual a donde estaba". Never toggles, never closes anything.
+//   hidden    'show' first
+//   active    the last active terminal (ui.active, the same one summon goes back to) if it still exists, else null
+//   count     how many terminals there are
+//   now, last this press and the last one that acted (ms): a held key (auto-repeat) or a bounce within 600 ms does nothing
+// -> steps: 'show' | 'new:<id>' (a claude in that terminal's folder and group, the panel open and focused) | 'pick' (the
+//    picker: it never guesses) | 'welcome' (no terminal at all: the first-run card and its picker); [] = ignored
+export const NEW_GUARD = 600;
+export function newSteps({ hidden, active, count, now, last = -Infinity }) {
+  if (now - last < NEW_GUARD) return [];
+  return [...(hidden ? ['show'] : []), active ? `new:${active}` : count ? 'pick' : 'welcome'];
+}

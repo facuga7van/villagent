@@ -1,17 +1,18 @@
 import fs from 'node:fs';
-import { PALETTE } from '../shared/palette.js';
-import { t as tr } from '../shared/i18n.js';
 import { SIZES } from './placement.js';
 import { emptyDraft } from '../shared/feedback.js';
+import { keyOf } from '../shared/projects.js';
 
 const defaults = () => ({
   version: 1,
-  // the first group's name is created in the current language, then it's data
-  groups: [{ id: 'g1', name: tr('group.first'), color: PALETTE[0], building: 'granja', order: 0, site: 0 }],
+  // no group on a first run (groups design 1.B): the first terminals wait on the plaza, "sin grupo"; groups come later
+  groups: [],
   terminals: [],
   layout: { collapsed: false, display: null, places: {} }, // places: per display key (placement.js), only setPlace writes them
   ui: {
-    active: null, muted: false, motion: true, fontSize: 14, recentCwds: [], language: 'auto', volume: 100, hotkey: 'Ctrl+Shift+Space',
+    active: null, muted: false, motion: true, fontSize: 14, language: 'auto', volume: 100, hotkey: 'Ctrl+Shift+Space',
+    hotkeyNew: 'Super+Shift+N', // groups design 4.A: a new claude where the last active terminal is, from any app
+    projects: {}, // the picker's own history (shared/projects.js record): { [keyOf(cwd)]: { cwd, at, n, group, hidden? } }
     hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [],
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
     lastVersion: null, // main writes it (Task 35)
@@ -25,7 +26,7 @@ export function load(file) {
   try {
     const p = JSON.parse(raw), d = defaults();
     const { village, villageHeight, window, places, display, ...layout } = p.layout ?? {}; // v1 keys the overlay dropped
-    const out = { ...d, ...p, layout: { ...d.layout, ...layout }, ui: { ...d.ui, ...p.ui } };
+    const out = { ...d, ...p, layout: { ...d.layout, ...layout }, ui: migrate({ ...d.ui, ...p.ui }) };
     // places go through setPlace's validators: a hand-edited file never reaches setBounds as NaN
     if (places && typeof places === 'object' && !Array.isArray(places)) for (const [k, v] of Object.entries(places)) setPlace(out, k, v);
     out.layout.display = typeof display === 'string' && Object.hasOwn(out.layout.places, display) ? display : null;
@@ -42,9 +43,13 @@ export function save(file, data) {
   fs.renameSync(file + '.tmp', file);
 }
 
-export function pushRecent(data, cwd) {
-  const rest = data.ui.recentCwds.filter((c) => c.toLowerCase() !== cwd.toLowerCase());
-  return { ...data, ui: { ...data.ui, recentCwds: [cwd, ...rest].slice(0, 8) } };
+// recentCwds (newest first, before the picker) becomes ui.projects: one use each, in the same order, no group remembered
+function migrate(ui) {
+  const { recentCwds, ...rest } = ui;
+  if (!Array.isArray(recentCwds)) return rest;
+  const projects = { ...rest.projects };
+  recentCwds.filter((c) => typeof c === 'string' && c).forEach((cwd, i) => { projects[keyOf(cwd)] ??= { cwd, at: recentCwds.length - i, n: 1, group: null }; });
+  return { ...rest, projects };
 }
 
 // The town's two stable numbers (organic town spec §2): a group's site (0-7) and a terminal's plot inside its group, each the
@@ -53,9 +58,12 @@ export const SITES = 8;
 const lowest = (used) => { let n = 0; while (used.has(n)) n++; return n; };
 export function freeSite(groups) { const n = lowest(new Set(groups.map((g) => g.site))); return n < SITES ? n : null; }   // null: all 8 taken (no 9th color)
 export const freePlot = (terminals, group) => lowest(new Set(terminals.filter((t) => t.group === group).map((t) => t.plot)));
+// all 8 sites taken: no new group (groups design 3.E; main refuses it with err.townFull)
+export const townFull = (groups) => freeSite(groups) === null;
 
 // a file from before the town (or hand-edited): every missing, invalid or repeated number is given by order (groups, then
-// each group's terminals), the first valid one stays. Idempotent
+// each group's terminals, then the loose ones: a terminal whose group doesn't exist is "sin grupo"), the first valid one
+// stays. Idempotent
 function town(data) {
   const fix = (list, key, ok, cap = Infinity) => {
     const seen = new Set(), bad = [];
@@ -63,7 +71,9 @@ function town(data) {
     for (const x of bad) { const n = lowest(seen); x[key] = n < cap ? n : null; seen.add(n); }
   };
   fix(data.groups, 'site', (v) => Number.isInteger(v) && v >= 0 && v < SITES, SITES);
-  for (const g of data.groups) fix(data.terminals.filter((t) => t.group === g.id), 'plot', (v) => Number.isInteger(v) && v >= 0);
+  const ids = new Set(data.groups.map((g) => g.id));
+  for (const t of data.terminals) if (!ids.has(t.group)) t.group = null;
+  for (const g of [...data.groups.map((x) => x.id), null]) fix(data.terminals.filter((t) => t.group === g), 'plot', (v) => Number.isInteger(v) && v >= 0);
   return data;
 }
 

@@ -47,6 +47,12 @@ test('order is a whole number >= 0; a move to a missing group drops the whole en
   assert.equal(JSON.stringify(d), before);
   applyPatch(d, { terminals: [{ id: 't1', group: 'g2', order: 0 }] });
   assert.deepEqual([d.terminals[0].group, d.terminals[0].order], ['g2', 0]);
+  // null is "sin grupo" (groups design 1.A): a move there takes a plot among the loose ones
+  d.terminals.push({ id: 't2', group: null, order: 0, plot: 0, label: null });
+  applyPatch(d, { terminals: [{ id: 't1', group: null, order: 1 }] });
+  assert.deepEqual([d.terminals[0].group, d.terminals[0].order, d.terminals[0].plot], [null, 1, 1]);
+  applyPatch(d, { terminals: [{ id: 't1', group: undefined }] });
+  assert.equal(d.terminals[0].group, null);
 });
 
 test('site and plot are main\'s: the renderer can never patch them', () => {

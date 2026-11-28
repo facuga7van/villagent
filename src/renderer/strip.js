@@ -1,4 +1,6 @@
-// The strip (spec §4.3): per group its initial, then one mark per terminal; the pending count on the right.
+// The strip (spec §4.3): per group its initial, then one mark per terminal; the loose ones last under "sin grupo" (groups
+// design 3.1: last, so a new loose one never shifts the groups' Ctrl+1..9); a "+" (a new terminal: the picker, 2.F, for
+// the isla mini and a cut town where the well is out of view); the pending count on the right.
 // Marks are reused by id: a state change touches ONE mark, a full pass only moves/updates nodes (no innerHTML).
 import { svg, stateOf, markTitle } from './glyphs.js';
 import { label, numberOf } from '../shared/order.js';
@@ -9,7 +11,8 @@ import * as motion from './motion.js';
 const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
 const grps = new Map();  // group id -> { el, ini }
-let M, row, pend, ind, lastActive = null;
+let M, row, pend, ind, plus, lastActive = null;
+const LOOSE = '~plaza'; // the loose segment's data-id: menu.js opens the plaza's menu on it
 let off = new Set(); // Task 68: the villagers a panned island doesn't show (scene.js): their marks carry a top bar
 
 const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
@@ -24,11 +27,15 @@ export function init({ model, onChange, actions }) {
   pend = el('span', 'pend');
   pend.append(el('b', ''), el('span', 'w'));
   ind = el('span', 'ind'); // the active mark's line while it slides to a new one (spec §5.3)
-  root.replaceChildren(row, pend, ind);
+  plus = el('span', 'plus');
+  plus.append(svg('plus'));
+  plus.title = tr('strip.new');
+  root.replaceChildren(row, plus, pend, ind);
   // non-focusable spans; app.js's document mousedown guard keeps the keyboard in the terminal
   root.addEventListener('click', (e) => {
     const m = e.target.closest('.mark');
     if (m) actions.pick(m.dataset.id); // open / switch / close / focus, like its villager (spec §7)
+    else if (e.target.closest('.plus')) actions.newPick('well');
     else if (e.target.closest('.pend.some')) actions.next(); // the count never scrolls away: it reaches hidden attn marks too
   });
   // the isla mini (Task 26c): a double click on the strip (not on a mark: those are clicks) goes back to the island
@@ -50,17 +57,19 @@ function all() {
   const { groups, list } = M(), was = marks.get(lastActive)?.el;
   const seen = new Set();
   const gs = [...groups].sort((a, b) => a.order - b.order);
-  place(row, gs.map((g) => {
-    let ge = grps.get(g.id);
-    if (!ge) { ge = { el: el('span', 'grp'), ini: el('span', 'gname') }; ge.el.dataset.id = g.id; grps.set(g.id, ge); } // data-id: menu.js's group target
-    ge.ini.textContent = g.name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch)
-    ge.ini.style.color = g.color; // group color is data (Okabe-Ito)
-    ge.ini.title = g.name;
-    place(ge.el, [ge.ini, ...list.filter((t) => t.group === g.id).map((t) => { seen.add(t.id); return mark(t.id).el; })]);
+  const ids = new Set(gs.map((g) => g.id)), loose = list.filter((t) => !ids.has(t.group));
+  const seg = (id, name, color, ts) => {
+    let ge = grps.get(id);
+    if (!ge) { ge = { el: el('span', `grp${id === LOOSE ? ' loose' : ''}`), ini: el('span', 'gname') }; ge.el.dataset.id = id; grps.set(id, ge); } // data-id: menu.js's group target
+    ge.ini.textContent = name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch)
+    ge.ini.style.color = color; // group color is data (Okabe-Ito); sin grupo is the chrome's muted
+    ge.ini.title = name;
+    place(ge.el, [ge.ini, ...ts.map((t) => { seen.add(t.id); return mark(t.id).el; })]);
     return ge.el;
-  }));
+  };
+  place(row, [...gs.map((g) => seg(g.id, g.name, g.color, list.filter((t) => t.group === g.id))), ...(loose.length || !gs.length ? [seg(LOOSE, tr('group.none'), 'var(--muted)', loose)] : [])]); // no group at all: it says so (the first run)
   for (const id of marks.keys()) if (!seen.has(id)) marks.delete(id);
-  for (const id of grps.keys()) if (!groups.some((g) => g.id === id)) grps.delete(id);
+  for (const id of grps.keys()) if (!groups.some((g) => g.id === id) && !(id === LOOSE && (loose.length || !gs.length))) grps.delete(id);
   for (const id of seen) update(id);
   count();
   const { active } = M();
@@ -101,7 +110,7 @@ function update(id) {
   if (st !== m.st) { const g = svg(st); m.glyph.replaceWith(g); m.glyph = g; m.st = st; }
   m.el.className = `mark s-${st}${id === active ? ' on' : ''}${off.has(id) ? ' off' : ''}`;
   m.n.textContent = numberOf(list, id) ?? '';
-  m.el.title = markTitle(groups.find((g) => g.id === t.group)?.name ?? '?', label(t, list), s);
+  m.el.title = markTitle(groups.find((g) => g.id === t.group)?.name ?? tr('group.none'), label(t, list), s);
 }
 
 function count() {

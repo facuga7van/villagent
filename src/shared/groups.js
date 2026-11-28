@@ -20,15 +20,24 @@ export function nextGroup(groups) {
   };
 }
 
-// why a group can't go, or null. Only an empty group, never the last one
+// why a group can't go, or null. Any group can go (groups design 3.C): its terminals stay open without a group, or close
 export function deleteGroupError(data, id) {
-  if (!data.groups.some((g) => g.id === id)) return tr('err.noGroup', id);
-  if (data.groups.length < 2) return tr('err.lastGroup');
-  if (data.terminals.some((t) => t.group === id)) return tr('err.groupNotEmpty');
-  return null;
+  return data.groups.some((g) => g.id === id) ? null : tr('err.noGroup', id);
 }
 
-// "Mover a": the changes as patch entries. The moved one goes last in the target; the source closes the gap (dense 0..n-1)
+// what deleting group `id` does to its terminals (groups design 3.C): mode 'loose' (the default) = each one goes to
+// "sin grupo", last there in its group order, as patch entries; mode 'close' = their ids, closed through the normal path
+export function afterDelete(terminals, id, mode = 'loose') {
+  const mine = terminals.filter((t) => t.group === id).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  if (mode === 'close') return { moves: [], close: mine.map((t) => t.id) };
+  const base = nextOrder(terminals, null);
+  return { moves: mine.map((t, i) => ({ id: t.id, group: null, order: base + i })), close: [] };
+}
+
+// a new group's name prefilled from a folder (groups design 3.A): its last part, or "Grupo N" with none
+export const nameFor = (groups, cwd) => (cwd ? (cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd).slice(0, 60) : nextGroup(groups).name);
+
+// "Mover a": the changes as patch entries (group null = "sin grupo"). The moved one goes last in the target; the source closes the gap (dense 0..n-1)
 export function moveTo(terminals, id, group) {
   const t = terminals.find((x) => x.id === id);
   if (!t || t.group === group) return [];

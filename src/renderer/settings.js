@@ -5,7 +5,7 @@
 // volume or the font size; Up/Down walk the rows; Space/Enter press; Esc closes (this isn't a terminal, spec §14.2)
 import { TABS, PAGES, rows, stepValue, nextStop, volumeAt } from '../shared/settings.js';
 import { emptyDraft, isDraft } from '../shared/feedback.js';
-import { accelOf } from '../shared/accel.js';
+import { accelOf, accelLabel } from '../shared/accel.js';
 import { svg } from './glyphs.js';
 import { t as tr } from '../shared/i18n.js';
 import { DUR } from '../shared/motion.js';
@@ -13,8 +13,10 @@ import * as motion from './motion.js';
 
 let M, patch, op, onClose, blip;
 let el, bar, body, tab = 'general', shown = false, info = {}, drawn = '', lastFocus = null, poll = 0, drawing = false;
-// the hotkey row (Task 33b): listening for a combination, and main's answer to the last one ({ key, args } | null)
+// the hotkey rows (Task 33b; groups design 4.A): which one listens for a combination (false | 'hotkey' | 'hotkeyNew'), and
+// main's answer to the last try ({ row, key, args } | null)
 let recording = false, hotkeyNote = null;
+const KEY_ROW = '[data-row="hotkey"], [data-row="hotkeyNew"]';
 // the feedback page: the draft as typed (the source of truth here; ui.feedback is its copy in aldea.json, kept 300 ms after
 // the last key), the last send's state (null | 'sending' | 'sent' | a failure reason) and main's send
 let fb = emptyDraft(), fbState = null, keepTimer = 0, sendFb;
@@ -38,11 +40,11 @@ export function init(o) {
   el.addEventListener('keydown', onKey);
   el.addEventListener('focusin', (e) => { lastFocus = e.target; });
   // the keyboard left the hotkey row while it listened (a click elsewhere, another window): the old one stays
-  el.addEventListener('focusout', (e) => { if (recording && !drawing && e.target.closest('[data-row="hotkey"]')) stopRecording(null); });
+  el.addEventListener('focusout', (e) => { if (recording && !drawing && e.target.closest(KEY_ROW)) stopRecording(null); });
 }
 
 export const isOpen = () => shown;
-export const state = () => ({ open: shown, tab, recording, focusIn: !!el && el.contains(document.activeElement), rows: shown ? now() : [] });
+export const state = () => ({ open: shown, tab, recording: recording === 'hotkey' || recording, focusIn: !!el && el.contains(document.activeElement), rows: shown ? now() : [] });
 
 // opens on `to` (default: the last tab), main's info read fresh (Iniciar con Windows is Windows' own setting). While
 // Acerca de shows, the info is read once a second (a download's progress)
@@ -174,7 +176,7 @@ function control(r) {
   if (r.kind === 'hotkey') {
     // a mouse click only (detail > 0): Space and Enter are onKey's, or the keyup of a captured Space would start it again
     const b = button(`st-key${r.recording ? ' rec' : ''}`, r.recording ? tr('set.hotkey.listening') : r.value || '-', r, (e) => { if (e.detail) change(r); });
-    b.setAttribute('aria-label', `${tr('set.hotkey.change')}: ${r.value}`);
+    b.setAttribute('aria-label', `${tr(r.label)}: ${r.value}`);
     return b;
   }
   if (r.kind === 'button') return button('st-btn', tr(r.button), r, () => change(r));
@@ -272,18 +274,19 @@ const showNum = (s, v) => { s.style.setProperty('--vol', v); s.querySelector('.s
 
 // the hotkey capture (Task 33b): main lets go of every global shortcut while the row listens (so the current one can be
 // chosen again and none fires), then registers what was pressed: { ok } or { taken } (the old one is back)
-async function startRecording() {
-  recording = true; hotkeyNote = null;
+async function startRecording(row = 'hotkey') {
+  recording = row; hotkeyNote = null;
   refresh();
   info = (await op('hotkeyPause')) ?? info;
 }
 async function stopRecording(accel, note = null) {
+  const row = recording || 'hotkey';
   recording = false;
-  hotkeyNote = note;
+  hotkeyNote = note && { row, ...note };
   const tried = accel;
-  const r = accel ? await op('hotkeySet', accel) : await op('hotkeyCancel');
+  const r = accel ? await op(row === 'hotkey' ? 'hotkeySet' : 'newSet', accel) : await op('hotkeyCancel');
   if (r) info = r;
-  if (r?.result === 'taken') hotkeyNote = { key: 'set.hotkey.taken', args: [tried, M().ui.hotkey] };
+  if (r?.result === 'taken') hotkeyNote = { row, key: 'set.hotkey.taken', args: [accelLabel(tried), accelLabel(M().ui[row])] };
   refresh();
 }
 
@@ -292,7 +295,7 @@ async function stopRecording(accel, note = null) {
 let numTimer = 0, pending = null;
 async function change(r, v) {
   if (r.disabled) return;
-  if (r.kind === 'hotkey') return recording ? stopRecording(null) : startRecording();
+  if (r.kind === 'hotkey') return recording ? stopRecording(null) : startRecording(r.id);
   if (r.go) return setTab(r.go);
   if (r.send) return submit();
   if (r.draft) { fb[r.draft] = v; await keepDraft(); }
@@ -309,7 +312,7 @@ function onKey(e) {
   if (e.isComposing) return;
   const t = e.target, stop = (fn) => { e.preventDefault(); e.stopPropagation(); fn?.(); };
   // listening: every key is the hotkey's (Aldea keys included), Esc cancels, a modifier alone waits for the rest
-  if (recording && t.closest('[data-row="hotkey"]')) {
+  if (recording && t.closest(KEY_ROW)) {
     return stop(() => {
       if (e.key === 'Escape') return stopRecording(null);
       if (e.repeat) return;
@@ -322,7 +325,7 @@ function onKey(e) {
   if (e.key === 'Escape') return stop(onClose);
   // a text box keeps its keys (Space, arrows, Home/End); the one-line email box lets Up/Down walk the rows
   if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-  if ((e.key === 'Enter' || e.key === ' ') && t.closest('[data-row="hotkey"]')) return stop(startRecording);
+  if ((e.key === 'Enter' || e.key === ' ') && t.closest(KEY_ROW)) return stop(() => startRecording(t.closest(KEY_ROW).dataset.row));
   if (t.closest('.st-tabs')) {
     const i = TABS.indexOf(barTab());
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') return stop(() => setTab(TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]));

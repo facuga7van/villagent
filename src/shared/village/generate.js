@@ -15,10 +15,11 @@
 import { town, build, ahead, PLAZA } from './town.js';
 import { roads } from './roads.js';
 import { hull, inside, cells, crop as cropIsland } from './island.js';
-import { townLabels, townRegion, townSpots } from './regions.js';
+import { townLabels, townRegion, townSpots, region } from './regions.js';
 import { townFill } from './fill.js';
 import { tiles } from './paths.js';
 import { reach } from './invariants.js';
+import { boxAt, hit, BODY, BUBBLE, FEET, FIGURE, BENCH } from './geom.js';
 
 export const MEADOW = 10;   // the island's margin around what is built
 const CELL = 16;
@@ -26,36 +27,73 @@ const sprite = (o, measure) => { const s = measure.size(o.name); return { x: o.x
 const lowest = (used) => { let n = 0; while (used.has(n)) n++; return n; };
 const soilOf = (decals) => decals.map((d) => ({ x: d.x, y: d.y, w: 16, h: 12 }));
 
-// each group's site and its terminals' plots, valid and distinct (the lowest free one otherwise), in their order
+// each group's site and its terminals' plots, valid and distinct (the lowest free one otherwise), in their order. Every
+// group with a site has its hall (plot 0) whether a terminal lives there or not (groups design 3.B: an empty group still
+// shows its building and its sign). loose: the terminals of no drawn group ("sin grupo", groups design 1.A), with a plot
+// among themselves the same way: their place on the plaza
 function plan(groups, terminals) {
   const sites = new Set(), out = [];
+  const plots = (ts) => {
+    const used = new Set(), r = ts.map((t) => {
+      const plot = Number.isInteger(t.plot) && t.plot >= 0 && !used.has(t.plot) ? t.plot : null;
+      if (plot !== null) used.add(plot);
+      return { ...t, plot };
+    });
+    for (const t of r) if (t.plot === null) { t.plot = lowest(used); used.add(t.plot); }
+    return r;
+  };
   for (const g of groups) {
     const site = Number.isInteger(g.site) && g.site >= 0 && g.site < 8 && !sites.has(g.site) ? g.site : lowest(sites);
     if (site > 7) continue;   // a 9th group has no site (and no color): it isn't drawn
     sites.add(site);
-    const plots = new Set(), ts = terminals.filter((t) => t.group === g.id).map((t) => {
-      const plot = Number.isInteger(t.plot) && t.plot >= 0 && !plots.has(t.plot) ? t.plot : null;
-      if (plot !== null) plots.add(plot);
-      return { ...t, plot };
-    });
-    for (const t of ts) if (t.plot === null) { t.plot = lowest(plots); plots.add(t.plot); }
-    out.push({ g, site, ts });
+    out.push({ g, site, ts: plots(terminals.filter((t) => t.group === g.id)) });
+  }
+  const drawn = new Set(out.map((x) => x.g.id));
+  return { P: out, loose: plots(terminals.filter((t) => !drawn.has(t.group))) };
+}
+
+// the loose terminals' lot (groups design 1.A): forasteros on the plaza, no house. Its id is no group's
+export const PLAZA_LOT = '~plaza';
+// with loose terminals the island keeps room around the plaza for them: inside the band's free middle (no east-west plot
+// starts before x 32, no north street's before y -90, no south street's before y 107), so nothing a group grows ever lands
+// on them. The yard (what the island must hold) grows a row past 6 loose ones: a row is 3 places (a bubble never over a body)
+const AREA = { x: -31, y: -88, w: 62, h: 194 }, yard = (n) => ({ x: -32, y: -60, w: 64, h: n > 6 ? 166 : 120 });
+// up to 8 places for loose villagers, nearest the well first: feet off the plaza, every footprint and field, the body on
+// the island, a bench side clear of every door and gate, no figure over another's and no bubble over another's body (others: the groups' own
+// spots and sleep spots). Read from the built town and its fill, never from how many are loose, so a new loose one never
+// moves another; from the 9th on they reuse places (k % n)
+export function plazaSpots(L, soil = [], others = []) {
+  const sil = L.ground.island, grown = (r) => ({ x: r.x - 3, y: r.y - 3, w: r.w + 6, h: r.h + 6 });
+  const blocks = L.objects.filter((o) => o.footprint && o.kind !== 'animal').map((o) => grown(o.footprint));
+  const fig = (p, pad = 0) => ({ x: p.x + FIGURE.dx - pad, y: p.y + FIGURE.dy, w: FIGURE.w + 2 * pad, h: FIGURE.h });
+  const ways = [...L.objects.filter((o) => o.door).flatMap((o) => [o.door.rect, o.door.apron]), ...L.pens.flatMap((q) => [q.gate, q.front])];
+  const side = (p) => [p.x < 0 ? 'left' : 'right', p.x < 0 ? 'right' : 'left'].find((k) => !ways.some((w) => hit(w, boxAt(BENCH[k], p.x, p.y))));
+  const ok = (p) => { const f = boxAt(FEET, p.x, p.y), b = boxAt(BODY, p.x, p.y); return inside(sil, b) && !hit(PLAZA, f) && !blocks.some((r) => hit(r, f)) && !soil.some((r) => hit(r, f)) && !L.labels.some((r) => hit(r, b)); };
+  const cand = [];
+  for (let y = AREA.y + 24; y <= AREA.y + AREA.h - 12; y += 2) for (let x = AREA.x + 8; x <= AREA.x + AREA.w - 9; x += 2) cand.push({ x, y });
+  cand.sort((a, b) => Math.hypot(a.x, a.y - 8) - Math.hypot(b.x, b.y - 8) || a.y - b.y || a.x - b.x);
+  const out = [];
+  for (const p of cand) {
+    if (out.length === 8) break;
+    const clear = (q) => !hit(fig(p), fig(q, 2)) && !hit(boxAt(BUBBLE, p.x, p.y), boxAt(BODY, q.x, q.y)) && !hit(boxAt(BUBBLE, q.x, q.y), boxAt(BODY, p.x, p.y));
+    const k = ok(p) && out.every(clear) && others.every(clear) && side(p);
+    if (k) out.push({ ...p, side: k, kind: 'plaza' });
   }
   return out;
 }
 
 // the built town before the fill: plan, roads, buildings, labels, island, regions and spots
 export function compose(groups, terminals, seed, measure, catalog) {
-  const P = plan(groups, terminals);
-  const t = town(seed, P.map(({ g, site, ts }) => ({ id: g.id, site, type: g.building, color: g.color, plots: ts.map((x) => x.plot) })), catalog, measure);
+  const { P, loose } = plan(groups, terminals);
+  const t = town(seed, P.map(({ g, site, ts }) => ({ id: g.id, site, type: g.building, color: g.color, plots: [0, ...ts.map((x) => x.plot)] })), catalog, measure);
   const paths = roads(t), { objects, pens, lots } = build(t, measure, seed);
   const labels = townLabels(t, measure, Object.fromEntries(P.map(({ g }) => [g.id, g.name ?? g.id])));
   // a yard is no way in, only a decoration: the island doesn't grow for it, its props stay where the island already is
-  const core = [PLAZA, ...paths, ...t.groups.flatMap((g) => [...g.plots.map((p) => p.reserve), ...(g.closing?.kind === 'pen' ? [g.closing.reserve] : [])]), ...labels];
+  const core = [PLAZA, ...(loose.length ? [yard(loose.length)] : []), ...paths, ...t.groups.flatMap((g) => [...g.plots.map((p) => p.reserve), ...(g.closing?.kind === 'pen' ? [g.closing.reserve] : [])]), ...labels];
   const sil = hull(core, MEADOW, seed);
   const kept = objects.filter((o) => !o.id?.startsWith('close.') || inside(sil, sprite(o, measure)));
   const built = [...core, ...kept.filter((o) => o.id?.startsWith('close.')).map((o) => sprite(o, measure))];   // + the yards' props
-  return { town: t, plan: P, core, built, ground: { island: sil }, paths, objects: kept, pens, lots, labels, walkAreas: {}, decals: [] };
+  return { town: t, plan: P, loose, core, built, ground: { island: sil }, paths, objects: kept, pens, lots, labels, walkAreas: {}, decals: [] };
 }
 
 // the walk regions (around everything, the soil included) and each villager's spot, sleep spot and home, in its terminal's order
@@ -67,7 +105,7 @@ export function walkRegions(L, measure) {
     walkAreas[g.id] = { rects, spots: ts.map((t) => own.spots[at(t.plot)]) };
     const B = L.objects.filter((o) => o.kind === 'building' && o.group === g.id);
     const home = (p) => ({ x: p.door.x, y: p.door.side === 'front' ? p.y + 2 : p.door.apron.y + 8 });
-    // an empty group (no terminal yet) has its site and nothing on it
+    // an empty group (no terminal yet) has its hall and nobody in it
     const hall = tg.plots.find((p) => p.k === 0) ?? tg.plots[0], rs = tg.plots.map((p) => p.reserve);
     const x = rs.length ? Math.min(...rs.map((r) => r.x)) : 0, w = rs.length ? Math.max(...rs.map((r) => r.x + r.w)) - x : 0;
     return { group: g.id, site: tg.site, x, w, core: hall ? { x: hall.x, y: hall.y } : null,
@@ -75,6 +113,20 @@ export function walkRegions(L, measure) {
       pens: L.pens.filter((q) => q.group === g.id).map((q) => ({ id: q.id, ...q.rect })),
       sleep: ts.map((t) => own.sleep[at(t.plot)]), homes: ts.map((t) => home(tg.plots[at(t.plot)])) };
   });
+  // the loose ones (groups design 1.A): they wander the plaza's free middle and stand, work and sleep on their places
+  // there; no house, so "home" is that place (a closed one walks there and is gone). Last: lots[0] stays a group's
+  const spots = L.loose?.length ? plazaSpots(L, soil, [...Object.values(walkAreas).flatMap((a) => a.spots), ...lots.flatMap((l) => l.sleep)].filter(Boolean)) : [];
+  if (spots.length) {
+    const sil = L.ground.island, at = (t) => spots[t.plot % spots.length];
+    const rects = region({ x: AREA.x, w: AREA.w }, sil, L.objects, L.pens, measure, soil).flatMap((r) => {
+      const y0 = Math.max(r.y, AREA.y), y1 = Math.min(r.y + r.h, AREA.y + AREA.h);
+      return y1 > y0 ? [{ ...r, y: y0, h: y1 - y0 }] : [];
+    });
+    const ring = L.paths.filter((p) => p.id.startsWith('plaza')).map(({ x, y, w, h }) => ({ x, y, w, h }));
+    walkAreas[PLAZA_LOT] = { rects: [...rects, ...ring], spots: L.loose.map(at) };
+    lots.push({ group: PLAZA_LOT, plaza: true, site: null, x: AREA.x, w: AREA.w, core: { x: 0, y: 8 }, buildings: [], pens: [],
+      sleep: L.loose.map((t) => ({ x: at(t).x, y: at(t).y, facing: at(t).side === 'left' ? 'right' : 'left' })), homes: L.loose.map((t) => ({ x: at(t).x, y: at(t).y })) });
+  }
   return { ...L, walkAreas, lots };
 }
 

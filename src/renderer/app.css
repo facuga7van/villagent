@@ -190,6 +190,9 @@ body.collapsed #strip { --strip-top: calc(2 * var(--px)); }
 .mark.s-dormido .n { color: var(--muted); }
 /* Task 68: a villager outside a panned island's view: a 1 px bar over its mark (the palette's muted grey) */
 .mark.off::before { content: ''; position: absolute; left: var(--px); right: var(--px); top: var(--px); height: var(--px); background: var(--muted); }
+/* the "+" (groups design 2.F): a new terminal from the strip (the isla mini has no well), muted, lit on hover */
+#strip .plus { flex: none; display: flex; align-items: flex-start; padding: var(--strip-top) calc(3 * var(--px)) 0; color: var(--muted); cursor: pointer; }
+#strip .plus:hover { color: var(--text-strong); background: var(--surface); }
 .pend { flex: none; display: flex; align-items: flex-start; gap: calc(3 * var(--px)); padding: var(--strip-top) calc(4 * var(--px)) 0; color: var(--muted); }
 .pend.some { cursor: pointer; }
 .pend.some:hover { background: var(--surface); }

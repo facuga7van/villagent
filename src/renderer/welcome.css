@@ -7,7 +7,7 @@
 #welcome :focus { outline: none; }
 #welcome :focus-visible { outline: var(--px) solid var(--text-strong); outline-offset: var(--px); }
 
-.wc-card { display: flex; flex-direction: column; gap: calc(8 * var(--px)); max-width: calc(240 * var(--px)); padding: calc(8 * var(--px)) calc(10 * var(--px)); }
+.wc-card { display: flex; flex-direction: column; gap: calc(8 * var(--px)); max-width: calc(340 * var(--px)); padding: calc(8 * var(--px)) calc(10 * var(--px)); }
 .wc-title { color: var(--text-strong); } /* same size as the rest: a 2x font would be a second pixel density */
 .wc-sub { color: var(--muted); margin-top: calc(-4 * var(--px)); }
 

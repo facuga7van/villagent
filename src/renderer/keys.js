@@ -1,6 +1,7 @@
 // Spec §4.2: Aldea takes ONLY Ctrl+digit, Ctrl+Tab and these Ctrl+Shift letters. Everything else goes to the PTY.
 // Task 26c: E = the active terminal's menu at the title bar, Comma (Ctrl+Shift+,) = Opciones (overlay spec §8)
-const SHIFTED = { KeyA: 'next', KeyN: 'newSame', KeyO: 'newPick', KeyW: 'close', KeyH: 'toggleCollapse', KeyM: 'toggleMute', KeyE: 'termMenu', Comma: 'settings' };
+// groups design 3.D: G = the active terminal's group menu (the plaza's for a loose one)
+const SHIFTED = { KeyA: 'next', KeyN: 'newSame', KeyO: 'newPick', KeyW: 'close', KeyH: 'toggleCollapse', KeyM: 'toggleMute', KeyE: 'termMenu', KeyG: 'groupMenu', Comma: 'settings' };
 
 // -> [action, arg] or null
 export function aldeaKey(ev) {

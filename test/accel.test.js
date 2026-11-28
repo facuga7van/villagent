@@ -27,7 +27,13 @@ test('accelOf: Ctrl+Alt is refused (AltGr on many keyboards); a key needs Ctrl, 
   assert.deepEqual(accelOf(ev('KeyQ')), { error: 'set.hotkey.needMod' });
 });
 
-test('validAccel: what main accepts from the renderer (the trust boundary) is exactly what accelOf makes', () => {
-  for (const a of ['Ctrl+Shift+Space', 'Alt+5', 'Super+F9', 'Ctrl+Shift+,', 'Alt+Shift+Up', 'Ctrl+num3', 'Ctrl+Alt+Shift+Super+K'.replace('Alt+', '')]) assert.ok(validAccel(a), a);
-  for (const a of ['', 'K', 'Shift+K', 'Ctrl+Alt+K', 'Shift+Ctrl+K', 'Ctrl+Ctrl+K', 'Ctrl+K+J', 'Ctrl+Bogus', 'Ctrl+k', 42, null, 'Ctrl+' + 'F'.repeat(40)]) assert.equal(validAccel(a), false, String(a));
+test('validAccel: what main accepts from the renderer (the trust boundary): known modifiers once each, any order', () => {
+  for (const a of ['Ctrl+Shift+Space', 'Alt+5', 'Super+F9', 'Ctrl+Shift+,', 'Alt+Shift+Up', 'Ctrl+num3', 'Ctrl+Alt+Shift+Super+K'.replace('Alt+', ''), 'Super+Shift+N', 'Shift+Super+N', 'Shift+Ctrl+K']) assert.ok(validAccel(a), a);
+  for (const a of ['', 'K', 'Shift+K', 'Ctrl+Alt+K', 'Alt+Ctrl+K', 'Ctrl+Ctrl+K', 'Ctrl+K+J', 'Ctrl+Bogus', 'Ctrl+k', 42, null, 'Ctrl+' + 'F'.repeat(40)]) assert.equal(validAccel(a), false, String(a));
+});
+
+test('accelLabel: the Windows key reads Win', async () => {
+  const { accelLabel } = await import('../src/shared/accel.js');
+  assert.equal(accelLabel('Super+Shift+N'), 'Win+Shift+N');
+  assert.equal(accelLabel('Ctrl+Shift+Space'), 'Ctrl+Shift+Space');
 });

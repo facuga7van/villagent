@@ -1,0 +1,91 @@
+/* The project picker (picker.js, groups design 2.A): in the terminal's place like Opciones, or inside the welcome card's
+   step 3. m5x7 at 16 sprite px (one font pixel = one --px), colors only from theme.css, square and flat, no system control
+   showing (the search box is an input drawn here). Layout and copy: the mockups (D:\tmp\aldea-groups-mock) */
+#picker { position: absolute; inset: 0; z-index: 11; }
+#picker[hidden], .picker[hidden] { display: none; }
+.picker { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: calc(16 * var(--px)) / calc(9 * var(--px)) var(--chrome-font); }
+#picker > .picker { position: absolute; inset: 0; }
+.picker button { font: inherit; color: inherit; margin: 0; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; }
+.picker :focus { outline: none; }
+.picker .px { display: inline-block; flex: none; }
+
+/* the head: "Nueva terminal" strong, "Esc vuelve" muted, the x (Opciones' tab bar height) */
+.pk-head { flex: none; display: flex; align-items: center; gap: calc(4 * var(--px)); height: calc(15 * var(--px)); padding: 0 calc(6 * var(--px));
+  border-bottom: var(--px) solid var(--border); white-space: nowrap; }
+.pk-title { color: var(--text-strong); text-box: trim-both cap alphabetic; }
+.pk-esc { color: var(--muted); text-box: trim-both cap alphabetic; }
+.pk-fill { flex: 1; }
+.picker .pk-x { display: flex; color: var(--muted); padding: calc(2 * var(--px)); }
+.picker .pk-x:hover { color: var(--text-strong); background: var(--surface); }
+
+.pk-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: calc(4 * var(--px)); padding: calc(6 * var(--px)) calc(8 * var(--px)) calc(2 * var(--px)); }
+.picker.embedded .pk-body { padding: 0; }
+
+/* the search: a strong --px frame, the muted prompt, the input in the strong color, its placeholder in --dim */
+.pk-search { flex: none; display: flex; align-items: center; gap: calc(3 * var(--px)); height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px));
+  border: var(--px) solid var(--text-strong); box-sizing: border-box; cursor: text; }
+.pk-prompt { color: var(--muted); text-box: trim-both cap alphabetic; }
+.pk-input { flex: 1; min-width: 0; font: inherit; color: var(--text-strong); background: none; border: 0; padding: 0; margin: 0; outline: none;
+  caret-color: var(--text-strong); text-box: trim-both cap alphabetic; }
+.pk-input::placeholder { color: var(--dim); opacity: 1; }
+.pk-input::selection { background: var(--border); }
+
+/* "Proyectos ——— 9": the count right, a --border rule between */
+.pk-sect { flex: none; display: flex; align-items: center; gap: calc(4 * var(--px)); color: var(--muted); margin-top: calc(2 * var(--px)); white-space: nowrap; }
+.pk-line { flex: 1; height: var(--px); background: var(--border); }
+
+/* the rows: 13 px each; the highlighted one on --surface with a --px strong bar at its left. Scrolls, no scrollbar */
+.pk-rows { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; }
+.picker.embedded .pk-rows { flex: none; overflow: visible; }
+.pk-row { flex: none; position: relative; height: calc(13 * var(--px)); padding: 0 calc(4 * var(--px)); display: flex; align-items: center;
+  gap: calc(5 * var(--px)); white-space: nowrap; cursor: pointer; }
+.pk-row > span { text-box: trim-both cap alphabetic; }
+.pk-row.on { background: var(--surface); }
+.pk-row.on::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--px); background: var(--text-strong); }
+.pk-nm { flex: none; width: calc(66 * var(--px)); overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.pk-row.on .pk-nm { color: var(--text-strong); }
+.pk-row.act .pk-nm { width: auto; flex: 1; }
+.pk-nm u { text-decoration: none; color: var(--text-strong); box-shadow: inset 0 calc(-1 * var(--px)) 0 var(--text-strong); } /* white, never --attn */
+.pk-pa { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; color: var(--muted); }
+.pk-gr { flex: none; width: calc(56 * var(--px)); overflow: hidden; display: flex; align-items: center; gap: calc(2 * var(--px)); color: var(--text); }
+.pk-gr.none, .pk-dim { color: var(--dim); }
+.pk-ag { flex: none; width: calc(48 * var(--px)); text-align: right; color: var(--muted); }
+.pk-ag.open { color: var(--listo); }
+.pk-k { color: var(--muted); margin-left: auto; }
+.pk-row.act { color: var(--text); }
+.pk-empty { color: var(--muted); padding: calc(3 * var(--px)) calc(4 * var(--px)); }
+.pk-sq { flex: none; display: inline-block; width: calc(5 * var(--px)); height: calc(5 * var(--px)); }
+
+/* the footer: Grupo [chip] and Tipo [claude|shell]; the keys line under it */
+.pk-foot { flex: none; position: relative; display: flex; align-items: center; gap: calc(10 * var(--px)); padding: calc(4 * var(--px)) calc(8 * var(--px)) calc(3 * var(--px));
+  border-top: var(--px) solid var(--border); white-space: nowrap; }
+.pk-field { display: flex; align-items: center; gap: calc(3 * var(--px)); }
+.pk-l { color: var(--muted); text-box: trim-both cap alphabetic; }
+.picker .pk-chip { display: flex; align-items: center; gap: calc(3 * var(--px)); height: calc(11 * var(--px)); padding: 0 calc(3 * var(--px)); border: var(--px) solid var(--border);
+  color: var(--text-strong); box-sizing: border-box; }
+.picker .pk-chip > span { text-box: trim-both cap alphabetic; }
+.picker .pk-chip.focus, .picker .pk-chip:hover { border-color: var(--text-strong); }
+.pk-seg { display: flex; }
+.picker .pk-seg button { height: calc(11 * var(--px)); padding: 0 calc(3 * var(--px)); border: var(--px) solid var(--border); color: var(--muted); box-sizing: border-box;
+  text-box: trim-both cap alphabetic; }
+.picker .pk-seg button + button { border-left: 0; }
+.picker .pk-seg button.on { background: var(--border); color: var(--text-strong); }
+.picker .pk-seg button:hover:not(.on) { color: var(--text-strong); }
+.pk-keys { flex: none; color: var(--muted); padding: 0 calc(8 * var(--px)) calc(4 * var(--px)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.picker.embedded .pk-keys { padding: calc(4 * var(--px)) 0 0; }
+
+/* the group list: over the footer, a strong --px frame; at 8/8 "Nuevo grupo" greyed out with its reason under it, in
+   --text (the mockup's orange is --attn, kept for "!" alone) */
+.pk-drop { position: absolute; left: calc(29 * var(--px)); bottom: calc(15 * var(--px)); width: calc(150 * var(--px)); z-index: 2; background: var(--bg);
+  border: var(--px) solid var(--text-strong); display: flex; flex-direction: column; padding: calc(2 * var(--px)) 0; }
+.pk-it { height: calc(11 * var(--px)); padding: 0 calc(5 * var(--px)); display: flex; align-items: center; gap: calc(3 * var(--px)); white-space: nowrap; cursor: pointer; }
+.pk-it > span { text-box: trim-both cap alphabetic; }
+.pk-it.on { background: var(--surface); color: var(--text-strong); }
+.pk-it.off { color: var(--dim); cursor: default; }
+.pk-it .pk-n { margin-left: auto; color: var(--muted); }
+.pk-dsep { height: var(--px); background: var(--border); margin: calc(2 * var(--px)) 0; }
+.pk-note { color: var(--text); padding: calc(1 * var(--px)) calc(5 * var(--px)) calc(2 * var(--px)); white-space: normal; }
+
+/* inside the welcome card's step 3 (groups design 2.4): the step's width, the search and the first rows */
+.wc-step > .picker { align-self: stretch; background: none; }
+.wc-step > .picker .pk-body { gap: calc(3 * var(--px)); }

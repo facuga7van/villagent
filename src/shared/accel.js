@@ -29,10 +29,12 @@ export function accelOf(ev) {
   return error ? { error } : { accel: [...mods, key].join('+') };
 }
 
-// an accelerator accelOf could have made: known modifiers once each in order, one known key, the same rule
+// an accelerator accelOf could have made: known modifiers once each (any order: the new-terminal default is written
+// Super+Shift+N, as Windows names it), one known key, the same rule
 export function validAccel(s) {
   if (typeof s !== 'string' || s.length > 40) return false;
   const parts = s.split('+'), key = parts.pop(), mods = parts;
-  const ordered = mods.every((m, i) => MODS.includes(m) && (i === 0 || MODS.indexOf(m) > MODS.indexOf(mods[i - 1])));
-  return KEY_NAMES.has(key) && ordered && !rule(mods);
+  return KEY_NAMES.has(key) && mods.every((m) => MODS.includes(m)) && new Set(mods).size === mods.length && !rule(mods);
 }
+// how an accelerator reads in the UI: Windows' key is "Win"
+export const accelLabel = (s) => (s ?? '').replace(/\bSuper\b/, 'Win');

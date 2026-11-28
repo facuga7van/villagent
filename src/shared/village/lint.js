@@ -254,7 +254,8 @@ export const RULES = [
       ...L.pens.flatMap((p) => [[p.gate, `the gate of ${p.id}`], [p.front, `the gate of ${p.id}`]])];
     return spotsOf(L).flatMap((s) => { const r = boxAt(BENCH[s.side], s.x, s.y); return ways.filter(([w]) => hit(w, r)).map(([, n]) => [`the bench at (${s.x},${s.y}) in ${n}`, `${s.x},${s.y}`]); });
   }),
-  rule('V2', 'Aldeanos', 'Cada uno duerme en su casa', (L) => (L.lots ?? []).flatMap((l) => (l.sleep ?? []).filter((s) => {
+  // the plaza's loose ones have no house (groups design 1.A): they sleep on their place there
+  rule('V2', 'Aldeanos', 'Cada uno duerme en su casa', (L) => (L.lots ?? []).filter((l) => !l.plaza).flatMap((l) => (l.sleep ?? []).filter((s) => {
     const mine = buildings(L).filter((b) => b.door && (b.group === undefined || b.group === l.group));
     const own = s.of === undefined ? mine : mine.filter((b) => b.id === s.of || b.id === `${l.group}.${s.of}`);
     return !own.some((b) => Math.hypot(s.x - b.door.x, s.y - (b.door.side === 'front' ? b.y : b.door.apron.y + 8)) <= 28);

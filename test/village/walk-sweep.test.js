@@ -26,3 +26,21 @@ test(`walk sweep (V3): clean ${FULL ? 'for seeds 1-10 x 5 stages x 5000 steps' :
   }
   assert.deepEqual(bad, []);
 });
+
+// groups design 1.A: the plaza's loose villagers walk the same rules (alone on a first-run island, and beside a town)
+test(`walk sweep (V3) with loose villagers on the plaza: clean ${FULL ? 'for seeds 1-10 x 2 towns x 5000 steps' : 'for 1 seed x 2 towns x 1000 steps'}`, async () => {
+  const { layout } = await import('../../src/shared/village.js');
+  const { BOX, terminalsOf } = await import('./village.js');
+  const bad = [];
+  for (const counts of [{}, FACU.counts]) {
+    const groups = FACU.groups.filter((g) => counts[g.id]).map((g, i) => ({ site: i, ...g }));
+    const loose = Array.from({ length: 6 }, (_, k) => ({ id: `l${k}`, group: null, plot: k }));
+    const L = layout(groups, [...terminalsOf(groups, counts), ...loose], BOX, 7, measure);
+    const list = [...terminalsOf(groups, counts).map((t) => ({ id: t.id, group: t.group })), ...loose.map((t) => ({ id: t.id, group: '~plaza' }))];
+    for (let seed = 1; seed <= (FULL ? 10 : 1); seed++) {
+      const f = walkSweep(L, { seed, steps: FULL ? 5000 : 1000, dt: 0.1, list });
+      if (f.length) bad.push(`${JSON.stringify(counts)} seed ${seed}: ${f.length} faults, first: ${f[0].msg}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});

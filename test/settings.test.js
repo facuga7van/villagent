@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { TABS, rows, stepValue, nextStop, volumeAt } from '../src/shared/settings.js';
 import { has } from '../src/shared/i18n.js';
 
-const UI = { language: 'auto', hotkey: 'Ctrl+Shift+Space', closeOnBlur: false, notify: true, windowMode: false, muted: false, volume: 100, muteFullscreen: false,
+const UI = { language: 'auto', hotkey: 'Ctrl+Shift+Space', hotkeyNew: 'Super+Shift+N', closeOnBlur: false, notify: true, windowMode: false, muted: false, volume: 100, muteFullscreen: false,
   motion: true, villagerSize: 'normal', hideFullscreen: true, fontSize: 14, updates: true };
-const INFO = { login: { available: true, on: false }, hotkey: { accel: 'Ctrl+Shift+Space', ok: true } };
+const INFO = { login: { available: true, on: false }, hotkey: { accel: 'Ctrl+Shift+Space', ok: true }, hotkeyNew: { accel: 'Super+Shift+N', ok: true } };
 const by = (tab, ui = UI, info = INFO) => Object.fromEntries(rows(tab, ui, info).map((r) => [r.id, r]));
 
 const INFO_B = { ...INFO, version: '0.3.0', preset: 'normal', fullscreen: true, updates: { off: null, status: 'idle', version: null, percent: 0, error: null, checked: false, notes: null } };
@@ -14,7 +14,7 @@ const row = (tab, id, ui = UI, info = INFO_B) => rows(tab, ui, info).find((r) =>
 
 test('four tabs; General and Sonido have their rows, with the values from ui and main', () => {
   assert.deepEqual(TABS, ['general', 'island', 'sound', 'about']);
-  assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'login', 'closeOnBlur', 'notify', 'windowMode']);
+  assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'hotkeyNew', 'login', 'closeOnBlur', 'notify', 'windowMode']);
   assert.deepEqual(rows('sound', UI, INFO).map((r) => r.id), ['muted', 'volume', 'muteFullscreen']);
   const g = by('general', { ...UI, language: 'en', closeOnBlur: true, windowMode: true }, { ...INFO, login: { available: true, on: true } });
   assert.deepEqual([g.language.value, g.closeOnBlur.value, g.notify.value, g.windowMode.value, g.login.value], ['en', true, true, true, true]);
@@ -60,6 +60,17 @@ test('the hotkey row: recording, then what main answered (taken: which one stays
   const taken = row('general', 'hotkey', UI, { ...INFO_B, hotkeyNote: { key: 'set.hotkey.taken', args: ['Ctrl+Shift+J', 'Ctrl+Shift+Space'] } });
   assert.deepEqual([taken.note, taken.noteArgs, taken.warn], ['set.hotkey.taken', ['Ctrl+Shift+J', 'Ctrl+Shift+Space'], true]);
   assert.equal(row('general', 'hotkey', UI, { ...INFO_B, hotkey: { ok: false } }).note, 'set.hotkey.busy');
+});
+
+test('the new-terminal hotkey row (groups design 4.A): its own capture and its own answers, read as Win+Shift+N', () => {
+  const idle = row('general', 'hotkeyNew');
+  assert.deepEqual([idle.kind, idle.label, idle.value, idle.accel, idle.note, idle.warn], ['hotkey', 'set.hotkeyNew', 'Win+Shift+N', 'Super+Shift+N', 'set.hotkeyNew.hint', false]);
+  const rec = { ...INFO_B, recording: 'hotkeyNew' };
+  assert.deepEqual([row('general', 'hotkeyNew', UI, rec).recording, row('general', 'hotkey', UI, rec).recording], [true, false]);
+  const note = { ...INFO_B, hotkeyNote: { row: 'hotkeyNew', key: 'set.hotkey.taken', args: ['Super+Shift+N', 'Super+Shift+N'] } };
+  assert.deepEqual([row('general', 'hotkeyNew', UI, note).note, row('general', 'hotkey', UI, note).note], ['set.hotkey.taken', 'set.hotkey.hint']);
+  assert.equal(row('general', 'hotkeyNew', UI, { ...INFO_B, hotkeyNew: { ok: false } }).note, 'set.hotkey.busy');
+  assert.equal(row('general', 'hotkey', UI, { ...INFO_B, hotkeyNew: { ok: false } }).note, 'set.hotkey.hint');
 });
 
 test('Acerca de: version, the update row by state, the opt-out, data folder, tips, credits, the non-affiliation line', () => {

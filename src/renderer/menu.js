@@ -9,13 +9,13 @@ export function init({ model, actions }) {
     e.preventDefault(); // no Chromium menu anywhere (and no stray "Inspect")
     const mark = e.target.closest('.mark'), grp = e.target.closest('.gname');
     if (mark) openMenu('terminal', mark.dataset.id, e.clientX, e.clientY);
-    else if (grp) openMenu('group', grp.parentElement.dataset.id, e.clientX, e.clientY);
+    else if (grp) { const id = grp.parentElement.dataset.id; openMenu(id === '~plaza' ? 'plaza' : 'group', id === '~plaza' ? null : id, e.clientX, e.clientY); } // "sin grupo": the plaza's
     else if (e.target.closest('#strip')) openMenu('island', null, e.clientX, e.clientY);
     else if (e.target.closest('#scene')) { const h = sceneHit?.(e.clientX, e.clientY); if (h) openMenu(h.target, h.id, e.clientX, e.clientY); }
   });
 }
 
-// the scene answers what's under a point: { target: 'terminal' | 'group' | 'island', id }, or null (not ours)
+// the scene answers what's under a point: { target: 'terminal' | 'group' | 'plaza' (the well) | 'island', id }, or null (not ours)
 export const setSceneTarget = (fn) => { sceneHit = fn; };
 
 // the native menu, then its action, then the keyboard back in the terminal (actions.menu, app.js)
