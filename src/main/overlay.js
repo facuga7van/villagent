@@ -4,6 +4,7 @@
 import * as win32 from './win32.js';
 import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop, stripBox, termMin, SIZES } from './placement.js';
 import { floorScale } from '../shared/scale.js';
+import { bezier, EASE } from '../shared/motion.js';
 
 // ---- geometry (overlay spec §2, §4; Task 23a): pure, main only applies the rect ----
 // the renderer's need until it reports one (logical px): about the cut island of a 9-house town (village.js ladder)
@@ -22,7 +23,9 @@ export const MAX = { w: 1, h: 1, fit: false };
 // window = window mode: a full island, or any size with ui.windowMode (Task 33a, the transparency fallback). opaque =
 // ui.windowMode: not one transparent pixel and no click-through. A full island alone is transparent around the island and
 // passes clicks through there like the overlay (stream u, the owner's decision)
-export function geometry(layout, displays, primaryId, need, scale, framing = false, nudge = null, windowMode = false) {
+// stage (the smoothness spec §3.3, P2): the window is the island monitor's work area and the clip (shape) is the content,
+// so a change inside the monitor moves nothing but CSS; never in window mode (an opaque work area would cover it all)
+export function geometry(layout, displays, primaryId, need, scale, framing = false, nudge = null, windowMode = false, stage = false) {
   const r = reconcile(layout, displays, primaryId), d = r.display, a = d.workArea;
   // the isla mini (layout.collapsed, Task 26c): the strip alone, at the island's dock edge (placement.stripBox); the
   // panel goes beside it as beside an island
@@ -38,7 +41,8 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
   const town = { h: Math.ceil(need.minH * floorScale(d.scaleFactor, scale.figureH, scale.size) / d.scaleFactor), min: termMin(scale.font, d.scaleFactor) };
   const p = panelRect(d, island, island.full ? r.place.panelFull : r.place.panel, town), max = panelRect(d, island, MAX).rect;
   const fit = p.fit && p.fit.height !== max.height ? p.fit : null;
-  const want = framing ? { x: a.x, y: a.y, width: a.width, height: a.height } : windowRect(d, island, max).rect;
+  const staged = stage && !island.full && !windowMode;
+  const want = framing ? { x: a.x, y: a.y, width: a.width, height: a.height } : staged ? stageRect(d) : windowRect(d, island, max).rect;
   const rel = (q) => ({ x: q.x - want.x, y: q.y - want.y, width: q.width, height: q.height });
   const presets = Object.fromEntries(SIZES.map((preset) => {
     const b = islandBox(d, { ...r.place, preset }, need, scale);
@@ -46,7 +50,14 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
   }));
   return { r, want, island: rel(island), panel: rel(p.rect), panelMax: rel(max), panelFit: fit && rel(fit), panelAuto: !!fit && !!p.auto, side: p.side, over: p.over, dock: dock(d),
     full: island.full, scaleFactor: d.scaleFactor, vertical: a.height > a.width, area: rel(a), presets, docked: !!r.place.docked, framing,
-    window: !!island.full || windowMode, opaque: !!windowMode };
+    window: !!island.full || windowMode, opaque: !!windowMode, stage: staged };
+}
+// the stage's rect: the work area; with an auto-hidden taskbar (work area = the monitor) 1 DIP short on the edge away from
+// the dock, so Windows never reads a focused stage as a fullscreen app (toasts held, the taskbar not showing)
+export function stageRect(d) {
+  const a = d.workArea, b = d.bounds, whole = a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  if (!whole) return { x: a.x, y: a.y, width: a.width, height: a.height };
+  return dock(d) === 'top' ? { x: a.x, y: a.y, width: a.width, height: a.height - 1 } : { x: a.x, y: a.y + 1, width: a.width, height: a.height - 1 };
 }
 
 // the place a nudge belongs to: another display, a drag, a preset or a move ends it
@@ -97,13 +108,6 @@ export function shapeOf(g, open = true, gripping = false) {
   return open ? [grown, gripping && g.panelMax ? g.panelMax : p] : [grown];
 }
 
-// one 16 ms tick of the island drag: follow the cursor while the button is held; a release the renderer never reported
-// (it lost the pointer, a non-focusable window gets no blur) ends it
-export function dragTick(w32, cursor, to, end) {
-  if (!w32.leftButtonDown()) return end();
-  to(cursor());
-}
-
 // 1 px apart is the same: at 125 % a DIP rect comes back rounded through physical px
 const sameRect = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) <= 1);
 
@@ -147,7 +151,8 @@ export function fakeDisplays(s) {
 // flake). The AUTO window is born unfocusable and never made focusable, so false is only that side effect
 const unsafe = (name, on) => name === 'alwaysOnTop' || name === 'focusable' || (name === 'ignore' && !on) || (name === 'skipTaskbar' && !on);
 
-export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
+// ramp() -> true when a user's hide or show may fade (the smoothness spec §5.9: not reduced motion)
+export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp = () => false }) {
   // AUTO never forwards the REAL mouse to the renderer: the driver's input is sendInputEvent, and the person using the
   // PC would steer its captured drags and hover waits (seen: the size frame's guide following the author's cursor)
   const fwd = { forward: !auto };
@@ -236,6 +241,31 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
   // window: it minimizes (its own minimize/restore events send hidden/shown).
   let hiddenAs = null;
   const onTop = () => { if (mode === 'overlay') apply('alwaysOnTop', true, true); };
+  // the window's opacity (a DWM attribute: no repaint, no stale frame), logged. fadeTo: ~15 ms steps on a curve (timer
+  // jitter is invisible on opacity at this length), the first one now; a newer fade or a jump cancels it
+  let op = 1, fadeGen = 0;
+  const opacity = (v) => { op = v; win.setOpacity(v); log(`opacity ${Math.round(v * 100) / 100}`); };
+  const jump = (v) => { fadeGen++; opacity(v); };
+  function fadeTo(to, dur, done) {
+    const g = ++fadeGen, from = op, n = Math.max(1, Math.round(dur / 15)), curve = bezier(EASE.out);
+    let i = 0;
+    const step = () => {
+      if (g !== fadeGen || dead()) return;
+      opacity(from + (to - from) * curve(++i / n));
+      if (i < n) later(step, 15); else done?.();
+    };
+    step();
+  }
+  // the stage's re-rect veil (spec §3.2(b)): invisible while the renderer lays the new rect out; never shows a hidden island
+  let veiled = false;
+  function veil(on) {
+    if (veiled === !!on) return;
+    veiled = !!on;
+    if (on) jump(0); else if (!hidden.size) jump(1);
+  }
+  // a fade only for a person's hide or show in overlay mode; another app going fullscreen stays instant (never linger
+  // over a game, spec §12)
+  const fades = (reason) => reason !== 'fullscreen' && ramp();
 
   function hideOverlay(reason) {
     if (hidden.has(reason)) return;
@@ -245,9 +275,9 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     hiddenAs = mode;
     if (mode === 'window') return win.minimize();
     if (state.focusable) releaseFocus({ restore: true }); // the keyboard never stays in an invisible window
-    apply('ignore', true);
-    win.setOpacity(0);
-    win.webContents?.send('hidden');
+    apply('ignore', true); // the mouse and the keyboard go first, then it fades (100 ms)
+    const gone = () => win.webContents?.send('hidden');
+    if (fades(reason)) fadeTo(0, 100, gone); else { jump(0); gone(); }
   }
 
   function showOverlay(reason) {
@@ -255,10 +285,12 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     log(`show ${reason}`);
     if (hidden.size) return;
     if (hiddenAs === 'window') { win.showInactive(); return rearm('shown'); } // restores a minimized window without activating it
-    win.setOpacity(1);
+    const fade = fades(reason);
+    if (!fade) jump(1);
     onTop();
     rearm('shown');
-    win.webContents?.send('shown');
+    win.webContents?.send('shown'); // the renderer draws (and a summon's panel opens) while it fades in (120 ms)
+    if (fade) fadeTo(1, 120);
   }
 
   // menus and dialogs (spec §8, gate G11): they need the focus first (or a click outside doesn't close a menu) and give
@@ -308,7 +340,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     // window mode is never hidden for a fullscreen app (spec §10): that reason goes
     if (m === 'window' && hidden.delete('fullscreen') && !hidden.size) {
       log('show fullscreen');
-      if (hiddenAs === 'overlay') win.setOpacity(1);
+      if (hiddenAs === 'overlay') jump(1);
       win.webContents?.send('shown');
       return;
     }
@@ -317,7 +349,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     // clicks like hide() does (G12); only a display change onto a full place gets here
     if (hidden.size && hiddenAs !== m) {
       hiddenAs = m;
-      if (m === 'window') { win.minimize(); win.setOpacity(1); } else { win.setOpacity(0); win.showInactive(); }
+      if (m === 'window') { win.minimize(); jump(1); } else { jump(0); win.showInactive(); }
     }
   }
 
@@ -343,11 +375,11 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout }) {
     win.setShape(rs);
   }
 
-  return { hit, rearm, takeFocus, move, shape, releaseFocus, setMode, mode: () => mode, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
+  return { hit, rearm, takeFocus, move, shape, veil, releaseFocus, setMode, mode: () => mode, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
     hiddenFor: (reason) => hidden.has(reason), withFocus, onTop };
 }
 
-export async function createOverlay({ preload, bounds, auto, log }) {
+export async function createOverlay({ preload, bounds, auto, log, ramp }) {
   const { BrowserWindow } = await import('electron'); // lazy: control() stays importable from node:test
   const win = new BrowserWindow({
     ...bounds, title: 'Aldea', show: false,
@@ -357,7 +389,7 @@ export async function createOverlay({ preload, bounds, auto, log }) {
     // backgroundThrottling off is mandatory: hidden xterms must keep parsing and acking, or flow control stalls claude
     webPreferences: { preload, sandbox: true, backgroundThrottling: false },
   });
-  const ov = control(win, { auto, log });
+  const ov = control(win, { auto, log, ramp });
   win.once('ready-to-show', () => win.showInactive());
   win.on('blur', () => ov.releaseFocus({ restore: false }));
   // a hung, dead or reloading renderer can't say "pass through": back to ignoring

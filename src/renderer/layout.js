@@ -5,9 +5,11 @@ import { label } from '../shared/order.js';
 import * as strip from './strip.js';
 import * as scene from './scene/scene.js';
 import { t as tr } from '../shared/i18n.js';
-import { gripSize, toggleFrac } from '../shared/grip.js';
-import { place } from './tips.js';
+import { gripSize, toggleFrac, gripRect } from '../shared/grip.js';
+import { spring, bezier, SPRING, DUR, EASE } from '../shared/motion.js';
+import { place, IN, out } from './tips.js';
 import { sceneBox } from '../shared/panel-rule.js';
+import * as motion from './motion.js';
 
 const body = document.body;
 const bar = document.getElementById('titlebar');
@@ -38,7 +40,7 @@ function snapPx() {
 function applyLayout() {
   const { layout, ui, geometry: g } = M();
   body.classList.toggle('collapsed', !!layout.collapsed);
-  body.classList.toggle('still', ui.motion === false);
+  motion.sync(); // body.still: ui.motion false or the system's Animation effects off (one read: motion.js)
   body.classList.toggle('full', !!g?.full);
   body.classList.toggle('windowed', !!g?.opaque); // ui.windowMode at any size (Task 33a): opaque all over (a full island alone is not)
   // where the panel sits: 'down' (below the island) moves the strip and the grip, never the title bar (app.css); over the
@@ -54,12 +56,14 @@ function applyLayout() {
   if (g?.side) body.dataset.side = g.side;
   // the scene's box: the island, or over a full one with the panel open the rect it leaves free (the town reframes
   // there: the scene's ResizeObserver and reflow() refit it, and back to the whole window on close)
-  for (const [k, r] of [['island', g?.island], ['panel', g?.panel], ['scene', g?.island && sceneBox(g, body.classList.contains('open'))]]) {
-    if (!r) continue;
-    for (const [v, n] of [['x', r.x], ['y', r.y], ['w', r.width], ['h', r.height]]) body.style.setProperty(`--${k}-${v}`, `${n}px`);
+  // the panel: a grip's live rect while one drags or eases (spec §5.4), else main's; the scene's box never follows it
+  for (const [k, r] of [['island', g?.island], ['panel', live ?? g?.panel], ['scene', g?.island && sceneBox(g, body.classList.contains('open'))]]) {
+    if (r) rect(k, r);
   }
   scene.reflow(); // a move without a resize (no ResizeObserver call): realign the canvas on the device pixels
 }
+
+const rect = (k, r) => { for (const [v, n] of [['x', r.x], ['y', r.y], ['w', r.width], ['h', r.height]]) body.style.setProperty(`--${k}-${v}`, `${n}px`); };
 
 const span = (cls, text = '') => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
 
@@ -105,8 +109,9 @@ export function plate(text, ms = 6000) {
   plateEl.textContent = text;
   plateEl.hidden = false;
   place(plateEl, i); // where a tip goes, in the tips' plate look (app.css)
+  motion.pop('plate', plateEl, IN);
   clearTimeout(plateTimer);
-  plateTimer = setTimeout(() => { plateEl.hidden = true; }, ms);
+  plateTimer = setTimeout(() => out(plateEl, 'plate', () => { plateEl.hidden = true; }), ms);
 }
 
 // a short notice for terminal `id`, at the right of the title bar: gone for good after `ms` or once another terminal is active
@@ -137,64 +142,108 @@ function renderBar() {
   tb.state.className = `tb-state s-${st}`;
   tb.word.textContent = stateWord(s);
 }
-// ---- the panel's grips (overlay spec §7, Task 26b): a guide line while dragging, the size applies on release (one
-// setPlace, then one fit = one PTY resize). Double click: the maximum <-> the last size chosen. Esc cancels ----
+// ---- the panel's grips (overlay spec §7, Task 26b; live since the smoothness spec §5.4): the edge follows the pointer
+// (WYSIWYG), xterm keeps its cols x rows meanwhile (the fit held) and a plate on the edge says what the release gives;
+// the release applies it (one setPlace, then one fit = one PTY resize). A release in the auto height's magnet eases onto
+// it; Esc, a blur or a change under it ease back. Double click: the maximum <-> the last size chosen, eased ----
 const last = { h: null, w: null }; // the size a double click goes back to, per axis (this session)
+let live = null; // the panel's rect a grip shows now (window px), over main's; null = main's
 // ends a grip drag without applying it: the panel closed, or its maximum or side changed under it (layout.js, app.js)
 export let cancelGrip = () => {};
 function grips() {
-  let drag = null; // { el, grip, guide, size }
-  let committing = false; // a release's setPlace in flight: no new drag until it lands
+  let drag = null; // { el, grip, g, size, raw, x, y }
+  let busy = false; // a release, a cancel or a double click easing or in flight: no new drag until it lands
+  let frame = 0, ease = 0;
+  const plateEl = document.getElementById('grip-plate');
+  const show = (r) => { live = { ...r }; rect('panel', r); };
+  // the live edge to `to` (window px, whole CSS px every frame): on the edge spring, or over dur ms on a curve. -> a
+  // Promise once it's there. Reduced: at once
+  const easeTo = (to, dur) => new Promise((done) => {
+    cancelAnimationFrame(ease);
+    const from = live, keys = ['x', 'y', 'width', 'height'];
+    if (!from || motion.reduced()) { show(to); done(); return; }
+    const curve = dur && bezier(EASE.out), t0 = performance.now();
+    let st = Object.fromEntries(keys.map((k) => [k, { x: from[k], v: 0 }])), t = t0;
+    const step = (now) => {
+      const dt = (now - t) / 1000 / motion.slowK(), k = dur ? Math.min(1, (now - t0) / motion.ms(dur)) : 0;
+      t = now;
+      st = Object.fromEntries(keys.map((n) => [n, dur ? { x: from[n] + (to[n] - from[n]) * curve(k), done: k >= 1 } : spring(st[n], to[n], dt, SPRING.edge)]));
+      if (keys.every((n) => st[n].done)) { show(to); done(); return; }
+      show(Object.fromEntries(keys.map((n) => [n, Math.round(st[n].x)])));
+      ease = requestAnimationFrame(step);
+    };
+    ease = requestAnimationFrame(step);
+  });
+  // main's rect again: the fit released (one fit at the new size = one resizeAll) and the clip back to the panel's own
+  const settle = () => { live = null; applyLayout(); T.setDragging(false); T.setDragging(false, 'motion'); window.api.send('gripDrag', false); busy = false; };
   const end = async (commit) => {
     if (!drag) return;
     const d = drag;
     drag = null;
-    d.guide.remove();
-    window.api.send('gripDrag', false); // the clip back to the panel's own size
-    // the fit runs again on its own: a no-op now (same size), then the ResizeObserver's one fit when the new size lands
-    // (= one PTY resize)
-    T.setDragging(false);
-    if (!commit || !d.size) return;
-    committing = true;
+    cancelAnimationFrame(frame); frame = 0;
+    plateEl.hidden = true;
+    busy = true;
+    if (!commit || !d.size) { await easeTo(d.g.panel); settle(); return; }
     // a height is the person's (fit false: it holds even where the town is cut, stream v), or the snap back to the town's
-    try { await A.setPanel(d.size.axis === 'h' ? { h: d.size.frac, fit: !!d.size.fit } : { w: d.size.frac }); } // main re-applies the geometry
-    catch (e) { console.error(e); }
-    finally { committing = false; }
+    const s = d.size, sent = A.setPanel(s.axis === 'h' ? { h: s.frac, fit: !!s.fit } : { w: s.frac }).catch((e) => console.error(e)); // main re-applies the geometry
+    await Promise.all([sent, easeTo(gripRect(d.g, d.grip, s))]); // the magnet: onto the auto height
+    settle();
   };
   cancelGrip = () => end(false);
+  // the size the release gives, inside the moving edge: cols x rows from the cell metrics now (never a fit)
+  const plate = (r, axis, g) => {
+    const p = T.propose?.();
+    if (!p) { plateEl.hidden = true; return; }
+    plateEl.textContent = `${p.cols}x${p.rows}`;
+    plateEl.hidden = false;
+    const w = plateEl.offsetWidth, h = plateEl.offsetHeight;
+    const y = r.y === g.panel.y ? r.y + r.height - h - 8 : r.y + 8, x = r.x === g.panel.x ? r.x + r.width - w - 8 : r.x + 8;
+    plateEl.style.left = `${motion.dev(axis === 'h' ? r.x + (r.width - w) / 2 : x)}px`;
+    plateEl.style.top = `${motion.dev(axis === 'h' ? y : r.y + (r.height - h) / 2)}px`;
+  };
   for (const el of document.querySelectorAll('.grip')) {
     el.addEventListener('pointerdown', (e) => {
       const g = M().geometry;
-      if (e.button !== 0 || drag || committing || !g?.panelMax) return;
+      if (e.button !== 0 || drag || busy || !g?.panelMax) return;
       el.setPointerCapture(e.pointerId);
       T.setDragging(true);
-      window.api.send('gripDrag', true); // main widens the clip to the biggest panel: a growing guide stays visible
-      const guide = document.createElement('div');
-      guide.id = 'guide';
-      body.append(guide);
-      drag = { el, grip: el.dataset.grip, guide, size: null, x: e.clientX, y: e.clientY };
+      window.api.send('gripDrag', true); // main widens the clip to the biggest panel: a growing edge stays visible
+      drag = { el, grip: el.dataset.grip, g, size: null, raw: null, x: e.clientX, y: e.clientY };
+      live = { ...g.panel };
     });
     el.addEventListener('pointermove', (e) => {
       if (!drag || drag.el !== el || (e.clientX === drag.x && e.clientY === drag.y && !drag.size)) return;
-      const g = M().geometry, s = gripSize(g, drag.grip, e.clientX, e.clientY), p = g.panel;
-      drag.size = s;
-      // the guide: a --px line on the moving edge, as long as the panel's side
-      drag.guide.className = s.axis;
-      Object.assign(drag.guide.style, s.axis === 'h'
-        ? { left: `${p.x}px`, width: `${p.width}px`, top: `${s.line}px`, height: '' }
-        : { top: `${p.y}px`, height: `${p.height}px`, left: `${s.line}px`, width: '' });
+      // the release's size (the auto height's magnet included), and the raw one the edge shows (no jump into the magnet)
+      drag.size = gripSize(drag.g, drag.grip, e.clientX, e.clientY);
+      drag.raw = gripSize({ ...drag.g, panelFit: null }, drag.grip, e.clientX, e.clientY);
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!drag?.raw) return;
+        const r = gripRect(drag.g, drag.grip, drag.raw);
+        show(r); // the panel's subtree lays out; the scene's box and xterm's cols x rows stay
+        plate(r, drag.raw.axis, drag.g);
+      });
     });
     el.addEventListener('pointerup', () => end(true));
     el.addEventListener('lostpointercapture', () => end(false));
-    el.addEventListener('dblclick', () => {
+    el.addEventListener('dblclick', async () => {
       const g = M().geometry;
-      if (!g?.panelMax) return;
+      if (!g?.panelMax || busy || drag) return;
       const axis = el.dataset.grip === 'far' && g.side !== 'left' && g.side !== 'right' ? 'h' : 'w';
       const cur = axis === 'h' ? g.panel.height / g.panelMax.height : g.panel.width / g.panelMax.width;
       const t = toggleFrac(cur, last[axis], axis === 'h' && !!g.panelAuto);
       last[axis] = t.last;
-      if (t.to === 'fit') A.setPanel({ h: 1, fit: true });
-      else if (t.to !== null) A.setPanel(axis === 'h' ? { h: Math.round(t.to * 1000) / 1000, fit: false } : { w: Math.round(t.to * 1000) / 1000 });
+      if (t.to === null) return;
+      // held where it is while main answers, then eased to main's new rect (the clip at the biggest panel meanwhile)
+      busy = true;
+      live = { ...g.panel };
+      T.setDragging(true, 'motion');
+      window.api.send('gripDrag', true);
+      try { await A.setPanel(t.to === 'fit' ? { h: 1, fit: true } : axis === 'h' ? { h: Math.round(t.to * 1000) / 1000, fit: false } : { w: Math.round(t.to * 1000) / 1000 }); }
+      catch (e) { console.error(e); }
+      const to = M().geometry?.panel;
+      if (to) await easeTo(to, DUR.base);
+      settle();
     });
   }
   addEventListener('blur', () => end(false));

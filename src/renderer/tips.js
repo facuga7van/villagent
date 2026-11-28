@@ -5,6 +5,7 @@ import { createTips } from '../shared/tips.js';
 import { t as tr } from '../shared/i18n.js';
 import { townTop, onLaid } from './scene/scene.js';
 import { sceneBox } from '../shared/panel-rule.js';
+import * as motion from './motion.js';
 
 export const TIP_MS = 6000, HIDE_MS = 3000; // first-hide holds the island back: shorter
 let M, setUi, isHidden, on = false, timer = 0, ended = null;
@@ -64,13 +65,19 @@ function draw(id) {
   el.dataset.id = id;
   el.hidden = false;
   if (i) place(el, i);
+  motion.pop('tip', el, IN); // in: 3 frames (spec §5.11)
   clearTimeout(timer);
-  timer = setTimeout(end, id === 'first-hide' ? HIDE_MS : TIP_MS);
+  timer = setTimeout(() => out(el, 'tip', end), id === 'first-hide' ? HIDE_MS : TIP_MS);
 }
+// a plate's pop (the "!"'s grammar, in --px): in = 3 low, 1 over, in place; out = 1 up, then gone. A click ends one at
+// once (the person asked it to go)
+export const IN = [3, -1, 0];
+export function out(p, slot, done) { motion.pop(slot, p, [-1], -1).then((ok) => { if (ok) done(); }); }
 
 function end() {
   if (el.hidden) return;
   clearTimeout(timer);
+  motion.stop('tip');
   el.hidden = true;
   const done = ended; ended = null;
   done?.();

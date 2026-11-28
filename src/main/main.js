@@ -1,4 +1,4 @@
-import { app, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session, powerMonitor, globalShortcut, Notification, shell } from 'electron';
+import { app, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session, powerMonitor, globalShortcut, Notification, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { load, save, pushRecent, newId, setPlace, freeSite, freePlot } from './s
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE } from './pty.js';
 import { applyPatch } from './patch.js';
-import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, dragTick, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
+import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
 import { reconcile, defaultPlace, stepPreset, key as keyOf, SIZES } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
@@ -23,6 +23,7 @@ import { summon as summonSteps } from './summon.js';
 import { runAuto, sceneSeed, growSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
+import { spring, SPRING } from '../shared/motion.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
@@ -32,7 +33,7 @@ const DEVTOOLS = process.env.ALDEA_DEVTOOLS === '1';
 // AUTO phase 2 boots on the aldea.json phase 1 left in the log dir (restore across boots, auto.js)
 const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
 // AUTO scene phase (the visual review gate) and perf phase (its cost alone): boot on a fixed village of 4 groups and 9 shells
-const SCENE = AUTO && ['scene', 'perf', 'life'].includes(process.env.ALDEA_AUTO_PHASE);
+const SCENE = AUTO && ['scene', 'perf', 'life', 'motion'].includes(process.env.ALDEA_AUTO_PHASE);
 // ALDEA_AUTO_REAL=1 (Task 30 Step 5): AUTO without its protections, a really topmost, transparent window over the desktop,
 // to measure its cost. It takes focus and covers the screen: only on the machine ALDEA_REAL_HOST names (the notebook),
 // refused when it's unset or names another host
@@ -56,6 +57,8 @@ const PANP = AUTO && process.env.ALDEA_AUTO_PHASE === 'pan';
 const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
 // AUTO first-run phase (Task 34): a fresh first run, the welcome card and the tips
 const FIRST = AUTO && process.env.ALDEA_AUTO_PHASE === 'first';
+// the stage window (the smoothness spec §3.3, P2): ALDEA_STAGE=1 while it's measured
+let STAGE = process.env.ALDEA_STAGE === '1';
 // Claude Code's official install guide (Task 34, checked 2026-11-27: docs.claude.com's old setup page 301s here). The only
 // URL the welcome card opens: the renderer never passes one
 const INSTALL_URL = 'https://code.claude.com/docs/en/setup';
@@ -108,7 +111,7 @@ let need = { ...NEED0 }, fake = null, geo = null, lastG = null, screenTimer = nu
 // Task 68: where the box sits off its place's spot after it grew toward the side the town grows (overlay.nudgeFor)
 let nudge = null;
 // the renderer's panel (Task 26a), cached: main can't ask it. Tasks 23b and 28a read it
-let panelState = { open: false, active: null, focused: false };
+let panelState = { open: false, active: null, focused: false, closing: false };
 // another app fullscreen on the island's monitor (Task 29). AUTO never probes the real screen (a real fullscreen app on
 // the test monitor broke the reference game's self-test): the value is ALDEA_FS at boot, then the driver's __t.fs()
 let fsWatch = null, fsInjected = process.env.ALDEA_FS === '1';
@@ -151,7 +154,7 @@ function updatePending(force = false) {
 
 // ---- geometry (overlay spec §2, §4) ----
 const displays = () => (fake ? { list: fake, primary: fake[0].id } : { list: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
-const computeGeometry = (n = nudge) => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize, font: data.ui.fontSize }, framing, n, !!data.ui.windowMode); };
+const computeGeometry = (n = nudge, stage = STAGE) => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize, font: data.ui.fontSize }, framing, n, !!data.ui.windowMode, stage); };
 const fmt = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
 // fake displays: the log keeps the fake rect, the real window stays on the real screen: the primary when it fits whole,
 // else the first real display it fits (a vertical fake on a real vertical monitor: its shots aren't cut), else the primary
@@ -164,10 +167,17 @@ function target(g) {
 
 // the window around the island and the biggest panel, verified, logged and sent. Never saves (screen events call it).
 // Not during an island drag (it would put the window back where the drag started): the drop applies it
+// The stage (spec §3.3): a change inside the monitor needs no setBounds; the renderer animates it, and the clip is the
+// union of before and after until the longest transition lands (DUR.long, plus the margin of a slowed frame), then the
+// final one. The rare re-rect (another monitor, out of window mode) hides behind an opacity veil until the renderer
+// laid the new geometry out (its 'staged', or 500 ms): never a frame of the old layout in the new rect (spec §3.2(b))
+let union = null, unionTimer = 0;
 function applyGeometry() {
-  if (drag) return null;
-  const g = computeGeometry();
-  const got = win && !win.isDestroyed() ? setRect(win, target(g)) : null;
+  if (drag || settling) return null;
+  const g = computeGeometry(), prev = lastG;
+  const want = target(g), moves = g.stage && win && !win.isDestroyed() && !sameRect(win.getBounds(), want);
+  if (moves) veil(true);
+  const got = win && !win.isDestroyed() ? setRect(win, want) : null;
   const was = ov?.mode();
   // spec §2, §6: a full-screen island is a normal window; so is any size with ui.windowMode, the transparency fallback
   // (Task 33a: ~5% of GPUs paint a transparent window gray or black, electron#40515): opaque, no click-through. A full
@@ -177,10 +187,25 @@ function applyGeometry() {
   if (ov && was !== ov.mode()) sendReasons(); // window mode drops the fullscreen reason (overlay.setMode)
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   lastG = g;
-  ov?.shape(shapeOf(g, panelState.open, gripping), g.scaleFactor); // after the bounds: the clip is relative to the window
+  const clip = shapeOf(g, shown(), gripping);
+  if (g.stage && prev?.stage && !moves && !reducedMotion() && JSON.stringify(shapeOf(prev, shown(), gripping)) !== JSON.stringify(clip)) {
+    union = [...(union ?? shapeOf(prev, shown(), gripping)), ...clip];
+    ov?.shape(union, g.scaleFactor);
+    clearTimeout(unionTimer);
+    unionTimer = setTimeout(() => { union = null; reshape(); }, 420);
+  } else { union = null; clearTimeout(unionTimer); ov?.shape(clip, g.scaleFactor); } // after the bounds: the clip is relative to the window
   geo = forRenderer(g);
   send('geometry', geo);
+  if (moves) { veilFor = geo; veilTimer = setTimeout(() => veil(false), 500); }
   return g;
+}
+const sameRect = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) <= 1);
+let veilFor = null, veilTimer = 0;
+function veil(on) {
+  clearTimeout(veilTimer);
+  if (!on && veilFor) log(`staged${veilFor === true ? ' timeout' : ''}`);
+  veilFor = on ? true : null;
+  ov?.veil(on);
 }
 // display-added / -removed / -metrics-changed come in bursts (a dock, a scale change)
 function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) applyGeometry(); }, 200); }
@@ -198,26 +223,33 @@ function placeIpc(partial) {
   return geo;
 }
 
-// ---- the island drag (overlay spec §4, Task 25) ----
+// ---- the island drag (overlay spec §4, Task 25; paced by the renderer: the smoothness spec §5.1) ----
 // The renderer says when it starts (4 px past a press on island ground or the title bar; offset = that press, relative
-// to the window) and when it ends. Meanwhile the window follows the cursor every 16 ms with setPosition only (plan
-// review 20: a setBounds per tick fights Windows' DPI resize across monitors), and the renderer hears which dock edge
-// it would snap to. The drop stores the place on the display under the island, then the full applyGeometry (size and
-// scale for that display, verified). AUTO: no timer, the driver feeds the cursor (dragTo) and move() only logs
-let drag = null;
+// to the window), then sends one `dragTick` per frame the pointer moved in (rAF: vsync-paced, never a 16 ms timer
+// beating against 144 Hz), and when it ends. Each tick moves the window to the cursor with setPosition only (plan review
+// 20: a setBounds per tick fights Windows' DPI resize across monitors); the renderer hears which dock edge it would snap
+// to. The drop stores the place on the display under the island; a docked one slides the last few px into the dock
+// (a critically damped spring, ~200 ms, position only: the content moves with the window, no stale frame), then the full
+// applyGeometry (size and scale for that display, verified) and the 2-frame landing. AUTO: the driver's cursor
+// (drag.to), and move() only logs
+let drag = null, settling = null, autoCursor = null;
+const cursor = () => (AUTO && !REAL ? autoCursor : screen.getCursorScreenPoint()); // REAL: the real one (the motion phase's probe)
+// main's own ramps follow the system's "Animation effects" and ui.motion (spec §3.5)
+const reducedMotion = () => data?.ui.motion === false || !!systemPreferences.getAnimationSettings?.().prefersReducedMotion;
 function dragStart(offset) {
   const ok = (v) => Number.isFinite(v) && Math.abs(v) <= 100000;
   // a full island has nowhere to go; a window-mode one at another size moves like the overlay (frameless: no title to drag)
   if (drag || !win || win.isDestroyed() || lastG?.full || !ok(offset?.x) || !ok(offset?.y)) return;
+  if (settling) endSettle(); // a new drag during the last one's slide: from where it is
   const g = computeGeometry();
   drag = { offset: { x: offset.x, y: offset.y }, island: g.island, at: null, edge: null, timer: 0 };
   // the clip is in the old display's physical px (Chromium scales it once, when set): crossing to another DPI would cut
   // the island, so no clip at all until the drop
   ov.shape([], g.scaleFactor);
   log(`drag start ${offset.x},${offset.y}`);
-  // the button check is the failsafe for a release the renderer never sent (pointer lost; blur never fires for a
-  // non-focusable window)
-  if (!AUTO) drag.timer = setInterval(() => dragTick(win32, () => screen.getCursorScreenPoint(), dragTo, dragEnd), 16);
+  // the failsafe for a release the renderer never sent (pointer lost; blur never fires for a non-focusable window): it
+  // only checks the button, it never moves the window
+  if (!AUTO || REAL) drag.timer = setInterval(() => { if (!win32.leftButtonDown()) dragEnd(); }, 100);
 }
 // the island's rect if the window's top-left were at `at`, and where a drop there would put it
 const dropAt = (d) => {
@@ -244,8 +276,37 @@ function dragEnd() {
   const p = d.at && dropAt(d); // never moved: nothing to store
   if (p) { setPlace(data, p.key, p.place); saveNow(); }
   log(`drag end ${p ? `${p.key} ${p.place.docked ? `docked ${p.edge}` : `${p.place.x},${p.place.y}`}` : 'still'}`);
+  // a docked drop on the same display slides into the dock (the window keeps its size: a pure move); another display, a
+  // loose drop or reduced motion: the geometry at once, as before
+  const g = p?.place.docked && p.key === computeGeometry().r.key ? computeGeometry() : null;
+  const to = g && { x: g.want.x + g.island.x - d.island.x, y: g.want.y + g.island.y - d.island.y };
+  if (to && !reducedMotion() && (to.x !== d.at.x || to.y !== d.at.y)) return settle(d.at, to, p.edge);
   applyGeometry(); // the clip comes back too
   send('magnet', { edge: p?.edge ?? null, drop: true });
+}
+// the docked drop's slide: setPosition on a ~16 ms timer (fine for a short settle, never for following the pointer:
+// spec risk 9), whole px, converging monotonically. Then the geometry and the landing bump
+function settle(from, to, edge) {
+  const st = settling = { x: { x: from.x, v: 0 }, y: { x: from.y, v: 0 }, timer: 0, edge, t: Date.now() };
+  const step = () => {
+    if (settling !== st) return;
+    const now = Date.now(), dt = (now - st.t) / 1000;
+    st.t = now;
+    st.x = spring(st.x, to.x, dt, SPRING.snap); st.y = spring(st.y, to.y, dt, SPRING.snap);
+    if (win && !win.isDestroyed()) ov.move(st.x.x, st.y.x);
+    if (st.x.done && st.y.done) return endSettle();
+    st.timer = setTimeout(step, 16);
+  };
+  st.timer = setTimeout(step, 16);
+}
+function endSettle() {
+  const st = settling;
+  if (!st) return;
+  clearTimeout(st.timer);
+  settling = null;
+  if (!win || win.isDestroyed()) return;
+  applyGeometry();
+  send('magnet', { edge: st.edge, drop: true }); // the landing: 2 frames, now that it's there
 }
 
 // "Mover a" and "Volver al lugar por defecto" (island menu): that display's own place (or the default), then the full
@@ -634,7 +695,11 @@ ipcMain.on('clipWrite', (_e, s) => { if (typeof s === 'string') clip.writeText(s
 ipcMain.on('hit', (_e, on) => ov?.hit(!!on));
 ipcMain.on('hideIsland', () => setHidden('tray', true)); // the island menu's Ocultar: back with the hotkey, the tray or a second launch
 ipcMain.on('dragStart', (_e, offset) => dragStart(offset));
+// one per renderer frame the pointer moved in (its rAF time, for the pacing check): the window follows the cursor
+ipcMain.on('dragTick', (_e, t) => { if (!drag) return; log(`dragtick ${Number.isFinite(t) ? t.toFixed(1) : '-'}`); dragTo(cursor()); });
 ipcMain.on('dragEnd', () => dragEnd());
+// the renderer laid out the geometry a re-rect veiled (two frames after it): the window shows again
+ipcMain.on('staged', () => { if (veilFor) veil(false); });
 // Ctrl+wheel over the island (the renderer sends one step per 200 ms): the next or previous preset (spec §5)
 ipcMain.on('sizeStep', (_e, dir) => {
   if ((dir !== 1 && dir !== -1) || drag) return;
@@ -660,18 +725,21 @@ ipcMain.on('need', (_e, n) => {
   if (win && !win.isDestroyed()) applyGeometry();
 });
 // a press in the open panel or on a villager takes the keyboard; false hands it back to the app that had it (spec §8)
-ipcMain.on('panelFocus', (_e, on) => { if (on) ov?.takeFocus(); else ov?.releaseFocus({ restore: true }); });
+ipcMain.on('panelFocus', (_e, on) => { log(`panelFocus ${on ? 1 : 0}`); if (on) ov?.takeFocus(); else ov?.releaseFocus({ restore: true }); });
 // the panel's state on every change (open/close, switch, window focus/blur). The clip follows open/close (not during a
 // drag: there is no clip until its drop)
 ipcMain.on('panelState', (_e, s) => {
   if (!s || typeof s !== 'object') return;
-  const was = panelState.open;
-  panelState = { open: !!s.open, active: typeof s.active === 'string' ? s.active : null, focused: !!s.focused };
-  log(`panel ${panelState.open ? 'open' : 'closed'} ${panelState.active ?? '-'} ${panelState.focused ? 'focused' : 'unfocused'}`);
-  if (panelState.open !== was) reshape();
+  const was = shown();
+  // closing: the drawer still retracts (spec §5.2), so the clip keeps the panel until it's in (the mouse already passes)
+  panelState = { open: !!s.open, active: typeof s.active === 'string' ? s.active : null, focused: !!s.focused, closing: !s.open && !!s.closing };
+  log(`panel ${panelState.open ? 'open' : panelState.closing ? 'closing' : 'closed'} ${panelState.active ?? '-'} ${panelState.focused ? 'focused' : 'unfocused'}`);
+  if (shown() !== was) reshape();
 });
+// the panel draws: open, or retracting
+const shown = () => panelState.open || panelState.closing;
 // the clip again from the last geometry (not during an island drag: there is no clip until its drop)
-function reshape() { if (lastG && !drag) ov?.shape(shapeOf(lastG, panelState.open, gripping), lastG.scaleFactor); }
+function reshape() { if (lastG && !drag && !settling && !union) ov?.shape(shapeOf(lastG, shown(), gripping), lastG.scaleFactor); }
 // the island's size frame shows / goes (Task 27b): the window spans the work area while it shows, so its guide can go
 // anywhere there (a corner box's window is barely bigger than the island)
 ipcMain.on('frame', (_e, on) => {
@@ -706,7 +774,7 @@ ipcMain.on('badge', (_e, dataUrl, dataUrl2x, face) => {
 
 // ---- window ----
 async function createWindow() {
-  ov = await createOverlay({ preload: path.join(here, '..', 'preload.cjs'), bounds: target(computeGeometry()), auto: AUTO && !REAL, log });
+  ov = await createOverlay({ preload: path.join(here, '..', 'preload.cjs'), bounds: target(computeGeometry()), auto: AUTO && !REAL, log, ramp: () => !reducedMotion() });
   win = ov.win;
   applyGeometry(); // read back: a window born on a monitor with another DPI may not get the rect it asked for
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, onScreen);
@@ -723,7 +791,7 @@ async function createWindow() {
   const crashes = [];
   // a renderer that can't say "drop" anymore never leaves the window glued to the cursor
   win.on('unresponsive', dragEnd);
-  win.on('closed', dragEnd);
+  win.on('closed', () => { dragEnd(); endSettle(); });
   win.webContents.on('render-process-gone', (_e, d) => {
     dragEnd();
     if (gripping) { gripping = false; reshape(); } // a dead renderer never sends the grip drag's end
@@ -747,7 +815,7 @@ async function createWindow() {
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: dragTo, active: () => !!drag }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: (pt) => { autoCursor = pt; }, active: () => !!drag, settling: () => !!settling }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
     tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; } });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }

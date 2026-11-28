@@ -3,11 +3,13 @@
 import { svg, stateOf, markTitle } from './glyphs.js';
 import { label, numberOf } from '../shared/order.js';
 import { t as tr } from '../shared/i18n.js';
+import { gridKeyframes, DUR, EASE } from '../shared/motion.js';
+import * as motion from './motion.js';
 
 const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
 const grps = new Map();  // group id -> { el, ini }
-let M, row, pend, lastActive = null;
+let M, row, pend, ind, lastActive = null;
 let off = new Set(); // Task 68: the villagers a panned island doesn't show (scene.js): their marks carry a top bar
 
 const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
@@ -21,7 +23,8 @@ export function init({ model, onChange, actions }) {
   row = el('div', 'groups');
   pend = el('span', 'pend');
   pend.append(el('b', ''), el('span', 'w'));
-  root.replaceChildren(row, pend);
+  ind = el('span', 'ind'); // the active mark's line while it slides to a new one (spec §5.3)
+  root.replaceChildren(row, pend, ind);
   // non-focusable spans; app.js's document mousedown guard keeps the keyboard in the terminal
   root.addEventListener('click', (e) => {
     const m = e.target.closest('.mark');
@@ -30,13 +33,18 @@ export function init({ model, onChange, actions }) {
   });
   // the isla mini (Task 26c): a double click on the strip (not on a mark: those are clicks) goes back to the island
   root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some')) actions.toggleCollapse(); });
-  row.addEventListener('wheel', (e) => { row.scrollLeft += e.deltaY; }, { passive: true }); // overflow: the vertical wheel scrolls sideways (deltaX is native)
+  // overflow: the vertical wheel scrolls sideways (deltaX is native); a mouse notch eases (the platform's smooth scroll),
+  // a touchpad's small deltas move 1:1
+  row.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) >= 50 && !motion.reduced()) row.scrollBy({ left: e.deltaY, behavior: 'smooth' });
+    else row.scrollLeft += e.deltaY;
+  }, { passive: true });
   onChange((id) => { if (id && marks.has(id)) { update(id); count(); } else all(); });
   all();
 }
 
 function all() {
-  const { groups, list } = M();
+  const { groups, list } = M(), was = marks.get(lastActive)?.el;
   const seen = new Set();
   const gs = [...groups].sort((a, b) => a.order - b.order);
   place(row, gs.map((g) => {
@@ -53,7 +61,23 @@ function all() {
   for (const id of seen) update(id);
   count();
   const { active } = M();
-  if (active !== lastActive) { lastActive = active; marks.get(active)?.el.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } // overflow: a new active mark scrolls into view
+  if (active !== lastActive) {
+    lastActive = active;
+    const to = marks.get(active)?.el;
+    slide(was, to);
+    to?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: motion.reduced() ? 'auto' : 'smooth' }); // overflow: a new active mark scrolls into view
+  }
+}
+// the active line slides from the old mark to the new one, moving and widening in whole --px (140 ms, eased); the mark's
+// own line (.mark.on::after) waits under it. Not when the new mark is out of the row's view (it scrolls there) or reduced
+function slide(from, to) {
+  if (!from?.isConnected || !to || from === to || motion.reduced()) return;
+  const s = root.getBoundingClientRect(), v = row.getBoundingClientRect(), a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+  if (b.left < v.left - 0.5 || b.right > v.right + 0.5 || a.right < v.left || a.left > v.right) return;
+  const u = motion.hudUnit(), at = (r) => [r.left - s.left + u, r.width - 2 * u];
+  root.classList.add('sliding');
+  const kf = gridKeyframes('x', at(a), at(b), { dur: motion.ms(DUR.short), ease: EASE.out, unit: u, fmt: ([x, w]) => ({ left: `${x}px`, width: `${w}px` }) });
+  motion.play('strip-ind', [[ind, kf]], { dur: DUR.short }).then((ok) => { if (ok) root.classList.remove('sliding'); });
 }
 
 function mark(id) {

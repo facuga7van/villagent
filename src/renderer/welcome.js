@@ -4,6 +4,7 @@
 // ("Elegir carpeta"; without Claude, "Abrir una shell"). Gone once a terminal exists. Never imports app.js.
 import { svg } from './glyphs.js';
 import { t as tr } from '../shared/i18n.js';
+import * as motion from './motion.js';
 
 let M, api, A, el;
 let claude = null, screens = [], shown = false, asking = 0;
@@ -27,8 +28,11 @@ export function sync() {
   const want = !M().terminals.length;
   if (want === shown) return;
   shown = want;
-  el.hidden = !want;
-  if (want) { draw(); read(); }
+  // the first terminal: the card fades out in 120 ms (the keyboard is already in xterm: app's focusBack)
+  if (!want) { el.style.pointerEvents = 'none'; motion.fade('welcome', el, false, { dur: 120 }).then(() => { if (!shown) el.hidden = true; el.style.pointerEvents = ''; }); return; }
+  motion.stop('welcome');
+  el.hidden = false;
+  draw(); read();
 }
 
 // main's answers, fresh: Claude Code (the registry's PATH, so an install shows without a restart) and the displays

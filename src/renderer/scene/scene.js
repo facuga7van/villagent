@@ -26,7 +26,9 @@ import { createHold } from '../plates.js';
 import * as crewOf from '../../shared/apprentices.js';
 import { t as tr } from '../../shared/i18n.js';
 import { sceneBox } from '../../shared/panel-rule.js';
-import { clampScroll, dragScroll, wheelPan, followStep } from '../../shared/pan.js';
+import { clampScroll, dragScroll, wheelPan, followStep, cameraStep, flingVelocity, glideStep } from '../../shared/pan.js';
+import { reduced, onReduced, slowK, play } from '../motion.js';
+import { ART_FPS, markerExit, bayer, gridKeyframes, DUR, EASE } from '../../shared/motion.js';
 
 // both from ENDESGA 32, the pack's palette (visual-direction §4.1): the outline ink and its lightest grey (--text-strong)
 const INK = '#181425', HOVER = '#ffffff';
@@ -37,7 +39,6 @@ const ctx = cv.getContext('2d');
 const buf = document.createElement('canvas');
 const bx = buf.getContext('2d');
 const tip = document.getElementById('scene-tip');
-const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
 let M, A, art = null, measure = null, view = null, F = null;   // the town (town-view.js: once per groups and terminals), its fit
 let W = 0, H = 0, S = 2, dpr = 1, cssW = 0, cssH = 0, watchedDpr = 0, scrollX = 0, scrollW = 0, scrollY = 0, scrollH = 0, tiny = false;
@@ -64,6 +65,14 @@ let grow = null, deferred = false, laidT = null, needT = null, pan = null, panFo
 // the active terminal changes (followStep); grab0 = the scroll at the drag's press; panSeen = the active terminal the
 // view last answered to (a new one out of the view: the view goes to it)
 let manual = null, grab0 = null, panSeen;
+// the motion (spec §5.6): pan = { kind: 'camera', x, y, vx, vy, to, t } (a spring: follow, a wheel notch, growth's slide)
+// or { kind: 'glide', x, y, vx, vy, t } (a flick's inertia); float state, draw() shows Math.round. grabbed = the drag's
+// last 100 ms of (scroll, time) for the flick; wheelRest = a touchpad's fraction of a pixel not shown yet
+let grabbed = [], wheelRest = { x: 0, y: 0 };
+// the active villager's pointer drops onto it (spec §5.3): ptrId = whose, ptrAt = when it changed
+let ptrId, ptrAt = -Infinity;
+// a marker going away lifts 1 art px, then it's gone (spec §5.13): id -> { name, loud, t0 } of the one that went
+const markerWas = new Map(), exits = new Map();
 // waitBox = { geo, timer }: a change waits for main to grow the box first (the town keeps its pixels in the bigger one)
 let waitBox = null, lastBox = null; // lastBox: how main grew the box for the last change, and the slide it took (AUTO)
 // Task 53: the village debug overlay (debug.js, imported only with ALDEA_VILLAGE_DEBUG); refAt = the reference box F10 picked
@@ -76,7 +85,7 @@ let amb = null, ambOf = new Map();
 let light = { moment: 'day', season: 'summer' }, lightTimer = 0, clockAt = null, awake = '';
 
 const now = () => performance.now() / 1000;
-const frozenMotion = () => reduce.matches || M().ui.motion === false;
+const frozenMotion = reduced; // the system's Animation effects off, or ui.motion false (motion.js: one read)
 const collapsed = () => !!M().layout.collapsed;
 let snapping = false; // sceneAt: villagers land on their new places at once (a shot never catches them walking over)
 const env = () => ({ frozen: snapping || frozenMotion(), hairs: art.hairs, skins: art.skins, tool: (n) => art.tool(n) });
@@ -97,9 +106,9 @@ export async function init({ model, onChange, actions }) {
   // layout.js's reflow() already resized for a geometry change: the observer only catches what it didn't (one bake
   // per size change, Task 27a)
   new ResizeObserver(() => { if (wrap.clientWidth !== cssW || wrap.clientHeight !== cssH) resize(); }).observe(wrap);
-  window.api.on('hidden', () => { minimized = true; stop(); });
+  window.api.on('hidden', () => { minimized = true; stop(); endDissolve(); });
   window.api.on('shown', () => { minimized = false; resize(); });
-  reduce.addEventListener('change', () => wake());
+  onReduced(() => wake());
   onChange(() => { sync(); wake(); });
   menu.setSceneTarget(hitMenu);
   // the scene never takes focus itself (spec §8): a villager click is an action (app.js: it opens, switches, closes or
@@ -117,10 +126,7 @@ export async function init({ model, onChange, actions }) {
     if (e.ctrlKey) return sizeStep(e);
     if (!cut()) return;
     e.preventDefault();
-    const m = wheelPan({ dx: e.deltaX, dy: e.deltaY, shift: e.shiftKey }, { x: scrollW > W, y: scrollH > H });
-    if (!m.x && !m.y) return;
-    pan = null; manual = { active: M().active };
-    viewAt(clampScroll({ x: scrollX + m.x, y: scrollY + m.y }, { W, H }, { w: scrollW, h: scrollH }));
+    wheel(e);
   }, { passive: false });
   wrap.addEventListener('animationend', () => wrap.classList.remove('pop'));
   resize();
@@ -149,10 +155,10 @@ function resize() {
   const ref = refAt && dbg.REFS[refAt - 1];
   cssW = ref ? ref[1] : wrap.clientWidth; cssH = ref ? ref[2] : wrap.clientHeight;
   if (!cssW || !cssH) return;
-  const was = W && `${W}x${H}x${S}`;
+  const was = W && `${W}x${H}x${S}`, prev = shown();
   if (!fit(cssW, cssH, dpr)) return;
-  if (was && was !== `${W}x${H}x${S}`) pop();
   align();
+  if (was && was !== `${W}x${H}x${S}`) reframe(prev);
   if (!minimized && !collapsed()) { B.place(world, env()); draw(now()); }
   wake();
   moved?.(); // a new size, scale or mask under a still pointer
@@ -173,6 +179,7 @@ function fit(cw, ch, d) {
 function align() {
   const r = wrap.getBoundingClientRect();
   cv.style.transform = `translate(${-((r.left * dpr) % 1) / dpr}px, ${-((r.top * dpr) % 1) / dpr}px)`;
+  onScreen = placeNow();
 }
 // layout.js after a geometry change or a collapse: maybe the same size in another place (no ResizeObserver call)
 export function reflow() {
@@ -184,8 +191,85 @@ export function reflow() {
 let laid = () => {};
 export const onLaid = (fn) => { laid = fn; };
 
-// a new size plays a 3-frame pop of the new bake (Task 27a): a CSS step animation on the canvas, so no loop runs for it.
-// Reduced motion: none
+// ---- a new fit on screen (the smoothness spec §5.5, superseding Task 27a's 3-frame pop). shown() = what the screen
+// shows now, taken before a fit: the canvas copied into the ghost, its place on the work area (window-independent: the
+// window may have moved), its scale and the town's origin. reframe(prev) after the fit:
+//   another scale (the villagers grow or shrink): the old town dissolves into the new one in a 4x4 ordered dither at the
+//     coarser art grid, 4 levels over the middle of 260 ms; every pixel is old or new, never a mix (no scaling, no blur)
+//   the same scale, the town elsewhere in its box: it slides rigidly from where it was (260 ms, eased, whole device px)
+// Reduced motion: a hard swap (pop() skips there, as before; it stays the fallback when there's nothing to dissolve from)
+const ghost = document.createElement('canvas');
+ghost.id = 'ghost';
+wrap.parentElement.after(ghost);
+const gx = ghost.getContext('2d');
+let dissolve = null; // { t0, level, cell, off: the ghost's origin from the live canvas's (device px) }
+const LEVELS = [0.065, 0.108, 0.152, 0.195], MASKS = bayer(4);
+// onScreen: where the canvas was at its last align() (a layout or a move); by the time a resize runs the CSS already
+// moved the box, but the canvas still holds the old pixels: those are copied, that place is used
+let onScreen = null;
+function placeNow() {
+  if (!W || tiny || collapsed() || !L) return null;
+  const r = cv.getBoundingClientRect(), a = M().geometry?.area ?? { x: 0, y: 0 };
+  // (a slide in flight: the rect is where it shows now, its translate included: a retarget, never a jump)
+  return { S, dpr, x: r.left - a.x, y: r.top - a.y, w: r.width, h: r.height, town: L.offset && !F?.pan ? townAt(r.left - a.x, r.top - a.y) : null };
+}
+function shown() {
+  if (!W || tiny || minimized || collapsed() || !L || !art || !onScreen) return null;
+  if (dissolve) { endDissolve(); draw(now()); } // a second change mid-dissolve: from the new town, whole
+  ghost.width = cv.width; ghost.height = cv.height; gx.clearRect(0, 0, ghost.width, ghost.height); gx.drawImage(cv, 0, 0);
+  return onScreen;
+}
+// the town's origin on the work area for a canvas at (x, y)
+const townAt = (x, y) => ({ x: x + ((L.offset.x - Math.round(scrollX)) * S) / dpr, y: y + ((L.offset.y - Math.round(scrollY)) * S) / dpr });
+function reframe(prev) {
+  endDissolve();
+  if (!prev || frozenMotion() || prev.dpr !== dpr) { pop(); return; }
+  const r = cv.getBoundingClientRect(), a = M().geometry?.area ?? { x: 0, y: 0 }, dev = (v) => Math.round(v * dpr);
+  if (prev.S !== S) {
+    // the ghost where the old canvas was on screen; the dither's cells on the live canvas's device grid
+    Object.assign(ghost.style, { display: 'block', left: `${prev.x + a.x}px`, top: `${prev.y + a.y}px`, width: `${prev.w}px`, height: `${prev.h}px` });
+    dissolve = { t0: now(), level: 0, cell: Math.max(prev.S, S), off: { x: dev(prev.x + a.x - r.left), y: dev(prev.y + a.y - r.top) } };
+    wake();
+    return;
+  }
+  const to = prev.town && L.offset && !F?.pan ? townAt(r.left - a.x, r.top - a.y) : null;
+  const d = to && { x: dev(prev.town.x - to.x) / dpr, y: dev(prev.town.y - to.y) / dpr };
+  if (!d || (!d.x && !d.y)) return;
+  play('town', [[cv, gridKeyframes('translate', [d.x, d.y], [0, 0], { dur: DUR.long * slowK(), ease: EASE.inOut, unit: 1 / dpr, fmt: ([x, y]) => `${x}px ${y}px` })]], { dur: DUR.long, frame: () => moved?.() });
+}
+// the cells of dither levels [from, to) as a pattern on the live canvas's grid, shifted by off (the ghost's origin)
+function cells(from, to, off = { x: 0, y: 0 }) {
+  const c = dissolve.cell, t = document.createElement('canvas');
+  t.width = t.height = 4 * c;
+  const g = t.getContext('2d');
+  for (let k = from; k < to; k++) for (const [x, y] of MASKS[k]) g.fillRect(x * c, y * c, c, c);
+  const p = ctx.createPattern(t, 'repeat');
+  p.setTransform(new DOMMatrix().translate(-off.x, -off.y));
+  return p;
+}
+// a dissolve's frame at t, after the live canvas was drawn: the levels due erase more of the ghost, and the live canvas
+// shows only the erased cells (the complement: one image per pixel). Its next level joins the scheduler
+function dissolveAt(t) {
+  const k = LEVELS.filter((x) => x * slowK() <= t - dissolve.t0).length;
+  if (k >= LEVELS.length) { endDissolve(); return; }
+  if (k > dissolve.level) {
+    gx.globalCompositeOperation = 'destination-out';
+    gx.fillStyle = cells(dissolve.level, k, dissolve.off);
+    gx.fillRect(0, 0, ghost.width, ghost.height);
+    gx.globalCompositeOperation = 'source-over';
+    dissolve.level = k;
+  }
+  ctx.globalCompositeOperation = 'destination-in';
+  if (k) { ctx.fillStyle = cells(0, k); ctx.fillRect(0, 0, cv.width, cv.height); } else ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.globalCompositeOperation = 'source-over';
+  nextAt = Math.min(nextAt, dissolve.t0 + LEVELS[k] * slowK());
+}
+function endDissolve() {
+  if (!dissolve) return;
+  dissolve = null;
+  ghost.style.display = 'none';
+}
+// the old 3-frame pop (Task 27a), kept as the fallback when nothing can dissolve or slide: none under reduced motion
 function pop() {
   wrap.classList.remove('pop');
   if (frozenMotion()) return;
@@ -225,9 +309,9 @@ function layout(before) {
   if (!F.pan) { manual = null; grab0 = null; wrap.classList.remove('panning'); } // the town whole: nothing to hold
   // a pan by hand holds (clamped to the new box) until the active terminal changes; else the view goes there
   if (F.pan) { follow(!prev?.pan || !d); if (manual) viewAt(clampScroll({ x: scrollX, y: scrollY }, { W, H }, { w: scrollW, h: scrollH }), false); }
-  // the same box and scale, the town moved in it (it grew past it): it slides there in the pan's 6 whole-pixel steps
+  // the same box and scale, the town moved in it (it grew past it): it slides there on the camera's spring
   else if (d && (d.x || d.y) && before && before.S === F.S && before.w === F.w && before.h === F.h && !frozenMotion()) {
-    scrollX = -d.x; scrollY = -d.y; pan = { from: { x: -d.x, y: -d.y }, to: { x: 0, y: 0 }, t0: now() };
+    scrollX = -d.x; scrollY = -d.y; pan = camera({ x: 0, y: 0 });
   }
   reportNeed();
 }
@@ -297,7 +381,7 @@ function startGrow() {
 }
 // where the build goes in the box F, the old town on L.offset now and `keep` holding its pixels (moved = the box's move
 // in DIP, for the driver): kept, when the new town fits whole there; else slid once, before the build, to where it fits
-// (the pan's 6 whole-pixel steps); else, too big for the box at this scale, the ladder's new fit first (the pop) and the
+// (the camera's spring); else, too big for the box at this scale, the ladder's new fit first (the pop) and the
 // build in it. Never cut at the box's edge during the build, but when even that can't hold it (then as before: the
 // ladder after)
 function settle(keep, moved) {
@@ -316,19 +400,19 @@ function start(off, v, d, moved) {
   const L0 = view.layout(M(), F, W, H, full(), off, laidT).L, slide = !!(d && (d.x || d.y));
   lastBox = { n: (lastBox?.n ?? 0) + 1, moved, slide: d ?? { x: 0, y: 0 }, refit: false };
   run(L0, v, G.plan(L0, v.L, measure.size), slide ? G.PAN + G.STEP : 0);
-  if (slide) { scrollX = d.x; scrollY = d.y; pan = { from: { ...d }, to: { x: 0, y: 0 }, t0: now() }; }
+  if (slide) { scrollX = d.x; scrollY = d.y; pan = camera({ x: 0, y: 0 }); }
 }
 // the old town laid out at the new town's fit first (another scale: the pop), then the build there
 function refitFirst(p, moved) {
-  const was = `${W}x${H}x${S}`;
+  const was = `${W}x${H}x${S}`, prev = shown();
   F = p; sizeCanvas(p, dpr);
   const nat = view.layout(M(), F, W, H, full()).L.offset;
   B.shift(world, nat.x - L.offset.x, nat.y - L.offset.y);
   const L0 = view.layout(M(), F, W, H, full(), nat, laidT).L, v = view.layout(M(), F, W, H, full(), nat);
   lastBox = { n: (lastBox?.n ?? 0) + 1, moved, slide: { x: 0, y: 0 }, refit: true };
   run(L0, v, G.plan(L0, v.L, measure.size));
-  if (was !== `${W}x${H}x${S}`) pop();
   align();
+  if (was !== `${W}x${H}x${S}`) reframe(prev);
 }
 // delay: the build waits for a slide (its clock starts that late: before it, the old town as it was)
 function run(prev, v, P, delay = 0) {
@@ -376,15 +460,15 @@ function growAt(t) {
 }
 // the change stands: the new town laid out again for real (its own bake and mask, the ladder's fit, main's need)
 function endGrow() {
-  const was = `${W}x${H}x${S}`;
+  const was = `${W}x${H}x${S}`, prev = shown();
   grow = null; layoutSig = '';
   if (!fit(cssW, cssH, dpr)) return;
-  if (was !== `${W}x${H}x${S}`) pop();
   align();
+  if (was !== `${W}x${H}x${S}`) reframe(prev);
   B.place(world, env());
   moved?.();
 }
-// pan: the view to the active terminal's neighborhood, in 6 whole-pixel steps over 250 ms (instant: at once). A pan by
+// pan: the view to the active terminal's neighborhood on the camera's spring (instant: at once). A pan by
 // hand holds until the active terminal changes (stream v: followStep); a new active villager standing out of the view
 // (its strip mark clicked) brings the view to it, and to the villager itself when its neighborhood's center leaves it out
 function follow(instant) {
@@ -399,7 +483,42 @@ function follow(instant) {
   let to = G.scrollTo(core, W, H, scrollW, scrollH);
   if (v && v.sx !== undefined && !shows(v, to.x, to.y)) to = G.scrollTo({ x: v.sx, y: v.sy - 12 }, W, H, scrollW, scrollH);
   if (instant || frozenMotion()) { scrollX = to.x; scrollY = to.y; pan = null; return; }
-  pan = { from: { x: scrollX, y: scrollY }, to, t0: now() };
+  pan = camera(to);
+}
+// the camera toward `to` from where the view is now, keeping its velocity when a camera already moves it (a retarget
+// bends the path, never restarts it)
+function camera(to) {
+  const c = pan?.kind === 'camera' ? pan : null;
+  return { kind: 'camera', x: c ? c.x : scrollX, y: c ? c.y : scrollY, vx: c?.vx ?? 0, vy: c?.vy ?? 0, to, t: now() };
+}
+// the wheel over a cut town (spec §5.6): a mouse notch (|delta| >= 50, the font wheel's threshold) moves STEP art px on
+// the camera's spring, notches adding up into one target; a precision touchpad's small deltas move 1:1, at once. Reduced:
+// the notch jumps. A pan by hand: held (follow())
+function wheel(e) {
+  const room = { x: scrollW > W, y: scrollH > H }, notch = Math.abs(e.deltaY) >= 50 || Math.abs(e.deltaX) >= 50 || e.deltaMode !== 0;
+  const m = wheelPan({ dx: e.deltaX, dy: e.deltaY, shift: e.shiftKey }, room, notch ? undefined : dpr / S);
+  if (!m.x && !m.y) return;
+  manual = { active: M().active };
+  const box = { W, H }, town = { w: scrollW, h: scrollH };
+  if (notch && !frozenMotion()) {
+    const at = pan?.kind === 'camera' ? pan.to : { x: scrollX, y: scrollY };
+    pan = camera(clampScroll({ x: at.x + m.x, y: at.y + m.y }, box, town));
+    wake();
+    return;
+  }
+  pan = null;
+  if (notch) { viewAt(clampScroll({ x: scrollX + m.x, y: scrollY + m.y }, box, town)); return; }
+  const fx = m.x + wheelRest.x, fy = m.y + wheelRest.y, nx = Math.trunc(fx), ny = Math.trunc(fy);
+  wheelRest = { x: fx - nx, y: fy - ny };
+  viewAt(clampScroll({ x: scrollX + nx, y: scrollY + ny }, box, town));
+}
+// one step of the view's motion at t (draw()): the camera's spring or a flick's glide, stopped by the town's edges
+function panAt(t) {
+  const dt = Math.max(0, t - pan.t) / slowK(); // AUTO's slow motion (__t.slow) for the review recordings
+  pan.t = t;
+  Object.assign(pan, pan.kind === 'camera' ? cameraStep(pan, dt) : glideStep(pan, dt, (q) => clampScroll(q, { W, H }, { w: scrollW, h: scrollH })));
+  scrollX = pan.x; scrollY = pan.y;
+  if (pan.done) pan = null;
 }
 // a villager's feet inside the view at scroll (sx, sy) (offMarks' rule)
 const shows = (v, sx, sy) => { const X = Math.round(v.sx) - Math.round(sx), Y = Math.round(v.sy) - Math.round(sy); return X >= 0 && X < W && Y >= 0 && Y < H; };
@@ -416,8 +535,9 @@ export const cut = () => !!F?.pan && !tiny && !collapsed() && W > 0 && (scrollW 
 // a drag on its ground starts: the view stops where it is (a follow in progress too) and holds for this terminal
 export function panStart() {
   if (!cut()) return false;
-  pan = null;
+  pan = null; // a press stops a glide or a follow where it is
   grab0 = { x: Math.round(scrollX), y: Math.round(scrollY) };
+  grabbed = [{ x: grab0.x, y: grab0.y, t: now() }];
   manual = { active: M().active };
   wrap.classList.add('panning');
   return true;
@@ -426,8 +546,17 @@ export function panStart() {
 export function panDrag(dx, dy) {
   if (!grab0) return;
   viewAt(dragScroll(grab0, dx, dy, dpr / S, { W, H }, { w: scrollW, h: scrollH }));
+  const t = now();
+  grabbed.push({ x: scrollX, y: scrollY, t });
+  while (grabbed.length > 2 && t - grabbed[0].t > 0.1) grabbed.shift();
 }
-export function panEnd() { grab0 = null; wrap.classList.remove('panning'); }
+// let go: a flick glides on (inertia, spec §5.6), a slow drag or a rest before the release stops where it is
+export function panEnd() {
+  grab0 = null; wrap.classList.remove('panning');
+  const v = frozenMotion() ? { vx: 0, vy: 0 } : flingVelocity(grabbed, now());
+  grabbed = [];
+  if (v.vx || v.vy) { pan = { kind: 'glide', x: scrollX, y: scrollY, ...v, t: now() }; wake(); }
+}
 
 // ---- time of day and seasons (Task 52) ----
 const clock = () => (clockAt ? new Date(clockAt) : new Date());
@@ -566,7 +695,8 @@ function tick(ms) {
   if (grow && t - grow.t0 >= grow.P.end) endGrow();
   if (paused()) { stop(); return; }
   draw(t);
-  if (walking) { raf = requestAnimationFrame(tick); moved?.(); return; } // a villager may walk under a still pointer
+  // a villager walking, or the camera moving (vsync-paced: never the timer below), may move things under a still pointer
+  if (walking || pan) { raf = requestAnimationFrame(tick); moved?.(); return; }
   // asleep until the next thing that changes on screen
   const at = Math.min(nextAt, B.nextWake(world, t, frozenMotion()));
   if (at === Infinity) return;
@@ -585,7 +715,7 @@ function draw(t) {
   frames++;
   nextAt = Infinity;
   const { list, active } = M();
-  if (pan) { const p = G.panAt(pan, t); scrollX = p.x; scrollY = p.y; nextAt = Math.min(nextAt, p.next); if (p.done) pan = null; }
+  if (pan) panAt(t);
   if (pan && grow && t - grow.t0 > -G.STEP) grow.t0 = t + G.STEP; // a slide before a build: the build waits for its last step
   if (grow) growAt(t);
   const sx = Math.round(scrollX), sy = Math.round(scrollY), still = frozenMotion() || snapping;
@@ -635,17 +765,22 @@ function draw(t) {
   // overlays ALWAYS last (spec §4): numbers, the pointer, the z's, smoke, then the bubbles ("!" on top of everything)
   platesDrawn = 0;
   if (hold.shown(performance.now())) for (const o of overlays) platesDrawn += number(o, numberOf(list, o.x.id), o.x.id === active);
-  for (const o of overlays) if (o.x.id === active) art.pointer(bx, o.X, o.Y - 21);
+  if (active !== ptrId) { ptrId = active; ptrAt = t; }
+  // dropped onto the new active villager: its frames, and a next frame asked for only while they last (no idle cost)
+  const drop = still || (t - ptrAt) * ART_FPS >= POINTER.length ? 0 : POINTER[fr(t, ptrAt, ART_FPS)] ?? 0;
+  for (const o of overlays) if (o.x.id === active) art.pointer(bx, o.X, o.Y - 21 + drop);
   for (const o of overlays) if (more.get(o.x.id)) extra(o, more.get(o.x.id));
   for (const o of overlays) if (o.v.st === 'dormido' && !o.v.home) zzz(o, t, still);
   for (const o of overlays) if (o.v.st === 'error' && clearOfNames(o.X - 16, o.Y - 49, 15, 37)) art.smoke(bx, fr(t, o.v.stAt, 8), o.X - 8, o.Y - 12);
   for (const o of overlays) if (o.v.st === 'error') bubble(o, 'error', t, still, false, o.x.id === active);
   for (const o of overlays) if (o.v.st === 'listo') bubble(o, 'listo', t, still, false, o.x.id === active);
   for (const o of overlays) if (o.v.st === 'attn') bubble(o, 'attn', t, still, true, o.x.id === active);
+  markersGone(overlays, t, still, active);
   dbg?.draw(bx, sx, sy); // Task 53: over everything
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.drawImage(buf, 0, 0, W, H, 0, 0, W * S, H * S);
+  if (dissolve) dissolveAt(t);
   const stage = pan ? `p${sx},${sy}` : grow ? `g${grow.stage}` : null; // AUTO: each stage of a change, each step of a slide before or after it
   if (rec && stage && rec.stage !== stage) { rec.stage = stage; rec.push({ t: Math.round((t - (grow?.t0 ?? rec.t0 ?? t)) * 1000), url: cv.toDataURL('image/png') }); }
   if (rec && grow) rec.t0 = grow.t0;
@@ -741,21 +876,41 @@ function zzz(o, t, still) {
 // for 4 a second. The "!" (Task 50): orange 16x20 with the own 6x14 glyph and a white rim (sprites.js bang); ✓ and ✗:
 // the pack's white box with its icon, 18x17
 const POP = [3, -2];
-function bubble(o, name, t, still, loud, active) {
+// the active villager's pointer when it changes: 3 art px above, then 1 below, then in place (the "!"'s pop grammar)
+const POINTER = [-3, 1];
+// lift: art px off its place (a marker going away, markersGone)
+function bubble(o, name, t, still, loud, active, lift = 0) {
   const ic = art.iconSize(name), w = loud ? BANG_BUBBLE.w : Math.max(ic.w + 6, 18), h = loud ? BANG_BUBBLE.h : Math.max(ic.h + 6, 17), t0 = o.v.popAt ?? o.v.stAt;
   const k8 = Math.floor((t - t0) * 8 + 1e-6), k = still ? 9 : k8 < 2 ? fr(t, t0, 8) : k8;
   const k4 = loud && !still && k >= 2 ? fr(t, t0, 4) : 0;
   const bounce = k4 % 2, hi = loud && !still && k >= 2 && Math.floor(k4 / 2) % 2 === 1;
   const x = o.X + BUBBLE.dx, bottom = o.Y + BUBBLE.dy + BUBBLE.h; // the "!" draws its own tail (and rim) inside its h
   // the tail's ink tip 1 px over the hair: the box bottom, plus the "!"'s tail rows and rim
-  let y = bottom - h + (loud ? 3 : 0) - (active ? 7 : 0) + (POP[k] ?? 0) - bounce;
+  let y = bottom - h + (loud ? 3 : 0) - (active ? 7 : 0) + (POP[k] ?? 0) - bounce + lift;
   // never over a group's name: then it goes under the number plate instead (no tail: it would point away)
   const over = !clearOfNames(x, y, w, h);
-  if (over) y = o.Y + 15 + (POP[k] ?? 0) + bounce;
+  if (over) y = o.Y + 15 + (POP[k] ?? 0) + bounce + lift;
   if (loud) { art.bang(bx, x, y, hi ? 'attnHi' : 'attn'); return; }
   art.box(bx, x, y, w, h);
   if (!over) art.tail(bx, x + (w >> 1) - 1, y + h - 1);
   art.icon(bx, name, x + ((w - ic.w) >> 1), y + ((h - ic.h) >> 1));
+}
+
+// a marker whose state went (the strip and the title bar already say so, nothing waits on it): drawn 1 art px up for one
+// frame at ART_FPS, then gone. A marker that turns into another one just pops the new one. Reduced: gone at once
+const markerOf = (st) => (st === 'attn' || st === 'listo' || st === 'error' ? st : null);
+function markersGone(overlays, t, still, active) {
+  for (const o of overlays) {
+    const id = o.x.id, cur = markerOf(o.v.st), was = markerWas.get(id);
+    markerWas.set(id, cur);
+    if (cur) { exits.delete(id); continue; }
+    if (was && !still) exits.set(id, { name: was, t0: t });
+    const e = exits.get(id);
+    if (!e) continue;
+    const lift = markerExit(fr(t, e.t0, ART_FPS));
+    if (lift === null) exits.delete(id);
+    else bubble(o, e.name, t, true, e.name === 'attn', id === active, lift);
+  }
 }
 
 // ---- input ----
@@ -918,7 +1073,7 @@ export function sceneAt(cw, ch, d) {
 }
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking, still: !v.path }));
 const town = () => (view && M ? view.town(M()) : null);
-export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, scrollH, cut: cut(), held: !!manual, manual: manual?.active ?? null, panning: !!grab0, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), plates: platesDrawn,
+export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, scrollH, cut: cut(), held: !!manual, manual: manual?.active ?? null, panning: !!grab0, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), moving: pan?.kind ?? null, dissolve: !!dissolve, plates: platesDrawn,
   lanes: (L?.paths ?? []).filter((p) => p.id.startsWith('lane.')).length,   // the cross streets drawn (Facu's gate)
   // Task 68: every house in layout coordinates (offset = where the town's origin is: minus it, town coordinates), the
   // view's scroll, a change animating (its phases) or waiting for a villager to walk in, the strip's off-view marks

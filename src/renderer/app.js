@@ -26,6 +26,8 @@ import * as welcome from './welcome.js';
 import * as tips from './tips.js';
 import { setLang, t as tr } from '../shared/i18n.js';
 import { pick as panelPick } from '../shared/panel-rule.js';
+import * as motion from './motion.js';
+import { DUR, EASE } from '../shared/motion.js';
 
 const api = window.api;
 const msgEl = document.querySelector('#msg span');
@@ -77,20 +79,39 @@ let panelOpen = false, fakeFocus = null; // fakeFocus: the driver's stand-in for
 let hiddenNow = false; // main hid the island (tray, a fullscreen app): no WebGL context until 'shown' (spec §12)
 const hasFocus = () => fakeFocus ?? document.hasFocus();
 // focus: false = shown without taking the window's focus (the first run's panel at boot: launching never steals it)
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const panelEl = document.getElementById('panel');
-panelEl.addEventListener('animationend', (e) => { if (e.animationName === 'unroll') document.body.classList.remove('unroll'); });
+const panelEl = document.getElementById('panel'), panelIn = document.getElementById('panel-in');
+// the drawer (spec §5.2): #panel (a clipping window) slides from the island's side while #panel-in slides back the same
+// amount, so the content stays still on screen and only the edge moves. Whole --px, eased, transform-only (compositor:
+// a claude burst on the main thread never drops its frames). open = to shown; from where it is now (a reverse mid-way)
+function wipeOf() {
+  const b = document.body, hs = b.classList.contains('hside'), over = b.classList.contains('over'), side = b.dataset.side;
+  const r = panelEl.getBoundingClientRect();
+  if (hs) { const sign = !over && side === 'right' ? -1 : 1; return { axis: 'x', sign, len: r.width, edge: sign > 0 ? 'left' : 'right' }; }
+  const sign = (side === 'down' && !over) || (over && side === 'up') ? -1 : 1;
+  return { axis: 'y', sign, len: r.height, edge: sign > 0 ? 'top' : 'bottom' };
+}
+const wipeAt = () => { const [x = '0', y = '0'] = motion.current(panelEl, 'translate').split(' '); return { x: parseFloat(x) || 0, y: parseFloat(y) || 0 }; };
+function wipe(open) {
+  // the isla mini: its strip is fixed at the island's place, outside the panel's box (a transform would carry it)
+  if (snap?.layout.collapsed || motion.reduced()) { motion.stop('panel'); return Promise.resolve(true); }
+  const w = wipeOf(), unit = motion.hudUnit(), out = w.sign * Math.round(w.len / unit) * unit;
+  const was = motion.running('panel') ? wipeAt()[w.axis] : open ? out : 0, to = open ? 0 : out;
+  panelEl.className = `wipe wipe-${w.edge}`;
+  const kf = (sign) => motion.slide(w.axis, sign * was, sign * to, { dur: open ? DUR.base : 120, ease: EASE.out, unit });
+  return motion.play('panel', [[panelEl, kf(1)], [panelIn, kf(-1)]], { dur: open ? DUR.base : 120, frame: hit.redecide }).then((ok) => {
+    if (ok) panelEl.className = '';
+    return ok;
+  });
+}
 function openPanel({ focus = true } = {}) {
   if (!panelOpen) {
     const t0 = performance.now();
     panelOpen = true;
-    // the unroll (spec §7): a 4-step clip from the island's side; the panel is live from its first step. Reduced motion:
-    // it just appears
-    const b = document.body;
-    b.classList.remove('unroll');
-    // not in the isla mini: its strip sits outside the panel's box and the clip would hide it for those 120 ms
-    if (!reduceMotion.matches && snap?.ui.motion !== false && !snap?.layout.collapsed) { void panelEl.offsetWidth; b.classList.add('unroll'); }
-    b.classList.add('open');
+    document.body.classList.remove('closing');
+    document.body.classList.add('open');
+    // started in the same task as attachGL: WAAPI starts at the first frame it commits, so a slow context creation
+    // delays the drawer instead of eating its frames. Mid-close: it reverses from where it was
+    wipe(true);
     if (!hiddenNow) T.attachGL();
     requestAnimationFrame(() => { if (openMs.push(performance.now() - t0) > 50) openMs.shift(); });
     changed(); // hit.js re-decides under a still pointer; main hears panelState (the clip follows)
@@ -98,21 +119,28 @@ function openPanel({ focus = true } = {}) {
   if (focus) api.send('panelFocus', true); // open on an unfocused panel = focus it (spec §7)
   focusBack();
 }
+// closing (spec §5.2): the keyboard goes back and the mouse passes through at once; the panel retracts toward the island
+// (120 ms), its context goes on `finished` (it draws while it retracts), then main drops it from the clip
 function closePanel() {
   if (!panelOpen) return;
   layout.cancelGrip(); // a grip drag in progress ends unapplied
   settings.hide(); // the next open is the terminal's
-  T.detachGL();
   panelOpen = false;
-  document.body.classList.remove('open', 'unroll'); // closing is instant
+  document.body.classList.add('closing');
   api.send('panelFocus', false); // main hands the foreground back to the app that had it
   changed();
+  wipe(false).then((ok) => {
+    if (!ok || panelOpen) return; // reopened mid-way: it reverses from where it was
+    document.body.classList.remove('open', 'closing');
+    T.detachGL();
+    changed();
+  });
 }
 // main caches { open, active, focused } (it can't ask the renderer): pushed on every change, deduped. focused = the
 // panel has the keyboard: a closed panel never does (main is still handing the focus back when close pushes this)
 let panelSent = '';
 function pushPanel() {
-  const s = { open: panelOpen, active: T.active(), focused: panelOpen && hasFocus() };
+  const s = { open: panelOpen, active: T.active(), focused: panelOpen && hasFocus(), closing: document.body.classList.contains('closing') };
   const k = JSON.stringify(s);
   if (k !== panelSent) { panelSent = k; api.send('panelState', s); }
 }
@@ -270,7 +298,7 @@ const raw = {
   },
   toggleCollapse: () => {
     if (hit.dragging()) return null; // never in the middle of an island drag (its rect would change under it)
-    document.body.classList.remove('unroll'); // the isla mini's strip sits outside the panel: no clip over it
+    motion.stop('panel'); // the isla mini's strip sits outside the panel: no drawer over it
     return set('layout', { collapsed: !snap.layout.collapsed });
   },
   // a grip's release (layout.js): the panel's size as fractions of its maximum, stored for this display; main re-applies
@@ -336,6 +364,7 @@ window.__t = {
     return { open: panelOpen, rect: { x: r.x, y: r.y, width: r.width, height: r.height }, gl: T.glCount(), activeGl: !!T.view(T.active())?.webgl };
   },
   fit: () => T.fitState(),
+  slow: (k) => motion.setSlow(k), // every transition k times slower (the driver samples and shoots them)
   fakeFocus: (v) => { fakeFocus = v; pushPanel(); }, // true / false stands in for document.hasFocus() (the close rule, main's cache); null = real
   villager: (i) => scene.point(i), // the i-th villager (0-based, Aldea order) as a client point, or null
   island: () => scene.islandPoint(), // a client point on bare island ground
@@ -437,7 +466,12 @@ api.on('hidden', () => { vis.hidden++; hiddenNow = true; T.detachGL(); });
 api.on('shown', () => { vis.shown++; hiddenNow = false; if (panelOpen) T.attachGL(); tips.flush(); });
 // the first island drag that landed: its tip once the new geometry is in (Task 34)
 api.on('magnet', (m) => { if (m?.drop) setTimeout(() => tips.want('first-drag'), 300); });
-function onGeometry(g) { lastGeo = g; if (snap) { snap.geometry = g; changed(); } }
+function onGeometry(g) {
+  lastGeo = g;
+  if (snap) { snap.geometry = g; changed(); }
+  // the stage (spec §3.2(b)): main may be holding the window invisible for this one: laid out, two frames, then 'staged'
+  if (g?.stage) requestAnimationFrame(() => requestAnimationFrame(() => api.send('staged')));
+}
 api.on('geometry', onGeometry);
 api.on('summon', (steps) => actions.summon(steps));
 api.on('menu', (c) => actions.choose(c));
@@ -521,6 +555,7 @@ try {
   for (const r of boot.states) states[r.id] = r;
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art, villageDebug: !!boot.villageDebug, clock: boot.clock ?? null };
   relist();
+  motion.init({ motion: () => snap?.ui.motion }); // body.still: the system's Animation effects off, or ui.motion false
   welcome.init({ model, api, actions }); // first: changed() syncs the card from here on
   tips.init({ model, setUi, hidden: () => hiddenNow, enabled: !auto });
   layout.init({ model, onChange, actions, T, closePanel }); // the × closes straight, never through the villager rule

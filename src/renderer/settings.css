@@ -1,10 +1,12 @@
 /* Opciones (settings.js, Task 33a): a pixel HUD in the terminal's place. m5x7 at 16 sprite px, so one font pixel is one
-   --px (the same grid as the glyphs and the scene). Colors only from theme.css. Square, flat, no transitions, no system
+   --px (the same grid as the glyphs and the scene). Colors only from theme.css. Square, flat (it fades in and out:
+   settings.js), no system
    control showing: every control is a button or a div drawn here */
 
 #settings { position: absolute; inset: 0; z-index: 11; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
   font: calc(16 * var(--px)) / calc(9 * var(--px)) var(--chrome-font); }
 #settings[hidden] { display: none; }
+#settings.leaving { pointer-events: none; } /* fading out (settings.js): clicks reach the terminal under it */
 #settings button { font: inherit; color: inherit; margin: 0; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; }
 #settings :focus { outline: none; }
 #settings :focus-visible { outline: var(--px) solid var(--text-strong); outline-offset: var(--px); }

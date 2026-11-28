@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, dragTick, setRect, clampInto, nudgeFor, placeKey, MAX } from '../src/main/overlay.js';
+import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, setRect, clampInto, nudgeFor, placeKey, MAX, stageRect } from '../src/main/overlay.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox } from '../src/main/placement.js';
 import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
@@ -238,14 +238,6 @@ test('shape: the window clipped to its rects, only when they change', () => {
   assert.deepEqual(win.calls.at(-1), ['setShape', []]);
   assert.equal(win.calls.length, 5);
   assert.equal(lines.at(-1), 'shape none');
-});
-
-test('dragTick: follows the cursor while the button is held; a release the renderer never sent ends the drag', () => {
-  const calls = [], w32 = (down) => ({ leftButtonDown: () => down });
-  const to = (p) => calls.push(['to', p]), end = () => calls.push(['end']);
-  dragTick(w32(true), () => ({ x: 1, y: 2 }), to, end);
-  dragTick(w32(false), () => { throw new Error('the cursor is not read once the button is up'); }, to, end);
-  assert.deepEqual(calls, [['to', { x: 1, y: 2 }], ['end']]);
 });
 
 test('leftButtonDown without koffi: true, so the failsafe never ends a drag by itself', () => {
@@ -683,4 +675,48 @@ test('a release timer that fires after the window is destroyed touches nothing a
   win.webContents.send = () => { throw new TypeError('Object has been destroyed'); };
   assert.equal(timers.length, 1);
   assert.doesNotThrow(() => { timers.forEach((fn) => fn()); ov.rearm('late'); ov.onTop(); });
+});
+
+// the smoothness spec §5.9: a person's hide or show fades (~15 ms steps), the mouse goes first; fullscreen stays instant
+test('hide/show ramp: a tray hide fades after ignoring the mouse, hidden at its end; fullscreen jumps; a show mid-hide reverses', () => {
+  const win = fake(), lines = [], timers = [];
+  Object.assign(win, { showInactive: () => {}, minimize: () => {}, setOpacity: (o) => win.calls.push(['setOpacity', o]), isFocused: () => false });
+  const ov = control(win, { auto: false, log: (l) => lines.push(l), w32: fg32(win, { hwnd: 1, pid: 1 }).w32, later: (fn) => timers.push(fn), ramp: () => true });
+  const flush = () => { while (timers.length) timers.shift()(); };
+  ov.hit(true); win.calls.length = 0; // the pointer on the island: the mouse is ours
+  ov.hideOverlay('tray');
+  const ops = () => win.calls.filter((c) => c[0] === 'setOpacity').map((c) => c[1]);
+  assert.equal(win.calls[0][0], 'setIgnoreMouseEvents', 'the mouse goes before the first fade step');
+  assert.ok(!win.calls.some((c) => c[0] === 'send' && c[1] === 'hidden'), 'hidden only once it faded');
+  flush();
+  assert.ok(ops().length >= 4 && ops().at(-1) === 0 && ops().every((v, i) => i === 0 || v < ops()[i - 1]), ops().join());
+  assert.ok(win.calls.some((c) => c[0] === 'send' && c[1] === 'hidden'));
+  win.calls.length = 0;
+  ov.showOverlay('tray'); timers.shift()(); timers.shift()();
+  ov.hideOverlay('tray'); flush(); // reversed from where it was, never a jump to 1 first
+  assert.ok(Math.max(...ops()) < 1, ops().join());
+  win.calls.length = 0;
+  ov.showOverlay('tray'); flush();
+  win.calls.length = 0;
+  ov.hideOverlay('fullscreen');
+  assert.deepEqual(ops(), [0], 'a fullscreen app: one jump');
+  assert.equal(timers.length, 0);
+});
+
+// the stage window (the smoothness spec §3.3, P2): the window is the work area, the clip is the content
+test('stage: the window is the island monitor\'s work area, the clip the island and panel inside it; never in window mode', () => {
+  const ds = fakeDisplays('1920x1080@1,bottom;1920x1080@1,none');
+  const lay = { collapsed: false, display: '1', places: {} }, need = { minW: 384, minH: 416 }, sc = { figureH: 18, size: 'normal' };
+  const g = geometry(lay, ds, 1, need, sc, false, null, false, true), g0 = geometry(lay, ds, 1, need, sc);
+  assert.deepEqual(g.r.display.workArea, { x: 0, y: 0, width: 1920, height: 1032 });
+  assert.deepEqual(g.want, { x: 0, y: 0, width: 1920, height: 1032 });
+  assert.equal(g.stage, true);
+  // the same island and panel on screen as without the stage (only relative to another window origin)
+  const abs = (q, w) => ({ x: q.x + w.x, y: q.y + w.y, width: q.width, height: q.height });
+  assert.deepEqual(abs(g.island, g.want), abs(g0.island, g0.want));
+  assert.deepEqual(abs(g.panel, g.want), abs(g0.panel, g0.want));
+  assert.equal(shapeOf(g).length, 2);
+  assert.equal(geometry(lay, ds, 1, need, sc, false, null, true, true).stage, false, 'window mode: never the stage');
+  // an auto-hidden taskbar: the work area is the whole monitor; the stage stays 1 DIP short (never "fullscreen")
+  assert.deepEqual(stageRect(ds[1]), { x: 1920, y: 1, width: 1920, height: 1079 });
 });

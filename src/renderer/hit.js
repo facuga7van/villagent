@@ -5,9 +5,9 @@ import { decide } from '../shared/hit-rule.js';
 import { dragKind, dragged } from '../shared/pan.js';
 import * as scene from './scene/scene.js';
 import * as frame from './resize.js';
+import { reduced } from './motion.js';
 
 const body = document.body;
-const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 let api, through = () => true, noDrag = () => false;
 let hitOn = false; // what main was last told (false = it ignores the mouse)
 let last = null; // the last pointer position: re-decided when the scene moves under a still pointer, or after a rearm
@@ -58,9 +58,14 @@ function grab(e) {
   if (!kind) return;
   pending = { kind, x: e.clientX, y: e.clientY, el: bar ?? t.closest('#scene'), id: e.pointerId };
 }
+// the island drag's pace (spec §5.1): one tick per frame the pointer moved in, at the frame's rAF (vsync), and main moves
+// the window to the cursor then. Never a timer: a 16 ms one beats against 144 Hz (two moves in a frame, then none)
+let tickRaf = 0;
+const tick = (t) => { tickRaf = 0; if (moving) api.send('dragTick', t); };
 function follow(e) {
   if (panning) { scene.panDrag(e.clientX - pending.x, e.clientY - pending.y); return; }
-  if (!pending || moving || !dragged(e.clientX - pending.x, e.clientY - pending.y)) return;
+  if (moving) { if (!tickRaf) tickRaf = requestAnimationFrame(tick); return; }
+  if (!pending || !dragged(e.clientX - pending.x, e.clientY - pending.y)) return;
   try { pending.el.setPointerCapture(pending.id); } catch {} // a fast drag out of the window keeps its pointer
   if (pending.kind === 'pan') {
     if (!scene.panStart()) { pending = null; return; } // the town became whole under the press: a click after all
@@ -84,7 +89,7 @@ function drop() {
 // main's magnet: a guide line on the dock edge the island would snap to; a docked drop settles in 2 frames
 function magnet({ edge, drop: dropped } = {}) {
   if (edge && !dropped) body.dataset.magnet = edge; else delete body.dataset.magnet;
-  if (!dropped || !edge || reduce.matches || body.classList.contains('still')) return;
+  if (!dropped || !edge || reduced()) return;
   body.classList.remove('settle-top', 'settle-bottom');
   void body.offsetWidth; // restart the animation on a second drop in a row
   body.classList.add(`settle-${edge}`);

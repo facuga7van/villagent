@@ -22,7 +22,7 @@
 // N last; null when N doesn't hold all of O (a shrink: one step).
 // keepPlace(prev, next, L) -> may the town stay at its old offset: same scale and box, nothing panned, and L (the new
 // town placed there) whole inside the box, its bounds (every sprite past the island) included. Else the ladder re-fits it (after the animation, never during it).
-// panAt(p, t) -> the scroll of a pan { from, to, t0 } at t: whole pixels, 6 steps over 250 ms (CSS steps(6)).
+// PAN: the head start a build gives a slide before it (scene.js's camera spring; the build then waits on it while it moves).
 // leanOf, fitShift: which side a grown island sticks out of its box (main grows the box that way), and the one slide that
 // puts it whole in the box when main couldn't (a dock pins that side).
 // scrollTo(core, W, H, w, h) -> the scroll that centers core in a W x H view of a w x h layout, its edges never inside
@@ -186,11 +186,6 @@ export function keepPlace(prev, next, L) {
 }
 
 export const PAN = 0.25;
-const PAN_STEPS = 6;
-export function panAt(p, t) {
-  const k = Math.min(PAN_STEPS, Math.max(0, Math.floor(((t - p.t0) * PAN_STEPS) / PAN + 1e-6)));
-  return { x: Math.round(p.from.x + ((p.to.x - p.from.x) * k) / PAN_STEPS), y: Math.round(p.from.y + ((p.to.y - p.from.y) * k) / PAN_STEPS), done: k >= PAN_STEPS, next: k < PAN_STEPS ? p.t0 + ((k + 1) * PAN) / PAN_STEPS : Infinity };
-}
 // leanOf(b, W, H) -> the side a town's bounds (layout coords) stick out of a W x H box: { x, y } in -1, 0, 1 (both sides: 0)
 export function leanOf(b, W, H) {
   const x0 = b.x, x1 = b.x + b.w, y0 = b.y, y1 = b.y + b.h;

@@ -8,6 +8,8 @@ import { emptyDraft, isDraft } from '../shared/feedback.js';
 import { accelOf } from '../shared/accel.js';
 import { svg } from './glyphs.js';
 import { t as tr } from '../shared/i18n.js';
+import { DUR } from '../shared/motion.js';
+import * as motion from './motion.js';
 
 let M, patch, op, onClose, blip;
 let el, bar, body, tab = 'general', shown = false, info = {}, drawn = '', lastFocus = null, poll = 0, drawing = false;
@@ -46,8 +48,11 @@ export const state = () => ({ open: shown, tab, recording, focusIn: !!el && el.c
 // Acerca de shows, the info is read once a second (a download's progress)
 export async function show(to = tab) {
   if (PAGES.includes(to)) tab = to;
+  const again = shown;
   shown = true;
   el.hidden = false;
+  el.classList.remove('leaving');
+  if (!again) motion.fade('settings', el, true, { dur: DUR.short, rise: 3 }); // in: 140 ms, up 3 --px (spec §5.11)
   hotkeyNote = null;
   if (fbState !== 'sending') fbState = null; // a send's answer shows until Opciones closes
   draw();
@@ -63,9 +68,11 @@ export function hide() {
   if (recording) stopRecording(null);
   if (keepTimer) keepDraft(); // what was typed in the last 300 ms
   shown = false;
-  el.hidden = true;
   lastFocus = null;
   clearInterval(poll);
+  // out: 100 ms of opacity, the mouse already through it; the keyboard went back at once (the caller's focusBack)
+  el.classList.add('leaving');
+  motion.fade('settings', el, false, { dur: 100 }).then(() => { if (!shown) { el.hidden = true; el.classList.remove('leaving'); } });
 }
 
 // the keyboard back where it was in Opciones (after an action, a menu, the window's focus coming back)

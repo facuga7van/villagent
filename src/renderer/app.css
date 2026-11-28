@@ -13,13 +13,17 @@ body { user-select: none; cursor: default; }
    'up' grip, title bar, terminal, strip; 'down' title bar, strip, terminal, grip; over: the grip on the island's inside.
    Closed = visibility: hidden, never display: none (xterm must measure; opening is no reflow) ---- */
 /* the frame: one --px line all around, so the panel's edges hold on a dark desktop too */
+/* #panel is the box (main's rect) and the drawer's moving window: transparent, it clips; #panel-in is what shows */
 #panel { position: absolute; left: var(--panel-x, 0); top: var(--panel-y, 0); width: var(--panel-w, 100%); height: var(--panel-h, 100%);
-  box-sizing: border-box; display: flex; flex-direction: column; background: var(--bg); visibility: hidden; z-index: 1;
-  border: var(--px) solid var(--border); }
+  visibility: hidden; z-index: 1; overflow: hidden; pointer-events: none; }
+#panel-in { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; background: var(--bg);
+  border: var(--px) solid var(--border); pointer-events: auto; }
 body.open #panel { visibility: visible; }
+/* closing (spec §5.2): it still draws while it retracts, but the mouse goes through it from the first frame */
+body.closing #panel-in { pointer-events: none; }
 #grip { order: -1; }
 #titlebar { order: 0; }
-#terms { order: 2; flex: 1; min-height: 0; position: relative; border-block: var(--px) solid var(--border); }
+#terms { order: 2; flex: 1; min-height: 0; position: relative; overflow: hidden; border-block: var(--px) solid var(--border); }
 #strip { order: 3; }
 body[data-side='down']:not(.over) #strip { order: 1; border-top: var(--px) solid var(--border); } /* one line per seam, as 'up' */
 body[data-side='down']:not(.over) #grip, body.over[data-side='up'] #grip { order: 4; }
@@ -28,22 +32,20 @@ body[data-side='down']:not(.over) #grip, body.over[data-side='up'] #grip { order
 body.collapsed #terms, body[data-side='down']:not(.over) #terms { border-bottom: 0; }
 /* a column (body.hside): beside a landscape corner box (Task 27a), on its left or right, or over a full landscape island
    (the right column). The grip is its far edge (the left one, or the right one beside it on the right): the width */
-body.hside #panel { padding-left: calc(3 * var(--px)); }
+body.hside #panel-in { padding-left: calc(3 * var(--px)); }
 body.hside #grip { position: absolute; left: 0; top: 0; bottom: 0; width: calc(3 * var(--px)); height: auto; cursor: col-resize; }
 body.hside #grip::before { top: calc(50% - 8 * var(--px)); left: calc(50% - var(--px) / 2); width: var(--px); height: calc(16 * var(--px)); }
-body.hside:not(.over)[data-side='right'] #panel { padding-left: 0; padding-right: calc(3 * var(--px)); }
+body.hside:not(.over)[data-side='right'] #panel-in { padding-left: 0; padding-right: calc(3 * var(--px)); }
 body.hside:not(.over)[data-side='right'] #grip { left: auto; right: 0; }
 
-/* the unroll (spec §7): opening reveals the panel from the island's side (from its anchored edge when over) in 4 whole
-   sprite-pixel steps, ~120 ms, no easing; it's a clip, nothing resizes and the keyboard is live from the first step.
-   app.js adds .unroll on open (never under reduced motion); closing is instant */
-@property --cut { syntax: '<length>'; inherits: false; initial-value: 0px; }
-#panel { --unroll-len: var(--panel-h, 0px); --c: round(down, var(--cut), var(--px)); --clip: inset(var(--c) 0 0 0); }
-body[data-side='down']:not(.over) #panel, body.over[data-side='up'] #panel { --clip: inset(0 0 var(--c) 0); }
-body.hside #panel { --unroll-len: var(--panel-w, 0px); --clip: inset(0 0 0 var(--c)); }
-body.hside:not(.over)[data-side='right'] #panel { --clip: inset(0 var(--c) 0 0); }
-body.unroll #panel { animation: unroll var(--unroll-ms, 120ms) steps(4, jump-start); clip-path: var(--clip); }
-@keyframes unroll { from { --cut: var(--unroll-len); } to { --cut: 0px; } }
+/* the drawer (spec §5.2, the owner: "todo suave"): opening slides the panel out of the island's side, closing slides it
+   back (app.js: a counter-translate wipe, #panel against #panel-in, whole --px, eased, on the compositor). The keyboard is
+   live from its first frame. The frame line rides the moving edge (wipe-<side>: the edge away from the island) */
+#panel.wipe::after { content: ''; position: absolute; z-index: 3; background: var(--border); }
+#panel.wipe-top::after { left: 0; right: 0; top: 0; height: var(--px); }
+#panel.wipe-bottom::after { left: 0; right: 0; bottom: 0; height: var(--px); }
+#panel.wipe-left::after { top: 0; bottom: 0; left: 0; width: var(--px); }
+#panel.wipe-right::after { top: 0; bottom: 0; right: 0; width: var(--px); }
 
 /* ---- title bar: grupo · etiqueta · cwd · estado. 13 rows (26 px at 100 %): the caps and the 7x7 glyphs centered on
    rows 3..9, the descenders in 10..11, 1 px clear over the line under the bar (the text boxes keep them: label and cwd
@@ -75,7 +77,7 @@ body.unroll #panel { animation: unroll var(--unroll-ms, 120ms) steps(4, jump-sta
 
 /* ---- grips (layout.js): the far edge's 3 px band (6 at 100 %; whole device pixels at 125 %, where a 6 px band put
    everything under it half a pixel off) with a centered 16 px handle (the frame draws the edge itself), and
-   in landscape the two side edges (bare until hovered). The guide line shows where the edge goes; it applies on release */
+   in landscape the two side edges (bare until hovered). The edge follows the pointer live; the PTY resizes once, on release */
 #grip { flex: none; height: calc(3 * var(--px)); position: relative; background: var(--bg); cursor: row-resize; }
 .grip::before { content: ''; position: absolute; background: var(--border); }
 #grip::before { left: calc(50% - 8 * var(--px)); width: calc(16 * var(--px)); top: calc(50% - var(--px) / 2); height: var(--px); }
@@ -88,9 +90,6 @@ body.landscape:not(.over, .hside) #titlebar, body.landscape:not(.over, .hside) #
 #grip-r { right: 0; }
 .grip.side::before { top: calc(50% - 8 * var(--px)); height: calc(16 * var(--px)); left: calc(50% - var(--px) / 2); width: var(--px); background: none; }
 .grip:hover::before { background: var(--muted); }
-#guide { position: fixed; z-index: 40; pointer-events: none; background: var(--text-strong); }
-#guide.h { height: var(--px); }
-#guide.w { width: var(--px); }
 
 /* ---- the island: #village holds only the scene ---- */
 /* the scene (scene.js): a canvas in device pixels, blitted at an integer scale, in the island's own box. Transparent:
@@ -108,19 +107,24 @@ body.collapsed #scene { display: none; }
 body.collapsed #strip { position: fixed; z-index: 2; visibility: visible; left: var(--island-x, 0); top: var(--island-y, 0);
   width: var(--island-w, 0); height: var(--island-h, 28px); border: var(--px) solid var(--border); }
 #scene.tiny canvas { visibility: hidden; } /* too short for the scene even at 1x: only the strip */
-/* a new size (Task 27a): the new bake pops in 3 frames of 50 ms (2 art px low, 1 over, in place), whole art pixels
-   (--spx, set by scene.js), no easing. translate, not transform: align() owns the canvas's transform */
+/* a new scale dissolves in from the old town (scene.js: #ghost, a frozen copy of the old canvas where it was, erased in an
+   ordered dither while the live canvas shows the complement); same scale, the town slides (WAAPI translate). The old
+   3-frame pop stays as their fallback (2 art px low, 1 over, in place). translate, not transform: align() owns it */
+#ghost { position: fixed; display: none; pointer-events: none; image-rendering: pixelated; }
 #scene.pop canvas { animation: pop 150ms steps(1, end); }
 @keyframes pop { 0% { translate: 0 calc(2 * var(--spx, 2px)); } 33.333% { translate: 0 calc(-1 * var(--spx, 2px)); } 66.667%, 100% { translate: 0 0; } }
 /* the plates over the island, one HUD: a flat surface in a --px frame, square, m5x7, the box trimmed to the caps with
    3 px over them and 3 under the baseline (the descenders' 2 inside). The hover tooltip, layout.plate (the hotkey is
    taken; placed as a tip: tips.place), the size frame's plate and the first-time tips (welcome.css) */
-#scene-tip, #plate, #frame-plate, #tip { box-sizing: border-box; padding: calc(3 * var(--px)) calc(5 * var(--px)); text-box: trim-both cap alphabetic;
+#scene-tip, #plate, #frame-plate, #tip, #grip-plate { box-sizing: border-box; padding: calc(3 * var(--px)) calc(5 * var(--px)); text-box: trim-both cap alphabetic;
   color: var(--text-strong); background: var(--surface); border: var(--px) solid var(--border); }
 #scene-tip { position: fixed; z-index: 25; pointer-events: none; white-space: nowrap; color: var(--text); }
 #scene-tip[hidden] { display: none; }
 #plate { position: fixed; z-index: 26; pointer-events: none; width: max-content; }
 #plate[hidden] { display: none; }
+/* the live grip (spec §5.4): the cols x rows the release gives, on the moving edge */
+#grip-plate { position: fixed; z-index: 41; pointer-events: none; white-space: nowrap; }
+#grip-plate[hidden] { display: none; }
 /* the island drag (hit.js, Task 25): one --px guide on the dock edge it would snap to ("acá se pega"), then a docked
    drop settles onto that edge in 2 whole-pixel frames (steps, no easing; hit.js skips it under reduced motion) */
 #magnet { position: fixed; z-index: 30; pointer-events: none; display: none; left: var(--island-x, 0); width: var(--island-w, 0);
@@ -176,6 +180,11 @@ body.collapsed #strip { --strip-top: calc(2 * var(--px)); }
 .mark:hover { background: var(--surface); }
 .mark.on .n { color: var(--text-strong); }
 .mark.on::after { content: ''; position: absolute; left: var(--px); right: var(--px); bottom: calc(2 * var(--px)); height: var(--px); background: var(--text-strong); }
+/* a switch (spec §5.3): one line slides from the old mark to the new one (strip.js), the mark's own line waits under it */
+#strip { position: relative; }
+#strip .ind { display: none; position: absolute; bottom: calc(2 * var(--px)); height: var(--px); background: var(--text-strong); pointer-events: none; }
+#strip.sliding .ind { display: block; }
+#strip.sliding .mark.on::after { visibility: hidden; }
 .mark.s-dormido .n { color: var(--muted); }
 /* Task 68: a villager outside a panned island's view: a 1 px bar over its mark (the palette's muted grey) */
 .mark.off::before { content: ''; position: absolute; left: var(--px); right: var(--px); top: var(--px); height: var(--px); background: var(--muted); }
@@ -196,7 +205,6 @@ body.collapsed #strip { --strip-top: calc(2 * var(--px)); }
 /* attn blinks in the strip: a 2-shade palette flash, hard steps */
 .mark.s-attn .px { animation: blink 1s steps(1, end) infinite; }
 @keyframes blink { 50% { color: var(--attn-hi); } }
-@media (prefers-reduced-motion: reduce) { .mark.s-attn .px { animation: none; } }
 body.still .mark.s-attn .px { animation: none; }
 
 /* ---- the one-line message in the terminal area ---- */

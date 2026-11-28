@@ -2,7 +2,7 @@
 // at the same offset, the refit decision and the pan steps. No DOM.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, between, keepPlace, panAt, scrollTo, keyOf, STEP, leanOf, fitShift } from '../src/renderer/scene/growth.js';
+import { plan, between, keepPlace, scrollTo, keyOf, STEP, leanOf, fitShift } from '../src/renderer/scene/growth.js';
 import { legal, notch, NOTCH } from '../src/shared/village/island.js';
 import { prepare, ladder, place } from '../src/shared/village.js';
 import { FACU, BOX, sceneMeasure as measure, terminalsOf } from './village/village.js';
@@ -110,15 +110,6 @@ test('keepPlace: the same box and scale with the grown town whole inside it keep
   assert.ok(!keepPlace(null, f, L1));
   // what it draws decides, not the fit's need (the old town's): a town that grew past the box doesn't stay
   assert.ok(!keepPlace(f, f, { ...L1, bounds: { ...B, w: f.w + 1, x: 0 } }), 'wider than the box');
-});
-
-test('panAt: whole pixels, 6 steps over 250 ms, then there', () => {
-  const p = { from: { x: 0, y: 10 }, to: { x: 100, y: -50 }, t0: 1 };
-  const xs = [];
-  for (let t = 1; t <= 1.3; t += 0.01) { const s = panAt(p, t); assert.ok(Number.isInteger(s.x) && Number.isInteger(s.y)); if (xs.at(-1) !== s.x) xs.push(s.x); }
-  assert.deepEqual(xs, [0, 17, 33, 50, 67, 83, 100]);
-  assert.deepEqual(panAt(p, 1), { x: 0, y: 10, done: false, next: 1 + 0.25 / 6 });
-  assert.deepEqual(panAt(p, 1.25), { x: 100, y: -50, done: true, next: Infinity });
 });
 
 test('scrollTo centers the core, its edges never inside the view', () => {

@@ -149,6 +149,8 @@ function unload(v) { v?.webgl?.dispose(); if (v) v.webgl = null; }
 export function attachGL(id = activeId) { gl = true; load(views.get(id)); fitVisible(); }
 export function detachGL() { gl = false; unload(views.get(activeId)); }
 export const glCount = () => [...views.values()].filter((v) => v.webgl).length;
+// what a fit would make the active view now, without fitting (the live grip's plate)
+export const propose = () => views.get(activeId)?.fit.proposeDimensions() ?? null;
 // the driver: the active view's size and what a fit would make it now (equal = no stale measurement)
 export function fitState() {
   const v = views.get(activeId), d = v?.fit.proposeDimensions();
