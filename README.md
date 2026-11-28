@@ -15,7 +15,7 @@
 - Terminals are grouped by project; each group is a house in the village.
 - The island is transparent and lets clicks through around it, in full screen too. It hides by itself while another app is fullscreen on its monitor (Settings > Island can turn that off).
 - **Ctrl+Shift+Space** from any app opens the panel on the next terminal that needs you; press it again to close it. Change the combination in Settings > General.
-- The tray icon shows how many terminals need you, and a click on it does what the shortcut does. Its menu: Show or Hide the island, Mute, Settings, Window mode, Open the data folder and Quit, plus the update when there is one.
+- The tray icon shows how many terminals need you, and a click on it does what the shortcut does. Its menu: Show or Hide the island, Mute, Settings, Send feedback, Window mode, Open the data folder and Quit, plus the update when there is one.
 - If the island shows up gray or black (some graphics drivers can't do transparency), turn on **Window mode (no transparency)** in Settings > General or in the tray menu: the island becomes a normal window.
 
 Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/docs/en/overview) 2.1.78 or newer, the native build (`claude.exe` on your `PATH`). If you installed it with npm, run `claude install` once.
@@ -51,7 +51,7 @@ Nothing of this leaves your computer.
 
 ## Privacy
 
-The only network traffic Villagent makes is the update check: a read-only request to this repository's GitHub Releases, at start and every 4 hours. It sends no data about you or your work, and there is no telemetry. You can turn it off in Settings > About. The portable build never checks; its About tab has a See versions button that opens the releases page instead.
+Villagent makes network requests in two cases only. The update check: a read-only request to this repository's GitHub Releases, at start and every 4 hours, that sends no data about you or your work. You can turn it off in Settings > About. The portable build never checks; its About tab has a See versions button that opens the releases page instead. And feedback, only when you press Send in Settings > About > Send feedback (also in the tray menu): one request with your message, your email if you add it, the Villagent version and the Windows version. Never logs, paths, terminal content or project names. A draft you haven't sent stays on your PC. There is no telemetry.
 
 ## The art is not in this repository
 
@@ -87,7 +87,7 @@ The source is public so the app can update itself from GitHub without a token. I
 - Las terminales se agrupan por proyecto; cada grupo es una casa de la aldea.
 - La isla es transparente y deja pasar los clics a su alrededor, también en pantalla completa. Se oculta sola mientras otra aplicación está en pantalla completa en su monitor (se puede desactivar en Opciones > Isla).
 - **Ctrl+Shift+Space** desde cualquier aplicación abre el panel en la próxima terminal que necesita atención; otra vez lo cierra. La combinación se cambia en Opciones > General.
-- El ícono de la bandeja muestra cuántas terminales necesitan atención, y un clic en él hace lo mismo que el atajo. Su menú: Mostrar u Ocultar la isla, Silenciar, Opciones, Modo ventana, Abrir carpeta de datos y Salir, más la actualización cuando hay una.
+- El ícono de la bandeja muestra cuántas terminales necesitan atención, y un clic en él hace lo mismo que el atajo. Su menú: Mostrar u Ocultar la isla, Silenciar, Opciones, Enviar comentarios, Modo ventana, Abrir carpeta de datos y Salir, más la actualización cuando hay una.
 - Si la isla se ve gris o negra (algunos drivers de video no manejan la transparencia), activar **Modo ventana (sin transparencia)** en Opciones > General o en el menú de la bandeja: la isla pasa a ser una ventana normal.
 
 Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com/docs/en/overview) 2.1.78 o más nuevo, la versión nativa (`claude.exe` en el `PATH`). Si se instaló con npm, correr `claude install` una vez.
@@ -123,7 +123,7 @@ Nada de esto sale de la computadora.
 
 ### Privacidad
 
-El único tráfico de red de Villagent es la búsqueda de actualizaciones: un pedido de solo lectura a las Releases de GitHub de este repositorio, al iniciar y cada 4 horas. No envía datos de la persona ni de su trabajo, y no hay telemetría. Se desactiva en Opciones > Acerca de. La versión portable nunca busca actualizaciones; en su pestaña Acerca de, el botón Ver versiones abre la página de Releases.
+Villagent usa la red en solo dos casos. La búsqueda de actualizaciones: un pedido de solo lectura a las Releases de GitHub de este repositorio, al iniciar y cada 4 horas, que no envía datos de la persona ni de su trabajo. Se desactiva en Opciones > Acerca de. La versión portable nunca busca actualizaciones; en su pestaña Acerca de, el botón Ver versiones abre la página de Releases. Y los comentarios, solo al hacer clic en Enviar en Opciones > Acerca de > Enviar comentarios (también en el menú de la bandeja): un pedido con el mensaje, el email si se escribe, la versión de Villagent y la de Windows. Nunca registros, rutas, contenido de las terminales ni nombres de proyectos. Un borrador sin enviar queda en la PC. No hay telemetría.
 
 ### El arte no está en este repositorio
 
