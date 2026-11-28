@@ -290,7 +290,7 @@ export const TABLE = {
     'set.summonTo': 'Al invocar, volver a la última',
     'set.summon.attn': 'Salvo una que espera', 'set.summon.last': 'Siempre',
     'set.summonTo.help': 'Una que espera tiene «!»; una que solo terminó no cuenta',
-    'key.col.keys': 'Teclas', 'key.col.does': 'Qué hace',
+    'key.col.keys': 'Teclas', 'key.col.does': 'Acción',
     'key.switcher': 'Buscar una terminal (nombre, carpeta, grupo, estado)',
     'key.next': 'Ir a la próxima que espera',
     'key.newSame': 'Otra claude en la misma carpeta',

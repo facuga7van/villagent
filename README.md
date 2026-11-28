@@ -134,7 +134,7 @@ Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com
 5. **Moverse**: **Ctrl+Shift+P** busca una terminal por nombre, carpeta, grupo o estado; las marcas de la tira de abajo se arrastran para ordenarlas o pasarlas a otro grupo. Todos los atajos (también en Opciones > Atajos):
 
 <!-- shortcuts:es -->
-| Teclas | Qué hace |
+| Teclas | Acción |
 | --- | --- |
 | Ctrl+Shift+P | Buscar una terminal (nombre, carpeta, grupo, estado) |
 | Ctrl+Shift+A | Ir a la próxima que espera |
