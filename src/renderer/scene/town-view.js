@@ -11,17 +11,19 @@ import { prepare, ladder, place } from '../../shared/village.js';
 import { PLAZA_LOT } from '../../shared/village/generate.js';
 
 // setSeason(name, spec): the season its fill grows (Task 52, manifest ambience.seasons; null: stage 5 crops)
+// setTheme(id): the world theme that decorates it (stream x, village/decor.js: houses and spots never move)
 export function townView(measure, seed = 7) {
-  let sig = null, T = null, season = null, align = 0;
+  let sig = null, T = null, season = null, theme = 'classic', align = 0;
   const town = (model) => {
     const gs = [...model.groups].sort((a, b) => a.order - b.order);
-    const s = JSON.stringify([gs.map((g) => [g.id, g.name, g.color, g.building, g.site]), model.list.map((x) => [x.id, x.group, x.plot]), season?.name]);
-    if (s !== sig) { sig = s; T = prepare(gs, model.list, seed, measure, { season: season?.spec }); }
+    const s = JSON.stringify([gs.map((g) => [g.id, g.name, g.color, g.building, g.site]), model.list.map((x) => [x.id, x.group, x.plot]), season?.name, theme]);
+    if (s !== sig) { sig = s; T = prepare(gs, model.list, seed, measure, { season: season?.spec, theme }); }
     return T;
   };
   return {
     town,
     setSeason: (name, spec) => { if (season?.name === name) return false; season = name ? { name, spec } : null; return true; },
+    setTheme: (id) => { if (theme === id) return false; theme = id; return true; },
     // stream w: where a whole town rests across its box (village.place's alignX: 1 right, -1 left, 0 centered)
     setAlign: (a) => { align = a; },
     fit: (model, box) => { const t = town(model); return t && ladder(box, t); },
