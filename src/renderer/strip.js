@@ -11,7 +11,7 @@ import * as motion from './motion.js';
 const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
 const grps = new Map();  // group id -> { el, ini }
-let M, row, pend, ind, plus, show, lastActive = null, wasMini = null;
+let M, row, pend, ind, plus, show, lastActive = null;
 const LOOSE = '~plaza'; // the loose segment's data-id: menu.js opens the plaza's menu on it
 let off = new Set(); // Task 68: the villagers a panned island doesn't show (scene.js): their marks carry a top bar
 
@@ -34,6 +34,9 @@ export function init({ model, onChange, actions }) {
   show = el('span', 'show');
   show.append(svg('up'));
   root.replaceChildren(row, plus, pend, show, ind);
+  // the row's width changes (the isla mini is narrower, its ▲ takes room, the box follows the town a moment later): the
+  // active mark stays in view
+  new ResizeObserver(() => marks.get(M().active)?.el.scrollIntoView({ inline: 'nearest', block: 'nearest' })).observe(row);
   // non-focusable spans; app.js's document mousedown guard keeps the keyboard in the terminal
   root.addEventListener('click', (e) => {
     const m = e.target.closest('.mark');
@@ -80,9 +83,6 @@ function all() {
   const mini = !!M().layout.collapsed;
   root.title = mini ? tr('strip.mini') : '';
   show.title = tr('strip.show');
-  // folding or unfolding changes the row's width (the isla mini is narrower, its ▲ takes room): the active mark stays in view
-  if (wasMini !== null && mini !== wasMini) requestAnimationFrame(() => marks.get(M().active)?.el.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
-  wasMini = mini;
   const { active } = M();
   if (active !== lastActive) {
     lastActive = active;
