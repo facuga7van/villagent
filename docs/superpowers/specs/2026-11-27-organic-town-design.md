@@ -81,7 +81,7 @@ El orden es: **primero el pueblo, después la escala.**
 2. La escena elige la escala entera más grande con `need * S <= caja` y el aldeano en su rango de tamaño.
 3. Si no entra ni al piso (aldeano de 24 DIP: 2x en una pantalla al 100 %), se recorta el **margen de prado** (hasta dejar 1 celda alrededor de lo construido).
 4. Si todavía no entra, **la caja crece** hasta lo que necesita (el `need` que el overlay ya respeta), con tope en el área de trabajo.
-5. Si ni así, la isla se muestra **recortada y centrada en el barrio de la terminal activa**, y se desplaza cuando cambia la activa. La tira sigue mostrando todo.
+5. Si ni así, la isla se muestra **recortada y centrada en el barrio de la terminal activa**, y se desplaza cuando cambia la activa. La tira sigue mostrando todo. El usuario la recorre a mano (arrastre sobre el suelo o rueda; un paneo a mano dura hasta que cambia la activa): spec del overlay §7, "Pueblo recortado". Al mismo paso cae el pueblo que tapa un panel agrandado por el usuario (la terminal siempre gana, stream v).
 
 Números de hoy: los 9 del autor piden 384x460 lógicos: 768x920 px a 2x. En el monitor vertical entra. **En un 1080p apaisado no entra a 2x** (pide el 85 % del alto): cae en el paso 5 o en 1x. Con 8 grupos y 20 terminales, 544x540.
 

@@ -60,6 +60,7 @@ Legibilidad con aldeanos en movimiento: solo se mueven los que no te necesitan; 
 
 ### 4.1 El loop: notar → saltar → responder → seguir
 
+- **La terminal siempre gana** (dueño, 2026-11-27): hay algo de juego, pero la meta es la productividad. El usuario siempre puede agrandar la terminal aunque tape parte del pueblo, y el pueblo nunca tapa contenido. El pueblo cede: queda recortado y se recorre a mano (spec del overlay §6 y §7).
 - **Saltar es 1 atajo o 1 click, y el teclado queda SIEMPRE en la terminal.** Después de cualquier cambio de terminal, click en la escena, menú contextual, arrastre del divisor, colapsar o volver a la ventana: `term.focus()` sobre la activa. El canvas y el divisor no son enfocables (`mousedown` con `preventDefault`).
 - **Cambiar no mueve el scroll.** Cada terminal conserva su posición; nunca `scrollToBottom` al mostrarla.
 - **Cambiar no dispara resize.** Todas las terminales vivas comparten cols×filas: al cambiar el tamaño se aplica el mismo a todas (visibles u ocultas), con debounce y el guard no-op de la app de referencia. Cambiar de terminal es solo mostrar/ocultar + mover el WebGL, en el mismo frame (sin frame en blanco). Meta: < 50 ms.
