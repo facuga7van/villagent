@@ -82,6 +82,9 @@ Aldea solo toma `Ctrl+dígito`, `Ctrl+Tab` y `Ctrl+Shift+letra`. **Todo lo demá
 | `Ctrl+Shift+W` | Cerrar la terminal activa (confirma si está en `working`) |
 | `Ctrl+Shift+H` | Colapsar / expandir la aldea |
 | `Ctrl+Shift+M` | Silenciar / activar sonido (se persiste; ícono en la barra de título) |
+| `Ctrl+Shift+F` | Buscar en el historial de la terminal activa (caja en la barra de título; Enter / Shift+Enter: siguiente / anterior; Esc cierra) |
+
+Copiar y pegar son de la terminal (`terminals.js`, como Windows Terminal): `Ctrl+C` copia si hay selección (si no, va al PTY), `Ctrl+Shift+C` siempre copia, `Ctrl+V` / `Ctrl+Shift+V` pegan, y el clic derecho copia si hay selección o pega. Soltar archivos pega sus rutas (entre comillas si tienen espacios). En una shell, pegar más de una línea pregunta antes (se puede apagar). `Ctrl+clic` abre una URL en el navegador, o una ruta de archivo o carpeta que existe, siempre después de confirmar en el panel; un programa o script solo ofrece "Mostrar en la carpeta".
 
 ### 4.3 Señales fuera de la escena
 

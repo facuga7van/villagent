@@ -1,7 +1,7 @@
 // CommonJS on purpose: a sandboxed preload can't be an ES module. The renderer only gets these channels.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-const INVOKE = new Set(['snapshot', 'wake', 'restart', 'create', 'close', 'patch', 'clipRead', 'pickFolder', 'menu', 'createGroup', 'deleteGroup', 'setPlace', 'confirm', 'settings', 'claude', 'displays', 'moveTo', 'guide', 'reopen', 'sleep', 'cwdOf', 'shellBusy', 'help']);
+const INVOKE = new Set(['snapshot', 'wake', 'restart', 'create', 'close', 'patch', 'clipRead', 'pickFolder', 'menu', 'createGroup', 'deleteGroup', 'setPlace', 'confirm', 'settings', 'claude', 'displays', 'moveTo', 'guide', 'reopen', 'sleep', 'cwdOf', 'shellBusy', 'help', 'linkCheck', 'linkOpen']);
 const SEND = new Set(['hideIsland', 'write', 'resizeAll', 'ack', 'focus', 'clipWrite', 'badge', 'hit', 'panelFocus', 'panelState', 'gripDrag', 'need', 'nudge', 'dragStart', 'dragTick', 'dragEnd', 'staged', 'fs', 'sizeStep', 'frame']);
 const ON = new Set(['data', 'state', 'exit', 'removed', 'menu', 'hidden', 'shown', 'rearm', 'geometry', 'magnet', 'summon', 'reasons', 'update', 'ui', 'notice']);
 
@@ -16,4 +16,6 @@ contextBridge.exposeInMainWorld('api', {
   },
   // the feedback page's one way out (main validates and posts it): { kind, message, email } -> { ok } | { ok: false, reason }
   sendFeedback: (draft) => ipcRenderer.invoke('feedback:send', draft),
+  // files dropped on a terminal -> their paths (a File has no .path since Electron 32); '' for one that isn't on disk
+  pathsOf: (files) => Array.from(files || [], (f) => { try { return webUtils.getPathForFile(f); } catch { return ''; } }),
 });

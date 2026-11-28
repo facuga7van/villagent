@@ -29,6 +29,8 @@ import { pick as panelPick } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
 import { DUR, EASE } from '../shared/motion.js';
 import { closeAsk, errorText, deadKind } from '../shared/life.js';
+import * as ask from './ask.js';
+import * as find from './find.js';
 
 const api = window.api;
 const msgEl = document.querySelector('#msg span');
@@ -49,7 +51,8 @@ function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
 function changed(id = null) { if (!snap) return; welcome.sync(); renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); settings.refresh(); pushPanel(); }
 // where the keyboard goes back after anything: Opciones while it shows, the welcome card while there's no terminal (Task
 // 34), else the active terminal
-const focusBack = () => (settings.isOpen() ? settings.focus() : !snap?.terminals.length ? welcome.focus() : T.focusActive());
+// (an open question keeps it; the search box has it while it's open)
+const focusBack = () => (settings.isOpen() ? settings.focus() : !snap?.terminals.length ? welcome.focus() : ask.open() ? null : find.isOpen() ? find.focus() : T.focusActive());
 
 const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
@@ -404,6 +407,8 @@ const raw = {
   // the geometry and sends it back
   setPanel: async (panel) => { const g = await api.invoke('setPlace', { panel }); if (g?.panel) onGeometry(g); },
   toggleMute: () => set('ui', { muted: !snap.ui.muted }),
+  // Ctrl+Shift+F: search the active terminal's scrollback (the box in the title bar takes the keyboard: focusBack)
+  search: () => { if (!T.active()) return null; settings.hide(); openPanel(); return T.openFind(); },
   // Ctrl+Shift+E: the active terminal's menu (rename, move, restart, close) at the title bar, no mouse needed
   termMenu: () => {
     const id = T.active();
@@ -451,6 +456,12 @@ window.__t = {
   active: () => T.active(),
   dump: (id) => T.dump(id),
   select: (id, col, row, len) => T.view(id)?.term.select(col, row, len),
+  cell: (id, col, row) => T.cellPoint(id, col, row), // a viewport cell's center (links: hover and Ctrl+click it)
+  ask: () => ask.state(), // the in-panel question: lines, buttons (with client points), the check, the keyboard
+  find: () => find.state(),
+  unicode: (id) => T.view(id)?.term.unicode.activeVersion ?? null, // the search box: open, query, "n de m", the keyboard in it
+  dropPaths: (paths) => { const v = T.view(T.active()); if (v) T.dropPaths(v, paths); }, // a drop's paths through the real paste
+  msg: () => msgEl.parentElement.hidden ? null : msgEl.textContent,
   viewportY: (id) => T.view(id)?.term.buffer.active.viewportY ?? null,
   scrollLines: (id, n) => T.view(id)?.term.scrollLines(n),
   create: (o) => actions.create(o),
@@ -659,7 +670,8 @@ try {
   auto = !!boot.auto;
   updateFace = !!boot.update; // a reloaded renderer keeps the tray's update face
   setLang(boot.lang); // before anything renders a word
-  T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run, intercept: deadKey });
+  T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run, intercept: deadKey, ui: () => snap?.ui ?? {}, setUi,
+    done: (err) => { if (err) flash = err; focusBack(); changed(); } }); // a link or a paste confirm ended: its error, the keyboard back
   for (const r of boot.states) states[r.id] = r;
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art, villageDebug: !!boot.villageDebug, clock: boot.clock ?? null };
   relist();

@@ -118,7 +118,7 @@ body.collapsed #strip { position: fixed; z-index: 2; visibility: visible; left: 
 /* the plates over the island, one HUD: a flat surface in a --px frame, square, m5x7, the box trimmed to the caps with
    3 px over them and 3 under the baseline (the descenders' 2 inside). The hover tooltip, layout.plate (the hotkey is
    taken; placed as a tip: tips.place), the size frame's plate and the first-time tips (welcome.css) */
-#scene-tip, #plate, #frame-plate, #tip, #grip-plate { box-sizing: border-box; padding: calc(3 * var(--px)) calc(5 * var(--px)); text-box: trim-both cap alphabetic;
+#scene-tip, #plate, #frame-plate, #tip, #grip-plate, #link-tip { box-sizing: border-box; padding: calc(3 * var(--px)) calc(5 * var(--px)); text-box: trim-both cap alphabetic;
   color: var(--text-strong); background: var(--surface); border: var(--px) solid var(--border); }
 #scene-tip { position: fixed; z-index: 25; pointer-events: none; white-space: nowrap; color: var(--text); }
 #scene-tip[hidden] { display: none; }
@@ -127,6 +127,9 @@ body.collapsed #strip { position: fixed; z-index: 2; visibility: visible; left: 
 /* the live grip (spec §5.4): the cols x rows the release gives, on the moving edge */
 #grip-plate { position: fixed; z-index: 41; pointer-events: none; white-space: nowrap; }
 #grip-plate[hidden] { display: none; }
+/* "Ctrl+clic para abrir" beside the pointer over a terminal link (links.js) */
+#link-tip { position: fixed; z-index: 27; pointer-events: none; white-space: nowrap; color: var(--text); }
+#link-tip[hidden] { display: none; }
 /* the island drag (hit.js, Task 25): one --px guide on the dock edge it would snap to ("acá se pega"), then a docked
    drop settles onto that edge in 2 whole-pixel frames (steps, no easing; hit.js skips it under reduced motion) */
 #magnet { position: fixed; z-index: 30; pointer-events: none; display: none; left: var(--island-x, 0); width: var(--island-w, 0);
@@ -240,3 +243,41 @@ body.still .mark.s-attn .px { animation: none; }
   user-select: text; cursor: text;
 }
 .rename::selection { background: var(--border); color: var(--text-strong); }
+
+/* ---- the in-panel question (ask.js: a terminal link, a multi-line paste): a plate over the terminal, centered, square,
+   flat. Lines trimmed to the caps, 3 px apart under their descenders; buttons 15 rows tall like Opciones'. The keyboard's
+   button has the strong frame (Enter takes the first). A press beside the box goes to the terminal and cancels it */
+#ask { position: absolute; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.ask-box { pointer-events: auto; }
+#ask[hidden] { display: none; }
+.ask-box { box-sizing: border-box; max-width: calc(100% - 16 * var(--px)); display: flex; flex-direction: column; gap: calc(3 * var(--px));
+  padding: calc(6 * var(--px)) calc(8 * var(--px)); background: var(--surface); border: var(--px) solid var(--border); color: var(--text); }
+.ask-line { text-box: trim-both cap alphabetic; padding-bottom: calc(2 * var(--px)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask-line.strong { color: var(--text-strong); }
+.ask-line.muted { color: var(--muted); }
+.ask-line.warn { color: var(--error); }
+.ask-line.path { direction: rtl; text-align: left; } /* a long folder loses its start, never its end (the title bar's cwd) */
+.ask-btns { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)); margin-top: calc(3 * var(--px)); }
+.ask-btn, .ask-check { font: inherit; margin: 0; border-radius: 0; outline: none; cursor: pointer; }
+.ask-btn { height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); background: var(--bg); color: var(--text-strong);
+  text-box: trim-both cap alphabetic; }
+.ask-btn:hover { background: var(--border); }
+.ask-btn.cur { border-color: var(--text-strong); }
+.ask-check { align-self: flex-start; margin-left: calc(-3 * var(--px)); display: flex; align-items: flex-start; gap: calc(3 * var(--px)); padding: calc(2 * var(--px)); border: var(--px) solid transparent;
+  background: none; color: var(--muted); }
+.ask-check[aria-checked='true'] { color: var(--text-strong); }
+.ask-check:hover { background: var(--border); color: var(--text-strong); }
+.ask-check.cur { border-color: var(--text-strong); }
+.ask-word { text-box: trim-both cap alphabetic; }
+
+/* ---- the search box (find.js), in the title bar: the rename box's twin (13 rows over the bar, find.js puts its caps on
+   the bar's), then "n de m" muted on the bar's caps ---- */
+#find { display: flex; align-items: flex-start; gap: calc(4 * var(--px)); margin-top: calc(-3 * var(--px)); }
+#find[hidden] { display: none; }
+.find-input { width: calc(90 * var(--px)); height: calc(13 * var(--px)); box-sizing: border-box; margin: 0; padding: 0 calc(2 * var(--px));
+  font: inherit; line-height: calc(9 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
+  background: var(--surface); border: var(--px) solid var(--muted); border-radius: 0; outline: none; box-shadow: none; user-select: text; cursor: text;
+  will-change: transform; } /* its own layer: grayscale text, never Windows' colored subpixel fringes on the opaque box */
+.find-input::placeholder { color: var(--muted); opacity: 1; }
+.find-input::selection { background: var(--border); color: var(--text-strong); }
+.find-count { padding: calc(3 * var(--px)) 0 calc(2 * var(--px)); text-box: trim-both cap alphabetic; color: var(--muted); white-space: nowrap; }

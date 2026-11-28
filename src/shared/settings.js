@@ -55,6 +55,7 @@ export function rows(tab, ui, info = {}) {
     // stream l (e2): minutes without input or output before a terminal sleeps (main's 60 s sweep); default nunca
     { id: 'autoSleep', kind: 'choice', label: 'set.autoSleep', value: ui.autoSleep ?? 0, ui: 'autoSleep', note: 'set.autoSleep.help', disabled: false,
       options: AUTO_SLEEP.map((m) => opt(m, `set.sleep.${m}`)) },
+    toggle('pasteWarn', 'set.pasteWarn', ui.pasteWarn !== false), // the paste confirm's "No volver a preguntar" undone here
   ];
   if (tab === 'island') return [
     // the island's size on its display (Task 27a's presets, applied by main and seen live); a custom size chooses none

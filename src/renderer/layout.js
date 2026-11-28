@@ -147,7 +147,7 @@ function buildBar() {
   tb.menuBtn = btn('menu', tr('tb.menu'), () => { const r = tb.menuBtn.getBoundingClientRect(); A.menu('island', null, r.left, r.bottom); });
   tb.closeBtn = btn('close', tr('tb.close'), () => closePanel());
   bar.replaceChildren(span('tb-none', tr('tb.none')), tb.group, span('sep', '·'), tb.label, span('sep', '·'), tb.cwd,
-    span('sep', '·'), tb.state, span('tb-fill'), tb.note, tb.mute, tb.menuBtn, tb.closeBtn);
+    span('sep', '·'), tb.state, span('tb-fill'), document.getElementById('find'), tb.note, tb.mute, tb.menuBtn, tb.closeBtn); // find.js's box
 }
 
 // a plate on the island (Task 28a: the hotkey another program holds), just over the town, as a tip. Gone after `ms` (never

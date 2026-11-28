@@ -14,12 +14,12 @@ test('valid keys are applied', () => {
   const d = D();
   applyPatch(d, {
     layout: { collapsed: true },
-    ui: { muted: true, motion: false, fontSize: 16, active: 't1' },
+    ui: { muted: true, motion: false, fontSize: 16, active: 't1', pasteWarn: false },
     groups: [{ id: 'g2', name: 'Colmena', color: PALETTE[2], order: 5 }],
     terminals: [{ id: 't1', label: 'api', group: 'g2', order: 3 }],
   });
   assert.deepEqual(d.layout, { collapsed: true, display: null, places: {} });
-  assert.deepEqual([d.ui.muted, d.ui.motion, d.ui.fontSize, d.ui.active], [true, false, 16, 't1']);
+  assert.deepEqual([d.ui.muted, d.ui.motion, d.ui.fontSize, d.ui.active, d.ui.pasteWarn], [true, false, 16, 't1', false]);
   assert.deepEqual(d.groups[1], { id: 'g2', name: 'Colmena', color: PALETTE[2], order: 5 });
   assert.deepEqual(d.terminals[0], { id: 't1', group: 'g2', order: 3, label: 'api', plot: 0 });   // a move takes a plot there
   applyPatch(d, { ui: { active: null }, terminals: [{ id: 't1', label: null }] });

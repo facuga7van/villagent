@@ -18,6 +18,11 @@ test('Task 26c: Ctrl+Shift+E = the active terminal menu, Ctrl+Shift+, = Opciones
   assert.equal(k('Comma', 'c'), null);
 });
 
+test('Ctrl+Shift+F = search the scrollback (Ctrl+F still goes to the PTY)', () => {
+  assert.deepEqual(k('KeyF', 'cs'), ['search']);
+  assert.equal(k('KeyF', 'c'), null);
+});
+
 test('everything else goes to the PTY', () => {
   for (const c of ['KeyR', 'KeyW', 'KeyT', 'KeyO', 'KeyB', 'KeyL', 'KeyC', 'KeyV', 'Digit0']) assert.equal(k(c, 'c'), null, c);
   assert.equal(k('Tab', 's'), null); // Shift+Tab

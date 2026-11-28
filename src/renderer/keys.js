@@ -1,7 +1,8 @@
-// Spec §4.2: Aldea takes ONLY Ctrl+digit, Ctrl+Tab and these Ctrl+Shift letters. Everything else goes to the PTY.
-// Task 26c: E = the active terminal's menu at the title bar, Comma (Ctrl+Shift+,) = Opciones (overlay spec §8)
-// stream l: T = reopen the last closed terminal (the browser's Ctrl+Shift+T)
-const SHIFTED = { KeyA: 'next', KeyN: 'newSame', KeyO: 'newPick', KeyW: 'close', KeyH: 'toggleCollapse', KeyM: 'toggleMute', KeyE: 'termMenu', Comma: 'settings', KeyT: 'reopen' };
+// Spec §4.2: Aldea takes ONLY Ctrl+digit, Ctrl+Tab and these Ctrl+Shift letters. Everything else goes to the PTY, except
+// the terminal's own copy and paste (terminals.js): Ctrl+C with a selection, Ctrl+Shift+C, Ctrl+V and Ctrl+Shift+V.
+// Task 26c: E = the active terminal's menu at the title bar, Comma (Ctrl+Shift+,) = Opciones (overlay spec §8).
+// F = search the active terminal's scrollback (find.js). stream l: T = reopen the last closed terminal (the browser's Ctrl+Shift+T)
+const SHIFTED = { KeyA: 'next', KeyN: 'newSame', KeyO: 'newPick', KeyW: 'close', KeyH: 'toggleCollapse', KeyM: 'toggleMute', KeyE: 'termMenu', Comma: 'settings', KeyF: 'search', KeyT: 'reopen' };
 
 // -> [action, arg] or null
 export function aldeaKey(ev) {

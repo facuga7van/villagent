@@ -7,6 +7,7 @@ import { load, save, pushRecent, newId, setPlace, freeSite, freePlot } from './s
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE } from './pty.js';
 import { applyPatch } from './patch.js';
+import { resolveLink, isExec, isUnc } from './open.js';
 import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
 import { reconcile, defaultPlace, stepPreset, key as keyOf, SIZES } from './placement.js';
 import * as win32 from './win32.js';
@@ -769,6 +770,57 @@ const SETTINGS_OPS = {
 };
 const settingsOp = (op, arg) => (Object.hasOwn(SETTINGS_OPS, op) ? SETTINGS_OPS[op](arg) : { error: `op: ${op}` });
 
+// ---- terminal links (Ctrl+click): the renderer offers the path-like words of a hovered line, main says which exist.
+// Everything is resolved and checked again here (open.js): the renderer's text is never trusted. A stat is cached 3 s
+// (moving along a line asks again). A UNC path is only stat'ed on a Ctrl+click (probe): hovering never reaches the network
+const statMem = new Map(); // abs -> { at, st }
+async function statOf(abs, fresh = false) {
+  const m = statMem.get(abs);
+  if (!fresh && m && Date.now() - m.at < 3000) return m.st;
+  const st = await fs.promises.stat(abs).catch(() => null);
+  if (statMem.size > 500) statMem.clear(); // ponytail: a crude cap, an LRU if hovering ever churns through more
+  statMem.set(abs, { at: Date.now(), st });
+  return st;
+}
+const linkCtx = (id) => { const t = term(id); return t && { cwd: t.cwd, home: os.homedir() }; };
+async function linkInfo(ctx, text, probe = false) {
+  const abs = resolveLink(text, ctx);
+  if (!abs) return null;
+  const base = { abs, name: path.win32.basename(abs) || abs, folder: path.win32.dirname(abs) };
+  if (isUnc(abs) && !probe) return { ...base, unc: true, dir: false, exec: isExec(abs) };
+  const st = await statOf(abs, probe);
+  return st && { ...base, dir: st.isDirectory(), exec: !st.isDirectory() && isExec(abs) };
+}
+// texts: one line's candidates (at most 50) -> one answer each, null = not a path that exists
+async function linkCheck(id, texts, probe = false) {
+  const ctx = linkCtx(id);
+  if (!ctx || !Array.isArray(texts)) return [];
+  return Promise.all(texts.slice(0, 50).map((s) => (typeof s === 'string' ? linkInfo(ctx, s, !!probe) : null)));
+}
+// { url } (http/https only) or { text, how: 'open' | 'reveal' }. AUTO logs the call and never makes it (a browser or an
+// Explorer window would take the focus): the driver reads the log
+async function linkOpen(id, req) {
+  try { return await openLink(id, req); } catch (e) { logErr(`open failed ${e?.message ?? e}`); return { error: tr('link.failed', String(e?.message ?? e)) }; }
+}
+async function openLink(id, req) {
+  const run = (what, fn) => { log(`open ${what}${AUTO ? ' auto-skip' : ''}`); return AUTO ? '' : fn(); };
+  if (typeof req?.url === 'string') {
+    let u = null;
+    try { u = new URL(req.url); } catch {}
+    if (!u || !['http:', 'https:'].includes(u.protocol)) return { error: tr('link.failed', String(req.url).slice(0, 80)) };
+    await run(`url ${u.href}`, () => shell.openExternal(u.href));
+    return { ok: true };
+  }
+  const ctx = linkCtx(id), how = req?.how;
+  if (!ctx || typeof req?.text !== 'string' || !['open', 'reveal'].includes(how)) return { error: tr('link.failed', '') };
+  const info = await linkInfo(ctx, req.text, true);
+  if (!info) return { error: tr('link.missing', String(req.text).slice(0, 80)) };
+  if (how === 'reveal') { run(`reveal ${info.abs}`, () => shell.showItemInFolder(info.abs)); return { ok: true }; }
+  if (info.exec) return { error: tr('link.exec') };
+  const err = await run(`${info.dir ? 'folder' : 'path'} ${info.abs}`, () => shell.openPath(info.abs)); // a folder: Explorer
+  return err ? { error: tr('link.failed', err) } : { ok: true };
+}
+
 const handlers = {
   snapshot,
   wake, restart, create, close, patch,
@@ -782,6 +834,7 @@ const handlers = {
     return r.canceled ? null : r.filePaths[0];
   },
   menu, createGroup, deleteGroup, confirm,
+  linkCheck, linkOpen,
   setPlace: placeIpc,
   settings: settingsOp,
   claude: claudeInfo,
