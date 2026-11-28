@@ -23,7 +23,7 @@ import { pendingCount, decideSound } from '../shared/signals.js';
 import { ordered, oldestAttn, label } from '../shared/order.js';
 import { createTray } from './tray.js';
 import { summon as summonSteps, newSteps } from './summon.js';
-import { runAuto, sceneSeed, growSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
+import { runAuto, sceneSeed, growSeed, navSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
 import { spring, SPRING } from '../shared/motion.js';
@@ -63,6 +63,8 @@ const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
 const FIRST = AUTO && process.env.ALDEA_AUTO_PHASE === 'first';
 // AUTO life2 phase (stream l, "no perder trabajo"): a fresh first run that boots on a corrupt aldea.json (its placa)
 const LIFE2 = AUTO && process.env.ALDEA_AUTO_PHASE === 'life2';
+// AUTO nav phase (stream n): 8 groups, 34 dormant shells and loose ones (auto.js navSeed): the switcher, Ctrl+Tab, the strip
+const NAV = AUTO && process.env.ALDEA_AUTO_PHASE === 'nav';
 // the stage window (the smoothness spec §3.3, P2; its gate passed 2026-11-28): the window is the island monitor's work
 // area and the clip is the content, so changes inside the monitor need no setBounds. ALDEA_STAGE=0: today's tight window
 const STAGE = process.env.ALDEA_STAGE !== '0';
@@ -1176,6 +1178,7 @@ app.whenReady().then(async () => {
   if (!app.isPackaged && fs.existsSync(pack)) await import('../../tools/mini-goblin.mjs').then((m) => m.refresh(pack)).catch((e) => logErr(`mini-goblin ${e.message}`));
   if (SCENE || SHOTS) save(FILE, sceneSeed());
   if (GROW) save(FILE, growSeed());
+  if (NAV) save(FILE, navSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
   if (SETTINGS2) fs.copyFileSync(path.join(LOGDIR, 'seed-settings.json'), FILE); // missing = the settings phase didn't run with this ALDEA_LOGDIR
   if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (PANP ? PAN_DISPLAYS : GEO || SHOTS || FIRST ? GEO_DISPLAYS : ''));

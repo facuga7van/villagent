@@ -19,7 +19,8 @@
 //   5 no-resize-on-switch, show-under-50ms (show() until the next frame)
 //   6 ctrl-r, ctrl-w reach the PTY and the window stays open
 //   7 scrollback-resize (KNOWN, never blocks)
-//   8 next-oldest-attn, attn-stays (focus and mouse reports reach the PTY and must not clear attn)
+//   8 next-attn-skip (a5: Ctrl+Shift+A goes to the next attn after the active one, cyclic, then skips it), attn-stays
+//     (focus and mouse reports reach the PTY and must not clear attn)
 //   + hold-ctrl-shift-w closes ONE terminal
 //   + real-clipboard untouched (read-only proof); changed by someone else = KNOWN
 //   + sound-synth (both voices rendered offline, silent), no-sound-in-auto (decided > 0, played 0)
@@ -110,8 +111,8 @@
 // null in the corner), frame-snaps-to-preset (a release 8 px from Normal stores 'normal'), frame-leave (Esc ends it,
 // never reaches a PTY, the window is island + panel again), edge-band-waits (resting on an edge's 6 px band: not ours
 // at 50 ms, the grip and zone 'frame' after 150 ms; the point there is transparent ground, so zone 'canvas' before);
-// geo-27b-frame / -drag shots. Task 28a: summon-cycle (the hotkey's handler 3 times, two attn shells: closed -> open on
-// the oldest attn -> close once focused), panel-focus-hotkey (xterm's textarea has the keyboard after a summon opens).
+// geo-27b-frame / -drag shots. Task 28a + r1: summon-cycle (the hotkey's handler 4 times, two attn shells: closed -> open
+// on the oldest attn -> the other attn, unfocused and focused alike -> close once none waits), panel-focus-hotkey (xterm's textarea has the keyboard after a summon opens).
 // Task 28b: tray-count (the tray's face and tooltip follow the pending count), notify-only-when-hidden (an attn while
 // the island shows: none; hidden from the tray: one, and the tray menu says Mostrar).
 //
@@ -270,6 +271,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { app, clipboard, nativeImage, screen } from 'electron';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import { ordered } from '../shared/order.js';
+import { PALETTE, BUILDINGS } from '../shared/palette.js';
 import * as menus from './menus.js';
 import * as win32 from './win32.js';
 import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, MAX, stageRect } from './overlay.js';
@@ -302,6 +304,7 @@ const MOTION = process.env.ALDEA_AUTO_PHASE === 'motion'; // the smoothness spec
 const LIFE2 = process.env.ALDEA_AUTO_PHASE === 'life2'; // stream l: "no perder trabajo"
 const TERMINAL = process.env.ALDEA_AUTO_PHASE === 'terminal'; // terminal basics: links, right click, drop, paste confirm, search
 const GROUPS = process.env.ALDEA_AUTO_PHASE === 'groups'; // the groups design: sin grupo, the picker, the well, the cap, the new-terminal hotkey
+const NAV = process.env.ALDEA_AUTO_PHASE === 'nav'; // stream n: the switcher, Ctrl+Tab, Ctrl+Shift+A, the summon rule, Atajos, the strip
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -720,7 +723,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       check('KNOWN', 'scrollback-resize', { notOnce: bad.slice(0, 20), count: bad.length, dump: file });
     }
 
-    // ---- 8: two real attn (Write permission), Ctrl+Shift+A goes to the OLDEST, reports don't clear it ----
+    // ---- 8: two real attn (Write permission), Ctrl+Shift+A goes to the next one after the active (a5), reports don't clear it ----
     const ask = async (id, n, file) => {
       await goto(n, id);
       const s = Date.now();
@@ -730,7 +733,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     };
     const a2 = await ask(t2, 2, 'aldea-auto-b.txt');
     const a1 = a2 && (await ask(t1, 1, 'aldea-auto-a.txt'));
-    if (!a2 || !a1) check(false, 'next-oldest-attn', { attn: { [t2]: !!a2, [t1]: !!a1 } });
+    if (!a2 || !a1) check(false, 'next-attn-skip', { attn: { [t2]: !!a2, [t1]: !!a1 } });
     else {
       await sleep(800);
       await shot('attn');
@@ -747,9 +750,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const ten = await js('__t.badge(10)');
       for (const [n, pair] of [[2, sent], [10, ten]]) if (pair) pair.forEach((u, k) => fs.writeFileSync(path.join(logDir, `badge-${n}${k ? '@2x' : ''}.png`), nativeImage.createFromDataURL(u).toPNG()));
       t0 = Date.now();
+      // from t3: the next attn after it is t1 (cyclic); again skips t1 for t2 (a question left for later never traps you)
+      press('A', ['control', 'shift']); await sleep(1000);
+      const first = await active();
       press('A', ['control', 'shift']); await sleep(1000);
       const now = await active();
-      check(now === t2 && (await focusOk()), 'next-oldest-attn', { active: now, oldest: t2, focus: await focusOk() });
+      check(first === t1 && now === t2 && (await focusOk()), 'next-attn-skip', { first, then: now, want: [t1, t2], focus: await focusOk() });
       // AUTO never has the window focus, so xterm never sends ESC[I by itself: inject a focus report and a
       // wheel report through the same IPC xterm uses. They must reach the PTY and leave attn alone
       await js(`window.api.send('write', ${q(t2)}, '\\x1b[I'); window.api.send('write', ${q(t2)}, '\\x1b[<64;10;5M')`);
@@ -2572,10 +2578,13 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const c2 = await step();
       await js('__t.fakeFocus(true)'); await sleep(200);
       const c3 = await step();
+      fakeState(a, 'idle'); fakeState(b, 'idle'); await sleep(200);
+      const c4 = await step(); // nobody waits: focused, it closes
       await js('__t.fakeFocus(null)');
       const sl = lines(s1).filter((l) => l.startsWith('summon '));
-      check(c1.panel.open && c1.active === a && c2.panel.open && c2.active === a && !c3.panel.open && !c3.cache.open
-        && q(sl) === q([`summon hotkey open:${a}`, `summon hotkey open:${a}`, 'summon hotkey close']), 'summon-cycle', { a, b, c1, c2, c3, log: sl });
+      // r1: closed -> the oldest attn; open, another attn -> that one (unfocused and focused alike); none -> close
+      check(c1.panel.open && c1.active === a && c2.panel.open && c2.active === b && c3.panel.open && c3.active === a && !c4.panel.open && !c4.cache.open
+        && q(sl) === q([`summon hotkey open:${a}`, `summon hotkey open:${b}`, `summon hotkey open:${a}`, 'summon hotkey close']), 'summon-cycle', { a, b, c1, c2, c3, c4, log: sl });
       check(c1.focus && c2.focus, 'panel-focus-hotkey', { opened: c1.focus, refocused: c2.focus });
       fakeState(a, 'idle'); fakeState(b, 'idle');
       await sleep(400);
@@ -4590,6 +4599,225 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- the navigation batch (ALDEA_AUTO_PHASE=nav, stream n; main boots on navSeed(): 8 groups, 34 shells, all asleep, no
+  // active one, as after a restart). Real keys and real drags through sendInputEvent. Checks: cycle-dormant (Ctrl+Tab /
+  // Ctrl+Shift+Tab land on and wake sleeping ones), ctrl9-last, switcher-open (Ctrl+Shift+P: the box has the keyboard, the
+  // waiting ones on top, the active one last), switcher-search (label hits; a group and a state word match),
+  // switcher-enter (Enter wakes and goes there, nothing leaked to a PTY), switcher-esc, next-skip-count (Ctrl+Shift+A
+  // after the active one, attn before listo, the title's "N más esperan", the note when none is left), summon-rule (r1:
+  // an attn wins over the last one, never a listo; 'last' never; focused with another attn = go there), keys-page
+  // (Opciones > Atajos: every shortcut, Up/Down walk it), island-menu-key (Ctrl+Shift+I), dblclick-rename,
+  // strip-short-names, strip-overflow-cue (the scrollbar and the arrows with 34 terminals, whole --px, a wheel moves
+  // them), strip-drag-reorder / -move / -loose / -group (real drags), ctrl9-after-drag. Shots in the log dir:
+  // nav-switcher[-search], nav-strip-overflow[-scrolled], nav-drag, nav-keys ----
+  async function phaseNav() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(800);
+    const S = () => js('__t.strip()');
+    const W = () => js('__t.switcher()');
+    const snap0 = await fromMain();
+    const L = ordered(snap0.groups, snap0.terminals).map((t) => t.id);
+    const awake = (id) => `(async () => (await window.api.invoke('snapshot')).states.find((r) => r.id === ${q(id)})?.alive)()`;
+    const alive = async (id) => !!stateIn(await fromMain(), id)?.alive;
+    const leaks = (t0, id) => since(t0).filter((l) => l.includes(`input ${id} `) && !/"\\u001b\[[IO]"$/.test(l));
+    const awake0 = snap0.states.filter((r) => r.alive).length;
+
+    // ---- a2: Ctrl+Tab after a restart: everything asleep, nothing active; it still moves, waking where it lands ----
+    press('Tab', ['control']);
+    await waitFor(`__t.active() === ${q(L[0])}`, 5000);
+    const c1 = await active();
+    press('Tab', ['control']);
+    await waitFor(`__t.active() === ${q(L[1])}`, 5000);
+    const c2 = await active();
+    const woke = await waitFor(awake(L[1]), 15000);
+    press('Tab', ['control', 'shift']);
+    await waitFor(`__t.active() === ${q(L[0])}`, 5000);
+    const c3 = await active();
+    check(awake0 === 0 && c1 === L[0] && c2 === L[1] && c3 === L[0] && woke && (await alive(L[0])) && (await focusOk()), 'cycle-dormant',
+      { awakeAtBoot: awake0, path: [c1, c2, c3], want: [L[0], L[1], L[0]], woke, focus: await focusOk() });
+
+    // ---- Ctrl+9 = the last one (as in browsers), and its mark says 9 ----
+    press('9', ['control']);
+    await waitFor(`__t.active() === ${q(L.at(-1))}`, 5000);
+    const s9 = await S();
+    check((await active()) === L.at(-1) && s9.numbers[L.at(-1)] === '9' && s9.numbers[L[8]] === '', 'ctrl9-last', { active: await active(), last: L.at(-1), n: s9.numbers[L.at(-1)], ninth: s9.numbers[L[8]] });
+    await waitFor(awake(L.at(-1)), 15000);
+
+    // ---- a1: the quick switcher ----
+    fakeState(L[1], 'listo'); await sleep(50); fakeState(L.at(-1), 'attn'); await sleep(300);
+    await goto(1, L[0]);
+    const from = await active();
+    press('P', ['control', 'shift']); await sleep(400);
+    const w0 = await W();
+    await shotEl('nav-switcher', '#panel');
+    check(w0.open && w0.panel && w0.focusIn && w0.rows.length === L.length && w0.rows[0].id === L.at(-1) && w0.rows[1].id === L[1] && w0.rows.at(-1).id === from,
+      'switcher-open', { open: w0.open, focusIn: w0.focusIn, n: w0.rows.length, top: w0.rows.slice(0, 2).map((r) => `${r.label}:${r.state}`), last: w0.rows.at(-1)?.id, from });
+    let t0 = Date.now();
+    const clear = (n) => { for (let k = 0; k < n; k++) press('Backspace'); };
+    await type('nota'); await sleep(300);
+    const w1 = await W();
+    clear(4); await type('backend'); await sleep(300);
+    const w2 = await W();
+    clear(7); await type('dormido'); await sleep(300);
+    const w3 = await W(), sleeping = (await fromMain()).states.filter((r) => !r.alive).length;
+    clear(7); await type('nota'); await sleep(300);
+    await shotEl('nav-switcher-search', '#panel');
+    const backend = snap0.terminals.filter((t) => t.group === snap0.groups[0].id).length;
+    check(w1.rows[0]?.label === 'notas' && q(w1.rows[0].hits) === '[0,1,2,3]' && w2.rows.length === backend && w3.rows.length === sleeping,
+      'switcher-search', { nota: w1.rows.slice(0, 2), backend: [w2.rows.length, backend], dormido: [w3.rows.length, sleeping] });
+    press('Return'); await sleep(600);
+    const notas = w1.rows[0]?.id;
+    const w4 = await W();
+    const wokeN = await waitFor(awake(notas), 15000);
+    const leaked = [...leaks(t0, from), ...leaks(t0, notas)];
+    check(!w4.open && (await active()) === notas && notas === L[2] && wokeN && !leaked.length && (await focusOk()), 'switcher-enter',
+      { open: w4.open, active: await active(), want: L[2], woke: wokeN, leaked, focus: await focusOk() });
+    press('P', ['control', 'shift']); await sleep(300);
+    const w5 = await W();
+    press('Escape'); await sleep(300);
+    const w6 = await W();
+    check(w5.open && !w6.open && (await js('__t.panel().open')) && (await active()) === notas && (await focusOk()), 'switcher-esc',
+      { opened: w5.open, after: w6.open, active: await active(), focus: await focusOk() });
+
+    // ---- a5: Ctrl+Shift+A from the active one: the next attn after it (cyclic), a listo only when no attn is left; the
+    // title counts the others; none left = a short note ----
+    fakeState(L[1], 'attn'); await sleep(50); fakeState(L[2], 'listo'); await sleep(50); fakeState(L.at(-1), 'attn'); await sleep(50); fakeState(L[0], 'idle'); await sleep(200);
+    await goto(1, L[0]);
+    const wait = () => js(`(() => { const b = document.querySelector('#titlebar .tb-wait'); return b.hidden ? null : b.textContent; })()`);
+    const tNote = () => js(`(() => { const n = document.querySelector('#titlebar .tb-note'); return n.hidden ? null : n.textContent; })()`);
+    const title0 = await wait();
+    const nextA = async () => { press('A', ['control', 'shift']); await sleep(500); return active(); };
+    const a1 = await nextA(), title1 = await wait();
+    const a2 = await nextA();
+    const a3 = await nextA();
+    fakeState(L[1], 'idle'); await sleep(50); fakeState(L.at(-1), 'idle'); await sleep(200);
+    const a4 = await nextA();
+    const a5 = await nextA(), note = await tNote();
+    check(title0 === '3 más esperan · Ctrl+Shift+A' && a1 === L[1] && title1 === '2 más esperan · Ctrl+Shift+A' && a2 === L.at(-1) && a3 === L[1] && a4 === L[2] && a5 === L[2] && note === 'Ninguna otra espera',
+      'next-skip-count', { title0, path: [a1, a2, a3, a4, a5], want: [L[1], L.at(-1), L[1], L[2], L[2]], title1, note });
+    fakeState(L[2], 'idle'); await sleep(200);
+
+    // ---- r1: the summon hotkey goes back where you were. AUTO registers no hotkey: the driver calls its handler ----
+    {
+      const step = async () => { summon(); await sleep(600); return { open: (await js('__t.panel()')).open, active: await active() }; };
+      await goto(2, L[1]);
+      await js('__t.panel(false)'); await js('__t.fakeFocus(false)'); await sleep(300);
+      const s0 = await step(); // nobody waits: back to the last one
+      await js('__t.panel(false)'); await sleep(200);
+      fakeState(L[0], 'listo'); await sleep(200);
+      const s1 = await step(); // a listo never wins
+      await js('__t.panel(false)'); await sleep(200);
+      fakeState(L[2], 'attn'); await sleep(200);
+      const s2 = await step(); // an attn does (the default)
+      await js('__t.fakeFocus(true)'); await sleep(200);
+      fakeState(L[1], 'attn'); await sleep(200);
+      const s3 = await step(); // focused on L[2], another attn (L[1]): there, never closed
+      await js(`__t.ui({ summonTo: 'last' })`); await sleep(200);
+      const s4 = await step(); // 'last': focused = close, even with L[2] waiting
+      const s5 = await step(); // closed: back to the last one (L[1]), never the attn
+      const saved = (await fromMain()).ui.summonTo;
+      await js(`__t.ui({ summonTo: 'attn' })`); await js('__t.fakeFocus(null)');
+      for (const id of [L[0], L[1], L[2]]) fakeState(id, 'idle');
+      await sleep(300);
+      check(s0.open && s0.active === L[1] && s1.active === L[1] && s2.active === L[2] && s3.open && s3.active === L[1] && !s4.open && s5.open && s5.active === L[1] && saved === 'last',
+        'summon-rule', { s0, s1, s2, s3, s4, s5, want: { last: L[1], attn: L[2] }, saved });
+    }
+
+    // ---- b1: Opciones > Atajos, every shortcut of the one table; Up/Down walk it ----
+    press(',', ['control', 'shift']); await sleep(400);
+    await js(`document.querySelector('.st-tab[data-tab="keys"]').click()`); await sleep(300);
+    const keys = (await js('__t.settings()')).rows;
+    press('Down'); await sleep(150); press('Down'); await sleep(150);
+    const at = await js(`document.activeElement?.closest('[data-row]')?.dataset.row ?? null`);
+    await shotEl('nav-keys', '#panel');
+    const tabName = await js(`document.querySelector('.st-tab[data-tab="keys"]')?.textContent ?? null`);
+    await js(`document.querySelector('.st-tab[data-tab="general"]').click()`); await sleep(300);
+    const summonRow = (await js('__t.settings()')).rows.find((r) => r.id === 'summonTo');
+    await shotEl('nav-general', '#panel');
+    press('Escape'); await sleep(300);
+    check(tabName === 'Atajos' && keys.length >= 20 && keys.every((r) => r.kind === 'key') && keys[0].value === 'Ctrl+Shift+P' && keys.some((r) => r.value === 'Ctrl+Shift+I') && keys.at(-2).value === 'Ctrl+Shift+Space'
+      && at === keys[1].id && summonRow?.value === 'attn', 'keys-page', { tab: tabName, n: keys.length, first: keys[0], focus: at, summonRow: summonRow?.value });
+
+    // ---- b5: Ctrl+Shift+I = the island menu (AUTO answers from the queue: a cancel); a double click on the label renames ----
+    t0 = Date.now();
+    menuQueue.push({ action: 'none' });
+    press('I', ['control', 'shift']); await sleep(500);
+    const isl = since(t0).some((l) => / menu island null null$/.test(l));
+    check(isl && (await focusOk()), 'island-menu-key', { logged: isl, focus: await focusOk() });
+    const lab = await rect('#titlebar .tb-label');
+    ev({ type: 'mouseMove', x: lab.x, y: lab.y });
+    for (const n of [1, 2]) { ev({ type: 'mouseDown', x: lab.x, y: lab.y, button: 'left', clickCount: n }); ev({ type: 'mouseUp', x: lab.x, y: lab.y, button: 'left', clickCount: n }); }
+    const renaming = await waitFor(`!!document.querySelector('.rename')`, 2000);
+    press('Escape'); await sleep(300);
+    check(renaming && !(await js(`!!document.querySelector('.rename')`)) && (await focusOk()), 'dblclick-rename', { opened: renaming, focus: await focusOk() });
+
+    // ---- a3 + feedback item 9: the strip with 34 terminals: short names, the scrollbar and the arrows ----
+    await js(`document.querySelector('#strip .groups').scrollLeft = 0`); await sleep(400);
+    const st0 = await S(), u = await js(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px'))`);
+    const shortOk = st0.groups.filter((g) => /^Grupo \d+$/.test(g.name)).every((g) => g.shown === `G${g.name.split(' ')[1]}`) && st0.groups.find((g) => g.name === 'Mi Proyecto Web')?.shown === 'MPW';
+    check(shortOk, 'strip-short-names', st0.groups.map((g) => `${g.name} -> ${g.shown}`));
+    await shotEl('nav-strip-overflow', '#strip');
+    const whole = (v) => Math.abs(v / u - Math.round(v / u)) < 0.01;
+    const okBefore = st0.cut && !st0.edgeL && !!st0.edgeR && !!st0.bar && !!st0.thumb && st0.thumb.width < st0.bar.width && st0.thumb.x === st0.bar.x && whole(st0.thumb.width) && whole(st0.bar.width);
+    const rw = st0.row;
+    ev({ type: 'mouseMove', x: Math.round(rw.x + rw.width / 2), y: Math.round(rw.y + 6) });
+    ev({ type: 'mouseWheel', x: Math.round(rw.x + rw.width / 2), y: Math.round(rw.y + 6), deltaX: 0, deltaY: -240, wheelTicksY: -2 });
+    await sleep(900);
+    const st1 = await S();
+    await shotEl('nav-strip-overflow-scrolled', '#strip');
+    check(okBefore && st1.scroll.left > 0 && !!st1.edgeL && st1.thumb.x > st0.thumb.x && whole(st1.thumb.x - st1.bar.x), 'strip-overflow-cue',
+      { px: u, before: { scroll: st0.scroll, edgeL: !!st0.edgeL, edgeR: !!st0.edgeR, bar: st0.bar, thumb: st0.thumb }, after: { scroll: st1.scroll.left, edgeL: !!st1.edgeL, thumb: st1.thumb } });
+
+    // ---- a4 + groups design 3.D: real drags in the strip ----
+    await js(`document.querySelector('#strip .groups').scrollLeft = 0`); await sleep(400);
+    const center = (sel) => js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), l: Math.round(r.left), r: Math.round(r.right) }; })()`);
+    const markSel = (id) => `.mark[data-id="${id}"]`, nameSel = (gid) => `.grp[data-id="${gid}"] .gname`;
+    const drag = async (a, b, mid) => {
+      ev({ type: 'mouseMove', x: a.x, y: a.y }); await sleep(60);
+      ev({ type: 'mouseDown', x: a.x, y: a.y, button: 'left', clickCount: 1 });
+      for (let k = 1; k <= 8; k++) { ev({ type: 'mouseMove', x: Math.round(a.x + ((b.x - a.x) * k) / 8), y: a.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(40); }
+      const during = await S();
+      await mid?.();
+      ev({ type: 'mouseUp', x: b.x, y: a.y, button: 'left', clickCount: 1 });
+      await sleep(600);
+      return during;
+    };
+    const G = snap0.groups.map((g) => g.id), termsNow = async () => (await fromMain()).terminals;
+    const ordOf = async (gid) => (await termsNow()).filter((t) => t.group === gid).sort((x, y) => x.order - y.order).map((t) => t.id);
+    const act0 = await active();
+    // L[1] before L[0] (inside Backend)
+    const m0 = await center(markSel(L[0])), m1 = await center(markSel(L[1]));
+    const d1 = await drag(m1, { x: m0.l + 2, y: m0.y }, () => shotEl('nav-drag', '#strip'));
+    const o1 = await ordOf(G[0]);
+    check(d1.drag?.kind === 'mark' && d1.drag.at?.group === G[0] && d1.drag.at.index === 0 && !!d1.drag.line && o1[0] === L[1] && o1[1] === L[0] && (await active()) === act0,
+      'strip-drag-reorder', { during: d1.drag, order: o1, active: await active(), was: act0 });
+    // a Backend mark onto Frontend's name: first there
+    const mv = o1[3], fr = await center(nameSel(G[1]));
+    await drag(await center(markSel(mv)), fr);
+    const t2 = (await termsNow()).find((t) => t.id === mv), o2 = await ordOf(G[1]);
+    check(t2.group === G[1] && o2[0] === mv && (await ordOf(G[0])).length === o1.length - 1, 'strip-drag-move', { id: mv, group: t2.group, frontend: o2 });
+    // the last group's first mark onto "sin grupo" (the row's end: scrolled there first)
+    await js(`document.querySelector('#strip .groups').scrollLeft = 1e6`); await sleep(500);
+    const lastG = G.at(-1), lm = (await ordOf(lastG))[0], loose0 = (await termsNow()).filter((t) => t.group === null).length;
+    await drag(await center(markSel(lm)), await center(nameSel('~plaza')));
+    const t3 = (await termsNow()).find((t) => t.id === lm);
+    check(t3.group === null && t3.order === 0 && (await termsNow()).filter((t) => t.group === null).length === loose0 + 1, 'strip-drag-loose', { id: lm, group: t3.group, order: t3.order });
+    // Frontend's name before Backend's: the groups swap
+    await js(`document.querySelector('#strip .groups').scrollLeft = 0`); await sleep(500);
+    const n0 = await center(nameSel(G[0])), n1 = await center(nameSel(G[1]));
+    await drag(n1, { x: n0.l + 1, y: n0.y });
+    const gs = (await fromMain()).groups.sort((x, y) => x.order - y.order).map((g) => g.id);
+    const stripIds = (await S()).groups.map((g) => g.id);
+    check(gs[0] === G[1] && gs[1] === G[0] && stripIds[0] === G[1] && stripIds.at(-1) === '~plaza' && (await active()) === act0, 'strip-drag-group', { groups: gs, strip: stripIds.slice(0, 3), active: await active() });
+    // Ctrl+9 = the last one in the new order
+    const Ln = ordered((await fromMain()).groups, await termsNow()).map((t) => t.id);
+    press('9', ['control']);
+    await waitFor(`__t.active() === ${q(Ln.at(-1))}`, 5000);
+    check((await active()) === Ln.at(-1), 'ctrl9-after-drag', { active: await active(), last: Ln.at(-1) });
+    completed = true;
+  }
+
   // ---- terminal basics (ALDEA_AUTO_PHASE=terminal; a fresh first run, one shell): Ctrl+click links, the in-panel
   // confirm, right click, drop, the multi-line paste confirm, search, unicode 11. Every open is logged, never made ----
   async function phaseTerminal() {
@@ -4798,8 +5026,26 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (NAV ? phaseNav : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
+}
+
+// the nav phase's village (stream n): 8 groups (numbered names, several words, plain ones: the strip's short names), 28
+// shells in them and 6 loose ones, all asleep and none active (after a restart). Backend's are api, auth, notas, cola
+export function navSeed() {
+  const names = ['Backend', 'Frontend', 'Grupo 3', 'Grupo 4', 'Grupo 5', 'Grupo 6', 'Grupo 7', 'Mi Proyecto Web'];
+  const words = ['web', 'docs', 'ui', 'tienda', 'horno', 'faro', 'campanas', 'colmena', 'telar', 'molino', 'puente', 'mapa', 'lago', 'pozo', 'trigo',
+    'hierro', 'vela', 'barco', 'nube', 'ancla', 'cielo', 'roca', 'lana', 'miel', 'sal', 'luz', 'hoja', 'raiz', 'sol', 'mar'];
+  const per = [['api', 'auth', 'notas', 'cola'], 4, 3, 3, 3, 3, 3, 5];
+  let w = 0, n = 0;
+  const terminals = [];
+  per.forEach((p, gi) => (Array.isArray(p) ? p : Array.from({ length: p }, () => words[w++])).forEach((label, i) => terminals.push({ id: `t${++n}`, group: `g${gi + 1}`, order: i, kind: 'shell', cwd: SANDBOX, label, sessionId: null })));
+  for (let i = 0; i < 6; i++) terminals.push({ id: `t${++n}`, group: null, order: i, kind: 'shell', cwd: SANDBOX, label: words[w++], sessionId: null });
+  return {
+    version: 1,
+    groups: names.map((name, i) => ({ id: `g${i + 1}`, name, color: PALETTE[i], building: BUILDINGS[i], order: i })),
+    terminals, layout: { collapsed: false }, ui: { active: null, muted: false, motion: true, fontSize: 14 },
+  };
 }
 
 // the grow phase's village: the author's 4 groups, no terminal yet (the phase opens them one by one)
