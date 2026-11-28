@@ -63,6 +63,18 @@ Run the installed build unless a line says otherwise.
 - [ ] Both vertical-monitor sizes: 1080x1920 and 1440x2560, the island and the panel at each preset.
 - [ ] A clean-machine install (a fresh Windows account or VM): SmartScreen's "Más información" > "Ejecutar de todas formas", the welcome card, the first terminal, uninstall from Windows Settings > Apps.
 
+## Terminal basics (stream t2)
+
+- [ ] Claude names a file (`D:/tmp/x.png`, `src/main/main.js:120`, a path in backticks or quotes): hovering underlines it and says "Ctrl+clic para abrir"; Ctrl+click asks in the panel, Abrir opens it in its Windows app (a folder in Explorer), "Mostrar en la carpeta" selects it in Explorer, Esc and a click beside the box do nothing. A plain click still selects text.
+- [ ] A long path wrapped over two rows of a shell is one link.
+- [ ] A `.exe` or `.ps1` path only offers "Mostrar en la carpeta".
+- [ ] Ctrl+click on the PR URL Claude prints, and on `http://localhost:5173` from a dev server, opens the default browser.
+- [ ] Right click copies a selection, else pastes; in claude a pasted block never submits. Ctrl+Shift+C copies.
+- [ ] Drag a screenshot file from Explorer onto a claude terminal: its path is pasted (quoted when it has spaces) and Claude can read it.
+- [ ] Paste 3 lines into PowerShell: the panel asks first; "No volver a preguntar" stops it (Opciones > General brings it back).
+- [ ] Emoji in Claude's output (✅ 🚀) no longer push its input box out of line.
+- [ ] Ctrl+Shift+F in a shell with a long log: "n de m", Enter / Shift+Enter walk the matches, Esc closes and the keyboard is back.
+
 ## Retiring the reference terminal app
 
 Villagent and the reference terminal app live side by side today: Villagent never touches `~/.claude/settings.json`, while the reference terminal app's hooks there still start one `node` per event in every session. Once Villagent is the daily terminal:
