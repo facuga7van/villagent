@@ -58,6 +58,9 @@ export function ask({ lines, buttons, check }) {
     const finish = (r) => end(r.id);
     done = finish;
     const focusables = () => [...(tick ? [tick] : []), ...btns];
+    // the keyboard's control wears .cur (the strong frame): :focus needs the window's focus, the frame must not
+    const to = (n) => { for (const f of focusables()) f.classList.toggle('cur', f === n); n.focus(); };
+    box.addEventListener('focusin', (e) => { if (focusables().includes(e.target)) for (const f of focusables()) f.classList.toggle('cur', f === e.target); });
     box.addEventListener('keydown', (e) => {
       e.stopPropagation(); // no Aldea key (Ctrl+Tab, Ctrl+Shift+W...) under an open question
       if (e.isComposing) return;
@@ -65,12 +68,12 @@ export function ask({ lines, buttons, check }) {
       if (e.key === 'Enter') { e.preventDefault(); end(e.target === tick || !btns.includes(e.target) ? buttons[0].id : e.target.dataset.id); return; }
       const f = focusables(), i = f.indexOf(document.activeElement);
       const d = e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey) ? 1 : e.key === 'ArrowLeft' || e.key === 'Tab' ? -1 : 0;
-      if (d) { e.preventDefault(); f[(i + d + f.length) % f.length].focus(); }
+      if (d) { e.preventDefault(); to(f[(i + d + f.length) % f.length]); }
     });
     el.replaceChildren(box);
     el.hidden = false;
     motion.pop('ask', box, IN);
-    btns[0].focus();
+    to(btns[0]);
   });
 }
 

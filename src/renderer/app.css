@@ -252,12 +252,12 @@ body.still .mark.s-attn .px { animation: none; }
 .ask-btn { height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); background: var(--bg); color: var(--text-strong);
   text-box: trim-both cap alphabetic; }
 .ask-btn:hover { background: var(--border); }
-.ask-btn:focus { border-color: var(--text-strong); }
+.ask-btn.cur { border-color: var(--text-strong); }
 .ask-check { align-self: flex-start; display: flex; align-items: flex-start; gap: calc(3 * var(--px)); padding: calc(2 * var(--px)); border: var(--px) solid transparent;
   background: none; color: var(--muted); }
 .ask-check[aria-checked='true'] { color: var(--text-strong); }
 .ask-check:hover { background: var(--border); color: var(--text-strong); }
-.ask-check:focus { border-color: var(--text-strong); }
+.ask-check.cur { border-color: var(--text-strong); }
 .ask-word { text-box: trim-both cap alphabetic; }
 
 /* ---- the search box (find.js), in the title bar: the rename box's twin (13 rows over the bar, find.js puts its caps on
@@ -266,7 +266,8 @@ body.still .mark.s-attn .px { animation: none; }
 #find[hidden] { display: none; }
 .find-input { width: calc(90 * var(--px)); height: calc(13 * var(--px)); box-sizing: border-box; margin: 0; padding: 0 calc(2 * var(--px));
   font: inherit; line-height: calc(9 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
-  background: var(--surface); border: var(--px) solid var(--muted); border-radius: 0; outline: none; box-shadow: none; user-select: text; cursor: text; }
+  background: var(--surface); border: var(--px) solid var(--muted); border-radius: 0; outline: none; box-shadow: none; user-select: text; cursor: text;
+  will-change: transform; } /* its own layer: grayscale text, never Windows' colored subpixel fringes on the opaque box */
 .find-input::placeholder { color: var(--muted); opacity: 1; }
 .find-input::selection { background: var(--border); color: var(--text-strong); }
 .find-count { padding: calc(3 * var(--px)) 0 calc(2 * var(--px)); text-box: trim-both cap alphabetic; color: var(--muted); white-space: nowrap; }
