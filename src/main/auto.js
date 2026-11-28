@@ -91,7 +91,7 @@
 // renderer got the same geometry), geometry-need (a need with a bigger minH changes want; the old need puts it back),
 // set-place (invoke('setPlace') stores the whole place with the display's bounds, re-applies and returns the geometry).
 // Never asserts on `got`: the real screen may be smaller than the fake one. Task 23b: mode-log (a full place logs
-// `mode window` and its four setter lines, skipped in AUTO; back to Normal logs `mode overlay`; the real window never
+// `mode window through` and its three setter lines, skipped in AUTO, and keeps ignoring the mouse (stream u); back to Normal logs `mode overlay`; the real window never
 // became focusable or topmost), hidden-shown (tray + fullscreen reasons: hidden while any, one hidden and one shown
 // event in the renderer, on top again and rearmed; G12: never hide(), opacity 0 while hidden), confirm-async (closing a "working" terminal asks main: a canned
 // no keeps it, a canned yes closes it). Task 25: drag-moves-place (three title-bar drags with the driver's fake cursor:
@@ -123,7 +123,9 @@
 //   gate-small-<orientation>-<normal|grande|full>.png and gate-small-3x.png (2 houses in the
 //   big boxes, the panel closed), gate-stage-<1..5>[-vertical].png (the mock's 5 growth stages from that town up). gate-done:
 //   every shot taken and 8 groups of 3. Full screen with the panel open, per orientation (gate-full-<orientation>-<closed|open>.png):
-//   full-panel-free-<o> (what the town draws, in its box, never meets the panel; grass to the box's corners),
+//   full-clear-<o> (stream u, panel closed: every pixel past what the town draws is alpha 0, canvas and window capture; a
+//   point there is not ours: main ignores the mouse, WS_EX_TRANSPARENT, a press switches nothing),
+//   full-panel-free-<o> (what the town draws, in its box, never meets the panel; a box corner past the town is alpha 0),
 //   full-panel-back-<o> (closed: the box is the island, the same fit and town rect as before it opened), full-panel-click-<o>
 //   (a villager's pixel switches the open panel to it; the panel's middle is the panel's zone, the scene hits nothing there).
 //
@@ -1234,15 +1236,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         { side: geo0.side, over: geo0.over, vertical: geo0.vertical, island: i, panelMax: p, S: i0.S, crop: i0.crop, pan: i0.pan, need: i0.need });
     }
 
-    // transparent around the island: a canvas corner is alpha 0 on the canvas itself, and not ours; window mode is opaque
+    // transparent around the island: a canvas corner is alpha 0 on the canvas itself, and not ours; full screen too (stream u,
+    // the owner's decision: the island floats over the desktop, no fill behind the scene or the page)
     const c0 = { x: Math.ceil(box.canvas.x) + 1, y: Math.ceil(box.canvas.y) + 1 };
     const corner = await js(`__t.alphaAt(${c0.x}, ${c0.y})`), cornerHit = await js(`__t.hitAt(${c0.x}, ${c0.y})`);
-    const bg = () => js(`getComputedStyle(document.getElementById('scene')).backgroundColor`);
+    const bg = () => js(`[getComputedStyle(document.getElementById('scene')).backgroundColor, getComputedStyle(document.body).backgroundColor].join(' / ')`);
     const bgOverlay = await bg();
     await setGeo({ ...geo0, full: true });
     const bgFull = await bg();
     await setGeo(geo0);
-    check(corner === 0 && cornerHit === null && bgOverlay === 'rgba(0, 0, 0, 0)' && bgFull === 'rgb(24, 20, 37)' && (await bg()) === bgOverlay,
+    check(corner === 0 && cornerHit === null && bgOverlay === 'rgba(0, 0, 0, 0) / rgba(0, 0, 0, 0)' && bgFull === bgOverlay && (await bg()) === bgOverlay,
       'scene-transparent', { corner: { at: c0, alpha: corner, hit: cornerHit }, bgOverlay, bgFull });
 
     // capture-alpha (Task 30): what capturePage gets from the window. The corner above is alpha 0, the open panel's middle
@@ -1837,10 +1840,13 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js(`window.api.invoke('setPlace', { preset: 'normal' })`);
     await sleep(200);
     const toOverlay = lines(t1);
-    const four = ['alwaysOnTop 0 auto-skip', 'ignore 0 auto-skip', 'focusable 1 auto-skip', 'minimizable 1'];
-    const safe = { focusable: win.isFocusable(), onTop: win.isAlwaysOnTop() };
-    check(fullG?.full === true && toWindow.includes('mode window') && four.every((x) => toWindow.includes(x)) && toOverlay.includes('mode overlay')
-      && toOverlay.includes('minimizable 0') && !safe.focusable && !safe.onTop,
+    // stream u: a full island is window mode THROUGH (transparent around the island, clicks pass there): no ignore 0 of its
+    // own, the renderer decides at the pointer; the window kept WS_EX_TRANSPARENT (0x20) after the switch
+    const four = ['alwaysOnTop 0 auto-skip', 'focusable 1 auto-skip', 'minimizable 1'];
+    const safe = { focusable: win.isFocusable(), onTop: win.isAlwaysOnTop(), clickThrough: !!((win32.exStyle(win32.handle(win)) ?? 0) & 0x20) };
+    const own = toWindow.slice(toWindow.indexOf('mode window through'), toWindow.indexOf('minimizable 1') + 1);
+    check(fullG?.full === true && toWindow.includes('mode window through') && four.every((x) => toWindow.includes(x)) && !own.some((l) => /^ignore 0/.test(l))
+      && toOverlay.includes('mode overlay') && toOverlay.includes('minimizable 0') && !safe.focusable && !safe.onTop && safe.clickThrough,
       'mode-log', { full: fullG?.full, toWindow: toWindow.filter((l) => /^(mode|alwaysOnTop|ignore|focusable|skipTaskbar|minimizable) /.test(l)), toOverlay: toOverlay.filter((l) => /^(mode|alwaysOnTop|ignore|focusable|skipTaskbar|minimizable) /.test(l)), real: safe });
 
     // ---- Task 23b: hidden while any reason is set; the renderer hears it once each way ----
@@ -2007,7 +2013,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await pickSize({ action: 'size', value: 'normal' });
       // (ignore 0 only when the pointer had left it at 1: deduped)
       const four = ['alwaysOnTop 0 auto-skip', 'focusable 1 auto-skip', 'minimizable 1'];
-      check(toOverlay.includes('mode overlay') && toWindow.includes('mode window') && four.every((x) => toWindow.includes(x)) && ov.mode() === 'overlay' && !win.isFocusable() && !win.isAlwaysOnTop(),
+      check(toOverlay.includes('mode overlay') && toWindow.includes('mode window through') && four.every((x) => toWindow.includes(x)) && ov.mode() === 'overlay' && !win.isFocusable() && !win.isAlwaysOnTop(),
         'full-is-window-mode', { toWindow: toWindow.filter((l) => /^(mode|alwaysOnTop|ignore|focusable|skipTaskbar|minimizable) /.test(l)) });
 
       // each monitor keeps its own size: Grande on 1, display 2 keeps what it had, back on 1 it is Grande again
@@ -2254,6 +2260,45 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const clip = (a, b) => { const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y); return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y }; };
       const fitNow = async () => { const i = await js('__t.scene()'); return { S: i.S, W: i.W, H: i.H, crop: i.crop, pan: i.pan, town: i.client?.town ?? null, box: i.client?.box ?? null }; };
       const near = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
+      // stream u (the owner's decision): full screen draws nothing outside the island and a click there is not ours. Panel
+      // closed: a grid over the window, every point past what the town draws (client.town, the island and every sprite past
+      // it) and inside the real viewport is alpha 0 on the canvas AND in the window's own capture (the page and the scene
+      // paint no fill); one such point is not ours by the hit rule, main ignores the mouse there (after a move from island
+      // ground: ignore 0, then ignore 1), the window has WS_EX_TRANSPARENT (Windows sends that click to what is behind),
+      // and a press there switches nothing and opens nothing (the window's edge bands are the size frame's: not tested here)
+      async function fullClear(o, closed) {
+        const view = await js('({ w: innerWidth, h: innerHeight })'), t = closed.town, pts = [];
+        const past = (x, y) => !t || !(x >= t.x - 1 && x < t.x + t.width + 1 && y >= t.y - 1 && y < t.y + t.height + 1);
+        for (let gy = 0; gy < 12; gy++) for (let gx = 0; gx < 12; gx++) {
+          const x = Math.round(4 + ((view.w - 9) * gx) / 11), y = Math.round(4 + ((view.h - 9) * gy) / 11);
+          if (past(x, y)) pts.push({ x, y });
+        }
+        const canvas = await js(`[${pts.map((pt) => `__t.alphaAt(${pt.x}, ${pt.y})`)}]`);
+        const img = await wc.capturePage(), bmp = img.toBitmap(), sz = img.getSize(), k = sz.width / win.getContentBounds().width;
+        const capA = pts.map((pt) => { const px = Math.min(sz.width - 1, Math.round(pt.x * k)), py = Math.min(sz.height - 1, Math.round(pt.y * k)); return bmp[(py * sz.width + px) * 4 + 3]; });
+        const badCanvas = pts.filter((_, i) => canvas[i] !== 0 && canvas[i] !== null), badCap = pts.filter((_, i) => capA[i] !== 0);
+        // the press point keeps clear of the window's 6 px edge bands (a size grip shows there after 150 ms of rest: resize.js)
+        const inner = (pt) => pt.x >= 24 && pt.y >= 24 && pt.x <= view.w - 24 && pt.y <= view.h - 24;
+        const clearPt = pts.find((pt, i) => canvas[i] === 0 && inner(pt)) ?? null, isl = await js('__t.island()');
+        const ignores = (from) => since(from).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^ignore /.test(l));
+        let decide = null, ign = [], ex = 0, after = null;
+        const before = { active: await js('__t.active()'), open: (await js('__t.panel()')).open };
+        if (clearPt && isl) {
+          decide = await js(`__t.decideAt(${clearPt.x}, ${clearPt.y})`);
+          ev({ type: 'mouseMove', x: isl.x, y: isl.y }); await sleep(150);
+          const t0 = Date.now();
+          ev({ type: 'mouseMove', x: isl.x + 1, y: isl.y }); await sleep(100); // a known start: ours
+          ev({ type: 'mouseMove', x: clearPt.x, y: clearPt.y }); await sleep(250);
+          ign = ignores(t0); ex = win32.exStyle(win32.handle(win)) ?? 0;
+          ev({ type: 'mouseDown', x: clearPt.x, y: clearPt.y, button: 'left', clickCount: 1 });
+          ev({ type: 'mouseUp', x: clearPt.x, y: clearPt.y, button: 'left', clickCount: 1 }); await sleep(300);
+          after = { active: await js('__t.active()'), open: (await js('__t.panel()')).open };
+        }
+        const r = { mode: ov.mode(), points: pts.length, badCanvas, badCap, capture: `${sz.width}x${sz.height}`, clearPt, decide, ignore: ign, exStyle: `0x${(ex >>> 0).toString(16)}`, before, after, town: t, view };
+        check(ov.mode() === 'window' && pts.length >= 8 && !badCanvas.length && !badCap.length && !!clearPt && decide?.on === false && decide.sceneHit === null
+          && ign.at(-1) === 'ignore 1' && !!(ex & 0x20) && isDeepStrictEqual(before, after), `full-clear-${o}`, r);
+        return r;
+      }
       for (const d of [land, vert].filter(Boolean)) {
         const o = orient(d);
         await pick({ action: 'moveTo', value: d.id });
@@ -2261,6 +2306,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         await js('__t.panel(false)'); await sleep(900);
         const closed = await fitNow(), island = (await js('__t.geometry()'))?.island;
         await cap(`full-${o}-closed`);
+        facts[`full-clear-${o}`] = await fullClear(o, closed);
         await js('__t.panel(true)'); await sleep(900);
         const p = (await js('__t.panel()')).rect, open = await fitNow(), gOpen = await js('__t.geometry()');
         await cap(`full-${o}-open`);
@@ -2270,7 +2316,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         if (o === 'vertical') check(!open.pan && inBox && gOpen.panel.height >= pmin && gOpen.panel.height < gOpen.panelMax.height, 'full-fit-vertical', { panel: gOpen.panel, panelMax: gOpen.panelMax, pmin, open });
         else check(near(gOpen.panel, gOpen.panelMax), 'full-fit-landscape-same', { panel: gOpen.panel, panelMax: gOpen.panelMax });
         const seen = open.town && open.box && clip(open.town, open.box), bx = open.box;
-        // full = grass under the whole box, a panned view too (never the window's background beside the town)
+        // stream u: nothing drawn around the island: a box corner past what the town draws is alpha 0 on the canvas
         const corners = bx ? await js(`[${[[bx.x + 4, bx.y + 4], [bx.x + bx.width - 5, bx.y + 4], [bx.x + 4, bx.y + bx.height - 5], [bx.x + bx.width - 5, bx.y + bx.height - 5]].map(([x, y]) => `__t.alphaAt(${Math.round(x)}, ${Math.round(y)})`)}]`) : [];
         // a villager that isn't the active one, on a pixel where the window's own hit test finds it (the panel is on top:
         // under it, the zone is the panel's; villagers wander: until one stands clear). The fake display's window is cut to
@@ -2300,8 +2346,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         await js('__t.panel(false)'); await sleep(900);
         const back = await fitNow();
         facts[`full-${o}`] = { closed, open, back, panel: p, island };
-        check(!!seen && seen.width > 0 && seen.height > 0 && !meet(seen, p) && !meet(open.box, p) && corners.length === 4 && corners.every((x) => x === 255),
-          `full-panel-free-${o}`, { town: open.town, box: open.box, panel: p, S: open.S, crop: open.crop, pan: open.pan, corners });
+        const cornerPts = bx ? [[bx.x + 4, bx.y + 4], [bx.x + bx.width - 5, bx.y + 4], [bx.x + 4, bx.y + bx.height - 5], [bx.x + bx.width - 5, bx.y + bx.height - 5]] : [];
+        const pastTown = cornerPts.map(([x, y]) => !!open.town && !(x >= open.town.x && x < open.town.x + open.town.width && y >= open.town.y && y < open.town.y + open.town.height));
+        check(!!seen && seen.width > 0 && seen.height > 0 && !meet(seen, p) && !meet(open.box, p) && corners.length === 4 && pastTown.some(Boolean) && corners.every((x, i) => !pastTown[i] || x === 0),
+          `full-panel-free-${o}`, { town: open.town, box: open.box, panel: p, S: open.S, crop: open.crop, pan: open.pan, corners, pastTown });
         check(near(closed.box, island) && near(back.box, island) && back.S === closed.S && back.W === closed.W && back.H === closed.H && near(back.town, closed.town),
           `full-panel-back-${o}`, { island, closed, back });
         // KNOWN only when the real window is shorter (or narrower) than the fake display's and every villager stood past it:
