@@ -1239,3 +1239,23 @@ export function reseed(n) {
 }
 // AUTO: the canvas as it is now (a growth stage without sceneAt's refit)
 export const shot = () => { if (!paused()) draw(now()); return cv.toDataURL('image/png'); };
+// AUTO (stream x): the world theme on screen, its pieces in the layout (layout coordinates, by name), the layout's
+// invariant and lint faults (the rules imported only when asked), theme.css's roles now
+export async function themeInfo() {
+  const [{ check }, { lint }] = await Promise.all([import('../../shared/village/invariants.js'), import('../../shared/village/lint.js')]);
+  const G = L?.island ? { ...L, ground: { island: L.island } } : null, pieces = {};
+  for (const o of L?.objects ?? []) if (o.theme) (pieces[o.name] ??= []).push({ x: o.x, y: o.y });
+  const css = getComputedStyle(document.documentElement), vars = Object.fromEntries(['--bg', '--surface', '--text', '--attn', '--attn-hi', '--attn-lo'].map((k) => [k, css.getPropertyValue(k).trim()]));
+  return { theme: themeId, art: art.themeId(), pieces, vars, dissolve: !!dissolve, faults: G ? [...check(G, measure).map((f) => f.msg), ...lint(G, measure).map((f) => `${f.id} ${f.msg}`)] : null };
+}
+// AUTO (stream x): what the art draws for the "!" bubble and one villager's idle frame, alone on a clear canvas (PNG data
+// URLs): a theme must leave both exactly as they are
+export function themePixels() {
+  const v = [...world.V.values()][0], c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = 64; c.height = 64;
+  art.bang(g, 2, 2, 'attn');
+  const bang = c.toDataURL('image/png');
+  g.clearRect(0, 0, 64, 64);
+  if (v) art.char(g, v.look, 'idle', 0, 32, 48, false, false, null);
+  return { bang, char: v ? c.toDataURL('image/png') : null };
+}

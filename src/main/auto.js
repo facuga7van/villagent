@@ -167,6 +167,15 @@
 //   (the overlay at 3x and in debug.js's reference boxes), and in EVERY phase village-debug-clean (no layout any bake drew had
 //   a check() fault or a lint failure).
 //
+// Themes phase (ALDEA_AUTO_PHASE=themes, stream x; main boots on sceneSeed()): the author's town with every state, the clock
+//   pinned. themes-switch (Clásico -> Dark fantasy live, through ui.theme), themes-dissolve (the pixel dissolve; KNOWN under
+//   reduced motion), themes-pixels (the "!" bubble and a villager drawn alone: the same pixels), themes-nothing-moves (houses
+//   and standing villagers), themes-props (dead trees, lanterns, spires, mushrooms on screen; no D1/D2 fault, no more faults
+//   than classic), themes-ui (theme.css roles swapped, --attn untouched), themes-bang-onscreen (the "!" box the same at every
+//   moment in both themes), themes-windows (ember inside the houses day and night; none in classic by day), themes-closeup,
+//   themes-back (classic again, live), themes-8halls (8 groups: every hall type, clean). Shots: themes-classic-<moment>,
+//   themes-dark-<season>-<moment> (January and July), themes-props-closeup, themes-dark-8halls-<day|night>.
+//
 // Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
 // settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
 // settings-from-tray, settings-from-menu; Task 33b: hotkey-capture, settings-island, settings-ambience, settings-about (each one described
@@ -301,6 +310,7 @@ const FEEDBACK = process.env.ALDEA_AUTO_PHASE === 'feedback';
 const MOTION = process.env.ALDEA_AUTO_PHASE === 'motion'; // the smoothness spec: frame timing, motion checks, review frames
 const LIFE2 = process.env.ALDEA_AUTO_PHASE === 'life2'; // stream l: "no perder trabajo"
 const TERMINAL = process.env.ALDEA_AUTO_PHASE === 'terminal'; // terminal basics: links, right click, drop, paste confirm, search
+const THEMES = process.env.ALDEA_AUTO_PHASE === 'themes'; // stream x: the world themes
 const GROUPS = process.env.ALDEA_AUTO_PHASE === 'groups'; // the groups design: sin grupo, the picker, the well, the cap, the new-terminal hotkey
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
@@ -3482,6 +3492,103 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- themes phase (ALDEA_AUTO_PHASE=themes, stream x; main boots on sceneSeed()): see the header ----
+  async function phaseThemes() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
+    const ids = (await fromMain()).terminals.map((t) => t.id);
+    const rec = (id, state, tool = null) => ({ id, kind: 'shell', state, tool, error: state === 'error' ? 'el proceso salió con código 1' : null, since: Date.now(), alive: true });
+    const A = [['working', 'Bash'], ['idle'], ['idle'], ['attn'], ['idle'], ['listo'], ['working', 'Edit'], ['idle'], ['dormido']];
+    for (const [i, [st, tl]] of A.entries()) await js(`__t.fakeState(${q(rec(ids[i], st, tl))})`);
+    await sleep(2500);
+    const png = (name, url) => { if (url) fs.writeFileSync(path.join(SCREENS ?? logDir, `${name}.png`), Buffer.from(url.split(',')[1], 'base64')); return !!url; };
+    const hours = { morning: '07:30', day: '12:00', dusk: '19:00', night: '22:30' };
+    const shoot = async (iso) => { const l = await js(`__t.clock(${q(iso)})`); await sleep(400); const n = (await js('__t.scene()')).need; const url = await js(`__t.sceneAt(${3 * n.w}, ${3 * n.h}, 1)`); return { l, url, info: await js('__t.shotInfo()') }; };
+    const bmp = (u) => { const im = nativeImage.createFromDataURL(u); return { b: im.toBitmap(), w: im.getSize().width, h: im.getSize().height }; };
+    const region = (r, x, y, w, h) => { const { b, w: W } = bmp(r.url), S = r.info.S, out = []; for (let j = 0; j < h * S; j++) for (let i = 0; i < w * S; i++) { const k = (((y - r.info.scroll.y) * S + j) * W + (x - r.info.scroll.x) * S + i) * 4; out.push(b[k], b[k + 1], b[k + 2], b[k + 3]); } return out; };
+    // pixels of #rrggbb inside the houses' rects (the bitmap is BGRA)
+    const inHouses = (r, hex) => {
+      const { b, w: W } = bmp(r.url), S = r.info.S, [R, G, B] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      let n = 0;
+      for (const h of r.info.houses) for (let y = (h.rect.y - r.info.scroll.y) * S; y < (h.rect.y + h.rect.h - r.info.scroll.y) * S; y++) for (let x = (h.rect.x - r.info.scroll.x) * S; x < (h.rect.x + h.rect.w - r.info.scroll.x) * S; x++) {
+        const k = (y * W + x) * 4;
+        if (b[k] === B && b[k + 1] === G && b[k + 2] === R) n++;
+      }
+      return n;
+    };
+    const bangBox = (r) => { const a = r.info.villagers.find((v) => v.id === ids[3]); return a && [a.x - 9 + 3, a.y - 21 - 24 + 3 + 3, 12, 16]; };
+    const housesNow = async () => q((await js('__t.scene()')).houses.map((h) => [h.id, h.x, h.y]));
+    const spotsNow = async () => q((await js('__t.villagers()')).filter((v) => v.still).map((v) => [v.id, v.x, v.y]).sort());
+    // 1. classic: the baseline (its 4 moments in January)
+    const c0 = await js('__t.themeInfo()'), px0 = await js('__t.themePixels()'), houses0 = await housesNow(), spots0 = await spotsNow();
+    const classic = {};
+    for (const [m, hm] of Object.entries(hours)) { classic[m] = await shoot(`2026-01-15T${hm}:00`); png(`themes-classic-${m}`, classic[m].url); }
+    await js(`__t.clock('2026-01-15T12:00:00')`); await sleep(300);
+    // 2. dark fantasy, live: a dissolve in place (none under reduced motion), nothing moves
+    const still = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('still')`);
+    await js(`__t.ui({ theme: 'dark-fantasy' })`);
+    const d0 = await js('__t.themeInfo()');
+    await sleep(800);
+    const d1 = await js('__t.themeInfo()'), px1 = await js('__t.themePixels()');
+    check(c0.theme === 'classic' && d1.theme === 'dark-fantasy' && d1.art === 'dark-fantasy' && (await fromMain()).ui.theme === 'dark-fantasy', 'themes-switch', { from: c0.theme, to: d1.theme, art: d1.art });
+    check(still ? (d0.dissolve ? false : 'KNOWN') : d0.dissolve, 'themes-dissolve', { dissolve: d0.dissolve, still });
+    check(px1.bang === px0.bang && !!px0.char && px1.char === px0.char, 'themes-pixels', { bang: px1.bang === px0.bang, char: px1.char === px0.char });
+    check(houses0 === await housesNow() && spots0 === await spotsNow(), 'themes-nothing-moves', { houses: houses0 === await housesNow(), spots: spots0 === await spotsNow() });
+    const want = ['tree.dead', 'prop.df.lantern', 'part.df.spire', 'flat.df.mush'], names = Object.keys(d1.pieces);
+    const own = (d1.faults ?? []).filter((f) => /^D[12] /.test(f));
+    check(want.every((w) => names.some((n) => n.startsWith(w))) && d1.faults && !own.length && d1.faults.length <= (c0.faults?.length ?? 0), 'themes-props',
+      { pieces: Object.fromEntries(names.map((n) => [n, d1.pieces[n].length])), faults: d1.faults?.slice(0, 5), classicFaults: c0.faults?.length });
+    check(d1.vars['--bg'] !== c0.vars['--bg'] && d1.vars['--text'] !== c0.vars['--text'] && ['--attn', '--attn-hi', '--attn-lo'].every((k) => d1.vars[k] === c0.vars[k] && !!d1.vars[k]), 'themes-ui', { classic: c0.vars, dark: d1.vars });
+    // 3. its moments in two seasons (January and July: summer and winter in the south)
+    const dark = {};
+    for (const month of ['01', '07']) for (const [m, hm] of Object.entries(hours)) {
+      const r = await shoot(`2026-${month}-15T${hm}:00`);
+      png(`themes-dark-${r.l.season}-${m}`, r.url);
+      if (month === '01') dark[m] = r;
+    }
+    const sameBang = Object.keys(hours).map((m) => { const a = bangBox(classic[m]), b = bangBox(dark[m]); return !!a && !!b && q(region(classic[m], ...a)) === q(region(dark[m], ...b)); });
+    check(sameBang.every(Boolean), 'themes-bang-onscreen', { moments: Object.keys(hours), same: sameBang });
+    const ember = { day: inHouses(dark.day, '#e8803a'), night: inHouses(dark.night, '#e8803a'), classicDay: inHouses(classic.day, '#e8803a') };
+    check(ember.day > 0 && ember.night > 0 && ember.classicDay === 0, 'themes-windows', ember);
+    // a close-up of the props at 400 %: the first graveyard, lantern, spire and crystal of the day shot
+    {
+      const r = dark.day, S = r.info.S, at = (n) => Object.entries(d1.pieces).find(([k]) => k.startsWith(n))?.[1][0];
+      const cs = [['prop.df.grave', 34, 34, 24], ['prop.df.cross', 34, 34, 24], ['prop.df.lantern', 28, 28, 26], ['part.df.spire', 40, 72, 64], ['tree.dead1', 34, 36, 34], ['prop.df.crystal', 24, 20, 16], ['flat.df.mush', 24, 18, 12]]
+        .map(([n, w, h, up]) => { const p = at(n); return p && [p.x - (w >> 1), p.y - up, w, h]; }).filter(Boolean);
+      const src = nativeImage.createFromDataURL(r.url), k = 4, tiles = []; // the shot is at 3x: x2 more
+      // each crop at 1 art px = k device px, nearest neighbor (never a smoothed resize)
+      for (const [x, y, w, h] of cs) { const t = src.crop({ x: (x - r.info.scroll.x) * S, y: (y - r.info.scroll.y) * S, width: w * S, height: h * S }); tiles.push({ b: t.toBitmap(), w: w * S, h: h * S, f: k >> 1 }); }
+      const W = tiles.reduce((n, t) => n + t.w * t.f + 8, 8), H = Math.max(...tiles.map((t) => t.h * t.f)) + 16;
+      const out = Buffer.alloc(W * H * 4);
+      for (let i = 0; i < out.length; i += 4) { out[i] = 0x88; out[i + 1] = 0x69; out[i + 2] = 0x5a; out[i + 3] = 255; }   // #5a6988, BGRA
+      let x0 = 8;
+      for (const t of tiles) {
+        for (let y = 0; y < t.h * t.f; y++) for (let x = 0; x < t.w * t.f; x++) { const s0 = ((Math.floor(y / t.f) * t.w) + Math.floor(x / t.f)) * 4, d = ((y + 8) * W + x0 + x) * 4; if (t.b[s0 + 3]) t.b.copy(out, d, s0, s0 + 4); }
+        x0 += t.w * t.f + 8;
+      }
+      fs.writeFileSync(path.join(SCREENS ?? logDir, 'themes-props-closeup.png'), nativeImage.createFromBitmap(out, { width: W, height: H }).toPNG());
+      check(tiles.length >= 4 ? true : 'KNOWN', 'themes-closeup', { tiles: tiles.length });
+    }
+    // 4. back to classic, live
+    await js(`__t.ui({ theme: 'classic' })`); await sleep(800);
+    const c1 = await js('__t.themeInfo()');
+    check(c1.theme === 'classic' && !Object.keys(c1.pieces).length && c1.vars['--bg'] === c0.vars['--bg'] && houses0 === await housesNow() && q(await js('__t.themePixels()')) === q(px0), 'themes-back', { theme: c1.theme, pieces: Object.keys(c1.pieces).length, bg: c1.vars['--bg'] });
+    // 5. every hall type: the 8 groups, one terminal more each, dark fantasy at day and at night
+    for (let i = 0; i < 4; i++) { await newGroupMenu(); await sleep(150); }
+    let snap = await fromMain();
+    for (const g of snap.groups) if (!snap.terminals.some((t) => t.group === g.id)) { await js(`__t.create({ group: ${q(g.id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`); await sleep(250); }
+    snap = await fromMain();
+    await waitFor(`__t.scene().villagers === ${snap.terminals.length}`, 15000);
+    await js(`__t.ui({ theme: 'dark-fantasy' })`); await sleep(1500);
+    for (const m of ['day', 'night']) { const r = await shoot(`2026-01-15T${hours[m]}:00`); png(`themes-dark-8halls-${m}`, r.url); }
+    const e = await js('__t.themeInfo()');
+    check(snap.groups.length === 8 && e.faults && !e.faults.some((f) => /^D[12] /.test(f)), 'themes-8halls', { groups: snap.groups.length, faults: e.faults?.slice(0, 5), pieces: Object.keys(e.pieces).length });
+    await js(`__t.ui({ theme: 'classic' })`);
+    await js('__t.clock(null)');
+    completed = true;
+  }
+
   // ---- the first run for someone who isn't the author (ALDEA_AUTO_PHASE=first, Task 34): see the header ----
   async function phaseFirst() {
     await waitFor('!!window.__t', 20000);
@@ -4798,7 +4905,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (THEMES ? phaseThemes : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

@@ -37,7 +37,7 @@ const DEVTOOLS = process.env.ALDEA_DEVTOOLS === '1';
 // AUTO phase 2 boots on the aldea.json phase 1 left in the log dir (restore across boots, auto.js)
 const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
 // AUTO scene phase (the visual review gate) and perf phase (its cost alone): boot on a fixed village of 4 groups and 9 shells
-const SCENE = AUTO && ['scene', 'perf', 'life', 'motion'].includes(process.env.ALDEA_AUTO_PHASE);
+const SCENE = AUTO && ['scene', 'perf', 'life', 'motion', 'themes'].includes(process.env.ALDEA_AUTO_PHASE);
 // ALDEA_AUTO_REAL=1 (Task 30 Step 5): AUTO without its protections, a really topmost, transparent window over the desktop,
 // to measure its cost. It takes focus and covers the screen: only on the machine ALDEA_REAL_HOST names (the notebook),
 // refused when it's unset or names another host

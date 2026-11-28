@@ -608,6 +608,8 @@ window.__t = {
   clock: (iso) => scene.setClock(iso), // Task 52: the scene's clock fixed at an ISO time (null: the system's), its { moment, season } // Task 51: the ambient actors and the next gust and bird
   villageDebug: () => scene.debugTally(), // Task 53: every bake's check() and lint() faults (null without ALDEA_VILLAGE_DEBUG)
   shot: () => scene.shot(), // Task 68: the canvas now (no refit)
+  themeInfo: () => scene.themeInfo(), // stream x: the world theme, its pieces, the layout's faults, theme.css's roles
+  themePixels: () => scene.themePixels(), // stream x: the "!" bubble and a villager drawn alone (never recolored)
   seed: (n) => scene.reseed(n), // Task 68: the same town on another village seed (review renders)
   growFrames: (on) => scene.record(on), // Task 68: arm (true) / take (false) the canvas at each stage of the next change
   // the visual review gate only: a fake reducer record through the same path as main's 'state' (AUTO only, like all of __t)
