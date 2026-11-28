@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isReport, validSize, buildEnv } from '../src/main/pty.js';
+import { isReport, validSize, buildEnv, scanCwd, PROMPT_HOOK } from '../src/main/pty.js';
 
 test('focus and mouse reports are not user input', () => {
   for (const s of ['\x1b[I', '\x1b[O', '\x1b[<64;10;5M', '\x1b[<0;1;1m', '\x1b[M !!', '\x1b[I\x1b[<65;3;4M\x1b[<65;3;4M']) assert.equal(isReport(s), true, JSON.stringify(s));
@@ -46,4 +46,20 @@ test('Task 34: claude --version parsed; older than MIN_CLAUDE is old, unreadable
   assert.equal(isOld('1.9.999'), true);
   assert.equal(isOld('3.0.0'), false);
   assert.equal(isOld(null), false); // unknown never warns
+});
+
+test('stream l: the prompt hook\'s OSC 9;9 gives the shell\'s real folder, even split across chunks', () => {
+  const E = '\x1b', B = '\x07';
+  assert.deepEqual(scanCwd('', `${E}]9;9;C:/work${B}PS C:/work> `), { cwd: 'C:/work', tail: '' });
+  assert.deepEqual(scanCwd('', `${E}]9;9;C:/a${B}x${E}]9;9;D:/b${E}\\PS> `), { cwd: 'D:/b', tail: '' }); // the last one, ST too
+  assert.deepEqual(scanCwd('', `${E}]9;9;"C:/q q"${B}`), { cwd: 'C:/q q', tail: '' }); // Windows Terminal's quoted form
+  const a = scanCwd('', `out${E}]9;9;C:/sp`);
+  assert.equal(a.cwd, null);
+  assert.deepEqual(scanCwd(a.tail, `lit${B}PS> `), { cwd: 'C:/split', tail: '' });
+  const b = scanCwd('', `x${E}`); // a lone ESC at the end may start one
+  assert.deepEqual(scanCwd(b.tail, `]9;9;E:\\${B}`), { cwd: 'E:\\', tail: '' });
+  assert.deepEqual(scanCwd('', 'plain output, no marks'), { cwd: null, tail: '' });
+  assert.ok(scanCwd('', `${E}]9;9;${'x'.repeat(5000)}`).tail.length <= 1024); // never grows without end
+  assert.match(PROMPT_HOOK, /9;9;/);
+  assert.doesNotMatch(PROMPT_HOOK, /"/); // no double quotes: they would need escaping on the command line
 });

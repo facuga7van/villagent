@@ -7,7 +7,7 @@
 //   actions      -> go(n), goId(id), pick(id), wake(id), next, cycle(d), newSame, newPick, create(o), close(id?),
 //                   toggleCollapse, toggleMute, menu(target, id, x, y) (the context menu and its choice, Task 12)
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
-import { ordered, label, numberOf, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
+import { ordered, label, nextNeedsYou, cycle as nextAwake } from '../shared/order.js';
 import { moveTo } from '../shared/groups.js';
 import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
@@ -28,6 +28,7 @@ import { setLang, t as tr } from '../shared/i18n.js';
 import { pick as panelPick } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
 import { DUR, EASE } from '../shared/motion.js';
+import { closeAsk, errorText, deadKind } from '../shared/life.js';
 
 const api = window.api;
 const msgEl = document.querySelector('#msg span');
@@ -38,6 +39,7 @@ let lastGeo = null; // a 'geometry' that lands before snap exists (between the s
 const soundMem = { byTerm: {}, lastAny: 0 }, sounds = { decided: 0, played: 0 };
 const states = {}; // id -> reducer record (+alive); accepts ids it doesn't know yet
 const waking = new Set();
+const exited = new Set(); // stream l: terminals whose process exited by itself (the line says "La sesión terminó"), until woken
 const subs = new Set();
 const showMs = []; // the last 50 show() durations; read and cleared by __t.showMs()
 const openMs = []; // the same for openPanel() (closed -> open, until the next frame), read and cleared by __t.openMs()
@@ -53,23 +55,69 @@ const relist = () => { list = ordered(snap.groups, snap.terminals); };
 const activeTerm = () => snap.terminals.find((t) => t.id === T.active());
 const firstGroup = () => [...snap.groups].sort((a, b) => a.order - b.order)[0]?.id;
 
-function showMsg(text, isError) {
-  msgEl.replaceChildren(...(isError ? [svg('error')] : []), text); // the pixel x, in currentColor (--error)
+// btns (stream l): [{ k, label, run }] after the text, clickable (#msg passes the mouse elsewhere). Rebuilt only when
+// something in it changed: a focused button (Tab from a dead terminal) keeps the keyboard across repaints
+let msgKey = '';
+function showMsg(text, isError, btns = []) {
+  const key = JSON.stringify([text, !!isError, btns.map((b) => b.k + b.label)]);
+  if (key === msgKey) return;
+  msgKey = key;
+  const bs = btns.map((b) => {
+    const e = document.createElement('button');
+    e.className = 'line-btn'; e.dataset.k = b.k; e.textContent = b.label; e.tabIndex = -1;
+    if (b.title) e.title = b.title;
+    e.addEventListener('click', () => b.run());
+    return e;
+  });
+  msgEl.replaceChildren(...(isError ? [svg('error')] : []), text, ...bs); // the pixel x, in currentColor (--error)
   msgEl.parentElement.hidden = !text;
   msgEl.parentElement.classList.toggle('error', !!isError);
+  msgEl.classList.toggle('btns', bs.length > 0);
 }
+// the line's buttons from the keyboard: Tab from the dead terminal lands on the first; Left / Right (and Tab) walk them,
+// Enter / Space press one, Esc goes back to the terminal
+const msgBtns = () => [...msgEl.querySelectorAll('.line-btn')];
+msgEl.addEventListener('keydown', (e) => {
+  const bs = msgBtns(), i = bs.indexOf(document.activeElement);
+  if (i < 0) return;
+  const d = e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey) ? 1 : e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey) ? -1 : 0;
+  if (d) { e.preventDefault(); bs[(i + d + bs.length) % bs.length].focus(); }
+  else if (e.key === 'Escape') { e.preventDefault(); focusBack(); }
+});
 
-// one line in the terminal area: a failed action, the active terminal's spawn error (and what to do), or how to pick one.
-// With no terminal at all the welcome card is there instead (Task 34)
+// one line in the terminal area: a failed action; the active terminal without a process (stream l): exited ("La sesión
+// terminó · Enter la retoma"), asleep, or failed with its buttons; how to pick one; or, with no terminal and the welcome
+// card gone for good (tipsSeen), the one-line empty state (kept minimal: the new-terminal flow may replace it)
 function renderMsg() {
   const id = T.active(), s = states[id];
   if (flash) return showMsg(tr(flash), true); // main's errors come translated; a code (or a raw message) goes through t
-  if (s?.state === 'error' && !s.alive) {
-    // go() on it: a fresh restart for a failed resume, else a wake that retries (goId)
-    const n = numberOf(list, id), how = n ? tr('err.byKey', n) : tr('err.byClick');
-    return showMsg(`${tr(s.error)} · ${s.error === RESUME_FAILED ? tr('err.fresh', how) : tr('err.retry', how)} · ${tr('err.close')}`, true);
+  const dead = deadKind(s, { exited: exited.has(id), waking: waking.has(id) });
+  if (dead === 'error') {
+    // Enter (or any key) = what Ctrl+n did: a fresh restart for a failed resume, else a wake that retries (goId)
+    return showMsg(errorText(s.error), true, [
+      { k: 'retry', label: tr('err.btnRetry'), title: s.error === RESUME_FAILED ? '' : 'Enter', run: () => actions.retry(id) },
+      { k: 'fresh', label: tr('err.btnFresh'), title: s.error === RESUME_FAILED ? 'Enter' : '', run: () => actions.fresh(id) },
+      { k: 'close', label: tr('err.btnClose'), title: 'Ctrl+Shift+W', run: () => actions.close(id) },
+    ]);
+  }
+  if (dead) return showMsg(tr(`dead.${dead}`), false);
+  if (!snap.terminals.length && !welcome.isShown()) {
+    return showMsg(tr('empty.none'), false, [
+      { k: 'new', label: tr('empty.new'), run: () => actions.newPick() },
+      ...(snap.ui.recentCwds?.length ? [{ k: 'recent', label: tr('empty.recent'), run: () => { const r = msgEl.querySelector('[data-k="recent"]').getBoundingClientRect(); actions.menu('recent', firstGroup(), r.left, r.bottom); } }] : []),
+    ]);
   }
   showMsg(id || !snap.terminals.length ? '' : tr('hint.pick'), false);
+}
+// a key typed into a terminal without a process (stream l): never dropped in silence. Enter or any key wakes it (goId:
+// --resume, or a retry / a fresh start for an error), Tab goes to the line's buttons; escape sequences (focus and mouse
+// reports, arrows) wake nothing. -> true = handled here, nothing goes to main
+function deadKey(id, d) {
+  const s = states[id];
+  if (!s || s.alive || waking.has(id) || id !== T.active()) return false;
+  if (d === '\t' && msgBtns().length) { msgBtns()[0].focus(); return true; }
+  if (!d.startsWith('\x1b')) actions.goId(id);
+  return true;
 }
 
 // ---- the panel (overlay spec §7): open = shown + the WebGL context + the keyboard (main takes the window's focus and
@@ -146,7 +194,9 @@ function pushPanel() {
 }
 
 // switch to `id` and wake it; open = the panel opens on it too (every action that ends in a terminal, spec §7)
-async function goId(id, { open = true } = {}) {
+// wake: false = show it as it is (stream l: the next one after a close, never woken by it); fresh: true / false overrides
+// the failed-resume rule (the error line's Empezar de cero / Reintentar)
+async function goId(id, { open = true, wake = true, fresh: fresh0 } = {}) {
   if (!snap.terminals.some((t) => t.id === id)) return;
   if (open) settings.hide(); // going to a terminal leaves Opciones
   const fresh = !T.view(id); // a new view on a live PTY (after a renderer crash) needs the program to repaint
@@ -160,26 +210,35 @@ async function goId(id, { open = true } = {}) {
   const s = states[id];
   // alive = just show it (an 'error' from StopFailure is a live claude)
   if (s?.alive || waking.has(id)) { if (fresh && s?.alive) api.send('nudge', id); return; }
+  if (!wake) return;
   waking.add(id);
+  changed(id); // the dead line goes while it wakes
   try {
     const { cols, rows } = T.size();
-    const fresh = s?.state === 'error' && s.error === RESUME_FAILED;
+    const fresh = fresh0 ?? (s?.state === 'error' && s.error === RESUME_FAILED);
     const r = await api.invoke(fresh ? 'restart' : 'wake', id, cols, rows);
     if (r?.error && states[id]?.state !== 'error') flash = r.error;
     else if (fresh && r?.ok) { T.view(id)?.term.reset(); layout.note(tr('notice.notResumed'), id); } // like choose.restart; the notice makes it visible
+    else if (r?.noSession) layout.note(tr('notice.notResumed'), id); // stream l: a claude without its sessionId starts anew
+    if (r?.ok) exited.delete(id);
   } finally { waking.delete(id); }
 }
 
-async function create(o) {
-  const { cols, rows } = T.size();
-  const r = await api.invoke('create', o, cols, rows);
-  if (r?.error) { flash = r.error; return r; }
+// a terminal main just made (create, reopen): in the model, its view shown, the panel open on it
+function adopt(r) {
   snap.terminals.push(r.terminal);
   states[r.terminal.id] = r.state;
   relist();
   T.ensureView(r.terminal.id, r.terminal.kind);
   T.show(r.terminal.id);
   openPanel();
+  if (r.noSession) layout.note(tr('notice.notResumed'), r.terminal.id); // stream l: no sessionId to resume: a new one
+}
+async function create(o) {
+  const { cols, rows } = T.size();
+  const r = await api.invoke('create', o, cols, rows);
+  if (r?.error) { flash = r.error; return r; }
+  adopt(r);
   tips.want('first-terminal');
   return r;
 }
@@ -228,6 +287,13 @@ async function setItems(kind, changes) {
 
 // killing a working terminal asks first (close, restart): main's async dialog (a sync one stalls the mouse hook)
 const stopOk = async (id, key) => states[id]?.state !== 'working' || modalInvoke('confirm', key);
+// closing asks when work would be lost (stream l): working, waiting on you (attn), a shell running a command
+async function closeOk(id) {
+  const t = snap.terminals.find((x) => x.id === id), s = states[id];
+  const busy = t?.kind === 'shell' && s?.alive ? await api.invoke('shellBusy', id) : false;
+  const key = closeAsk({ state: s?.state, kind: t?.kind, busy });
+  return !key || modalInvoke('confirm', key);
+}
 
 // a context-menu choice -> what it does. id = the group or terminal the menu was opened on
 const choose = {
@@ -267,6 +333,17 @@ const choose = {
     return goId(id); // opens the panel too
   },
   close: (id) => raw.close(id),
+  // Dormir (stream l): the PTY goes, the record and its sessionId stay; a working one asks first
+  sleep: async (id) => {
+    if (states[id]?.state === 'working' && !(await modalInvoke('confirm', 'confirm.sleep'))) return;
+    await api.invoke('sleep', [id]);
+  },
+  sleepGroup: async (g) => {
+    const ids = snap.terminals.filter((t) => t.group === g && states[t.id]?.alive).map((t) => t.id);
+    if (ids.some((id) => states[id]?.state === 'working') && !(await modalInvoke('confirm', 'confirm.sleepGroup'))) return;
+    await api.invoke('sleep', ids);
+  },
+  reopen: () => raw.reopen(),
   mute: () => raw.toggleMute(),
   // the island menu's Ocultar: the first time its tip shows before the island goes (Task 34); main hides it
   hide: async () => { await tips.beforeHide(); api.send('hideIsland'); },
@@ -279,23 +356,42 @@ const raw = {
   // a click on a villager or its strip mark: open / switch / close / focus (the rule: shared/panel-rule.js). focused =
   // at the press, before the press itself asked main for the focus
   pick: (id) => {
-    const r = panelPick({ open: panelOpen, active: T.active(), id, focused: pressFocused });
+    const s = states[id];
+    const r = panelPick({ open: panelOpen, active: T.active(), id, focused: pressFocused, dead: !!s && !s.alive && !waking.has(id) });
     if (r === 'close') return closePanel();
     if (r === 'focus') return openPanel();
     return goId(id);
   },
   next: () => { const id = nextNeedsYou(list, states); return id && goId(id); },
   cycle: (d) => { const id = nextAwake(list, states, T.active(), d); return id && goId(id); },
-  newSame: () => { const t = activeTerm(); return t ? create({ group: t.group, cwd: t.cwd, kind: 'claude' }) : raw.newPick(); },
+  // a shell's real folder (its prompt says where it cd'd: main's cwdOf), else where the terminal started
+  newSame: async () => {
+    const t = activeTerm();
+    if (!t) return raw.newPick();
+    const cwd = t.kind === 'shell' ? (await api.invoke('cwdOf', t.id)) ?? t.cwd : t.cwd;
+    return create({ group: t.group, cwd, kind: 'claude' });
+  },
   newPick: async () => {
     const cwd = await modalInvoke('pickFolder');
     return cwd && create({ group: activeTerm()?.group ?? firstGroup(), cwd, kind: 'claude' });
   },
   create,
   close: async (id = T.active()) => {
-    if (!id || !(await stopOk(id, 'confirm.close'))) return;
+    if (!id || !(await closeOk(id))) return;
     await api.invoke('close', id); // the view goes away on 'removed'
   },
+  // Ctrl+Shift+T (stream l): the last closed one again, in its group, resumed (main's reopen)
+  reopen: async () => {
+    const { cols, rows } = T.size();
+    const r = await api.invoke('reopen', cols, rows);
+    if (r?.error) { flash = r.error; return r; }
+    adopt(r);
+    return r;
+  },
+  // the error line's buttons (stream l): Reintentar = a wake (its --resume again), Empezar de cero = a fresh claude
+  retry: (id) => goId(id, { fresh: false }),
+  fresh: (id) => choose.restart(id),
+  show: (id) => goId(id, { wake: false }), // the next one after a close, as it is
   toggleCollapse: () => {
     if (hit.dragging()) return null; // never in the middle of an island drag (its rect would change under it)
     motion.stop('panel'); // the isla mini's strip sits outside the panel: no drawer over it
@@ -443,6 +539,7 @@ let reasons = []; // why main hides the island now ('tray', 'fullscreen')
 function signal(r) {
   const prev = states[r.id]?.state;
   states[r.id] = r;
+  if (r.alive) exited.delete(r.id);
   if (!snap) return;
   if (r.state === 'attn' && prev !== 'attn') tips.want('first-attn');
   const muted = !!snap.ui.muted || (!!snap.ui.muteFullscreen && reasons.includes('fullscreen'));
@@ -478,16 +575,22 @@ api.on('geometry', onGeometry);
 api.on('summon', (steps) => actions.summon(steps));
 api.on('menu', (c) => actions.choose(c));
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
-api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; changed(id); });
+api.on('exit', ({ id }) => { if (states[id]) states[id] = { ...states[id], alive: false }; exited.add(id); changed(id); });
+// main's notices (stream l): Claude's hooks never arrived (once a run), with the README's hooks section
+api.on('notice', (k) => { if (k === 'hooks') layout.plate(tr('notice.noHooks'), 15000, { k: 'help', label: tr('notice.noHooks.help'), run: () => api.invoke('help') }); });
 api.on('removed', ({ id }) => {
   if (!snap) return;
-  // closed: no next one (it would open the panel); the next click picks one
-  const next = T.active() === id && panelOpen ? nextAwake(list, states, id, 1) : null; // never wakes a dormido
+  // closed: no next one (it would open the panel); the next click picks one. Open: the next awake one, else the next in
+  // order as it is (stream l: never woken by a close, never an empty panel); the last one leaves the empty state
+  const i = list.findIndex((t) => t.id === id), rest = list.filter((t) => t.id !== id);
+  const was = T.active() === id && panelOpen, next = was ? nextAwake(list, states, id, 1) : null; // never wakes a dormido
+  const near = was && !next ? rest[Math.min(Math.max(i, 0), rest.length - 1)]?.id : null;
   snap.terminals = snap.terminals.filter((t) => t.id !== id);
   delete states[id];
+  exited.delete(id);
   T.dispose(id);
   relist();
-  if (next) actions.goId(next); else changed();
+  if (next) actions.goId(next); else if (near) actions.show(near); else changed();
 });
 // Aldea keys when xterm doesn't have focus (first run, nothing active). xterm doesn't stop propagation:
 // without the defaultPrevented guard every key fires twice. A text box (8b's rename) keeps its keys.
@@ -553,7 +656,7 @@ try {
   auto = !!boot.auto;
   updateFace = !!boot.update; // a reloaded renderer keeps the tray's update face
   setLang(boot.lang); // before anything renders a word
-  T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run });
+  T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run, intercept: deadKey });
   for (const r of boot.states) states[r.id] = r;
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art, villageDebug: !!boot.villageDebug, clock: boot.clock ?? null };
   relist();
@@ -572,6 +675,8 @@ try {
   if (boot.hotkey && !boot.hotkey.ok) layout.plate(tr('hotkey.busy', boot.hotkey.accel)); // once, on the island (spec §8)
   if (boot.ui.active) await actions.wake(boot.ui.active); else changed();
   if (boot.updatedTo) layout.plate(tr('notice.updated', boot.updatedTo), 8000); // Task 35 Step 6: once, on the island
+  // stream l (d7): aldea.json couldn't be read: the copy is in the data folder, never a silent fresh start
+  if (boot.badConfig) layout.plate(tr('notice.badConfig'), 15000, { k: 'folder', label: tr('notice.openFolder'), run: () => api.invoke('settings', 'data') });
 } catch (e) {
   console.error(e);
   showMsg(`${tr('boot.failed')}: ${e.message}`, true);

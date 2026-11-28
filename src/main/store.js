@@ -9,17 +9,20 @@ const defaults = () => ({
   // the first group's name is created in the current language, then it's data
   groups: [{ id: 'g1', name: tr('group.first'), color: PALETTE[0], building: 'granja', order: 0, site: 0 }],
   terminals: [],
+  closed: [], // the last closed terminals, newest first (shared/life.js pushClosed): Ctrl+Shift+T reopens them
   layout: { collapsed: false, display: null, places: {} }, // places: per display key (placement.js), only setPlace writes them
   ui: {
     active: null, muted: false, motion: true, fontSize: 14, recentCwds: [], language: 'auto', volume: 100, hotkey: 'Ctrl+Shift+Space',
     hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [],
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
     lastVersion: null, // main writes it (Task 35)
+    autoSleep: 0, // minutes without input or output before a terminal sleeps (shared/life.js AUTO_SLEEP); 0 = nunca
     feedback: emptyDraft(), // the feedback page's draft (kind, message, email) until a send works
   },
 });
 
-export function load(file) {
+// info.bad: set to the copy's path when the file couldn't be read (stream l: the app says so, never silently)
+export function load(file, info = {}) {
   let raw;
   try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return defaults(); throw e; } // only ENOENT = first run
   try {
@@ -28,11 +31,13 @@ export function load(file) {
     const out = { ...d, ...p, layout: { ...d.layout, ...layout }, ui: { ...d.ui, ...p.ui } };
     // places go through setPlace's validators: a hand-edited file never reaches setBounds as NaN
     if (places && typeof places === 'object' && !Array.isArray(places)) for (const [k, v] of Object.entries(places)) setPlace(out, k, v);
+    if (!Array.isArray(out.closed)) out.closed = []; // a hand-edited file: the reopen list is checked again on use
     out.layout.display = typeof display === 'string' && Object.hasOwn(out.layout.places, display) ? display : null;
     return town(out);
   } catch {
     const bad = `${file}.bad-${Date.now()}`; // never lose user data silently
     try { fs.renameSync(file, bad); } catch { fs.copyFileSync(file, bad); } // copy if the rename is locked; throws if that fails too
+    info.bad = bad;
     return defaults();
   }
 }

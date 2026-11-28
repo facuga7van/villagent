@@ -3,11 +3,11 @@ import { aldeaKey, fires } from './keys.js';
 
 const termsEl = document.getElementById('terms');
 const views = new Map(); // id -> { id, term, fit, el, webgl, lastSel, lastSelTs, pasteGuard }
-let api, opts, onAction;
+let api, opts, onAction, intercept; // intercept(id, data) -> true: app.js took a key typed into a terminal without a process (stream l)
 let activeId = null, shared = null, fitted = false, dragging = false, sent = '', rt = 0;
 
 export function init(o) {
-  ({ api, onAction } = o);
+  ({ api, onAction, intercept } = o);
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); // theme.css
   opts = {
     fontFamily: "'Cascadia Mono', Consolas, 'Segoe UI Emoji', monospace", fontSize: o.fontSize || 14,
@@ -71,7 +71,7 @@ export function ensureView(id, kind) {
   el.style.display = 'none';
   const v = { id, kind, term, fit, el, webgl: null, lastSel: null, lastSelTs: 0, pasteGuard: 0 };
   views.set(id, v);
-  term.onData((d) => api.send('write', id, d));
+  term.onData((d) => { if (!intercept?.(id, d)) api.send('write', id, d); });
   term.onBinary((d) => api.send('write', id, d));
   term.onSelectionChange(() => { const s = term.getSelection(); if (s) { v.lastSel = s; v.lastSelTs = Date.now(); } });
   // Claude emits OSC 52 when a drag-select is released (it owns the mouse): honor it (the reference terminal app 90cbfd4)

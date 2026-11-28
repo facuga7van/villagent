@@ -37,3 +37,8 @@ test('auto-repeat acts only for navigation', () => {
   assert.equal(fires(ev('keyup', false), ['go', 2]), false);
   assert.equal(fires(ev('keypress', false), ['close']), false);
 });
+
+test('stream l: Ctrl+Shift+T reopens the last closed terminal (Ctrl+T still goes to the PTY)', () => {
+  assert.deepEqual(k('KeyT', 'cs'), ['reopen']);
+  assert.equal(k('KeyT', 'c'), null);
+});

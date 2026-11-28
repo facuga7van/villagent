@@ -2,9 +2,10 @@
 // Pure. focused = Aldea had the keyboard focus at the PRESS (the press itself takes it, so the click can't ask):
 // closed -> open on it; open on another -> switch to it; open on it -> close when focused, else take the focus
 // (never close what was being read without focus). Esc never closes, and blur only with ui.closeOnBlur (app.js).
-export function pick({ open, active, id, focused }) {
+// dead = the active terminal has no process (it exited, sleeps or failed): a click on it wakes it (stream l)
+export function pick({ open, active, id, focused, dead }) {
   if (!open) return 'open';
-  if (id !== active) return 'switch';
+  if (id !== active || dead) return 'switch';
   return focused ? 'close' : 'focus';
 }
 

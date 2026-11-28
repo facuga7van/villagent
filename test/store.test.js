@@ -193,3 +193,17 @@ test('bad or duplicate sites and plots in a file are reassigned, the first valid
   assert.deepEqual(d.groups.map((g) => g.site), [5, 0, 1, 2]);
   assert.deepEqual(d.terminals.map((t) => t.plot), [1, 0, 2]);
 });
+
+test('stream l: a corrupt file is announced through info.bad (the copy\'s path); a good or missing one leaves it unset', () => {
+  const f = tmp(); fs.writeFileSync(f, '{nope');
+  const info = {};
+  load(f, info);
+  assert.ok(info.bad && path.basename(info.bad).startsWith('aldea.json.bad-') && fs.existsSync(info.bad), info.bad);
+  const ok = {}; load(tmp(), ok); assert.equal(ok.bad, undefined);
+  save(f, load(f)); const ok2 = {}; load(f, ok2); assert.equal(ok2.bad, undefined);
+});
+test('stream l: the closed list and the auto-sleep setting have defaults (nothing closed, nunca)', () => {
+  const d = load(tmp());
+  assert.deepEqual(d.closed, []);
+  assert.equal(d.ui.autoSleep, 0);
+});

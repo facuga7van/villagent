@@ -9,6 +9,7 @@
 //   go: the page a button opens (Acerca de -> feedback); draft: the feedback draft's key a row edits; send: the send button
 //   disabled: shown but greyed out; note says why
 import { KINDS, MAX, EMAIL_MAX, emptyDraft, isDraft } from './feedback.js';
+import { AUTO_SLEEP } from './life.js';
 
 export const TABS = ['general', 'island', 'sound', 'about'];
 // a page with no tab of its own: Acerca de's button and the tray open it, the bar keeps Acerca de marked
@@ -51,6 +52,9 @@ export function rows(tab, ui, info = {}) {
     toggle('closeOnBlur', 'set.closeOnBlur', ui.closeOnBlur),
     toggle('notify', 'set.notify', ui.notify),
     toggle('windowMode', 'set.windowMode', ui.windowMode, { note: 'set.windowMode.help' }),
+    // stream l (e2): minutes without input or output before a terminal sleeps (main's 60 s sweep); default nunca
+    { id: 'autoSleep', kind: 'choice', label: 'set.autoSleep', value: ui.autoSleep ?? 0, ui: 'autoSleep', note: 'set.autoSleep.help', disabled: false,
+      options: AUTO_SLEEP.map((m) => opt(m, `set.sleep.${m}`)) },
   ];
   if (tab === 'island') return [
     // the island's size on its display (Task 27a's presets, applied by main and seen live); a custom size chooses none

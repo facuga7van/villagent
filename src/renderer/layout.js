@@ -150,18 +150,28 @@ function buildBar() {
     span('sep', '·'), tb.state, span('tb-fill'), tb.note, tb.mute, tb.menuBtn, tb.closeBtn);
 }
 
-// a plate on the island (Task 28a: the hotkey another program holds), just over the town, as a tip. Gone after `ms` (never takes the mouse)
+// a plate on the island (Task 28a: the hotkey another program holds), just over the town, as a tip. Gone after `ms` (never
+// takes the mouse). act = { k, label, run } (stream l: "Abrir carpeta", "ver ayuda"): one button after the text; then the
+// plate takes the mouse (hit.js: the tip zone) and a click on the button runs it and ends the plate
 const plateEl = document.getElementById('plate');
 let plateTimer = 0;
-export function plate(text, ms = 6000) {
+export function plate(text, ms = 6000, act = null) {
   const g = M().geometry, i = g?.island && sceneBox(g, body.classList.contains('open'));
   if (!i) return;
-  plateEl.textContent = text;
+  const gone = () => out(plateEl, 'plate', () => { plateEl.hidden = true; });
+  plateEl.replaceChildren(text);
+  if (act) {
+    const b = document.createElement('button');
+    b.className = 'line-btn'; b.dataset.k = act.k; b.textContent = act.label; b.tabIndex = -1;
+    b.addEventListener('click', () => { clearTimeout(plateTimer); act.run(); gone(); });
+    plateEl.append(b);
+  }
+  plateEl.classList.toggle('act', !!act);
   plateEl.hidden = false;
   place(plateEl, i); // where a tip goes, in the tips' plate look (app.css)
   motion.pop('plate', plateEl, IN);
   clearTimeout(plateTimer);
-  plateTimer = setTimeout(() => out(plateEl, 'plate', () => { plateEl.hidden = true; }), ms);
+  plateTimer = setTimeout(gone, ms);
 }
 
 // a short notice for terminal `id`, at the right of the title bar: gone for good after `ms` or once another terminal is active

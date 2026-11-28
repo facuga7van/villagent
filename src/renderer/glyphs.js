@@ -1,5 +1,6 @@
 import { t as tr } from '../shared/i18n.js';
 import { GLYPH } from '../shared/palette.js';
+import { errorText } from '../shared/life.js';
 
 // Pixel-art glyphs on ONE integer grid (1 sprite px = --px CSS px), plus the chrome's words. Pure except svg().
 // '#' = a pixel in currentColor. Every glyph is 7x7 with 1 px strokes; attn is the only filled one (most urgent).
@@ -33,7 +34,7 @@ export const BANG_BUBBLE = { w: 18, h: 24, box: { x: 1, y: 1, w: 16, h: 20 }, ta
 export const stateOf = (s) => (s && Object.hasOwn(GLYPH, s.state) ? s.state : 'dormido'); // unknown yet = no PTY; words: the table's state.*
 export const stateWord = (s) => tr(`state.${stateOf(s)}`) + (s?.state === 'working' && s.tool ? ` ${s.tool}` : '');
 // tooltip: the error message only lives here and in the terminal area (spec §5 Errores)
-export const markTitle = (group, label, s) => [group, label, stateWord(s) + (s?.state === 'error' && s.error ? `: ${tr(s.error)}` : '')].join(' · ');
+export const markTitle = (group, label, s) => [group, label, stateWord(s) + (s?.state === 'error' && s.error ? `: ${errorText(s.error)}` : '')].join(' · ');
 
 // one path, a run of pixels per row: crisp under shape-rendering crispEdges
 export function pathOf(rows) {

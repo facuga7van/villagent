@@ -25,7 +25,8 @@ export const state = () => ({ shown, claude: claude && { ...claude }, screens: s
 
 // app's changed(): shows while there are no terminals; the first show (and every "Reintentar") reads main again
 export function sync() {
-  const want = !M().terminals.length;
+  // stream l (d6): once a tip was seen this isn't a first run: closing the last terminal leaves app.js's empty line instead
+  const want = !M().terminals.length && !M().ui.tipsSeen?.length;
   if (want === shown) return;
   shown = want;
   // the first terminal: the card fades out in 120 ms (the keyboard is already in xterm: app's focusBack)
@@ -74,7 +75,7 @@ function draw() {
   if (screens.length > 1) card.append(step(n++, tr('wc.where'), map(), h('div', 'wc-note', tr('wc.where.note'))));
   card.append(step(n++, 'Claude Code', ...claudeRows()));
   card.append(step(n, tr('wc.start'), ...startRows()));
-  card.append(h('div', 'wc-foot', tr('hint.first')));
+  if (!claude || claude.status === 'ok') card.append(h('div', 'wc-foot', tr('hint.first'))); // stream l: no Ctrl+Shift+O hint a missing Claude can't honor
   el.replaceChildren(card);
   el.setAttribute('aria-label', 'Villagent');
   if (keep) el.querySelector(`[data-k="${keep}"]`)?.focus({ preventScroll: true });
