@@ -20,13 +20,18 @@
 
 Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/docs/en/overview) 2.1.78 or newer, the native build (`claude.exe` on your `PATH`). If you installed it with npm, run `claude install` once.
 
-The first time, the panel opens with a welcome card: it checks for Claude Code (when it's missing it links to the install guide, when it's npm-only or too old it says what to run, and Retry checks again without a restart), lets you pick the island's monitor when you have more than one and opens your first terminal.
+## Getting started
+
+1. **Install Claude Code**, Anthropic's coding agent that runs in your terminal: follow the [setup guide](https://code.claude.com/docs/en/setup) (the native build).
+2. **Install Villagent**: download `Villagent-Setup-x.y.z.exe` ([direct link to the latest](https://villagent.wampaland.com.ar/download/setup)) and run it. It opens by itself when it's done; later, find it in the Start menu.
+3. **Open your first terminal**: a welcome card checks for Claude Code (when it's missing it links to the install guide, when it's npm-only or too old it says what to run, and Retry checks again without a restart), lets you pick the island's monitor when you have more than one, and **Choose folder** starts claude there, with its villager.
+4. **Open more**: **Ctrl+Shift+O** opens a new terminal in a folder you pick; **Ctrl+Shift+N** opens another claude in the same folder as the active one.
 
 ## Install
 
-Download from [Releases](https://github.com/facuga7van/villagent/releases):
+Download from [Releases](https://github.com/facuga7van/villagent/releases), or straight from the website: [installer](https://villagent.wampaland.com.ar/download/setup) · [portable](https://villagent.wampaland.com.ar/download/portable). If in doubt, take the installer.
 
-- **Installer** (`Villagent-Setup-x.y.z.exe`): installs for your user only (no admin rights) and adds a Start-menu entry. It checks for new versions and offers them in the tray and in Settings > About; it can start with Windows (Settings > General).
+- **Installer** (`Villagent-Setup-x.y.z.exe`, recommended): installs for your user only (no admin rights) and adds a Start-menu entry. It checks for new versions and offers them in the tray and in Settings > About; it can start with Windows (Settings > General).
 - **Portable** (`Villagent-x.y.z-portable.exe`): one file, nothing installed. It does not update itself and cannot start with Windows.
 
 **SmartScreen.** Villagent is not code-signed (a certificate costs money and this is a free project), so Windows shows *"Windows protected your PC"* the first times a new version is opened. Click **More info**, then **Run anyway**.
@@ -92,13 +97,18 @@ The code is MIT licensed ([LICENSE](LICENSE)). The Sunnyside art bundled in the 
 
 Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com/docs/en/overview) 2.1.78 o más nuevo, la versión nativa (`claude.exe` en el `PATH`). Si se instaló con npm, correr `claude install` una vez.
 
-La primera vez, el panel se abre con una tarjeta de bienvenida: busca Claude Code (si falta, enlaza la guía de instalación; si está instalado con npm o es viejo, dice qué correr; Reintentar vuelve a buscar sin reiniciar), permite elegir el monitor de la isla cuando hay más de uno y abre la primera terminal.
+### Primeros pasos
+
+1. **Instalar Claude Code**, el agente de programación de Anthropic que funciona en la terminal: seguir la [guía de instalación](https://code.claude.com/docs/en/setup) (la versión nativa).
+2. **Instalar Villagent**: descargar `Villagent-Setup-x.y.z.exe` ([enlace directo a la última](https://villagent.wampaland.com.ar/download/setup)) y ejecutarlo. Se abre solo al terminar; después se encuentra en el menú Inicio.
+3. **Abrir la primera terminal**: una tarjeta de bienvenida busca Claude Code (si falta, enlaza la guía de instalación; si está instalado con npm o es viejo, dice qué correr; Reintentar vuelve a buscar sin reiniciar), permite elegir el monitor de la isla cuando hay más de uno, y **Elegir carpeta** arranca claude ahí, con su aldeano.
+4. **Abrir más**: **Ctrl+Shift+O** abre una terminal nueva en la carpeta que se elija; **Ctrl+Shift+N** abre otro claude en la misma carpeta que la terminal activa.
 
 ### Instalación
 
-Descarga desde [Releases](https://github.com/facuga7van/villagent/releases):
+Descarga desde [Releases](https://github.com/facuga7van/villagent/releases), o directo desde la web: [instalador](https://villagent.wampaland.com.ar/download/setup) · [portable](https://villagent.wampaland.com.ar/download/portable). Ante la duda, el instalador.
 
-- **Instalador** (`Villagent-Setup-x.y.z.exe`): se instala solo para el usuario actual (sin permisos de administrador) y agrega una entrada en el menú Inicio. Busca versiones nuevas y las ofrece en la bandeja y en Opciones > Acerca de; puede iniciarse con Windows (Opciones > General).
+- **Instalador** (`Villagent-Setup-x.y.z.exe`, recomendado): se instala solo para el usuario actual (sin permisos de administrador) y agrega una entrada en el menú Inicio. Busca versiones nuevas y las ofrece en la bandeja y en Opciones > Acerca de; puede iniciarse con Windows (Opciones > General).
 - **Portable** (`Villagent-x.y.z-portable.exe`): un solo archivo, no instala nada. No se actualiza solo ni puede iniciarse con Windows.
 
 **SmartScreen.** Villagent no está firmado (un certificado cuesta dinero y este es un proyecto gratuito), así que Windows muestra *"Windows protegió su PC"* las primeras veces que se abre una versión nueva. Para seguir: **Más información** y luego **Ejecutar de todas formas**.
