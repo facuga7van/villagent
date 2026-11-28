@@ -12,11 +12,12 @@ import { dragged } from '../shared/pan.js';
 import { t as tr } from '../shared/i18n.js';
 import { gridKeyframes, DUR, EASE } from '../shared/motion.js';
 import * as motion from './motion.js';
+import { PLAZA } from '../shared/signals.js';
 
 const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
 const grps = new Map();  // group id -> { el, ini }
-let M, A, row, pend, ind, plus, show, lastActive = null;
+let M, A, row, pend, ind, plus, show, upd, lastActive = null;
 let edgeL, edgeR, sbar, thumb, dropEl; // the overflow cue and a drag's insertion line
 const LOOSE = '~plaza'; // the loose segment's data-id: menu.js opens the plaza's menu on it
 let off = new Set(); // Task 68: the villagers a panned island doesn't show (scene.js): their marks carry a top bar
@@ -39,12 +40,15 @@ export function init({ model, onChange, actions }) {
   // the isla mini's visible way back (audit first-run item 10): a pixel ▲ at the strip's end, only folded (app.css)
   show = el('span', 'show');
   show.append(svg('up'));
+  // stream s (audit public item 3): an update found, downloading or ready: a small dot; a click opens Acerca de
+  upd = el('span', 'upd');
+  upd.append(el('i', ''));
   // the overflow cue: an arrow over each cut edge (a click pages that way) and the scrollbar on the bottom row
   edgeL = el('span', 'edge l'); edgeL.append(svg('left')); edgeL.title = tr('strip.left');
   edgeR = el('span', 'edge r'); edgeR.append(svg('right')); edgeR.title = tr('strip.right');
   sbar = el('span', 'sbar'); thumb = el('span', 'thumb'); sbar.append(thumb);
   dropEl = el('span', 'drop'); dropEl.hidden = true;
-  root.replaceChildren(row, plus, pend, show, ind, edgeL, edgeR, sbar, dropEl);
+  root.replaceChildren(row, plus, upd, pend, show, ind, edgeL, edgeR, sbar, dropEl);
   // the row's width changes (the isla mini is narrower, its ▲ takes room, the box follows the town a moment later): the
   // active mark stays in view; the names and the cue follow the new width
   new ResizeObserver(() => { names(); reveal(marks.get(M().active)?.el); cue(); }).observe(row);
@@ -59,6 +63,7 @@ export function init({ model, onChange, actions }) {
     else if (e.target.closest('.plus')) actions.newPick('well');
     else if (e.target.closest('.pend.some')) actions.next(); // the count never scrolls away: it reaches hidden attn marks too
     else if (e.target.closest('.show')) actions.toggleCollapse();
+    else if (e.target.closest('.upd')) actions.settings('about');
   });
   // the isla mini (Task 26c): a double click on the strip (not on a mark: those are clicks) goes back to the island
   root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some, .show, .plus, .edge, .sbar')) actions.toggleCollapse(); });
@@ -80,13 +85,17 @@ function all() {
   const seen = new Set();
   const gs = [...groups].sort((a, b) => a.order - b.order);
   const ids = new Set(gs.map((g) => g.id)), loose = list.filter((t) => !ids.has(t.group));
+  const mutedKeys = M().ui?.mutedGroups ?? [];
   const seg = (id, name, color, ts) => {
     let ge = grps.get(id);
-    if (!ge) { ge = { el: el('span', `grp${id === LOOSE ? ' loose' : ''}`), ini: el('span', 'gname') }; ge.el.dataset.id = id; grps.set(id, ge); } // data-id: menu.js's group target
+    if (!ge) { ge = { el: el('span', `grp${id === LOOSE ? ' loose' : ''}`), ini: el('span', 'gname'), mute: el('span', 'gmute') }; ge.mute.append(svg('mute')); ge.el.dataset.id = id; grps.set(id, ge); } // data-id: menu.js's group target
     ge.ini.dataset.name = name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch; squeezed: names())
     ge.ini.style.color = color; // group color is data (Okabe-Ito); sin grupo is the chrome's muted
     ge.ini.title = name;
-    place(ge.el, [ge.ini, ...ts.map((t) => { seen.add(t.id); return mark(t.id).el; })]);
+    // "Silenciar el grupo" (stream s): the speaker with an x after its name
+    const muted = mutedKeys.includes(id === LOOSE ? PLAZA : id);
+    ge.mute.title = tr('strip.groupMuted');
+    place(ge.el, [ge.ini, ...(muted ? [ge.mute] : []), ...ts.map((t) => { seen.add(t.id); return mark(t.id).el; })]);
     return ge.el;
   };
   place(row, [...gs.map((g) => seg(g.id, g.name, g.color, list.filter((t) => t.group === g.id))), ...(loose.length || !gs.length ? [seg(LOOSE, tr('group.none'), 'var(--muted)', loose)] : [])]); // no group at all: it says so (the first run)
@@ -99,6 +108,8 @@ function all() {
   const mini = !!M().layout.collapsed;
   root.title = mini ? tr('strip.mini') : '';
   show.title = tr('strip.show');
+  upd.hidden = !M().update;
+  upd.title = tr('strip.update');
   const { active } = M();
   if (active !== lastActive) {
     lastActive = active;

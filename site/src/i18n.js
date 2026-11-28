@@ -127,7 +127,7 @@ export const DICT = {
     'reel.label': 'Capturas', 'reel.prev': 'Captura anterior', 'reel.next': 'Captura siguiente',
     'shot.panel': 'Tamaño Normal, con el panel de la terminal abierto junto a la isla.',
     'shot.vertical': 'Pantalla completa en un monitor vertical: el panel arriba, el pueblo abajo.',
-    'shot.states': 'Trabajando, te necesita, listo, error y dormido, en el mismo pueblo.',
+    'shot.states': 'Trabajando, te necesita, terminó, error y dormido, en el mismo pueblo.',
     'shot.halls': 'Los ocho edificios que puede tener un barrio.',
     'shot.big': 'Ocho proyectos, tres terminales cada uno.',
     'shot.goblins': 'Dos aprendices trabajando y un +2 por el resto.',

@@ -132,7 +132,7 @@ export function reconcile(layout, displays, primaryId) {
 //   (grip on its top edge).
 //   Full + vertical (Facu, 2026-11-27): a panel never resized (auto, below) is lowered so the rect it leaves fits the town
 //   whole (town.h DIP: the need at the floor scale), never under town.min (a usable terminal: a town too tall for that
-//   pans, as before) and never over the 70 %.
+//   pans, as before). A small town: past the 70 % down to the town (2026-11-28: the terminal always wins).
 // - vertical with a side that has ROOM, where the 70 % would reach the island (Normal, Grande; stream v, the owner: the
 //   terminal always wins): anchored on the work area's far edge like over (over true, side 'up' at the top for a bottom
 //   dock, 'down' at the bottom for a top dock, the grip on its inner edge), up to the 70 % of the work area OVER the
@@ -183,7 +183,9 @@ export function panelRect(d, island, panel, town = null) {
   };
   if (vertical(d)) {
     const width = size(island.width, panel.w), tall = size(Math.round(island.height * 0.7), 1);
-    const fitH = island.full && town ? clamp(island.height - town.h, Math.min(town.min, tall), tall) : null;
+    // the auto height may pass the 70 % (Facu, 2026-11-28): down to the town's top, so a small town never leaves empty
+    // box under the panel; a chosen height (and the grips' max) keeps the cap
+    const fitH = island.full && town ? clamp(island.height - town.h, Math.min(town.min, tall), island.height) : null;
     const height = fitH !== null && auto ? fitH : size(tall, panel.h);
     const s = dock(d) === 'top' ? 'down' : 'up', x = Math.round(island.x + (island.width - width) / 2);
     const at = (h) => inside(x, s === 'up' ? island.y : bottom(island) - h, width, h);

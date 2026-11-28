@@ -79,13 +79,29 @@ test('every menus.build label is a table key in both languages (data labels asid
 // the first-time tips fit ONE line of the default island (the author's vertical 1080 px at 125 %: about 56 m5x7 characters
 // across the plate, ~6 px each), so they clear the town there; with the default hotkey, in both languages. The first
 // phase's tips-fit measures the real plates
-test('tips: one line of 56 characters with Ctrl+Shift+Space', () => {
+// (two plate lines; first-hide may take three: it says the three ways back, audit first item 12)
+test('tips: two lines of 56 characters with Ctrl+Shift+Space, first-hide three (84)', () => {
   for (const l of ['es', 'en']) {
     setLang(l);
     for (const [k, ...a] of [['tip.terminal'], ['tip.terminal.key', 'Ctrl+Shift+Space'], ['tip.attn', 'Ctrl+Shift+Space'], ['tip.attn.nokey'], ['tip.hide'], ['tip.hide.key', 'Ctrl+Shift+Space'], ['tip.drag']]) {
       const s = t(k, ...a);
-      assert.ok(s.length <= 56, `${l} ${k}: ${s.length} > 56: ${s}`);
+      const max = k.startsWith('tip.hide') ? 84 : 56;
+      assert.ok(s.length <= max, `${l} ${k}: ${s.length} > ${max}: ${s}`);
     }
   }
   setLang('es');
+});
+
+// audit first item 17: the Spanish table is neutral. Voseo (podés, tocá, elegí...) and regionalisms (acá, bajar, pulsar,
+// achicar...) fail here; the few words that end like a voseo verb and aren't one are listed
+test('the es table has no voseo and no regionalisms (neutral Spanish)', () => {
+  const OK = new Set(['más', 'después', 'atrás', 'además', 'quizás', 'jamás', 'demás', 'través', 'inglés', 'país', 'interés', 'detrás', 'ahí', 'aquí', 'allí', 'está', 'así', 'aún']);
+  const REGIONAL = /^(acá|allá|vos|sos|che|dale|bajar|baja|bajando|bajá|pulsar|pulsa|pulsando|achicar|achica|agrandar|arman?|armar|tocar|toca|tocá|fijate|mirá|ordenador|móvil|vale)$/;
+  const bad = [];
+  for (const [k, v] of Object.entries(TABLE.es)) {
+    for (const s of [v].flat()) for (const w of s.toLowerCase().match(/\p{L}+/gu) ?? []) {
+      if (REGIONAL.test(w) || (/(ás|és|ís|á|é|í)$/.test(w) && !OK.has(w))) bad.push(`${k}: ${w}`);
+    }
+  }
+  assert.deepEqual(bad, []);
 });

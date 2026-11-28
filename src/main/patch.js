@@ -4,6 +4,9 @@ import { freePlot } from './store.js';
 import { TIPS } from '../shared/tips.js';
 import { isDraft } from '../shared/feedback.js';
 import { AUTO_SLEEP } from '../shared/life.js';
+import { FONTS, CURSORS, SCROLLBACK, parseClaudeArgs } from '../shared/term-opts.js';
+import { SHELL_CHOICES } from '../shared/settings.js';
+import { PLAZA } from '../shared/signals.js';
 
 const bool = (v) => typeof v === 'boolean';
 const order = (v) => Number.isInteger(v) && v >= 0;
@@ -22,6 +25,10 @@ const RULES = {
     hideFullscreen: bool, updates: bool, closeOnBlur: oneOf('auto', 'always', 'never'), notify: bool, muteFullscreen: bool, windowMode: bool, pasteWarn: bool,
     tipsSeen: (v) => Array.isArray(v) && v.every((x) => TIPS.includes(x)) && new Set(v).size === v.length,
     feedback: isDraft, // the feedback page's draft, as typed: kept until a send works
+    // stream s: Opciones > Terminal (claudeArgs parsed again at every spawn), Sonar por, Silenciar el grupo
+    termFont: oneOf(...FONTS), cursorStyle: oneOf(...CURSORS), cursorBlink: bool, scrollback: oneOf(...SCROLLBACK), copyOnSelect: bool,
+    shell: oneOf(...SHELL_CHOICES), claudeArgs: (v) => typeof v === 'string' && !parseClaudeArgs(v).error, soundOn: oneOf('attn', 'both'),
+    mutedGroups: (v, d) => Array.isArray(v) && v.length <= 20 && new Set(v).size === v.length && v.every((x) => x === PLAZA || d.groups.some((g) => g.id === x)),
   },
   groups: { name: (v) => str(v) && v.length > 0, color: (v) => PALETTE.includes(v), order },
   terminals: { label: (v) => v === null || str(v), group: (v, d) => v === null || d.groups.some((g) => g.id === v), order }, // null: "sin grupo"

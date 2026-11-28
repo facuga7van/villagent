@@ -15,7 +15,7 @@ import * as strip from './strip.js'; // only its state() for the driver: layout.
 import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
 import * as layout from './layout.js';
-import { decideSound, pendingCount } from '../shared/signals.js';
+import { decideSound, pendingCount, groupMuted, groupKey } from '../shared/signals.js';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import { svg } from './glyphs.js';
 import * as sound from './sound.js';
@@ -42,7 +42,7 @@ let snap = null, list = [], flash = null, auto = false;
 let hotkeyOk = true; // b3: Windows gave us the summon hotkey (boot, then each Opciones answer): a tip never teaches a dead one
 let updateFace = false; // Task 35: an update found, downloading or ready (main says so): the tray's update face
 let lastGeo = null; // a 'geometry' that lands before snap exists (between the snapshot reply and boot's assignment)
-const soundMem = { byTerm: {}, lastAny: 0 }, sounds = { decided: 0, played: 0 };
+const soundMem = { lastAny: 0 }, sounds = { decided: 0, played: 0, log: [] }; // log: the last decisions (the driver's)
 const states = {}; // id -> reducer record (+alive); accepts ids it doesn't know yet
 const waking = new Set();
 const exited = new Set(); // stream l: terminals whose process exited by itself (the line says "La sesión terminó"), until woken
@@ -50,7 +50,7 @@ const subs = new Set();
 const showMs = []; // the last 50 show() durations; read and cleared by __t.showMs()
 const openMs = []; // the same for openPanel() (closed -> open, until the next frame), read and cleared by __t.openMs()
 
-const model = () => ({ ...snap, list, states, active: T.active() });
+const model = () => ({ ...snap, list, states, active: T.active(), update: updateFace }); // update: the strip's dot
 function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
 function changed(id = null) { if (!snap) return; welcome.sync(); renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); settings.refresh(); pushPanel(); }
 // where the keyboard goes back after anything: Opciones while it shows, the welcome card while there's no terminal (Task
@@ -102,8 +102,9 @@ function renderMsg() {
   const dead = deadKind(s, { exited: exited.has(id), waking: waking.has(id) });
   if (dead === 'error') {
     // Enter (or any key) = what Ctrl+n did: a fresh restart for a failed resume, else a wake that retries (goId)
+    // a failed resume: no Reintentar (the same --resume fails again), Empezar de cero takes Enter
     return showMsg(errorText(s.error), true, [
-      { k: 'retry', label: tr('err.btnRetry'), title: s.error === RESUME_FAILED ? '' : 'Enter', run: () => actions.retry(id) },
+      ...(s.error === RESUME_FAILED ? [] : [{ k: 'retry', label: tr('err.btnRetry'), title: 'Enter', run: () => actions.retry(id) }]),
       { k: 'fresh', label: tr('err.btnFresh'), title: s.error === RESUME_FAILED ? 'Enter' : '', run: () => actions.fresh(id) },
       { k: 'close', label: tr('err.btnClose'), title: 'Ctrl+Shift+W', run: () => actions.close(id) },
     ]);
@@ -274,6 +275,7 @@ async function setUi(o) {
   const r = await set('ui', o);
   if (Object.hasOwn(o, 'language') && r?.lang) { setLang(r.lang); layout.relabel(); welcome.relabel(); }
   if (Object.hasOwn(o, 'fontSize')) fontTo(o.fontSize); // live on every view, then one fit (= one PTY resize)
+  T.applyOptions(snap.ui); // Opciones > Terminal: font, cursor, scrollback, live (a new font refits once)
   changed();
   return r;
 }
@@ -445,6 +447,8 @@ const choose = {
   },
   reopen: () => raw.reopen(),
   mute: () => raw.toggleMute(),
+  // "Silenciar el grupo" / "Silenciar las sueltas" (stream s): in or out of ui.mutedGroups (key: the group's id, or 'plaza')
+  muteGroup: (_id, key) => { const m = snap.ui.mutedGroups ?? []; return setUi({ mutedGroups: m.includes(key) ? m.filter((x) => x !== key) : [...m, key] }); },
   // the island menu's Ocultar: the first time its tip shows before the island goes (Task 34); main hides it
   hide: async () => { await tips.beforeHide(); api.send('hideIsland'); },
 };
@@ -653,7 +657,8 @@ window.__t = {
   growFrames: (on) => scene.record(on), // Task 68: arm (true) / take (false) the canvas at each stage of the next change
   // the visual review gate only: a fake reducer record through the same path as main's 'state' (AUTO only, like all of __t)
   fakeState: (r) => { states[r.id] = r; changed(r.id); },
-  sounds: () => ({ ...sounds }),
+  sounds: () => ({ ...sounds, log: sounds.log.slice() }),
+  termOpts: (id) => T.optionsOf(id ?? T.active()), // stream s: Opciones > Terminal as xterm holds it
   badge: (n) => (n === undefined ? badge.lastBadge() : badge.render(n)),
   trayFace: (n, muted, upd) => badge.trayFace(n, muted, upd), // the tray's face for n pending: { face, images: 16|20|24|32 } (Task 28b)
   // renders both voices offline (silent): proof the synthesis runs, plus the real context's state, never played
@@ -679,8 +684,11 @@ function signal(r) {
   if (r.alive) exited.delete(r.id);
   if (!snap) return;
   if (r.state === 'attn' && prev !== 'attn') tips.want('first-attn');
-  const muted = !!snap.ui.muted || (!!snap.ui.muteFullscreen && reasons.includes('fullscreen'));
-  const s = decideSound(prev, r.state, { id: r.id, now: Date.now(), isActive: r.id === T.active(), windowFocused: document.hasFocus(), muted }, soundMem);
+  // stream s: its group muted ("Silenciar el grupo"), and "Sonar por" (listo only with 'both'); a burst is one sound
+  const t = snap.terminals.find((x) => x.id === r.id);
+  const muted = !!snap.ui.muted || (!!snap.ui.muteFullscreen && reasons.includes('fullscreen')) || groupMuted(snap.ui, snap.groups, t);
+  const s = decideSound(prev, r.state, { id: r.id, now: Date.now(), isActive: r.id === T.active(), windowFocused: document.hasFocus(), muted, listo: snap.ui.soundOn === 'both' }, soundMem);
+  if (prev !== r.state && (r.state === 'attn' || r.state === 'listo') && sounds.log.push({ id: r.id, state: r.state, sound: s, group: t ? groupKey(t, snap.groups) : null }) > 50) sounds.log.shift();
   if (!s) return;
   sounds.decided++;
   if (auto) return;
@@ -802,6 +810,7 @@ try {
   for (const r of boot.states) states[r.id] = r;
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art, villageDebug: !!boot.villageDebug, clock: boot.clock ?? null };
   relist();
+  T.applyOptions(snap.ui); // Opciones > Terminal's saved font, cursor and scrollback (no view yet: nothing to refit)
   motion.init({ motion: () => snap?.ui.motion }); // body.still: the system's Animation effects off, or ui.motion false
   pk = picker.create({ model, api, onChoose: chosen, onCancel: cancelPicker });
   pickerBox.append(pk.el);

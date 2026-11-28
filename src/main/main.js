@@ -7,7 +7,8 @@ import { load, save, newId, setPlace, freeSite, freePlot, townFull } from './sto
 import { record as recordProject, hide as hideProject } from '../shared/projects.js';
 import { scan as scanProjects, dirsFor } from './projects.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
-import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE } from './pty.js';
+import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE, detectShells } from './pty.js';
+import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
 import { applyPatch } from './patch.js';
 import { resolveLink, isExec, isUnc } from './open.js';
 import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
@@ -19,15 +20,15 @@ import { validAccel } from '../shared/accel.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError, afterDelete } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
-import { pendingCount, decideSound } from '../shared/signals.js';
-import { ordered, oldestAttn, label } from '../shared/order.js';
+import { pendingCount, toastText } from '../shared/signals.js';
+import { ordered, nextNeedsYou, oldestAttn, label } from '../shared/order.js';
 import { createTray } from './tray.js';
 import { summon as summonSteps, newSteps } from './summon.js';
 import { runAuto, sceneSeed, growSeed, navSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
 import { spring, SPRING } from '../shared/motion.js';
-import { pushClosed, sleepDue } from '../shared/life.js';
+import { pushClosed, sleepDue, quitAsk } from '../shared/life.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
@@ -65,6 +66,8 @@ const FIRST = AUTO && process.env.ALDEA_AUTO_PHASE === 'first';
 const LIFE2 = AUTO && process.env.ALDEA_AUTO_PHASE === 'life2';
 // AUTO nav phase (stream n): 8 groups, 34 dormant shells and loose ones (auto.js navSeed): the switcher, Ctrl+Tab, the strip
 const NAV = AUTO && process.env.ALDEA_AUTO_PHASE === 'nav';
+// AUTO notify phase (stream s): a fresh first run on the geo displays: sound, toasts, Opciones > Terminal, the welcome card
+const NOTIFY = AUTO && process.env.ALDEA_AUTO_PHASE === 'notify';
 // the stage window (the smoothness spec §3.3, P2; its gate passed 2026-11-28): the window is the island monitor's work
 // area and the clip is the content, so changes inside the monitor need no setBounds. ALDEA_STAGE=0: today's tight window
 const STAGE = process.env.ALDEA_STAGE !== '0';
@@ -133,10 +136,11 @@ const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empt
 // the global hotkeys and whether Windows gave them to us (the settings rows read them): summon (Task 28a) and a new
 // terminal where the last active one is (groups design 4.A)
 const keys = { hotkey: { accel: '', ok: true }, hotkeyNew: { accel: '', ok: true } };
-// the attn notification (Task 28b): the sound's debounce, the toasts kept alive until clicked or closed (a collected one
-// loses its click handler), how many fired (the driver's count: AUTO shows none), the balloon's terminal
-const notifyMem = { byTerm: {}, lastAny: 0 }, toasts = new Set();
-let notified = 0, balloonId = null;
+// the toasts (Task 28b; stream s): one per kind ('attn', 'update'), kept alive until clicked or closed (a collected one loses
+// its click handler) and replaced by the next of its kind; how many attn ones fired (the driver's count: AUTO shows none);
+// the balloon's click; the last toast's click (AUTO: the driver's stand-in for a person clicking it)
+const toasts = new Map();
+let notified = 0, balloonClick = null, lastToastClick = null;
 // stream l: the corrupt aldea.json's copy (load's info.bad, the placa at boot); "no hooks" said once this run
 const loadInfo = {};
 let hooksWarned = false;
@@ -164,7 +168,7 @@ function updatePending(force = false) {
   refreshTray(); // its tooltip carries the count
   // overlay mode has no taskbar button: the island and the tray (Task 28b) carry the count
   if (AUTO || !win || win.isDestroyed() || ov?.mode() !== 'window') return;
-  win.setTitle(n ? `Aldea (${n})` : 'Aldea');
+  win.setTitle(n ? `Villagent (${n})` : 'Villagent');
   if (grew && !win.isFocused()) win.flashFrame(true);
 }
 
@@ -378,7 +382,7 @@ function apply(id, ev) {
 function commit(id, next) {
   const prev = live.get(id);
   live.set(id, next);
-  if (next.state === 'attn' && prev?.state !== 'attn') notifyAttn(id, prev?.state);
+  if (next.state === 'attn' && prev?.state !== 'attn') notifyAttn();
   log(`state ${id} ${next.state}`);
   send('state', withAlive(next));
   updatePending();
@@ -434,13 +438,15 @@ function liveCwd(id) {
   try { return c && fs.statSync(c).isDirectory() ? c : null; } catch { return null; }
 }
 
-function spawnTerm(t, cols, rows, resumeId) {
+function spawnTerm(t, cols, rows, resumeId, plain = false) {
   let r;
   const nonce = newId('');
   try {
     // rewritten on EVERY spawn: the hook port is ephemeral and changes every launch
     const settingsPath = t.kind === 'claude' ? writeHookSettings(HOOKS_DIR, t.id, hook.port, nonce) : undefined;
-    r = ptys.spawn(t.id, { kind: t.kind, cwd: t.cwd, cols, rows, settingsPath, resumeId });
+    // stream s: the user's claude arguments, parsed again here (never trusted as stored), and the shell Opciones chose
+    // (plain: the welcome card's install shell is always PowerShell, the command it types is PowerShell's)
+    r = ptys.spawn(t.id, { kind: t.kind, cwd: t.cwd, cols, rows, settingsPath, resumeId, extra: parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? [], shell: plain ? 'auto' : data.ui.shell });
   } catch (e) { r = { error: e.message }; }
   if (r.ok) { spawned.set(t.id, { nonce, resumed: !!resumeId, started: false }); apply(t.id, { type: 'despertar' }); }
   else apply(t.id, { type: 'spawnError', message: r.error });
@@ -490,7 +496,9 @@ const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { retu
 // group null: "sin grupo" (groups design 1.A), the plaza. Every open is remembered for the picker (ui.projects: the
 // folder's count, date and group, groups design 2.B/2.E). from (stream l, a reopen): the closed terminal's label and
 // sessionId; it starts through wake (its --resume)
-function create({ group = null, cwd, kind } = {}, cols, rows, from = null) {
+// run (stream s, the welcome card): 'install' | 'update' types `claude install` / `claude update` into a new PowerShell
+function create({ group = null, cwd, kind, run = null } = {}, cols, rows, from = null) {
+  if (run !== null && (kind !== 'shell' || !Object.hasOwn(RUN, run))) return { error: tr('err.badKind', kind) };
   if (group !== null && !data.groups.some((g) => g.id === group)) return { error: tr('err.noGroup', group) };
   if (kind !== 'claude' && kind !== 'shell') return { error: tr('err.badKind', kind) };
   if (typeof cwd !== 'string' || !cwd) return { error: tr('err.noCwd') };
@@ -502,9 +510,19 @@ function create({ group = null, cwd, kind } = {}, cols, rows, from = null) {
   data.terminals.push(t);
   live.set(t.id, record(t));
   saveNow();
-  const r = from ? wake(t.id, cols, rows) : spawnTerm(t, cols, rows, null);
+  const r = from ? wake(t.id, cols, rows) : spawnTerm(t, cols, rows, null, !!run);
+  if (run && r.ok) typeWhenReady(t.id, RUN[run]);
   // the state comes back here too: the renderer must not depend on 'state' events for an id it doesn't know yet
   return { terminal: t, state: withAlive(live.get(t.id)), projects: data.ui.projects, ...(r.noSession && { noSession: true }) };
+}
+
+// the welcome card's button (audit first item 14): the command once the shell drew its first prompt (its OSC 9;9 mark), or
+// after 5 s. AUTO types it as a PowerShell comment: the driver sees it typed, and nothing runs
+const RUN = { install: 'claude install', update: 'claude update' };
+function typeWhenReady(id, cmd, t0 = Date.now()) {
+  if (!ptys.has(id)) return;
+  if (!ptys.info(id)?.cwd && Date.now() - t0 < 5000) { setTimeout(() => typeWhenReady(id, cmd, t0), 150); return; }
+  ptys.write(id, `${AUTO ? '# ' : ''}${cmd}\r`);
 }
 
 // stream l (d1): Ctrl+Shift+T / "Reabrir la última cerrada": the newest closed one again, in its group ("sin grupo" if that
@@ -603,32 +621,52 @@ function trayChoose(action) {
   else if (action === 'windowMode') { patch({ ui: { windowMode: !data.ui.windowMode } }); send('ui', { windowMode: data.ui.windowMode }); }
   else send('menu', { action }); // mute, settings: the renderer's, as from the island menu
 }
-// a terminal that needs you while the island is hidden from the tray, with ui.notify on: a Windows toast (or the tray's
-// balloon where toasts can't show: run from the code, or the portable build, have no Start-menu shortcut). The sound's
-// debounce (3 s per terminal, 1 s overall). A click brings the island back on that terminal. Never in AUTO
-function notifyAttn(id, prevState) {
-  if (!ov?.hiddenFor('tray') || !data.ui.notify) return;
-  if (decideSound(prevState, 'attn', { id, now: Date.now(), isActive: false, windowFocused: false, muted: false }, notifyMem) !== 'bell') return;
-  notified++;
-  log(`notify ${id}`);
+// a Windows toast of one kind: it replaces the last one of that kind (or the tray's balloon where toasts can't show: run
+// from the code, or the portable build, have no Start-menu shortcut). AUTO logs it and never shows one
+function toast(kind, title, body, onClick) {
+  log(`toast ${kind} ${title} | ${body}`);
+  lastToastClick = onClick;
   if (AUTO) return;
-  const t = term(id), title = t ? label(t, ordered(data.groups, data.terminals)) : 'Villagent', body = tr('notify.attn');
-  const open = () => { setHidden('tray', false); send('summon', [`open:${id}`]); };
   if (!app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR || !Notification.isSupported()) {
-    if (tray.balloon(title, body)) balloonId = id;
+    if (tray.balloon(title, body)) balloonClick = onClick;
     return;
   }
+  toasts.get(kind)?.close();
   const n = new Notification({ title, body });
-  toasts.add(n);
-  const done = () => toasts.delete(n);
-  n.on('click', () => { done(); open(); });
+  toasts.set(kind, n);
+  const done = () => { if (toasts.get(kind) === n) toasts.delete(kind); };
+  n.on('click', () => { done(); onClick(); });
   n.on('close', done);
   n.on('failed', done);
   n.show();
 }
+// a terminal that needs you while the island isn't on screen (audit first item 13: hidden from the tray OR for a fullscreen
+// app; over a fullscreen app ui.muteFullscreen keeps it quiet too), with ui.notify on. A burst waits 800 ms and gives ONE
+// toast for everyone waiting ("3 esperan: api, web, infra", oldest first), replacing the last. Its click brings the island
+// back on the first of them, or on the next one waiting if that one was answered meanwhile
+let attnTimer = 0;
+const toastOk = () => !!ov?.isHidden() && data.ui.notify && (ov.hiddenFor('tray') || !data.ui.muteFullscreen);
+function notifyAttn() {
+  if (!toastOk() || attnTimer) return;
+  attnTimer = setTimeout(() => {
+    attnTimer = 0;
+    if (!toastOk()) return;
+    const list = ordered(data.groups, data.terminals);
+    const waiting = list.filter((t) => live.get(t.id)?.state === 'attn').sort((a, b) => live.get(a.id).since - live.get(b.id).since);
+    if (!waiting.length) return;
+    notified++;
+    log(`notify ${waiting.map((t) => t.id).join(',')}`);
+    const first = waiting[0].id, { title, body } = toastText(waiting.map((t) => label(t, list)));
+    toast('attn', title, body, () => {
+      const id = live.get(first)?.state === 'attn' ? first : nextNeedsYou(ordered(data.groups, data.terminals), Object.fromEntries(live));
+      setHidden('tray', false);
+      if (id) send('summon', [`open:${id}`]);
+    });
+  }, 800);
+}
 const tray = createTray({
   auto: AUTO, log, onClick: () => summon('tray'), onChoose: trayChoose,
-  onBalloon: () => { if (balloonId && live.has(balloonId)) { setHidden('tray', false); send('summon', [`open:${balloonId}`]); } },
+  onBalloon: () => balloonClick?.(),
 });
 
 // ---- "traer Villagent" (overlay spec §8, Task 28a): the hotkey, a second launch, a tray click ----
@@ -707,7 +745,7 @@ async function menu({ target, id, x, y } = {}) {
 }
 
 // every yes/no question (spec §2: never a sync dialog, it stalls the mouse hook): the key's question, its own yes button
-const CONFIRM = { 'confirm.close': 'close.ok', 'confirm.restart': 'confirm.restartOk', 'close.busy': 'close.ok',
+const CONFIRM = { 'confirm.close': 'close.ok', 'confirm.restart': 'confirm.restartOk', 'close.busy': 'close.ok', 'close.busyAttn': 'close.ok',
   'confirm.closeAttn': 'close.ok', 'confirm.closeShell': 'close.ok', 'confirm.sleep': 'confirm.sleepOk', 'confirm.sleepGroup': 'confirm.sleepOk' };
 async function confirm(key) {
   if (!Object.hasOwn(CONFIRM, key)) return false;
@@ -724,7 +762,8 @@ async function quit() {
   if (quitting || closing) return;
   quitting = true;
   try {
-    if ([...live.values()].some((s) => s.state === 'working') && !(await confirm('close.busy'))) return;
+    const ask = quitAsk(live.values()); // working, or waiting on you (attn)
+    if (ask && !(await confirm(ask))) return;
     closing = true;
     await ptys.killAll();
     saveNow();
@@ -817,12 +856,25 @@ function displaysInfo() {
 // ---- Opciones (Task 33a/b): what the renderer can't know by itself, and the few things only main may do ----
 // "Iniciar con Windows" is never stored: Windows' own setting is read each time (overlay spec §14.2). Only the installed
 // build has it: run from the code it would register electron.exe, and the portable's exe moves with its folder
-const loginAvailable = () => !AUTO && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR;
+// AUTO never touches the registry: the driver's fakeLogin (null = unavailable, as before; a boolean = installed, on or off)
+let fakeLogin = null;
+const loginAvailable = () => (AUTO ? fakeLogin !== null : app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR);
+const loginOn = () => (AUTO ? !!fakeLogin : app.getLoginItemSettings().openAtLogin);
 let checked = false; // Acerca de's "Buscar ahora" ran this session: idle then reads "no hay versiones nuevas"
+// Opciones > Terminal (stream s): the monospace fonts and the shells this PC has, read at most every 30 s (Acerca de reads
+// the info once a second; freshPath runs reg.exe)
+let found = null;
+function machine() {
+  if (found && Date.now() - found.at < 30000) return found;
+  const dirs = [path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts'), path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'Windows', 'Fonts')];
+  const files = dirs.flatMap((d) => { try { return fs.readdirSync(d); } catch { return []; } });
+  found = { at: Date.now(), fonts: fontsIn(files), shells: Object.keys(detectShells(freshPath())) };
+  return found;
+}
 function settingsInfo(result) {
-  const available = loginAvailable();
+  const available = loginAvailable(), m = machine();
   return {
-    login: { available, on: available && app.getLoginItemSettings().openAtLogin }, hotkey: keys.hotkey, hotkeyNew: keys.hotkeyNew,
+    login: { available, on: available && loginOn() }, hotkey: keys.hotkey, hotkeyNew: keys.hotkeyNew, fonts: m.fonts, shells: m.shells,
     version: app.getVersion(), preset: computeGeometry().r.place.preset ?? null, fullscreen: !!fsWatch?.available(),
     updates: { off: updatesOff(), ...(updates?.state() ?? { status: 'idle', version: null, percent: 0, error: null, notes: null }), checked },
     ...(result && { result }),
@@ -832,7 +884,7 @@ function settingsInfo(result) {
 const SETTINGS_OPS = {
   info: () => settingsInfo(),
   login: (on) => {
-    if (loginAvailable() && typeof on === 'boolean') { app.setLoginItemSettings({ openAtLogin: on }); log(`login ${on ? 1 : 0}`); }
+    if (loginAvailable() && typeof on === 'boolean') { if (AUTO) fakeLogin = on; else app.setLoginItemSettings({ openAtLogin: on }); log(`login ${on ? 1 : 0}`); }
     return settingsInfo();
   },
   // the hotkey capture (Task 33b): nothing registered while a row listens; then the new one, or the old one back. new*:
@@ -872,7 +924,8 @@ async function statOf(abs, fresh = false) {
   statMem.set(abs, { at: Date.now(), st });
   return st;
 }
-const linkCtx = (id) => { const t = term(id); return t && { cwd: t.cwd, home: os.homedir() }; };
+// a relative path resolves against a shell's REAL folder now (its prompt's OSC 9;9, liveCwd), else where it started
+const linkCtx = (id) => { const t = term(id); return t && { cwd: liveCwd(id) ?? t.cwd, home: os.homedir() }; };
 async function linkInfo(ctx, text, probe = false) {
   const abs = resolveLink(text, ctx);
   if (!abs) return null;
@@ -1092,7 +1145,10 @@ async function createWindow() {
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
   if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: (pt) => { autoCursor = pt; }, active: () => !!drag, settling: () => !!settling }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
-    tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; }, newKey: () => newKey('hotkey'), keys: () => ({ ...keys }) });
+    tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; }, newKey: () => newKey('hotkey'), keys: () => ({ ...keys }),
+    // stream s: the welcome card's login row without the registry, a person's click on the last toast, a fake updater
+    fakeLogin: (v) => { fakeLogin = v; }, toastClick: () => lastToastClick?.(), fakeUpdater,
+    setFakeDisplays: (spec) => { fake = spec ? fakeDisplays(spec) : null; log(`fake-displays ${JSON.stringify(fake)}`); applyGeometry(); } });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
 
@@ -1116,11 +1172,19 @@ ipcMain.on('fs', (_e, v) => { if (AUTO) fsInjected = !!v; });
 // Acerca de (Tasks 28b/33b) read updates.state(). ALDEA_UPDATE_FEED pins a generic feed; ALDEA_UPDATE_AUTO=1 downloads and
 // installs without asking (the local feed test only)
 let updates = null, updated = null, updateFace = false;
-// the tray follows every change (its update item); the renderer only hears when the update face turns on or off
+// the tray follows every change (its update item and tooltip); the renderer only hears when the update face turns on or
+// off (the strip's dot). Audit public item 3: a toast once per version when one is found ("Villagent X está lista": its
+// click downloads it) and once it's downloaded (its click restarts through updates.install, beforeUpdate's busy check
+// included); "más tarde" = the tray, Acerca de, or the install on quit (autoInstallOnAppQuit). Whatever the pending count
+const toasted = { available: null, downloaded: null };
 function onUpdate(s) {
   refreshTray();
   const on = s.status !== 'idle' && data.ui.updates !== false;
   if (on !== updateFace) { updateFace = on; send('update', on); }
+  if (on && Object.hasOwn(toasted, s.status) && s.version && toasted[s.status] !== s.version) {
+    toasted[s.status] = s.version;
+    toast('update', tr(`notify.upd.${s.status}.title`, s.version), tr(`notify.upd.${s.status}`), () => (s.status === 'available' ? updates?.download() : updates?.install()));
+  }
 }
 // why there is no updater (Acerca de says it), or null
 const updatesOff = () => (AUTO ? 'auto' : !app.isPackaged ? 'dev' : process.env.PORTABLE_EXECUTABLE_DIR ? 'portable' : data.ui.updates === false ? 'opted-out' : null);
@@ -1135,6 +1199,15 @@ async function startUpdates() {
     unattended: process.env.ALDEA_UPDATE_AUTO === '1', beforeInstall: beforeUpdate, onChange: onUpdate,
   });
   updates.start();
+}
+// AUTO only (stream s): an updater that finds `version` at once, downloads in 300 ms and logs the install it would do
+// (behind the same busy check as the real one, never quitting): the update notices without the network
+function fakeUpdater(version) {
+  const s = { status: 'idle', version: null, notes: null, percent: 0, error: null }, set = (p) => { Object.assign(s, p); onUpdate({ ...s }); };
+  updates = { state: () => ({ ...s }), check: async () => {}, stop: () => {},
+    download: () => { if (s.status !== 'available') return; set({ status: 'downloading', percent: 0 }); setTimeout(() => set({ status: 'downloaded', percent: 100 }), 300); },
+    install: async () => { if (s.status !== 'downloaded') return; const ask = [...live.values()].some((r) => r.state === 'working') && !(await confirm('close.busy')); log(`updates install ${s.version}${ask ? ' cancelled' : ' auto-skip'}`); } };
+  set({ status: 'available', version });
 }
 // a working terminal asks first; then every PTY gone, saved, and nothing left running from the install folder
 async function beforeUpdate() {
@@ -1181,7 +1254,7 @@ app.whenReady().then(async () => {
   if (NAV) save(FILE, navSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
   if (SETTINGS2) fs.copyFileSync(path.join(LOGDIR, 'seed-settings.json'), FILE); // missing = the settings phase didn't run with this ALDEA_LOGDIR
-  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (PANP ? PAN_DISPLAYS : GEO || SHOTS || FIRST ? GEO_DISPLAYS : ''));
+  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (PANP ? PAN_DISPLAYS : GEO || SHOTS || FIRST || NOTIFY ? GEO_DISPLAYS : ''));
   if (fake) log(`fake-displays ${JSON.stringify(fake)}`);
   // the first run's group is named in the system language ('auto' = the default); then the saved setting wins
   // an invalid pin falls back like 'auto'

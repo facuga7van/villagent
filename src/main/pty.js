@@ -22,12 +22,41 @@ export function freshPath() {
       if (!s || seen.has(k)) return false; seen.add(k); return true;
     }).join(';');
 }
-function which(PATH, exe) {
+function which(PATH, exe, exists = fs.existsSync) {
   for (const dir of PATH.split(';')) {
-    const f = path.join(dir, exe);
-    if (fs.existsSync(f)) return f;
+    if (!dir) continue;
+    const f = path.win32.join(dir, exe);
+    if (exists(f)) return f;
   }
   return null;
+}
+
+// Opciones > Terminal (audit power item 18): the shells this PC has -> { id: exe }, in SHELLS order. Git Bash: the usual
+// install folders, else bin/bash.exe in the Git root above the git.exe on the PATH (Git's cmd folder)
+export const SHELLS = ['powershell', 'pwsh', 'cmd', 'gitbash', 'wsl'];
+export function detectShells(PATH, { exists = fs.existsSync, env = process.env } = {}) {
+  const j = path.win32.join, sys = j(env.SystemRoot || 'C:\\Windows', 'System32'), at = (f) => (f && exists(f) ? f : null);
+  const git = which(PATH, 'git.exe', exists);
+  const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA && j(env.LOCALAPPDATA, 'Programs')].filter(Boolean).map((d) => j(d, 'Git'));
+  const found = {
+    powershell: at(j(sys, 'WindowsPowerShell', 'v1.0', 'powershell.exe')) ?? which(PATH, 'powershell.exe', exists),
+    pwsh: which(PATH, 'pwsh.exe', exists),
+    cmd: at(j(sys, 'cmd.exe')),
+    gitbash: [...(git ? [path.win32.dirname(path.win32.dirname(git))] : []), ...roots].map((r) => at(j(r, 'bin', 'bash.exe'))).find(Boolean) ?? null,
+    wsl: at(j(sys, 'wsl.exe')),
+  };
+  return Object.fromEntries(SHELLS.filter((k) => found[k]).map((k) => [k, found[k]]));
+}
+// ui.shell -> the id to spawn: the choice when this PC has it, else pwsh, else Windows PowerShell (always there)
+export const resolveShell = (choice, found) => (choice !== 'auto' && found[choice] ? choice : found.pwsh ? 'pwsh' : 'powershell');
+// how each shell starts, announcing its folder at every prompt with OSC 9;9 (scanCwd) where it can: PowerShell through
+// PROMPT_HOOK, cmd through PROMPT, Git Bash through PROMPT_COMMAND (CHERE_INVOKING: its login profile stays in the start
+// folder). WSL's paths are Linux ones: no mark, the start folder stands
+export function shellSpawn(id, file) {
+  if (id === 'cmd') return { file, args: [], env: { PROMPT: '$e]9;9;$P$e\\$P$G' } };
+  if (id === 'gitbash') return { file, args: ['--login', '-i'], env: { CHERE_INVOKING: '1', PROMPT_COMMAND: `printf '\\033]9;9;%s\\007' "$(cygpath -w "$PWD")"` } };
+  if (id === 'wsl') return { file, args: [], env: {} };
+  return { file, args: ['-NoLogo', '-NoExit', '-Command', PROMPT_HOOK], env: {} };
 }
 
 // Task 34 (overlay spec §14.1): is Claude Code there? 'ok' = the native claude.exe (what spawn runs), 'cmd' = only npm's
@@ -106,7 +135,8 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     if (!t.paused && t.unacked > FLOW_HIGH) { t.paused = true; t.proc.pause(); }
   }
 
-  function spawn(id, { kind, cwd, cols, rows, settingsPath, resumeId }) {
+  // extra: the user's claude arguments (main parsed them: term-opts.parseClaudeArgs), an argv array; shell: ui.shell
+  function spawn(id, { kind, cwd, cols, rows, settingsPath, resumeId, extra = [], shell = 'auto' }) {
     if (terms.has(id)) return { error: tr('err.alive', id) };
     if (!cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) return { error: tr('err.noFolder', cwd) };
     if (!validSize(cols, rows)) { cols = 80; rows = 24; }
@@ -116,18 +146,19 @@ export function createPtyManager({ send, onExit, onInput, log }) {
       const c = detectClaude(env.Path);
       if (c.status !== 'ok') return { error: tr(c.status === 'cmd' ? 'err.claudeCmd' : 'err.noClaude') };
       file = c.path;
-      args = ['--settings', settingsPath, ...(resumeId ? ['--resume', resumeId] : [])];
+      args = ['--settings', settingsPath, ...(resumeId ? ['--resume', resumeId] : []), ...extra];
       // test-only extra args; {id} -> terminal id. Unset = --permission-mode default: the author's global defaultMode is
       // auto, which never asks, so the driver could never raise attn
       if (process.env.ALDEA_AUTO === '1') args.push(...(process.env.ALDEA_CLAUDE_ARGS ?? '--permission-mode default').replace(/\{id\}/g, id).split(' ').filter(Boolean));
     } else {
-      file = which(env.Path, 'pwsh.exe') || which(env.Path, 'powershell.exe') || 'powershell.exe';
-      args = ['-NoLogo', '-NoExit', '-Command', PROMPT_HOOK];
+      const found = detectShells(env.Path), s = shellSpawn(resolveShell(shell, found), found[resolveShell(shell, found)] || 'powershell.exe');
+      ({ file, args } = s);
+      Object.assign(env, s.env);
     }
     let proc;
     try { proc = pty.spawn(file, args, { name: 'xterm-256color', cols, rows, cwd, env }); }
     catch (e) { log(`spawn-error ${id} ${e.message}`); return { error: e.message }; }
-    log(`spawn ${id} ${kind} ${cols}x${rows}${resumeId ? ' resume' : ''}`);
+    log(`spawn ${id} ${kind} ${cols}x${rows}${resumeId ? ' resume' : ''} ${path.basename(file)}${extra.length ? ` argv ${JSON.stringify(extra)}` : ''}`);
     // last: the last byte in or out (auto-sleep); cwd / promptAt / ranAt: the shell's prompt marks (scanCwd)
     const t = { proc, cols, rows, pending: '', timer: null, unacked: 0, paused: false, kind, last: Date.now(), cwd: null, oscTail: '', promptAt: 0, ranAt: 0 };
     t.exited = new Promise((r) => proc.onExit(r)); // killAll waits on it, killed or not

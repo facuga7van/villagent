@@ -389,7 +389,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
 export async function createOverlay({ preload, bounds, auto, log, ramp }) {
   const { BrowserWindow } = await import('electron'); // lazy: control() stays importable from node:test
   const win = new BrowserWindow({
-    ...bounds, title: 'Aldea', show: false,
+    ...bounds, title: 'Villagent', show: false,
     transparent: true, frame: false, backgroundColor: '#00000000', hasShadow: false,
     alwaysOnTop: !auto, skipTaskbar: true, focusable: false,
     resizable: false, maximizable: false, minimizable: false, fullscreenable: false,

@@ -33,6 +33,11 @@
 #welcome .wc-btn.main { background: var(--border); }
 #welcome .wc-btn.main:hover:not(:disabled) { background: var(--surface); border-color: var(--text-strong); }
 #welcome .wc-btn:disabled { color: var(--muted); background: none; cursor: default; }
+/* "Iniciar con Windows" (stream s): Opciones' toggle box beside its words, the whole row clickable */
+#welcome .wc-check { display: flex; align-items: center; gap: calc(4 * var(--px)); align-self: flex-start; padding: calc(2 * var(--px)); color: var(--muted); }
+#welcome .wc-check span { text-box: trim-both cap alphabetic; }
+#welcome .wc-check[aria-checked='true'] { color: var(--text-strong); }
+#welcome .wc-check:hover { background: var(--surface); color: var(--text-strong); }
 
 /* the mini map: each monitor a --px frame at its place, the island's one the same frame with a fill 1 px inside it.
    Odd sizes (welcome.js) and the caps-trimmed digit centered by the button: the digit's 5x7 ink lands on whole pixels

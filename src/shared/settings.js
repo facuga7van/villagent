@@ -13,9 +13,12 @@ import { KINDS, MAX, EMAIL_MAX, emptyDraft, isDraft } from './feedback.js';
 import { AUTO_SLEEP } from './life.js';
 import { accelLabel } from './accel.js';
 import { shortcutRows } from './shortcuts.js';
+import { FONTS, CURSORS, SCROLLBACK, ARGS_MAX } from './term-opts.js';
 
 // keys (b1): every shortcut, read-only, from the one table (shared/shortcuts.js)
-export const TABS = ['general', 'island', 'sound', 'keys', 'about'];
+export const TABS = ['general', 'island', 'terminal', 'sound', 'keys', 'about'];
+// Opciones > Terminal's shells (main detects which this PC has: info.shells)
+export const SHELL_CHOICES = ['auto', 'powershell', 'pwsh', 'cmd', 'gitbash', 'wsl'];
 // a page with no tab of its own: Acerca de's button and the tray open it, the bar keeps Acerca de marked
 export const PAGES = [...TABS, 'feedback'];
 
@@ -61,7 +64,7 @@ export function rows(tab, ui, info = {}) {
     // stream w: auto closes on a landscape monitor only (shared/panel-rule.js closesOnBlur)
     { id: 'closeOnBlur', kind: 'choice', label: 'set.closeOnBlur', value: ['always', 'never'].includes(ui.closeOnBlur) ? ui.closeOnBlur : 'auto', ui: 'closeOnBlur', note: null, disabled: false,
       options: [opt('auto', 'set.cob.auto'), opt('always', 'set.cob.always'), opt('never', 'set.cob.never')] },
-    toggle('notify', 'set.notify', ui.notify),
+    toggle('notify', 'set.notify', ui.notify, { note: 'set.notify.note' }), // audit first item 13: says when it fires
     toggle('windowMode', 'set.windowMode', ui.windowMode, { note: 'set.windowMode.help' }),
     // stream l (e2): minutes without input or output before a terminal sleeps (main's 60 s sweep); default nunca
     { id: 'autoSleep', kind: 'choice', label: 'set.autoSleep', value: ui.autoSleep ?? 0, ui: 'autoSleep', note: 'set.autoSleep.help', disabled: false,
@@ -86,8 +89,27 @@ export function rows(tab, ui, info = {}) {
     // the fullscreen watcher stopped (no koffi, a Win32 call failed): the row can't do anything (Task 29)
     toggle('hideFullscreen', 'set.hideFullscreen', ui.hideFullscreen, info.fullscreen === false ? { disabled: true, note: 'set.hideFullscreen.off' } : {}),
     toggle('motion', 'set.motion', ui.motion === false, { invert: true }),
-    { id: 'fontSize', kind: 'stepper', label: 'set.fontSize', value: ui.fontSize, ui: 'fontSize', min: 8, max: 32, step: 1, note: null, disabled: false },
   ];
+  // audit power item 18 (Windows Terminal's basics): the xterm rows apply live; the shell and claude's arguments are for the
+  // terminals made from now on. info.fonts / info.shells: what main found on this PC. The arguments box carries no value
+  // (the renderer keeps what's typed, as the feedback page does: a redraw would drop the caret); rawOptions: font names
+  if (tab === 'terminal') {
+    const shells = SHELL_CHOICES.filter((s) => s === 'auto' || (info.shells ?? []).includes(s));
+    return [
+      { id: 'termFont', kind: 'choice', label: 'set.termFont', value: FONTS.includes(ui.termFont) ? ui.termFont : FONTS[0], ui: 'termFont', note: null, disabled: false, rawOptions: true,
+        options: (info.fonts?.length ? info.fonts : FONTS.slice(0, 1)).map((f) => opt(f, f)) },
+      { id: 'fontSize', kind: 'stepper', label: 'set.fontSize', value: ui.fontSize, ui: 'fontSize', min: 8, max: 32, step: 1, note: null, disabled: false },
+      { id: 'cursorStyle', kind: 'choice', label: 'set.cursorStyle', value: CURSORS.includes(ui.cursorStyle) ? ui.cursorStyle : 'block', ui: 'cursorStyle', note: null, disabled: false,
+        options: CURSORS.map((c) => opt(c, `set.cursor.${c}`)) },
+      toggle('cursorBlink', 'set.cursorBlink', ui.cursorBlink),
+      { id: 'scrollback', kind: 'choice', label: 'set.scrollback', value: SCROLLBACK.includes(ui.scrollback) ? ui.scrollback : 5000, ui: 'scrollback', note: 'set.scrollback.note', disabled: false,
+        options: SCROLLBACK.map((n) => opt(n, `set.scroll.${n}`)) },
+      toggle('copyOnSelect', 'set.copyOnSelect', ui.copyOnSelect),
+      { id: 'shell', kind: 'choice', label: 'set.shell', value: shells.includes(ui.shell) ? ui.shell : 'auto', ui: 'shell', note: 'set.shell.note', disabled: false,
+        options: shells.map((s) => opt(s, `set.shell.${s}`)) },
+      { id: 'claudeArgs', kind: 'input', label: 'set.claudeArgs', ui: 'claudeArgs', max: ARGS_MAX, note: 'set.claudeArgs.help', disabled: false },
+    ];
+  }
   if (tab === 'about') {
     const u = info.updates ?? {};
     return [
@@ -120,6 +142,9 @@ export function rows(tab, ui, info = {}) {
     toggle('muted', 'set.muted', ui.muted),
     { id: 'volume', kind: 'slider', label: 'set.volume', value: ui.volume, ui: 'volume', min: 0, max: 100, step: 5, note: null, disabled: false },
     toggle('muteFullscreen', 'set.muteFullscreen', ui.muteFullscreen),
+    // audit power item 12: with 30 terminals a sound per finished one is noise; the default only sounds for a question
+    { id: 'soundOn', kind: 'choice', label: 'set.soundOn', value: ui.soundOn === 'both' ? 'both' : 'attn', ui: 'soundOn', note: null, disabled: false,
+      options: [opt('attn', 'set.soundOn.attn'), opt('both', 'set.soundOn.both')] },
   ];
   return [];
 }

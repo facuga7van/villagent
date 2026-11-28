@@ -12,11 +12,11 @@ const INFO_B = { ...INFO, version: '0.3.0', preset: 'normal', fullscreen: true, 
 const ids = (tab, ui = UI, info = INFO_B) => rows(tab, ui, info).map((r) => r.id);
 const row = (tab, id, ui = UI, info = INFO_B) => rows(tab, ui, info).find((r) => r.id === id);
 
-test('five tabs; General and Sonido have their rows, with the values from ui and main', () => {
-  assert.deepEqual(TABS, ['general', 'island', 'sound', 'keys', 'about']);
+test('six tabs; General and Sonido have their rows, with the values from ui and main', () => {
+  assert.deepEqual(TABS, ['general', 'island', 'terminal', 'sound', 'keys', 'about']);
   // both hotkeys together; stream l's two rows, then the summon choice (r1)
   assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'hotkeyNew', 'login', 'closeOnBlur', 'notify', 'windowMode', 'autoSleep', 'pasteWarn', 'summonTo']);
-  assert.deepEqual(rows('sound', UI, INFO).map((r) => r.id), ['muted', 'volume', 'muteFullscreen']);
+  assert.deepEqual(rows('sound', UI, INFO).map((r) => r.id), ['muted', 'volume', 'muteFullscreen', 'soundOn']);
   const g = by('general', { ...UI, language: 'en', closeOnBlur: 'always', windowMode: true }, { ...INFO, login: { available: true, on: true } });
   assert.deepEqual([g.language.value, g.closeOnBlur.value, g.notify.value, g.windowMode.value, g.login.value], ['en', 'always', true, true, true]);
   // stream w: closeOnBlur is a choice, auto first (closes on a landscape monitor); anything else reads as auto
@@ -29,8 +29,8 @@ test('five tabs; General and Sonido have their rows, with the values from ui and
 });
 
 // ---- Task 33b ----
-test('Isla: island size (the preset main reads, none chosen when custom), villager size, hide on fullscreen, reduce motion, font size', () => {
-  assert.deepEqual(ids('island'), ['islandSize', 'villagerSize', 'ambience', 'hemisphere', 'hideFullscreen', 'motion', 'fontSize']);
+test('Isla: island size (the preset main reads, none chosen when custom), villager size, hide on fullscreen, reduce motion', () => {
+  assert.deepEqual(ids('island'), ['islandSize', 'villagerSize', 'ambience', 'hemisphere', 'hideFullscreen', 'motion']);
   const size = row('island', 'islandSize');
   assert.deepEqual([size.value, size.op, size.options.map((o) => o.value)], ['normal', 'preset', ['chica', 'normal', 'grande', 'full']]);
   assert.equal(row('island', 'islandSize', UI, { ...INFO_B, preset: null }).value, null);
@@ -43,7 +43,7 @@ test('Isla: island size (the preset main reads, none chosen when custom), villag
   const fs = row('island', 'hideFullscreen', UI, { ...INFO_B, fullscreen: false });
   assert.deepEqual([fs.disabled, fs.note], [true, 'set.hideFullscreen.off']);
   assert.equal(row('island', 'hideFullscreen').disabled, false);
-  const font = row('island', 'fontSize', { ...UI, fontSize: 31 });
+  const font = row('terminal', 'fontSize', { ...UI, fontSize: 31 }); // the terminal's font size lives in Terminal now
   assert.deepEqual([font.kind, font.value, stepValue(font, 'ArrowRight'), stepValue({ ...font, value: 32 }, 'ArrowRight'), stepValue({ ...font, value: 8 }, 'ArrowLeft')], ['stepper', 31, 32, 32, 8]);
 });
 
@@ -119,7 +119,7 @@ test('the hotkey row says when another program holds the combination', () => {
 
 test('every label, option and note is an i18n key in both languages', () => {
   for (const tab of TABS) for (const info of [INFO_B, { ...INFO_B, recording: true }, { ...INFO_B, updates: { ...INFO_B.updates, status: 'downloaded' } }, { ...INFO_B, updates: { ...INFO_B.updates, off: 'portable' } }]) for (const r of rows(tab, { ...UI, tipsSeen: [] }, info)) {
-    for (const k of [r.label, r.note, r.button, ...(r.options ?? []).map((o) => o.label)].filter(Boolean)) assert.ok(has(k, 'es') && has(k, 'en'), k);
+    for (const k of [r.label, r.note, r.button, ...(r.rawOptions ? [] : (r.options ?? []).map((o) => o.label))].filter(Boolean)) assert.ok(has(k, 'es') && has(k, 'en'), k);
     assert.ok(has(`set.tab.${tab}`, 'es') && has(`set.tab.${tab}`, 'en'));
   }
 });
@@ -190,4 +190,30 @@ test('Atajos: one key row per shortcut, the global hotkeys last', () => {
   const r = rows('keys', UI, INFO);
   assert.ok(r.length > 15 && r.every((x) => x.kind === 'key'));
   assert.deepEqual(r.slice(-2).map((x) => x.value), ['Ctrl+Shift+Space', 'Win+Shift+N']);
+});
+
+// audit power item 18: Opciones > Terminal
+test('Terminal: font (the ones found), size, cursor, blink, scrollback, copy on select, shell (the detected ones), claude arguments', () => {
+  const info = { ...INFO_B, fonts: ['Cascadia Mono', 'Consolas'], shells: ['powershell', 'cmd', 'gitbash'] };
+  assert.deepEqual(ids('terminal', UI, info), ['termFont', 'fontSize', 'cursorStyle', 'cursorBlink', 'scrollback', 'copyOnSelect', 'shell', 'claudeArgs']);
+  const r = (id, ui = UI) => row('terminal', id, ui, info);
+  assert.deepEqual([r('termFont').value, r('termFont').options.map((o) => o.value), r('termFont').rawOptions], ['Cascadia Mono', ['Cascadia Mono', 'Consolas'], true]);
+  assert.equal(r('termFont', { ...UI, termFont: 'Consolas' }).value, 'Consolas');
+  assert.deepEqual([r('cursorStyle').value, r('cursorStyle').options.map((o) => o.value)], ['block', ['block', 'bar', 'underline']]);
+  assert.deepEqual([r('cursorBlink').value, r('copyOnSelect').value], [false, false]);
+  assert.deepEqual([r('scrollback').value, r('scrollback').options.map((o) => o.value), stepValue(r('scrollback'), 'ArrowRight')], [5000, [1000, 5000, 10000, 50000], 10000]);
+  // the shells: auto plus what this PC has; a saved one it doesn't have reads as auto
+  assert.deepEqual(r('shell').options.map((o) => o.value), ['auto', 'powershell', 'cmd', 'gitbash']);
+  assert.deepEqual([r('shell', { ...UI, shell: 'cmd' }).value, r('shell', { ...UI, shell: 'wsl' }).value], ['cmd', 'auto']);
+  const a = r('claudeArgs');
+  assert.deepEqual([a.kind, a.ui, a.value, a.max, a.note], ['input', 'claudeArgs', undefined, 500, 'set.claudeArgs.help']);
+  // no info yet (main's answer on its way): Cascadia Mono and auto only
+  assert.deepEqual(rows('terminal', UI, INFO_B).find((x) => x.id === 'shell').options.map((o) => o.value), ['auto']);
+});
+
+test('Sonido: "Sonar por" solo cuando espera (the default) or también cuando termina', () => {
+  const s = row('sound', 'soundOn');
+  assert.deepEqual([s.kind, s.ui, s.value, s.options.map((o) => o.value)], ['choice', 'soundOn', 'attn', ['attn', 'both']]);
+  assert.equal(row('sound', 'soundOn', { ...UI, soundOn: 'both' }).value, 'both');
+  assert.equal(row('general', 'notify').note, 'set.notify.note');
 });

@@ -44,3 +44,10 @@ export function deadKind(s, { exited, waking } = {}) {
   if (s.state === 'dormido') return exited ? 'ended' : 'asleep';
   return null;
 }
+
+// Salir (the tray, the island menu, Alt+F4) asks when work would be lost: a working terminal, or one waiting on you
+// (attn: a question mid-task). -> the confirm's i18n key, or null = quit straight
+export function quitAsk(records) {
+  const st = [...records].map((r) => r?.state);
+  return st.includes('working') ? 'close.busy' : st.includes('attn') ? 'close.busyAttn' : null;
+}

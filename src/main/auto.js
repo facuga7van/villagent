@@ -228,6 +228,12 @@
 // (tools/drag-probe.mjs: injected input, it never presses unless Villagent's window is under the cursor) and
 // stage-cross-monitor. Each phase's own motion checks are listed at phaseMotion and next to each check.
 //
+// Notify phase (ALDEA_AUTO_PHASE=notify, stream s; a fresh first run on GEO_DISPLAYS): the welcome card's login row
+// (stubbed) and its install button, the hide text, Opciones > Terminal live, the claude arguments (screen, main, argv),
+// relative links against a shell's real folder, sound decisions (logged), muted groups, the grouped attn toast, the update
+// notices (a fake updater), the error line without Reintentar after a failed resume, Salir on attn, and the full vertical
+// panel reaching the town (a vertical fake display at the real scale). Each check described at phaseNotify.
+//
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
@@ -278,6 +284,7 @@ import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, MAX, stageRect } f
 import { pickScale, floorScale, ladderFit } from '../shared/scale.js';
 import { boxAt, hit, FIGURE, MINI } from '../shared/village/geom.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
+import { xtermOptions } from '../shared/term-opts.js';
 
 // the terminals' folder: ALDEA_SANDBOX, else villagent-sandbox in the temp folder (not aldea-auto-*: every AUTO start deletes those)
 const SANDBOX = process.env.ALDEA_SANDBOX || path.join(os.tmpdir(), 'villagent-sandbox');
@@ -305,6 +312,7 @@ const LIFE2 = process.env.ALDEA_AUTO_PHASE === 'life2'; // stream l: "no perder 
 const TERMINAL = process.env.ALDEA_AUTO_PHASE === 'terminal'; // terminal basics: links, right click, drop, paste confirm, search
 const GROUPS = process.env.ALDEA_AUTO_PHASE === 'groups'; // the groups design: sin grupo, the picker, the well, the cap, the new-terminal hotkey
 const NAV = process.env.ALDEA_AUTO_PHASE === 'nav'; // stream n: the switcher, Ctrl+Tab, Ctrl+Shift+A, the summon rule, Atajos, the strip
+const NOTIFY = process.env.ALDEA_AUTO_PHASE === 'notify'; // stream s: sound, toasts, Opciones > Terminal, the welcome card, updates
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -345,7 +353,7 @@ function projectsFixture() {
   return root;
 }
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys, fakeLogin, toastClick, fakeUpdater, setFakeDisplays }) {
   const wc = win.webContents;
   fs.mkdirSync(SANDBOX, { recursive: true });
   process.env.ALDEA_CLAUDE_PROJECTS = projectsFixture(); // before main's first scan (it runs after the window loads)
@@ -450,7 +458,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   })()`);
   // clear of the town (nothing drawn under it, a pixel or more over what's below it), inside the box, at most 2 lines;
   // over the town (gap >= 0) it sits close to it (gap <= 40)
-  const fits = (f) => f.inBox && !f.covered && f.lines <= 2 && (f.clear === null || f.clear >= 1) && (f.gap === null || f.gap < 0 || f.gap <= 40);
+  // (first-hide may take 3 lines: the three ways back, audit first item 12)
+  const fits = (f, lines = 2) => f.inBox && !f.covered && f.lines <= lines && (f.clear === null || f.clear >= 1) && (f.gap === null || f.gap < 0 || f.gap <= 40);
   const shot = async (name, chunk = 'chunk1') => {
     const dir = SCREENS ?? logDir;
     try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `${chunk}-${name}.png`), (await wc.capturePage()).toPNG()); }
@@ -982,9 +991,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await sleep(400);
     const e = stateIn(await fromMain(), tf) ?? {};
     const sprite = await js(`!!document.querySelector('#msg .g-error')`); // the pixel x, not a text one
-    // stream l (d3): the error in words, then its buttons in the same line
+    // stream l (d3): the error in words, then its buttons in the same line (stream s: no Reintentar, the same resume fails again)
     const line = await msgLine(), tip = await js(`document.querySelector('.mark[data-id="${tf}"]').title`);
-    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line?.text === 'no se pudo retomar la sesión' && q(line.btns) === q(['Reintentar', 'Empezar de cero', 'Cerrar']) && sprite && tip.endsWith('error: no se pudo retomar la sesión') && (await focusOk()),
+    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line?.text === 'no se pudo retomar la sesión' && q(line.btns) === q(['Empezar de cero', 'Cerrar']) && sprite && tip.endsWith('error: no se pudo retomar la sesión') && (await focusOk()),
       'resume-failed', { sprite, state: `${e.state}${e.alive ? '+' : ''}`, error: e.error, line, tip, focus: await focusOk() });
     await shot('error', 'chunk2');
 
@@ -1080,7 +1089,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     press('Up'); await sleep(150);
     const t3 = await tabNow();
     check(t1 === 'island' && t2 === 'general' && r1 === 'language' && t3 === 'general', 'settings-keys', { right: t1, left: t2, down: r1, up: t3 });
-    for (const tab of ['general', 'island', 'sound', 'about']) await shotSettings(tab, 'es');
+    for (const tab of ['general', 'island', 'terminal', 'sound', 'about']) await shotSettings(tab, 'es');
     await js(`document.querySelector('.st-tab[data-tab="general"]').click()`); await sleep(150);
 
     // the language, live: End on Idioma = English
@@ -1092,7 +1101,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const after = { word: await word(), tab: await tabName(), lang: (await fromMain()).lang, tray: tray.menu.find((i) => i.action === 'settings')?.label, focus: await rowNow() };
     check(before.word === 'libre' && after.word === 'idle' && before.tab === 'Sonido' && after.tab === 'Sound' && before.lang === 'es' && after.lang === 'en'
       && before.tray === 'Opciones…' && after.tray === 'Settings…' && after.focus === 'language', 'settings-lang', { before, after });
-    for (const tab of ['general', 'island', 'sound', 'about']) await shotSettings(tab, 'en');
+    for (const tab of ['general', 'island', 'terminal', 'sound', 'about']) await shotSettings(tab, 'en');
     await js(`document.querySelector('.st-tab[data-tab="general"]').click()`); await sleep(150);
     press('Down'); await sleep(100);
     press('Left'); await sleep(500); // English -> Español
@@ -1244,7 +1253,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const hf = (await fromMain()).ui.hideFullscreen;
     press('Down'); await sleep(100); press(' '); await sleep(400); // reduce motion: on
     const mo = { ui: (await fromMain()).ui.motion, still: await js(`document.body.classList.contains('still')`) };
-    press('Down'); await sleep(100);
+    // the font size moved to Opciones > Terminal (stream s): there, by keys as before
+    await js(`document.querySelector('.st-tab[data-tab="terminal"]').click()`); await sleep(200);
+    await js(`document.querySelector('[data-row="fontSize"] [data-stop]').focus()`); await sleep(100);
     const fr = await rowNow();
     press('Right'); await sleep(60); press('Right'); await sleep(700); // font 14 -> 16, one patch
     const fs2 = { ui: (await fromMain()).ui.fontSize, fit: await js('__t.fit()') };
@@ -2468,7 +2479,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
           for (const id of p === 'full' ? [] : ['first-hide', 'first-terminal']) { // full = window mode: the scene fills the window, a plate is a HUD over it
             await js(`__t.plate(__t.tipText(${q(id)}), 1000)`); await sleep(150);
             const f = await plateFit('#plate');
-            fitAt[`${name} ${id}`] = { ok: fits(f), lines: f.lines, gap: f.gap, clear: f.clear, covered: f.covered, inBox: f.inBox, box: `${f.box.width}x${f.box.height}` };
+            fitAt[`${name} ${id}`] = { ok: fits(f, id === 'first-hide' ? 3 : 2), lines: f.lines, gap: f.gap, clear: f.clear, covered: f.covered, inBox: f.inBox, box: `${f.box.width}x${f.box.height}` };
           }
           if (p !== 'full') await sleep(1000); // the plate gone before the next shot
         }
@@ -2604,7 +2615,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const visible = notified() - n0;
       fakeState(b, 'idle');
       setHidden('tray', true); await sleep(300);
-      fakeState(a, 'attn'); await sleep(300);
+      fakeState(a, 'attn'); await sleep(1300); // stream s: a burst waits 800 ms for one grouped toast
       const hidden = { count: notified() - n0, menu: seen().first, reasons: await js('__t.vis()') };
       setHidden('tray', false); await sleep(300);
       const shown = seen().first;
@@ -3553,7 +3564,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'welcome-missing', { reads: n1, ...c1, guide });
     await both('missing');
     const n2 = await retry('cmd'), c2 = await card();
-    check(c2.status === 'cmd' && n2 === 1 && q(c2.btns) === q(['Guía de instalación', 'Reintentar', 'Abrir una shell']) && /npm/.test(c2.line ?? ''), 'welcome-cmd', { reads: n2, ...c2 });
+    check(c2.status === 'cmd' && n2 === 1 && q(c2.btns) === q(['Ejecutar «claude install»', 'Guía de instalación', 'Reintentar', 'Abrir una shell']) && /npm/.test(c2.line ?? ''), 'welcome-cmd', { reads: n2, ...c2 });
     await both('cmd');
     // installed meanwhile: the same button turns it green, no restart
     const n3 = await retry(null), c3 = await card(), v = (await w()).claude;
@@ -3623,7 +3634,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await shotOf('tip-first-drag-island', '#scene');
     await click('#tip');
     check(tip3?.id === 'first-drag' && /Clic derecho en la isla/.test(tip3.text), 'tip-drag', tip3);
-    // Ocultar from the island menu: the plate first, the island hides once it ends (3 s), then back
+    // Ocultar from the island menu: the plate first, the island hides once it ends (5 s), then back
     const h0 = (await js('__t.vis()')).hidden;
     menuQueue.push({ action: 'hide' });
     js(`__t.menu('island', null)`); // not awaited: it resolves after the plate
@@ -3631,7 +3642,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const tip4 = await js('__t.tip()'), early = (await js('__t.vis()')).hidden, fit4 = await plateFit('#tip');
     await shotOf('tip-first-hide', '#tip');
     await shotOf('tip-first-hide-island', '#scene');
-    const hid = await waitFor(`__t.vis().hidden > ${h0}`, 6000);
+    const hid = await waitFor(`__t.vis().hidden > ${h0}`, 8000);
     setHidden('tray', false); await sleep(400);
     const seen4 = (await fromMain()).ui.tipsSeen;
     check(tip4?.id === 'first-hide' && /bandeja/.test(tip4.text) && early === h0 && hid && seen4.length === 4, 'tip-hide', { tip: tip4, hiddenEarly: early !== h0, hid, seen: seen4 });
@@ -3652,7 +3663,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await shotOf('plate-island', '#scene');
     // tips-fit: every plate (the four tips and layout.plate) clear of the town, inside the box, at most 2 lines
     const all = { 'first-terminal': an, 'first-attn': fit2, 'first-drag': fit3, 'first-hide': fit4, plate: fit5 };
-    const bad = Object.entries(all).filter(([, f]) => !fits(f)).map(([k]) => k);
+    const bad = Object.entries(all).filter(([k, f]) => !fits(f, k === 'first-hide' ? 3 : 2)).map(([k]) => k);
     check(!bad.length, 'tips-fit', { bad, ...Object.fromEntries(Object.entries(all).map(([k, f]) => [k, { lines: f.lines, gap: f.gap, clear: f.clear, covered: f.covered, inBox: f.inBox, text: f.text }])) });
     // review shots: the rename box over the title bar, and the isla mini's strip squeezed to 300 px (a long name)
     await sleep(2600); // the plate gone
@@ -4995,6 +5006,275 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- the notices, options and install batch (ALDEA_AUTO_PHASE=notify, stream s; a fresh first run on the real screen,
+  // the fake vertical display only for its last check). welcome-login-hidden / welcome-login (stubbed: main's fakeLogin,
+  // never the registry), welcome-install (claude.cmd faked: "Ejecutar «claude install»" opens a PowerShell in the home
+  // folder and types it, as a comment under AUTO; that shell exits: the card comes back and reads Claude Code again),
+  // hide-text, terminal-tab (a new font refits, scrollback, cursor, blink, copy on select, the shells found),
+  // claude-args-box (metacharacters refused on screen and by main, a valid line kept), claude-args-argv (the spawn's argv),
+  // link-real-cwd, sound-decisions (logged, never played), sound-group-muted (the strip's speaker), toast-grouped,
+  // toast-click, toast-fullscreen, update-toast (fake updater events, a "!" pending), update-one-click, retry-hidden,
+  // quit-confirm-attn, full-vertical-panel. Shots notify-*.png in the log dir
+  async function phaseNotify() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(500);
+    const w = () => js('__t.welcome()');
+    const lines = (t0) => since(t0).map((l) => l.split(' ').slice(1).join(' '));
+    const settled = async () => { await waitFor('__t.welcome().claude !== null', 10000); await sleep(250); return w(); };
+    // a point past the real window gets no real input: there the element's own click(), logged (as phaseFirst)
+    const click = async (sel) => {
+      const p = await rect(sel);
+      if (p.y >= (await js('innerHeight')) || p.x >= (await js('innerWidth'))) { log(`auto click-offview ${sel} ${p.x},${p.y}`); await js(`document.querySelector(${q(sel)}).click()`); await sleep(300); return; }
+      ev({ type: 'mouseMove', x: p.x, y: p.y });
+      ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      await sleep(300);
+    };
+    const shotP = async (name, sel = '#panel') => {
+      await sleep(250);
+      const r = await js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(), d = devicePixelRatio, x = Math.max(0, Math.round(r.x * d)), y = Math.max(0, Math.round(r.y * d));
+        return { x, y, width: Math.round(r.right * d) - x, height: Math.round(r.bottom * d) - y }; })()`);
+      try { fs.writeFileSync(path.join(logDir, `notify-${name}.png`), nativeImage.createFromBuffer((await wc.capturePage()).toPNG()).crop(r).toPNG()); }
+      catch (e) { log(`auto shot-error ${name} ${e.message}`); }
+    };
+    // ALDEA_NOTIFY_ONLY=vertical: only the last check (its own debugging)
+    if (process.env.ALDEA_NOTIFY_ONLY === 'vertical') {
+      const ids = [];
+      for (let n = 0; n < 3; n++) ids.push((await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`)).terminal.id);
+      const g0 = await newGroupMenu('api'); await js(`__t.move(${q(ids[1])}, ${q(g0.id)})`); await sleep(1500);
+      await fullVertical(); completed = true; return;
+    }
+    const loginBox = () => js(`(() => { const b = document.querySelector('#welcome [data-k="login"]'); return b ? b.getAttribute('aria-checked') : null; })()`);
+
+    // ---- the welcome card: "Iniciar con Windows" only where it exists (the installed build), then on, through main ----
+    await settled();
+    const hiddenRow = await loginBox();
+    fakeLogin(false);
+    await js('__t.welcomeRead()'); await settled();
+    const l0 = await loginBox();
+    let t0 = Date.now();
+    await click('#welcome [data-k="login"]'); await sleep(400);
+    const l1 = await loginBox(), info = (await js(`window.api.invoke('settings', 'info')`)).login;
+    await shotP('welcome-login');
+    check(hiddenRow === null, 'welcome-login-hidden', { row: hiddenRow });
+    check(l0 === 'false' && l1 === 'true' && lines(t0).includes('login 1') && info.on === true, 'welcome-login', { before: l0, after: l1, info });
+
+    // ---- "Ejecutar «claude install»": a shell in the home folder, the command typed; it exits: the card reads again ----
+    fakeClaude('cmd');
+    await js('__t.welcomeRead()'); await settled();
+    const btn = await js(`document.querySelector('#welcome [data-k="run"]')?.textContent ?? null`);
+    await shotP('welcome-install');
+    t0 = Date.now();
+    await click('#welcome [data-k="run"]');
+    const made = await waitFor('__t.welcome().installId !== null', 8000);
+    const sid = await js('__t.welcome().installId');
+    const typed = !!sid && (await waitFor(`/# claude install/.test(__t.dump(${q(sid)}) || '')`, 15000));
+    const term0 = (await fromMain()).terminals.find((t) => t.id === sid), gone = !(await w()).shown;
+    fakeClaude(null);
+    const reads = () => since(t0).filter((l) => / claude (ok|cmd|missing) /.test(l)).length, r0 = reads();
+    if (sid) await js(`window.api.send('write', ${q(sid)}, ${q('exit\r')})`);
+    const back = await waitFor('__t.welcome().shown && !__t.welcome().installId', 15000);
+    await settled();
+    const left = (await fromMain()).terminals.length;
+    check(btn === 'Ejecutar «claude install»' && made && typed && term0?.cwd === os.homedir() && term0?.kind === 'shell' && gone && back && reads() > r0 && left === 0,
+      'welcome-install', { btn, made, typed, cwd: term0?.cwd, gone, back, reads: [r0, reads()], left, input: lines(t0).filter((l) => l.startsWith(`input ${sid} `)) });
+
+    // ---- three shells for the rest ----
+    const mk = async () => {
+      const r = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`), id = r?.terminal?.id;
+      if (!id || !(await waitFor(`/PS /.test(__t.dump(${q(id)}) || '')`))) throw new Error(`a shell never showed the prompt: ${q(r)}`);
+      return id;
+    };
+    const a = await mk(), b = await mk(), c = await mk();
+    log(`auto terminals ${a} ${b} ${c}`);
+
+    // ---- "Ocultar" says how to come back ----
+    const hotkey = (await fromMain()).ui.hotkey, ht = await js(`__t.tipText('first-hide')`);
+    check(ht === `Oculta · ${hotkey}, el ícono de la bandeja (^) o abrir Villagent de nuevo`, 'hide-text', { text: ht });
+
+    // ---- Opciones > Terminal: live rows ----
+    press(',', ['control', 'shift']); await sleep(400);
+    await js(`document.querySelector('.st-tab[data-tab="terminal"]').click()`); await sleep(400);
+    const rowsT = (await js('__t.settings()')).rows;
+    await shotP('terminal-tab');
+    const pickOpt = (row, text) => js(`(() => { const b = [...document.querySelectorAll('[data-row="${row}"] .st-opt')].find((x) => x.textContent === ${q(text)}); b?.click(); return !!b; })()`);
+    t0 = Date.now();
+    const fonts = rowsT.find((r) => r.id === 'termFont').options.map((o) => o.value);
+    const font = fonts.includes('Consolas') ? 'Consolas' : fonts.at(-1);
+    await pickOpt('termFont', font); await sleep(500);
+    await pickOpt('scrollback', '50000'); await sleep(300);
+    await pickOpt('cursorStyle', 'Barra'); await sleep(300);
+    await js(`document.querySelector('[data-row="cursorBlink"] button').click()`); await sleep(300);
+    await js(`document.querySelector('[data-row="copyOnSelect"] button').click()`); await sleep(300);
+    // the claude arguments: refused on screen while typed (and never stored), a valid line kept
+    const argsSet = (s) => js(`(() => { const f = document.querySelector('[data-row="claudeArgs"] input'); f.value = ${q(s)}; f.dispatchEvent(new Event('input')); const n = document.querySelector('[data-row="claudeArgs"] .st-note'); return { text: n.textContent, warn: n.classList.contains('warn') }; })()`);
+    const bad = await argsSet('--model opus; calc'); await sleep(700);
+    const badUi = (await fromMain()).ui.claudeArgs;
+    await shotP('terminal-tab-args-refused');
+    const good = await argsSet('--verbose'); await sleep(700);
+    const goodUi = (await fromMain()).ui.claudeArgs;
+    await js(`window.api.invoke('patch', { ui: { claudeArgs: '--model x & calc' } })`); // the renderer is never trusted
+    const straight = (await fromMain()).ui.claudeArgs;
+    await shotP('terminal-tab-after');
+    const ui1 = (await fromMain()).ui;
+    press('Escape'); await sleep(800);
+    const oa = await js(`__t.termOpts(${q(a)})`), oc = await js(`__t.termOpts(${q(c)})`), fit = await js('__t.fit()');
+    // copy on select: a selection in the terminal lands in the (fake) clipboard once it rests
+    await js(`window.api.send('clipWrite', 'before')`); await sleep(100);
+    const row0 = (await dump(c)).split('\n').findIndex((l) => /PS /.test(l));
+    await js(`__t.select(${q(c)}, 0, ${Math.max(0, row0)}, 2)`); await sleep(500);
+    const clip = await js(`window.api.invoke('clipRead')`);
+    const shells = rowsT.find((r) => r.id === 'shell').options.map((o) => o.value);
+    check(oa?.fontFamily === xtermOptions({ termFont: font }).fontFamily && oc?.fontFamily === oa?.fontFamily && oa.scrollback === 50000 && oc.scrollback === 50000
+      && oa.cursorStyle === 'bar' && oa.cursorBlink === true && fit?.fit?.cols === fit?.cols && fit?.fit?.rows === fit?.rows && clip === 'PS'
+      && ui1.termFont === font && ui1.copyOnSelect === true && shells.includes('auto') && shells.includes('powershell') && shells.includes('cmd'),
+    'terminal-tab', { fonts, font, a: oa, c: oc, fit, clip, shells, resizes: lines(t0).filter((l) => /^resizeAll /.test(l)), ui: { termFont: ui1.termFont, scrollback: ui1.scrollback, cursorStyle: ui1.cursorStyle, cursorBlink: ui1.cursorBlink, copyOnSelect: ui1.copyOnSelect } });
+    check(bad.warn && bad.text === 'Carácter no permitido: ;' && badUi === '' && !good.warn && goodUi === '--verbose' && straight === '--verbose', 'claude-args-box', { bad, badUi, good, goodUi, straight });
+
+    // ---- the arguments reach claude's argv (never a shell) ----
+    t0 = Date.now();
+    const cr = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'claude' })`), cid = cr?.terminal?.id;
+    if (cid) await waitLog(new RegExp(`spawn ${cid} claude `), t0, 10000);
+    const spawnLine = cid ? lines(t0).find((l) => l.startsWith(`spawn ${cid} claude `)) : null;
+    check(!!spawnLine && spawnLine.endsWith(' claude.exe argv ["--verbose"]'), 'claude-args-argv', { spawn: spawnLine ?? cr });
+    if (cid) { await js(`__t.close(${q(cid)})`); await sleep(600); }
+    await js(`__t.setUi({ claudeArgs: '' })`);
+
+    // ---- Ctrl+click: a relative path resolves against the shell's real folder (its prompt's OSC 9;9) ----
+    fs.mkdirSync(path.join(SANDBOX, 'notify-sub'), { recursive: true });
+    fs.writeFileSync(path.join(SANDBOX, 'notify-sub', 'n.txt'), 'x');
+    const p0 = Date.now();
+    await js(`window.api.send('write', ${q(a)}, ${q('cd notify-sub\r')})`);
+    await waitLog(new RegExp(`prompt ${a}$`), p0, 10000); await sleep(300);
+    const [li] = await js(`window.api.invoke('linkCheck', ${q(a)}, ['n.txt'])`);
+    check(li?.abs === path.join(SANDBOX, 'notify-sub', 'n.txt'), 'link-real-cwd', { link: li });
+
+    // ---- sound: "solo cuando espera" by default, a burst is one sound, "también cuando termina" ----
+    await goto(3, c); await sleep(3200); // a sound the claude above may have raised: its 3 s window over
+    const snd = () => js('__t.sounds()'), log0 = (await snd()).log.length;
+    const st = async (id, s, ms = 150) => { fakeState(id, s); await sleep(ms); };
+    await st(a, 'working'); await st(a, 'listo');
+    await st(b, 'working'); await st(b, 'attn');
+    await st(a, 'working'); await st(a, 'attn');
+    await sleep(3200);
+    await js(`__t.setUi({ soundOn: 'both' })`);
+    await st(a, 'working'); await st(a, 'listo');
+    const s1 = await snd(), L1 = s1.log.slice(log0).map((x) => `${x.id}:${x.state}:${x.sound}`);
+    check(q(L1) === q([`${a}:listo:null`, `${b}:attn:bell`, `${a}:attn:null`, `${a}:listo:soft`]) && s1.played === 0, 'sound-decisions', { log: L1, played: s1.played, decided: s1.decided });
+    press(',', ['control', 'shift']); await sleep(400);
+    await js(`document.querySelector('.st-tab[data-tab="sound"]').click()`); await sleep(300);
+    await shotP('sound-tab');
+    press('Escape'); await sleep(300);
+
+    // ---- "Silenciar el grupo" (a hall) and "Silenciar las sueltas" (the plaza): no sound, the strip says so ----
+    const g = await newGroupMenu('api');
+    if (!g) throw new Error('no group made');
+    await js(`__t.move(${q(b)}, ${q(g.id)})`); await sleep(400);
+    menuQueue.push({ action: 'muteGroup' }); await js(`__t.menu('group', ${q(g.id)})`); await sleep(400);
+    menuQueue.push({ action: 'muteGroup' }); await js(`__t.menu('plaza', null)`); await sleep(400);
+    const muted = (await fromMain()).ui.mutedGroups;
+    const marks = await js(`[...document.querySelectorAll('#strip .grp')].map((e) => [e.dataset.id, !!e.querySelector('.gmute')])`);
+    await shotP('strip-muted', '#strip');
+    await sleep(3200);
+    const log1 = (await snd()).log.length;
+    await st(b, 'working'); await st(b, 'attn'); // muted group
+    await st(c, 'working'); await st(c, 'attn'); // the plaza, muted too
+    menuQueue.push({ action: 'muteGroup' }); await js(`__t.menu('plaza', null)`); await sleep(300); // the plaza back on
+    await st(a, 'working'); await st(a, 'attn');
+    const L2 = (await snd()).log.slice(log1).map((x) => `${x.id}:${x.sound}`);
+    check(q(muted) === q([g.id, 'plaza']) && marks.some(([id, m]) => id === g.id && m) && marks.some(([id, m]) => id === '~plaza' && m)
+      && q(L2) === q([`${b}:null`, `${c}:null`, `${a}:bell`]), 'sound-group-muted', { muted, marks, log: L2 });
+
+    // ---- the attn toast: one for a burst, "3 esperan", its click; also over a fullscreen app unless muted there ----
+    for (const id of [a, b, c]) fakeState(id, 'idle');
+    await sleep(300);
+    setHidden('tray', true); await sleep(300);
+    t0 = Date.now(); const n0 = notified();
+    await st(a, 'attn', 100); await st(b, 'attn', 100); await st(c, 'attn', 100);
+    await sleep(1400);
+    const at = lines(t0).filter((l) => l.startsWith('toast attn '));
+    check(at.length === 1 && /^toast attn 3 esperan \| [^,]+, [^,]+, [^,]+$/.test(at[0]) && notified() - n0 === 1 && lines(t0).includes(`notify ${a},${b},${c}`), 'toast-grouped', { toasts: at, notified: notified() - n0 });
+    fakeState(a, 'idle'); await sleep(200); // the first one answered meanwhile: the click goes to the next one waiting
+    toastClick(); await sleep(900);
+    const tc = { active: await active(), panel: (await js('__t.panel()')).open, tray: tray.menu.find((i) => i.action === 'toggle')?.key };
+    check(tc.active === b && tc.panel && tc.tray === 'tray.hide', 'toast-click', tc);
+    for (const id of [a, b, c]) fakeState(id, 'idle');
+    await sleep(300);
+    await js('__t.fs(true)');
+    const fsOn = await waitLog(/ fullscreen 1$/, t0, 3000);
+    t0 = Date.now(); await st(c, 'attn'); await sleep(1300);
+    const fsToast = lines(t0).filter((l) => l.startsWith('toast attn ')).length;
+    fakeState(c, 'idle'); await js(`__t.setUi({ muteFullscreen: true })`); await sleep(300);
+    t0 = Date.now(); await st(c, 'attn'); await sleep(1300);
+    const fsMuted = lines(t0).filter((l) => l.startsWith('toast attn ')).length;
+    await js(`__t.setUi({ muteFullscreen: false })`); fakeState(c, 'idle');
+    await js('__t.fs(false)'); await sleep(800);
+    check(!!fsOn && fsToast === 1 && fsMuted === 0, 'toast-fullscreen', { fullscreen: !!fsOn, toast: fsToast, mutedThere: fsMuted });
+
+    // ---- the update: a toast, the tray's tooltip and the strip's dot, with a "!" pending; one click, then restart ----
+    fakeState(a, 'attn'); await sleep(300);
+    t0 = Date.now();
+    fakeUpdater('0.9.0'); await sleep(600);
+    const ut = lines(t0).filter((l) => l.startsWith('toast update ')), tip1 = tray.tooltip;
+    const dot = await js(`(() => { const u = document.querySelector('#strip .upd'); return !!u && !u.hidden; })()`);
+    await shotP('strip-update', '#strip');
+    check(q(ut) === q(['toast update Villagent 0.9.0 está lista | Clic para descargarla e instalarla · o más tarde desde la bandeja']) && tip1 === 'Villagent · 1 pendiente · v0.9.0 disponible'
+      && tray.face !== 'update' && dot, 'update-toast', { toasts: ut, tooltip: tip1, face: tray.face, dot });
+    t0 = Date.now();
+    toastClick(); await sleep(900); // "está lista": download
+    const dl = lines(t0).filter((l) => l.startsWith('toast update ')), tip2 = tray.tooltip;
+    fakeState(c, 'working'); confirmQueue.push(false);
+    toastClick(); await sleep(400); // "descargada": restart, behind the busy check (kept: no)
+    fakeState(c, 'idle'); await sleep(200);
+    toastClick(); await sleep(400); // nothing working: it would install
+    const inst = lines(t0).filter((l) => l.startsWith('updates install '));
+    check(dl.length === 1 && /^toast update Villagent 0\.9\.0 descargada \| /.test(dl[0]) && tip2 === 'Villagent · 1 pendiente · v0.9.0 lista: reiniciar para instalar'
+      && q(inst) === q(['updates install 0.9.0 cancelled', 'updates install 0.9.0 auto-skip']), 'update-one-click', { toasts: dl, tooltip: tip2, install: inst });
+    fakeState(a, 'idle');
+
+    // ---- the error line: no Reintentar after a failed resume (the same resume fails again) ----
+    const act = await active(), rec = (await fromMain()).states.find((s) => s.id === act);
+    await js(`__t.fakeState(${q({ ...rec, state: 'error', error: RESUME_FAILED, alive: false })})`); await sleep(300);
+    const m1 = await msgLine();
+    await shotP('msg-resume-failed', '#msg');
+    await js(`__t.fakeState(${q({ ...rec, state: 'error', error: 'exit 1', alive: false })})`); await sleep(300);
+    const m2 = await msgLine();
+    await js(`__t.fakeState(${q(rec)})`); await sleep(200);
+    check(!!m1 && q(m1.btns) === q(['Empezar de cero', 'Cerrar']) && !!m2 && q(m2.btns) === q(['Reintentar', 'Empezar de cero', 'Cerrar']), 'retry-hidden', { resumeFailed: m1, other: m2 });
+
+    // ---- Salir asks when a terminal waits on you (attn), not only when one works ----
+    fakeState(a, 'attn'); await sleep(300);
+    t0 = Date.now(); confirmQueue.push(false);
+    trayChoose('quit'); await sleep(600);
+    const qc = lines(t0).filter((l) => l.startsWith('confirm '));
+    check(q(qc) === q(['confirm close.busyAttn false']) && !win.isDestroyed(), 'quit-confirm-attn', { confirms: qc });
+    fakeState(a, 'idle'); await sleep(200);
+
+    // ---- full screen on a vertical display: the automatic panel passes the 70 % and reaches the town ----
+    async function fullVertical() {
+      // a vertical 1080x1920 at the real screen's scale: main's DIP math and the renderer's drawing agree, so the town's top
+      // can be measured against the panel's edge
+      setFakeDisplays(`1080x1920@${screen.getPrimaryDisplay().scaleFactor},bottom`); await sleep(800);
+      await js(`window.api.invoke('settings', 'preset', 'full')`); await sleep(1500);
+      await js('__t.panel(true)'); await sleep(800);
+      const gv = await js('__t.geometry()'), top = await js('__t.townTop()'), bottom = gv.panel.y + gv.panel.height, cap = Math.round(gv.area.height * 0.7);
+      // the town's height main leaves under the panel (its need at the floor scale, as overlay.geometry computes it); the
+      // drawn town's top right under the panel only where the renderer's real scale is the fake display's (this notebook
+      // draws at 150 %: there the drawn town is smaller than main's DIP math, and only the math is checked)
+      const figureH = JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8')).human.figureH, nd = needSince(T0);
+      const townH = Math.ceil(nd.minH * floorScale(gv.scaleFactor, figureH, 'normal') / gv.scaleFactor), same = Math.abs((await js('devicePixelRatio')) - gv.scaleFactor) < 0.01;
+      const gap = top === null ? null : top - bottom;
+      await shot('full-vertical', 'notify');
+      check(gv.vertical && gv.full && gv.panelAuto && gv.panel.height > cap && gv.island.height - gv.panel.height === townH && (!same || (gap !== null && gap >= -1 && gap <= 40)), 'full-vertical-panel',
+        { panel: gv.panel, area: gv.area, cap, townH, need: nd, sameScale: same, townTop: top, gap, auto: gv.panelAuto, island: gv.island, scene: await js('(({ W, H, S, need, minH, crop, pan }) => ({ W, H, S, need, minH, crop, pan }))(__t.scene())') });
+      await js(`window.api.invoke('settings', 'preset', 'normal')`); await sleep(600);
+      setFakeDisplays(null); await sleep(600);
+    }
+    await fullVertical();
+    completed = true;
+  }
+
   async function finish() {
     if (finished) return;
     finished = true;
@@ -5026,7 +5306,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (NAV ? phaseNav : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
