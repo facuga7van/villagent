@@ -178,6 +178,15 @@
 // feedback-lang (each one described at phaseFeedback). It never posts to the real endpoint: a closed local port, then a
 // local stand-in server.
 //
+// Terminal phase (ALDEA_AUTO_PHASE=terminal; a fresh first run and one shell in <sandbox>/links with real files):
+// unicode11, link-hover (the plate, xterm's pointer), link-plain-click (nothing), link-confirm (Ctrl+click: name, folder,
+// Abrir / Mostrar / Cancelar, the keyboard on Abrir), link-open (Enter: `open path` logged with auto-skip, never made),
+// link-reveal, link-cancel (Esc, a press beside the box), link-exec (an .exe: Mostrar / Cancelar only), link-exec-main
+// (main refuses an .exe and `tool.exe.` asked straight), link-relative (docs/a.md:12 against the terminal's folder),
+// link-quoted-spaces, link-url (Ctrl+click only), link-osc8 (never xterm's confirm()), link-url-scheme (file:, javascript:
+// refused), right-click-paste, right-click-copy, ctrl-shift-c, drop-paths, paste-confirm, paste-never-again, search
+// ("n de m", Enter / Shift+Enter, Esc). Shots: t2-<hover|confirm|confirm-exe|paste-confirm|search>.png in the log dir.
+//
 // First-run phase (ALDEA_AUTO_PHASE=first, Task 34; a fresh first run on GEO_DISPLAYS, no claude spawned;
 // ALDEA_FAKE_CLAUDE=missing|cmd sets what main's 'claude' check answers at boot, unset = the real one): first-run (the
 // card up, no hint line, the panel open, the strip's "Personal"), welcome-boot (the card read main's check: the fake's
@@ -275,6 +284,7 @@ const SETTINGS = process.env.ALDEA_AUTO_PHASE === 'settings';
 const SETTINGS2 = process.env.ALDEA_AUTO_PHASE === 'settings2';
 const FIRST = process.env.ALDEA_AUTO_PHASE === 'first';
 const FEEDBACK = process.env.ALDEA_AUTO_PHASE === 'feedback';
+const TERMINAL = process.env.ALDEA_AUTO_PHASE === 'terminal'; // terminal basics: links, right click, drop, paste confirm, search
 const MOTION = process.env.ALDEA_AUTO_PHASE === 'motion'; // the smoothness spec: frame timing, motion checks, review frames
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
@@ -3874,6 +3884,176 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- terminal basics (ALDEA_AUTO_PHASE=terminal; a fresh first run, one shell): Ctrl+click links, the in-panel
+  // confirm, right click, drop, the multi-line paste confirm, search, unicode 11. Every open is logged, never made ----
+  async function phaseTerminal() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(500);
+    const dir = path.join(SANDBOX, 'links');
+    fs.mkdirSync(path.join(dir, 'sub dir'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    const png = path.join(dir, 'shot.png'), exe = path.join(dir, 'tool.exe'), spaced = path.join(dir, 'sub dir', 'a b.txt'), md = path.join(dir, 'docs', 'a.md');
+    for (const f of [png, exe, spaced, md]) fs.writeFileSync(f, 'x'); // tool.exe is empty: nothing could run it anyway
+    const r = await js(`__t.create({ group: 'g1', cwd: ${q(dir)}, kind: 'shell' })`);
+    const id = r?.terminal?.id;
+    if (!id || !(await waitFor(`/PS /.test(__t.dump(${q(id)}) || '')`))) throw new Error('the shell never showed the prompt');
+    const run = async (cmd, until) => {
+      await js(`window.api.send('write', ${q(id)}, ${q(cmd + '\r')})`);
+      if (!(await waitFor(until, 15000))) throw new Error(`no output for ${cmd.slice(0, 40)}`);
+      await sleep(400);
+    };
+    const linesOf = async () => (await dump(id)).split('\n');
+    // the last row that starts with `text` (an output line, not the typed command) -> a client point `dx` cells into it
+    const at = async (text, dx = 2) => {
+      const ls = await linesOf(), i = ls.findLastIndex((l) => l.startsWith(text)), vy = await js(`__t.viewportY(${q(id)})`);
+      if (i < 0) throw new Error(`no row starts with ${text}`);
+      return js(`__t.cell(${q(id)}, ${dx}, ${i - vy})`);
+    };
+    const opens = (t0) => since(t0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => l.startsWith('open '));
+    const inputs = (t0) => since(t0).filter((l) => l.includes(`input ${id} `)).map((l) => l.split(' ').slice(3).join(' '));
+    const askNow = () => js('__t.ask()');
+    const click = (p, modifiers = [], button = 'left') => {
+      ev({ type: 'mouseMove', x: p.x, y: p.y, modifiers });
+      ev({ type: 'mouseDown', x: p.x, y: p.y, button, clickCount: 1, modifiers });
+      ev({ type: 'mouseUp', x: p.x, y: p.y, button, clickCount: 1, modifiers });
+    };
+    const ctrlClick = async (p) => { click(p, ['control']); return waitFor('__t.ask().open', 3000); };
+    const shotT = async (name) => {
+      const rc = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }; })()`);
+      try { fs.writeFileSync(path.join(logDir, `t2-${name}.png`), (await wc.capturePage(rc)).toPNG()); } catch (e) { log(`auto shot-error ${name} ${e.message}`); }
+    };
+    const OSC = '$([char]27)]8;;https://example.com/osc8$([char]27)\\osc8 link$([char]27)]8;;$([char]27)\\';
+    await run(`'https://example.com/aldea-auto'; '${png}.'; '${exe}'; 'docs/a.md:12'; '"${spaced}"'; "${OSC}"`, `/^osc8 link/m.test(__t.dump(${q(id)}) || '')`);
+
+    check((await js(`__t.unicode(${q(id)})`)) === '11', 'unicode11', { version: await js(`__t.unicode(${q(id)})`) });
+
+    // hover: the plate and xterm's pointer, then a plain click does nothing
+    const pPng = await at(png);
+    ev({ type: 'mouseMove', x: pPng.x, y: pPng.y }); await sleep(800);
+    const hov = await js(`(() => { const t = document.getElementById('link-tip'); return { tip: t.hidden ? null : t.textContent, pointer: !!document.querySelector('.term:not([style*="none"]) .xterm-cursor-pointer') }; })()`);
+    check(hov.tip === 'Ctrl+clic para abrir' && hov.pointer, 'link-hover', hov);
+    await shotT('hover');
+    let t0 = Date.now();
+    click(pPng); await sleep(600);
+    check(!(await askNow()).open && !opens(t0).length, 'link-plain-click', { ask: (await askNow()).open, opens: opens(t0) });
+
+    // Ctrl+click: the confirm, every time; Enter = Abrir (logged, never made); the keyboard back in xterm
+    const ok1 = await ctrlClick(pPng), a1 = await askNow();
+    check(ok1 && a1.lines[0] === 'shot.png' && a1.lines[1] === dir && a1.lines[2] === 'Abrir con el programa predeterminado' && q(a1.buttons.map((b) => b.id)) === '["open","reveal","cancel"]' && a1.focus === 'open',
+      'link-confirm', a1);
+    await shotT('confirm');
+    t0 = Date.now(); press('Enter');
+    const opened = await waitLog(new RegExp(`open path ${png.replace(/[\\.]/g, '\\$&')} auto-skip`), t0, 3000);
+    await sleep(300);
+    check(!!opened && !(await askNow()).open && (await focusOk()), 'link-open', { opens: opens(t0), focus: await focusOk() });
+    // Mostrar en la carpeta, by a real click on its button
+    await ctrlClick(pPng);
+    t0 = Date.now(); click((await askNow()).buttons.find((b) => b.id === 'reveal').at); await sleep(600);
+    check(q(opens(t0)) === q([`reveal ${png} auto-skip`]) && (await focusOk()), 'link-reveal', { opens: opens(t0), focus: await focusOk() });
+    // Esc and a press beside the box: nothing opens
+    await ctrlClick(pPng);
+    t0 = Date.now(); press('Escape'); await sleep(400);
+    const esc = { open: (await askNow()).open, focus: await focusOk() };
+    await ctrlClick(pPng);
+    const box = await js(`(() => { const r = document.querySelector('.ask-box').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y - 6) }; })()`);
+    click(box); await sleep(400);
+    check(!esc.open && esc.focus && !(await askNow()).open && !opens(t0).length && (await focusOk()), 'link-cancel', { esc, beside: (await askNow()).open, opens: opens(t0) });
+
+    // a program: only its folder; main refuses to open it even when asked straight
+    const okX = await ctrlClick(await at(exe)), ax = await askNow();
+    check(okX && q(ax.buttons.map((b) => b.id)) === '["reveal","cancel"]' && ax.lines[2] === 'Es un programa o un script: Villagent no lo abre directamente', 'link-exec', ax);
+    await shotT('confirm-exe');
+    press('Escape'); await sleep(300);
+    t0 = Date.now();
+    const direct = await js(`window.api.invoke('linkOpen', ${q(id)}, { text: ${q(exe)}, how: 'open' })`);
+    const evil = await js(`window.api.invoke('linkOpen', ${q(id)}, { text: ${q(exe + '.')}, how: 'open' })`);
+    check(!!direct?.error && !!evil?.error && !opens(t0).length, 'link-exec-main', { direct, evil, opens: opens(t0) });
+
+    // relative (the terminal's folder) with :12, and a quoted path with spaces
+    await ctrlClick(await at('docs/a.md'));
+    const ar = await askNow(); press('Escape'); await sleep(300);
+    check(ar.open && ar.lines[0] === 'a.md' && ar.lines[1] === path.join(dir, 'docs'), 'link-relative', ar);
+    await ctrlClick(await at(`"${spaced}"`, spaced.length - 3));
+    const as = await askNow(); press('Escape'); await sleep(300);
+    check(as.open && as.lines[0] === 'a b.txt' && as.lines[1] === path.join(dir, 'sub dir'), 'link-quoted-spaces', as);
+
+    // URLs: Ctrl+click opens (logged), a plain click doesn't, OSC 8 too (never xterm's confirm()); other schemes refused
+    const pUrl = await at('https://example.com/aldea-auto');
+    t0 = Date.now(); click(pUrl); await sleep(500);
+    const plainUrl = opens(t0);
+    t0 = Date.now(); click(pUrl, ['control']); await sleep(600);
+    check(!plainUrl.length && q(opens(t0)) === q(['url https://example.com/aldea-auto auto-skip']) && !(await askNow()).open, 'link-url', { plain: plainUrl, ctrl: opens(t0) });
+    t0 = Date.now(); click(await at('osc8 link'), ['control']); await sleep(600);
+    check(q(opens(t0)) === q(['url https://example.com/osc8 auto-skip']), 'link-osc8', { opens: opens(t0) });
+    t0 = Date.now();
+    const bad = await js(`Promise.all(['file:///C:/Windows/notepad.exe', 'javascript:alert(1)', 'ms-settings:'].map((url) => window.api.invoke('linkOpen', null, { url })))`);
+    check(bad.every((x) => x?.error) && !opens(t0).length, 'link-url-scheme', { bad, opens: opens(t0) });
+
+    // right click: pastes with no selection, copies with one; Ctrl+Shift+C copies and never sends ^C
+    const mid = await js(`__t.cell(${q(id)}, 10, 2)`);
+    await js(`window.api.send('clipWrite', 'echo rc-paste')`); await sleep(100);
+    t0 = Date.now(); click(mid, [], 'right'); await sleep(700);
+    check(inputs(t0).includes('"echo rc-paste"'), 'right-click-paste', { inputs: inputs(t0) });
+    press('Escape'); await sleep(200); // PSReadLine: the line typed by the paste goes
+    const urow = (await linesOf()).findLastIndex((l) => l.startsWith('https://example.com/aldea-auto')), vy = await js(`__t.viewportY(${q(id)})`);
+    await js(`__t.select(${q(id)}, 0, ${urow}, 19)`); await sleep(100);
+    t0 = Date.now(); click(mid, [], 'right'); await sleep(500);
+    const rc = await js(`window.api.invoke('clipRead')`);
+    check(rc === 'https://example.com' && !inputs(t0).length, 'right-click-copy', { clip: rc, inputs: inputs(t0), row: urow - vy });
+    await js(`window.api.send('clipWrite', '')`);
+    await js(`__t.select(${q(id)}, 0, ${urow}, 5)`); await sleep(100);
+    t0 = Date.now(); press('C', ['control', 'shift']); await sleep(400);
+    const cc = await js(`window.api.invoke('clipRead')`);
+    check(cc === 'https' && !inputs(t0).length, 'ctrl-shift-c', { clip: cc, inputs: inputs(t0) });
+
+    // drop: the paths through the paste (quoted when spaced), and a real drop event never navigates
+    t0 = Date.now();
+    await js(`__t.dropPaths(${q([png, spaced])})`); await sleep(500);
+    const dropped = inputs(t0);
+    const evd = await js(`(() => { const e = new DragEvent('drop', { dataTransfer: new DataTransfer(), bubbles: true, cancelable: true }); document.querySelector('.term:not([style*="none"])').dispatchEvent(e); return { prevented: e.defaultPrevented, href: location.href.split('/').pop() }; })()`);
+    check(dropped.includes(q(`${png} "${spaced}"`)) && evd.prevented && evd.href === 'index.html', 'drop-paths', { dropped, event: evd });
+    press('Escape'); await sleep(200);
+
+    // a multi-line paste in a shell asks first; Esc = nothing written; "No volver a preguntar" + Pegar writes it and stops asking
+    await js(`window.api.send('clipWrite', 'echo one\\r\\necho two\\r\\n')`); await sleep(100);
+    t0 = Date.now(); press('V', ['control']);
+    await waitFor('__t.ask().open', 3000);
+    const ap = await askNow();
+    check(ap.open && ap.lines[0] === 'Pegar 2 líneas en la shell' && ap.lines.includes('echo one') && ap.lines.includes('echo two') && ap.check === 'false' && ap.focus === 'paste', 'paste-confirm', ap);
+    await shotT('paste-confirm');
+    press('Escape'); await sleep(400);
+    const none = inputs(t0);
+    t0 = Date.now(); press('V', ['control']);
+    await waitFor('__t.ask().open', 3000);
+    await js(`document.querySelector('.ask-check').click()`); await sleep(100);
+    press('Enter'); await sleep(800);
+    const wrote = inputs(t0), warn = (await fromMain()).ui.pasteWarn;
+    t0 = Date.now(); press('V', ['control']); await sleep(800);
+    const again = { ask: (await askNow()).open, inputs: inputs(t0) };
+    check(!none.length && wrote.includes(q('echo one\r\necho two')) && warn === false && !again.ask && again.inputs.includes(q('echo one\r\necho two')) && (await focusOk()),
+      'paste-never-again', { none, wrote, warn, again });
+    await js(`__t.setUi({ pasteWarn: true })`);
+
+    // search: Ctrl+Shift+F, "n de m", Enter / Shift+Enter, Esc gives the keyboard back
+    await run(`1..40 | % { "row-$_" }; 'needle-a'; 'needle-b'`, `/^needle-b/m.test(__t.dump(${q(id)}) || '')`);
+    press('F', ['control', 'shift']); await sleep(300);
+    const f0 = await js('__t.find()');
+    await type('needle'); await sleep(500);
+    const f1 = await js('__t.find()');
+    const n = (await dump(id)).split('needle').length - 1;
+    press('Enter'); await sleep(300);
+    const f2 = await js('__t.find()');
+    press('Enter', ['shift']); await sleep(300);
+    const f3 = await js('__t.find()');
+    await shotT('search');
+    press('Escape'); await sleep(300);
+    const f4 = await js('__t.find()');
+    const m = (s) => /^(\d+) de (\d+)$/.exec(s.count) ?? [];
+    check(f0.open && f0.focused && +m(f1)[2] === n && n >= 2 && m(f2)[1] !== m(f1)[1] && m(f3)[1] === m(f1)[1] && !f4.open && (await focusOk()), 'search', { f0, f1, f2, f3, f4, n });
+    completed = true;
+  }
+
   async function finish() {
     if (finished) return;
     finished = true;
@@ -3905,7 +4085,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

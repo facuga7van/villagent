@@ -1,0 +1,84 @@
+// The in-panel question (terminal links, a multi-line paste): a pixel box over the terminal, never a native dialog. It
+// only ever opens on a press in the panel (which has the keyboard then): it never takes the focus from another app.
+// Enter = the first button, Esc or a click beside the box = cancel. The caller puts the keyboard back in xterm.
+//   ask({ lines: [{ text, cls }], buttons: [{ id, label }], check: { label } }) -> Promise<{ id: button id | 'cancel', checked }>
+import { svg } from './glyphs.js';
+import * as motion from './motion.js';
+
+const el = document.getElementById('ask');
+const IN = [3, -1, 0]; // the plates' pop-in (tips.js)
+let done = null; // the open question's resolve
+
+const div = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
+
+export function ask({ lines, buttons, check }) {
+  done?.({ id: 'cancel', checked: false }); // a new question replaces the open one
+  return new Promise((resolve) => {
+    const box = div('ask-box', '');
+    for (const l of lines) {
+      const d = div(`ask-line ${l.cls ?? ''}`, '');
+      const b = document.createElement('bdi'); // a path keeps its order inside the line's rtl ellipsis
+      b.textContent = l.text;
+      d.append(b);
+      box.append(d);
+    }
+    let checked = false, tick = null;
+    if (check) {
+      tick = document.createElement('button');
+      tick.className = 'ask-check';
+      tick.setAttribute('role', 'checkbox');
+      const draw = () => { tick.setAttribute('aria-checked', String(checked)); tick.replaceChildren(svg(checked ? 'boxOn' : 'boxOff'), div('ask-word', check.label)); };
+      draw();
+      tick.addEventListener('click', () => { checked = !checked; draw(); });
+      box.append(tick);
+    }
+    const row = div('ask-btns', '');
+    const btns = buttons.map((b) => {
+      const n = document.createElement('button');
+      n.className = 'ask-btn';
+      n.dataset.id = b.id;
+      n.textContent = b.label;
+      n.addEventListener('click', () => end(b.id));
+      return n;
+    });
+    row.append(...btns);
+    box.append(row);
+    const end = (id) => {
+      if (done !== finish) return;
+      done = null;
+      el.hidden = true;
+      el.replaceChildren();
+      resolve({ id, checked });
+    };
+    const finish = (r) => end(r.id);
+    done = finish;
+    const focusables = () => [...(tick ? [tick] : []), ...btns];
+    box.addEventListener('keydown', (e) => {
+      e.stopPropagation(); // no Aldea key (Ctrl+Tab, Ctrl+Shift+W...) under an open question
+      if (e.isComposing) return;
+      if (e.key === 'Escape') { e.preventDefault(); end('cancel'); return; }
+      if (e.key === 'Enter') { e.preventDefault(); end(e.target === tick || !btns.includes(e.target) ? buttons[0].id : e.target.dataset.id); return; }
+      const f = focusables(), i = f.indexOf(document.activeElement);
+      const d = e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey) ? 1 : e.key === 'ArrowLeft' || e.key === 'Tab' ? -1 : 0;
+      if (d) { e.preventDefault(); f[(i + d + f.length) % f.length].focus(); }
+    });
+    el.onmousedown = (e) => { if (e.target === el) { e.preventDefault(); end('cancel'); } }; // beside the box
+    el.replaceChildren(box);
+    el.hidden = false;
+    motion.pop('ask', box, IN);
+    btns[0].focus();
+  });
+}
+
+export const open = () => !!done;
+export const cancel = () => done?.({ id: 'cancel' });
+// the driver: what shows (lines, buttons, the check) and where the keyboard is
+export function state() {
+  if (!done) return { open: false };
+  const r = (n) => { const b = n.getBoundingClientRect(); return { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) }; };
+  return {
+    open: true, lines: [...el.querySelectorAll('.ask-line')].map((n) => n.textContent),
+    buttons: [...el.querySelectorAll('.ask-btn')].map((n) => ({ id: n.dataset.id, label: n.textContent, at: r(n) })),
+    check: el.querySelector('.ask-check')?.getAttribute('aria-checked') ?? null, focus: document.activeElement?.dataset?.id ?? null,
+  };
+}

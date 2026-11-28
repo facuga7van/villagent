@@ -14,12 +14,13 @@ const row = (tab, id, ui = UI, info = INFO_B) => rows(tab, ui, info).find((r) =>
 
 test('four tabs; General and Sonido have their rows, with the values from ui and main', () => {
   assert.deepEqual(TABS, ['general', 'island', 'sound', 'about']);
-  assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'login', 'closeOnBlur', 'notify', 'windowMode']);
+  assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'login', 'closeOnBlur', 'notify', 'windowMode', 'pasteWarn']);
   assert.deepEqual(rows('sound', UI, INFO).map((r) => r.id), ['muted', 'volume', 'muteFullscreen']);
   const g = by('general', { ...UI, language: 'en', closeOnBlur: true, windowMode: true }, { ...INFO, login: { available: true, on: true } });
   assert.deepEqual([g.language.value, g.closeOnBlur.value, g.notify.value, g.windowMode.value, g.login.value], ['en', true, true, true, true]);
   assert.deepEqual(g.language.options.map((o) => o.value), ['auto', 'es', 'en']);
   assert.equal(g.windowMode.note, 'set.windowMode.help');
+  assert.deepEqual([g.pasteWarn.value, by('general', { ...UI, pasteWarn: false }).pasteWarn.value], [true, false]); // unset = on
   assert.deepEqual(by('sound', { ...UI, volume: 35 }).volume.value, 35);
 });
 

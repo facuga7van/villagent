@@ -13,6 +13,7 @@ const defaults = () => ({
   ui: {
     active: null, muted: false, motion: true, fontSize: 14, recentCwds: [], language: 'auto', volume: 100, hotkey: 'Ctrl+Shift+Space',
     hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [],
+    pasteWarn: true, // a multi-line paste into a shell asks first (its confirm's "No volver a preguntar" turns it off)
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
     lastVersion: null, // main writes it (Task 35)
     feedback: emptyDraft(), // the feedback page's draft (kind, message, email) until a send works

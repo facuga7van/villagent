@@ -51,6 +51,7 @@ export function rows(tab, ui, info = {}) {
     toggle('closeOnBlur', 'set.closeOnBlur', ui.closeOnBlur),
     toggle('notify', 'set.notify', ui.notify),
     toggle('windowMode', 'set.windowMode', ui.windowMode, { note: 'set.windowMode.help' }),
+    toggle('pasteWarn', 'set.pasteWarn', ui.pasteWarn !== false), // the paste confirm's "No volver a preguntar" undone here
   ];
   if (tab === 'island') return [
     // the island's size on its display (Task 27a's presets, applied by main and seen live); a custom size chooses none

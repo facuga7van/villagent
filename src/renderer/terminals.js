@@ -1,17 +1,25 @@
 // xterm views (ported from the spike renderer): one visible at a time, ONE WebGL context, one shared cols x rows.
 import { aldeaKey, fires } from './keys.js';
+import { clean, quotePaths, askPaste, preview } from '../shared/paste.js';
+import { t as tr } from '../shared/i18n.js';
+import * as links from './links.js';
+import * as find from './find.js';
+import { ask } from './ask.js';
 
 const termsEl = document.getElementById('terms');
-const views = new Map(); // id -> { id, term, fit, el, webgl, lastSel, lastSelTs, pasteGuard }
-let api, opts, onAction;
+const views = new Map(); // id -> { id, term, fit, search, el, webgl, lastSel, lastSelTs, pasteGuard }
+let api, opts, onAction, ui = () => ({}), setUi = async () => {}, done = () => {};
 let activeId = null, shared = null, fitted = false, dragging = false, sent = '', rt = 0;
 
 export function init(o) {
   ({ api, onAction } = o);
+  if (o.ui) ({ ui, setUi, done } = o); // the paste confirm reads ui.pasteWarn and its check writes it; done(error?) = the keyboard back
+  links.init({ api, done: (e) => done(e) });
+  find.init({ back: () => views.get(activeId)?.term.focus() });
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); // theme.css
   opts = {
     fontFamily: "'Cascadia Mono', Consolas, 'Segoe UI Emoji', monospace", fontSize: o.fontSize || 14,
-    cursorBlink: false, scrollback: 5000, allowProposedApi: true, theme: { background: bg },
+    cursorBlink: false, scrollback: 5000, allowProposedApi: true, theme: { background: bg }, linkHandler: links.oscHandler,
     ...(o.build ? { windowsPty: { backend: 'conpty', buildNumber: o.build } } : {}), // the reference terminal app f9c2cb6
   };
   // always ack, even with no view: unacked bytes pause the PTY (flow control)
@@ -22,6 +30,15 @@ export function init(o) {
     if (v) v.term.write(data, ack); else ack();
   });
   new ResizeObserver(() => { if (!dragging) fitVisible(); }).observe(termsEl);
+  // files dropped on the terminal: their paths, pasted like Ctrl+V (main still blocks the navigation a drop would do)
+  termsEl.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  termsEl.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const v = views.get(activeId);
+    if (v) dropPaths(v, api.pathsOf?.(e.dataTransfer?.files) ?? []);
+  });
+  // a press in the terminal ends a search (the keyboard goes there)
+  termsEl.addEventListener('mousedown', (e) => { if (find.isOpen() && e.target.closest('.term')) find.close(false); }, true);
 }
 
 export const active = () => activeId;
@@ -64,12 +81,17 @@ export function ensureView(id, kind) {
   if (views.has(id)) return views.get(id);
   const { cols, rows } = size();
   const el = mount();
-  const term = new Terminal(opts), fit = new FitAddon.FitAddon();
+  const term = new Terminal(opts), fit = new FitAddon.FitAddon(), search = new SearchAddon.SearchAddon();
   term.loadAddon(fit);
+  term.loadAddon(new Unicode11Addon.Unicode11Addon());
+  term.unicode.activeVersion = '11'; // emoji are 2 cells, as Claude's Ink counts them
+  term.loadAddon(search);
+  term.loadAddon(links.webLinks());
   term.open(el);
   term.resize(cols, rows);
   el.style.display = 'none';
-  const v = { id, kind, term, fit, el, webgl: null, lastSel: null, lastSelTs: 0, pasteGuard: 0 };
+  const v = { id, kind, term, fit, search, el, webgl: null, lastSel: null, lastSelTs: 0, pasteGuard: 0 };
+  term.registerLinkProvider(links.pathProvider(v));
   views.set(id, v);
   term.onData((d) => api.send('write', id, d));
   term.onBinary((d) => api.send('write', id, d));
@@ -86,8 +108,42 @@ export function ensureView(id, kind) {
   term.attachCustomKeyEventHandler((ev) => onKey(v, ev));
   // xterm's own paste handler would send the clipboard a second time (the reference terminal app 797abe2)
   el.addEventListener('paste', (ev) => { if (Date.now() - v.pasteGuard < 400) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
+  // right click (Windows Terminal's): copies a selection, else pastes (menu.js already keeps Chromium's menu away)
+  el.addEventListener('contextmenu', (ev) => {
+    ev.preventDefault();
+    const s = selection(v);
+    if (s) copy(v, s); else pasteClip(v);
+    term.focus();
+  });
   return v;
 }
+
+// what Ctrl+C copies: the selection, or the one Claude's repaint just cleared (5 s)
+const selection = (v) => (v.term.hasSelection() ? v.term.getSelection() : (Date.now() - v.lastSelTs < 5000 ? v.lastSel : ''));
+function copy(v, s) { api.send('clipWrite', s); v.term.clearSelection(); v.lastSel = null; }
+function pasteClip(v) { v.pasteGuard = Date.now(); api.invoke('clipRead').then((txt) => paste(v, txt)); }
+
+// every paste (Ctrl+V, right click, a drop): no trailing newline, so it never submits (the reference terminal app
+// 4e88a58). Always bracketed for claude: xterm's ?2004h tracking can desync (minimize/restore) and a raw CRLF would
+// submit. Other kinds (PowerShell never turns 2004 on) only when xterm saw the mode, or they'd print a stray [200~; and
+// there more than one line asks first (each line would run), unless ui.pasteWarn is off
+async function paste(v, txt) {
+  const c = clean(txt);
+  if (!c) return;
+  const bracket = v.kind === 'claude' || v.term.modes.bracketedPasteMode; // xterm's 2004 tracking desyncs (the reference terminal app 797abe2)
+  if (askPaste({ kind: v.kind, text: c, bracketed: bracket, warn: ui().pasteWarn })) {
+    const p = preview(c);
+    const r = await ask({
+      lines: [{ text: tr('paste.title', p.count), cls: 'strong' }, { text: tr('paste.note'), cls: 'muted' }, ...p.first.map((l) => ({ text: l, cls: 'code' }))],
+      buttons: [{ id: 'paste', label: tr('paste.ok') }, { id: 'cancel', label: tr('close.cancel') }], check: { label: tr('paste.never') },
+    });
+    if (r.id === 'paste' && r.checked) setUi({ pasteWarn: false }).catch((e) => console.error(e));
+    done();
+    if (r.id !== 'paste') return;
+  }
+  api.send('write', v.id, bracket ? '\x1b[200~' + c + '\x1b[201~' : c);
+}
+export function dropPaths(v, paths) { const s = quotePaths(paths); if (s) paste(v, s); }
 
 function onKey(v, ev) {
   const k = aldeaKey(ev);
@@ -106,23 +162,20 @@ function onKey(v, ev) {
   // Ctrl+C: copy (and consume) a selection, else let xterm send \x03 (the reference terminal app 6bcafbc)
   if (ev.ctrlKey && plain && ev.code === 'KeyC') {
     if (ev.type !== 'keydown') return true;
-    const s = v.term.hasSelection() ? v.term.getSelection() : (Date.now() - v.lastSelTs < 5000 ? v.lastSel : '');
-    if (s) { api.send('clipWrite', s); v.term.clearSelection(); v.lastSel = null; return false; }
+    const s = selection(v);
+    if (s) { copy(v, s); return false; }
     return true;
   }
-  // Ctrl+V: explicit paste, trailing newline stripped, so a paste never submits (the reference terminal app 4e88a58).
-  // Always bracketed for claude: xterm's ?2004h tracking can desync (minimize/restore) and a raw CRLF would submit.
-  // Other kinds (PowerShell never turns 2004 on) only when xterm saw the mode, or they'd print a stray [200~
+  // Ctrl+Shift+C: always copy, never a \x03 (Windows Terminal's)
+  if (ev.ctrlKey && ev.shiftKey && !ev.altKey && !ev.metaKey && ev.code === 'KeyC') {
+    ev.preventDefault();
+    if (ev.type === 'keydown') { const s = selection(v); if (s) copy(v, s); }
+    return false;
+  }
+  // Ctrl+V and Ctrl+Shift+V: an explicit paste (paste() says how)
   if (ev.ctrlKey && !ev.altKey && ev.code === 'KeyV') {
     ev.preventDefault();
-    if (ev.type === 'keydown') {
-      v.pasteGuard = Date.now();
-      api.invoke('clipRead').then((txt) => {
-        const c = (txt || '').replace(/\x1b\[20[01]~/g, '').replace(/[\r\n]+$/, ''); // the clipboard can't close the bracket early
-        const bracket = v.kind === 'claude' || v.term.modes.bracketedPasteMode; // xterm's 2004 tracking desyncs (the reference terminal app 797abe2)
-        if (c) api.send('write', v.id, bracket ? '\x1b[200~' + c + '\x1b[201~' : c);
-      });
-    }
+    if (ev.type === 'keydown') pasteClip(v);
     return false;
   }
   if (ev.type === 'keydown' && !ev.ctrlKey && ev.key.length === 1) v.lastSel = null; // typing invalidates the copy rescue
@@ -162,6 +215,7 @@ export function show(id) {
   const v = views.get(id);
   if (!v) return;
   if (activeId !== id) {
+    find.close(false); // a search belongs to its view
     const a = views.get(activeId);
     if (a) { a.el.style.display = 'none'; unload(a); }
     activeId = id;
@@ -193,11 +247,20 @@ export function fitVisible() {
 export function dispose(id) {
   const v = views.get(id);
   if (!v) return;
+  if (find.viewOf() === v) find.close(false);
   unload(v);
   v.term.dispose();
   v.el.remove();
   views.delete(id);
   if (activeId === id) activeId = null;
+}
+
+// Ctrl+Shift+F: the search box on the active view
+export function openFind() { const v = views.get(activeId); if (v) find.open(v); }
+// the driver: a viewport cell's center as a client point
+export function cellPoint(id, col, row) {
+  const v = views.get(id), s = v?.el.querySelector('.xterm-screen')?.getBoundingClientRect();
+  return s ? { x: Math.round(s.left + ((col + 0.5) * s.width) / v.term.cols), y: Math.round(s.top + ((row + 0.5) * s.height) / v.term.rows) } : null;
 }
 
 export function dump(id) {

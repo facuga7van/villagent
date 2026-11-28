@@ -31,7 +31,7 @@ function anchor(target, id) {
 
 // where this font's caps start in a line box `lh` CSS px tall (Chromium rounds the ascent and the half-leading per size:
 // measured, never assumed)
-function capsTop(lh) {
+export function capsTop(lh) {
   const d = document.createElement('div'), s = document.createElement('span');
   d.style.cssText = `position: fixed; visibility: hidden; line-height: ${lh}px`;
   s.style.cssText = 'display: inline-block; text-box: trim-both cap alphabetic';
