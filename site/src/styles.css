@@ -366,3 +366,6 @@ kbd.wide { min-width: 180px; }
 .story-text h1, .story-text h2, .story-text p, .desk h2, .desk p {
   text-shadow: var(--u) 0 0 #181425, calc(-1 * var(--u)) 0 0 #181425, 0 var(--u) 0 #181425, 0 calc(-1 * var(--u)) 0 #181425, var(--u) var(--u) 0 #181425;
 }
+
+/* the app's dissolve copy (scene.js #ghost) is placed in work-area coordinates: never shown on the page */
+#ghost { display: none !important; }
