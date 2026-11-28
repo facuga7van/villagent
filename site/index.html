@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Villagent: a pixel village for your Claude Code terminals</title>
+<meta name="description" content="Free, open source Windows app. Every Claude Code terminal becomes a villager on a pixel-art island over your taskbar: see who is working, who needs you and who is done, and click to open its terminal.">
+<link rel="canonical" href="https://villagent.wampaland.com.ar/">
+<link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
+<link rel="apple-touch-icon" href="/icon-256.png">
+<meta name="theme-color" content="#181425">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://villagent.wampaland.com.ar/">
+<meta property="og:title" content="Villagent: a pixel village for your Claude Code terminals">
+<meta property="og:description" content="Each Claude Code terminal is a villager on a tiny island over your Windows taskbar. Free and open source.">
+<meta property="og:image" content="https://villagent.wampaland.com.ar/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A pixel-art village on a floating island at night, with the word Villagent">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/fonts/m5x7.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Villagent",
+  "operatingSystem": "Windows 10, Windows 11",
+  "applicationCategory": "DeveloperApplication",
+  "description": "A pixel-art village overlay for Windows where each Claude Code terminal is a villager that shows what Claude is doing.",
+  "url": "https://villagent.wampaland.com.ar/",
+  "downloadUrl": "https://github.com/facuga7van/villagent/releases/latest",
+  "license": "https://opensource.org/licenses/MIT",
+  "image": "https://villagent.wampaland.com.ar/og.png",
+  "author": { "@type": "Person", "name": "facuga7van", "url": "https://github.com/facuga7van" },
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+<a class="skip" href="#download" data-i18n="nav.download">Download</a>
+
+<header class="nav">
+  <a class="brand" href="#top" aria-label="Villagent">
+    <img src="/icon-32.png" width="32" height="32" alt="">
+    <span>Villagent</span>
+  </a>
+  <nav aria-label="Main">
+    <a href="#story" data-i18n="nav.how">How it works</a>
+    <a href="#download" data-i18n="nav.download">Download</a>
+    <a href="#feedback" data-i18n="nav.feedback">Feedback</a>
+    <a href="https://github.com/facuga7van/villagent" data-i18n="nav.github">GitHub</a>
+  </nav>
+  <button class="lang" type="button" id="lang" data-i18n="nav.lang">Español</button>
+</header>
+
+<main id="top">
+  <section class="story" id="story" aria-labelledby="hero-title">
+    <canvas class="sky" id="sky" aria-hidden="true"></canvas>
+    <div class="story-grid">
+      <div class="story-text">
+        <div class="hero" data-ch="0">
+          <h1 id="hero-title" data-i18n="hero.title">A pixel village for your Claude Code terminals.</h1>
+          <p class="lede" data-i18n="hero.sub">Each terminal is a villager on a tiny island over your taskbar. See who works, who needs you, who is done.</p>
+          <div class="ctas">
+            <a class="btn primary" href="https://github.com/facuga7van/villagent/releases/latest" data-i18n="hero.cta">Download for Windows</a>
+            <a class="btn ghost" href="https://github.com/facuga7van/villagent" data-i18n="hero.cta2">View source</a>
+          </div>
+        </div>
+        <article class="chapter" data-ch="1"><h2 data-i18n="c1.t">One terminal, one villager.</h2><p data-i18n="c1.b">Open a terminal and a villager moves in. Close it and they walk back home. Every one is a real Windows terminal running claude.</p></article>
+        <article class="chapter" data-ch="2"><h2 data-i18n="c2.t">They work while Claude works.</h2><p data-i18n="c2.b">Claude Code hooks tell each villager what is going on. The tool picks the bench: an anvil for Bash, a table for edits, a shelf for reading, a bird for the web.</p></article>
+        <article class="chapter" data-ch="3"><h2 data-i18n="c3.t">An orange ! means it is your turn.</h2><p data-i18n="c3.b">When Claude asks for a permission or a question, its villager raises a bubble. Ctrl+Shift+Space, from any app, opens the next terminal that needs you.</p></article>
+        <article class="chapter" data-ch="4"><h2 data-i18n="c4.t">Done, failed or asleep, at a glance.</h2><p data-i18n="c4.b">A check when Claude finishes, a cross and a puff of smoke on an error, and zZ for a closed session that picks up where it left off when you click it.</p></article>
+        <article class="chapter" data-ch="5"><h2 data-i18n="c5.t">Projects become neighborhoods.</h2><p data-i18n="c5.b">Group terminals by project and each group gets its hall: a farm, a forge, a mill, an inn, a tower and more. The town grows around the plaza, and growing never moves a house you already know.</p>
+          <img class="halls" src="/shots/halls.webp" width="944" height="248" loading="lazy" alt="The eight hall types side by side: granja, depósito, forja, correo, molino, taller, posada and torre." data-i18n-alt="shot.halls"></article>
+        <article class="chapter" data-ch="6"><h2 data-i18n="c6.t">Subagents show up as apprentices.</h2><p data-i18n="c6.b">When Claude starts a subagent, a little goblin apprentice runs over to help at its villager’s bench, and leaves when the job is done.</p></article>
+        <article class="chapter" data-ch="7"><h2 data-i18n="c7.t">Morning to night, all year.</h2><p data-i18n="c7.b">The village follows your clock. The light changes through the day, windows glow at night where someone is still awake, and the fields change with the seasons.</p></article>
+      </div>
+      <div class="stage-col">
+        <div class="stage" id="stage">
+          <img class="poster" id="poster" alt="" width="336" height="272" decoding="async" hidden>
+          <div class="town" id="town"><noscript><img src="/shots/states.webp" alt="The Villagent island with villagers working, waiting and done." width="421" height="432"></noscript></div>
+          <p class="hint" id="hint" aria-hidden="true"><span class="hint-arrow"></span><span data-i18n="stage.hint">Click a villager to open its terminal</span></p>
+          <div class="bar">
+          <nav class="strip" id="strip-bar" aria-label="Terminals in the village" data-i18n-label="strip.label"></nav>
+          <div class="controls">
+            <div class="seg" role="group" aria-label="Time of day" data-i18n-label="stage.time" id="moments">
+              <button type="button" data-m="morning" data-i18n="m.morning">morning</button><button type="button" data-m="day" data-i18n="m.day">day</button><button type="button" data-m="dusk" data-i18n="m.dusk">dusk</button><button type="button" data-m="night" data-i18n="m.night">night</button>
+            </div>
+            <div class="seg seasons" role="group" aria-label="Season" data-i18n-label="stage.season" id="seasons">
+              <button type="button" data-s="spring" data-i18n="s.spring">spring</button><button type="button" data-s="summer" data-i18n="s.summer">summer</button><button type="button" data-s="autumn" data-i18n="s.autumn">autumn</button><button type="button" data-s="winter" data-i18n="s.winter">winter</button>
+            </div>
+          </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="desk" id="desktop" aria-labelledby="desk-title">
+    <div class="wrap">
+      <h2 id="desk-title" data-i18n="desk.t">Work first. The terminal always wins.</h2>
+      <p class="sub" data-i18n="desk.b">The island is transparent and sits by the taskbar. Clicks go straight through to whatever is behind it, in full screen too. Try clicking around it.</p>
+    </div>
+    <div class="monitor">
+      <div class="screen" id="screen" role="img" aria-label="A desktop with a code editor. The Villagent island floats over the taskbar in the bottom right corner." data-i18n-label="desk.alt">
+        <div class="editor" aria-hidden="true">
+          <div class="ed-bar"><span>session.js</span><span>login.test.js</span></div>
+          <ol class="ed-code" id="code"></ol>
+        </div>
+        <img class="desk-island" id="desk-island" src="/shots/desk-island.webp" alt="" width="400" height="432" draggable="false">
+        <div class="taskbar" aria-hidden="true"><i></i><i></i><i></i><i></i><b class="tray"></b></div>
+        <p class="desk-out" id="desk-out" aria-live="polite" data-i18n="desk.start">Click anywhere on this desktop.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="shots" id="screens" aria-labelledby="shots-title">
+    <div class="wrap">
+      <h2 id="shots-title" data-i18n="shots.t">The real app.</h2>
+      <p class="sub" data-i18n="shots.b">Captures of Villagent itself. No mockups.</p>
+    </div>
+    <div class="reel" tabindex="0" aria-label="Screenshots">
+      <figure class="r-states"><img src="/shots/states.webp" width="421" height="432" loading="lazy" alt="Villagers working, waiting with an orange !, done with a check, failed with a cross and asleep." data-i18n-alt="shot.states"><figcaption data-i18n="shot.states">Working, needs you, done, error and asleep, in the same town.</figcaption></figure>
+      <figure class="r-panel"><img src="/shots/panel.webp" width="916" height="438" loading="lazy" alt="Villagent at Normal size: the terminal panel on the left and the island on the right." data-i18n-alt="shot.panel"><figcaption data-i18n="shot.panel">Normal size, with the terminal panel open next to the island.</figcaption></figure>
+      <figure class="r-moments"><img src="/shots/moments.webp" width="1708" height="432" loading="lazy" alt="The same town in the morning, at midday, at dusk and at night." data-i18n-alt="c7.t"><figcaption data-i18n="c7.t">Morning to night, all year.</figcaption></figure>
+      <figure class="r-big"><img src="/shots/big.webp" width="600" height="608" loading="lazy" alt="A big town with eight neighborhoods." data-i18n-alt="shot.big"><figcaption data-i18n="shot.big">Eight projects, three terminals each.</figcaption></figure>
+      <figure class="r-goblins"><img src="/shots/goblins.webp" width="600" height="400" loading="lazy" alt="Two goblin apprentices next to a villager's bench." data-i18n-alt="shot.goblins"><figcaption data-i18n="shot.goblins">Two apprentices at work and a +2 for the rest.</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="feats" aria-labelledby="feat-title">
+    <div class="wrap">
+      <h2 id="feat-title" data-i18n="feat.t">Made for long days with Claude.</h2>
+      <div class="bento">
+        <article class="b-tray">
+          <div class="tray-demo">
+            <img src="/shots/tray-faces.webp" width="248" height="60" loading="lazy" alt="Tray icon faces: one pending, nine or more pending, an update ready." data-i18n-alt="shot.tray">
+            <div class="tray-bar" aria-hidden="true"><img src="/icon-32.png" width="32" height="32" alt=""><span>12:41</span></div>
+          </div>
+          <h3 data-i18n="f.tray.t">The tray keeps count.</h3><p data-i18n="f.tray.b">The tray icon shows how many terminals need you. One click does what the shortcut does.</p>
+        </article>
+        <article class="b-keys">
+          <div class="keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd class="wide">Space</kbd></div>
+          <div class="keys small" aria-hidden="true"><kbd>Ctrl</kbd><kbd>1</kbd><span>…</span><kbd>9</kbd></div>
+          <h3 data-i18n="f.keys.t">Keyboard first.</h3><p data-i18n="f.keys.b">Ctrl+Shift+Space opens the next terminal that needs you. Ctrl+1 to 9 jump straight to one.</p>
+        </article>
+        <article class="b-size">
+          <div class="sizes" aria-hidden="true"><img src="/icon-16.png" width="32" height="32" alt=""><img src="/icon-24.png" width="48" height="48" alt=""><img src="/icon-32.png" width="64" height="64" alt=""><img src="/icon-32.png" width="96" height="96" alt=""></div>
+          <ul class="size-names"><li data-i18n="size.small">Small</li><li data-i18n="size.normal">Normal</li><li data-i18n="size.large">Large</li><li data-i18n="size.full">Full screen</li></ul>
+          <h3 data-i18n="f.size.t">Four sizes, any monitor.</h3><p data-i18n="f.size.b">Small, Normal, Large or full screen, on landscape or vertical monitors.</p>
+        </article>
+        <article class="b-local">
+          <pre class="hookline" aria-hidden="true">POST 127.0.0.1:51873/h/t1/PreToolUse
+{ "hook_event_name": "PreToolUse",
+  "tool_name": "Bash", ... }
+<b>200</b></pre>
+          <h3 data-i18n="f.local.t">Local and private.</h3><p data-i18n="f.local.b">Hooks post to a server on 127.0.0.1. Villagent never edits your settings.json, and there is no telemetry.</p>
+        </article>
+        <article class="b-update">
+          <img src="/shots/tray-update.webp" width="72" height="60" loading="lazy" alt="">
+          <h3 data-i18n="f.update.t">Updates itself.</h3><p data-i18n="f.update.b">New versions come from GitHub Releases and are offered in the tray.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="dl" id="download" aria-labelledby="dl-title">
+    <div class="wrap dl-grid">
+      <div class="dl-main">
+        <h2 id="dl-title" data-i18n="dl.t">Get Villagent.</h2>
+        <p class="sub" data-i18n="dl.b">Free and open source, MIT license. Windows 10 or 11, 64-bit.</p>
+        <dl class="flavors">
+          <div><dt data-i18n="dl.installer">Installer</dt><dd data-i18n="dl.installer.b">Installs for your user only, no admin rights. Updates itself and can start with Windows.</dd></div>
+          <div><dt data-i18n="dl.portable">Portable</dt><dd data-i18n="dl.portable.b">One file, nothing installed. It does not update itself.</dd></div>
+        </dl>
+        <a class="btn primary big" href="https://github.com/facuga7van/villagent/releases/latest" data-i18n="dl.cta">Download from GitHub</a>
+        <p class="req" data-i18n="dl.req">Needs Claude Code 2.1.78 or newer, the native build. If you installed it with npm, run claude install once.</p>
+      </div>
+      <div class="ss">
+        <h3 data-i18n="ss.t">Windows will warn you. That is expected.</h3>
+        <p data-i18n="ss.b">Villagent is not code-signed: a certificate costs money and this is a free project. The first time you open a new version, Windows says it protected your PC.</p>
+        <ol class="ss-steps">
+          <li>
+            <div class="ss-win" aria-hidden="true"><b data-i18n="ss.dialog">Windows protected your PC</b><span data-i18n="ss.dialog.b">Microsoft Defender SmartScreen prevented an unrecognized app from starting.</span><u class="ss-hot" data-i18n="ss.more">More info</u><i class="ss-btn" data-i18n="ss.dont">Don’t run</i></div>
+            <p data-i18n="ss.1">Click More info.</p>
+          </li>
+          <li>
+            <div class="ss-win" aria-hidden="true"><b data-i18n="ss.dialog">Windows protected your PC</b><span>App: Villagent-Setup.exe</span><i class="ss-btn ss-hot" data-i18n="ss.run">Run anyway</i><i class="ss-btn" data-i18n="ss.dont">Don’t run</i></div>
+            <p data-i18n="ss.2">Click Run anyway.</p>
+          </li>
+        </ol>
+        <p class="note" data-i18n="ss.hash">Each release lists the SHA-256 of its files, so you can check what you downloaded.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="fb" id="feedback" aria-labelledby="fb-title">
+    <div class="wrap fb-grid">
+      <div>
+        <h2 id="fb-title" data-i18n="fb.t">Found a bug? Have an idea?</h2>
+        <p class="sub" data-i18n="fb.b">It goes straight to the developer. Email is optional, only if you want an answer.</p>
+        <a class="link" href="https://github.com/facuga7van/villagent/issues" data-i18n="fb.issues">Or open an issue on GitHub</a>
+      </div>
+      <form class="win" id="fb-form" novalidate>
+        <div class="win-bar"><span>feedback</span></div>
+        <div class="win-body">
+          <fieldset class="kinds">
+            <legend data-i18n="fb.kind">What is it about?</legend>
+            <label><input type="radio" name="kind" value="bug" checked><span data-i18n="fb.bug">Bug</span></label>
+            <label><input type="radio" name="kind" value="idea"><span data-i18n="fb.idea">Idea</span></label>
+            <label><input type="radio" name="kind" value="other"><span data-i18n="fb.other">Other</span></label>
+          </fieldset>
+          <label class="field"><span data-i18n="fb.msg">Message</span><textarea name="message" rows="5" maxlength="4000" required aria-describedby="fb-status"></textarea></label>
+          <label class="field"><span data-i18n="fb.email">Email (optional)</span><input name="email" type="email" autocomplete="email" maxlength="200"></label>
+          <label class="hp" aria-hidden="true">Website<input name="website" type="text" tabindex="-1" autocomplete="off"></label>
+          <div class="fb-row">
+            <button class="btn primary" type="submit" id="fb-send" data-i18n="fb.send">Send</button>
+            <p class="fb-status" id="fb-status" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <p><b data-i18n="foot.free">Villagent is free and open source (MIT).</b> <a href="https://github.com/facuga7van/villagent">github.com/facuga7van/villagent</a></p>
+    <p><span data-i18n="foot.art">Pixel art: Sunnyside World by Daniel Diggle. Font: m5x7 by Daniel Linssen.</span> <a href="https://danieldiggle.itch.io/sunnyside">Sunnyside World</a> · <a href="https://managore.itch.io/m5x7">m5x7</a></p>
+    <p class="tm" data-i18n="foot.tm">Independent project. Not affiliated with, endorsed or sponsored by Anthropic. Claude and Claude Code are trademarks of Anthropic.</p>
+    <p><a href="https://github.com/facuga7van" data-i18n="foot.by">Made by facuga7van</a></p>
+  </div>
+</footer>
+
+<div class="term" id="term" role="dialog" aria-modal="false" aria-labelledby="term-title" hidden>
+  <div class="term-bar"><i class="chip" id="term-chip"></i><span id="term-title"></span><button type="button" class="term-x" id="term-x" aria-label="Close terminal" data-i18n-label="term.close"></button></div>
+  <div class="term-body" id="term-body" aria-live="polite"></div>
+</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

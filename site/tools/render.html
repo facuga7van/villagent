@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Dev only (not part of the build): renders the live village to a transparent PNG for the page's stills and the OG
+     image. /tools/render.html?town=small&moment=day&S=1 ; window.shot() -> data URL -->
+<html><head><meta charset="utf-8"><style>body{margin:0;background:transparent}#h{position:relative}#scene{position:absolute;inset:0}#scene canvas{position:absolute;left:0;top:0;image-rendering:pixelated}</style></head>
+<body><div id="h"></div><script type="module">
+import * as T from '/src/town.js';
+const q = new URLSearchParams(location.search), S = +(q.get('S') ?? 1);
+const G = { p: ['g1','Personal','#E69F00','granja'], c: ['g2','Colmena','#56B4E9','deposito'], h: ['g3','horno','#009E73','forja'], k: ['g4','campanas','#F0E442','correo'] };
+const W = (tool) => ({ state: 'working', tool });
+const TOWNS = {
+  two: [{ groups: [G.p, G.c], terms: [['t1','g1','tejedores'],['t2','g1','aldea'],['t3','g1','notas'],['t4','g2','colmena'],['t5','g2','colmena-web']] },
+    { t1: W('Bash'), t2: 'attn', t3: 'listo', t4: W('Read'), t5: W('Edit') }],
+  small: [{ groups: [G.p, G.c, G.h], terms: [['t1','g1','tejedores'],['t2','g1','aldea'],['t3','g1','notas'],['t4','g2','colmena'],['t5','g3','horno'],['t6','g3','horno-api']] },
+    { t1: W('Bash'), t2: 'attn', t3: 'listo', t4: W('Read'), t5: W('Edit'), t6: 'dormido' }],
+  big: [{ groups: [G.p, G.c, G.h, G.k], terms: [['t1','g1','tejedores'],['t2','g1','aldea'],['t3','g1','notas'],['t7','g1','cartografo'],['t4','g2','colmena'],['t5','g3','horno'],['t6','g3','horno-api'],['t8','g4','campanas']] },
+    { t1: W('Bash'), t2: 'attn', t3: 'listo', t7: W('Edit'), t4: W('Read'), t5: 'error', t6: 'dormido', t8: W('WebFetch') }],
+};
+const [town, st] = TOWNS[q.get('town') ?? 'small'];
+T.set(town, st);
+const h = document.getElementById('h');
+h.style.width = '2000px'; h.style.height = '2000px';
+await T.mount(h, 'en');
+const n = T.sceneInfo().need;
+h.style.width = n.w * S + 'px'; h.style.height = n.h * S + 'px';
+const hours = { morning: 7, day: 13, dusk: 19, night: 23 };
+T.setClock(`2026-01-15T${String(hours[q.get('moment') ?? 'day']).padStart(2, '0')}:00:00`, 'south');
+window.shot = () => document.querySelector('#scene canvas').toDataURL('image/png');
+window.info = () => T.sceneInfo();
+</script></body></html>
