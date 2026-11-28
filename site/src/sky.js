@@ -6,7 +6,9 @@ const SKIES = {
   night: { bands: ['#181425', '#262b44', '#3a4466'], stops: [0.74, 0.92], cloud: ['#3a4466', '#262b44'], stars: 1, body: 'moon' },
   dusk: { bands: ['#262b44', '#3e2731', '#68386c', '#b55088'], stops: [0.62, 0.82, 0.94], cloud: ['#b55088', '#68386c'], stars: 0.4, body: 'moon' },
   morning: { bands: ['#262b44', '#3a4466', '#5a6988', '#e8b796'], stops: [0.66, 0.84, 0.95], cloud: ['#e8b796', '#c28569'], stars: 0.15, body: 'sun' },
-  day: { bands: ['#124e89', '#0099db', '#2ce8f5'], stops: [0.76, 0.94], cloud: ['#ffffff', '#c0cbdc'], stars: 0, body: 'sun' },
+  // under the rest of the page: one dark band, so small muted text keeps its contrast anywhere on it
+  deep: { bands: ['#181425', '#181425'], stops: [0.99], cloud: ['#262b44', '#262b44'], stars: 0.7, body: null },
+  day: { bands: ['#124e89', '#0099db'], stops: [0.84], cloud: ['#ffffff', '#c0cbdc'], stars: 0, body: 'sun' },
 };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -59,7 +61,7 @@ function draw() {
     for (let x = 0; x < W; x += 2) { ctx.fillRect(x + 1, edges[i], 1, 1); }
   }
   // on wide screens the text column stays clear sky (no star or cloud behind a paragraph)
-  const quiet = (x, y, w = 1) => W * K >= 900 && x + w > W * 0.02 && x < W * 0.42 && y > H * 0.22 && y < H * 0.8;
+  const quiet = (x, y, w = 1) => (W * K >= 900 ? x + w > W * 0.02 && x < W * 0.42 && y > H * 0.22 && y < H * 0.8 : y > H * 0.55);
   if (S.stars) for (const s of stars) {
     if (s.y > H * (0.4 + 0.3 * S.stars) || (s.x * 7 + s.y * 3) % 10 >= S.stars * 10 || quiet(s.x, s.y)) continue;
     ctx.fillStyle = s.lit ? s.c : '#5a6988';
@@ -79,6 +81,7 @@ function disc(cx, cy, r, color) {
 }
 function body(S) {
   const x = Math.round(W * 0.86) + Math.round(px / 4), y = Math.round(H * (moment === 'day' ? 0.13 : moment === 'morning' ? 0.32 : 0.16));
+  if (!S.body) return;
   if (S.body === 'moon') {
     disc(x, y, 7, '#c0cbdc'); disc(x, y - 1, 6, '#ffffff');
     ctx.fillStyle = '#c0cbdc'; ctx.fillRect(x - 3, y - 2, 2, 2); ctx.fillRect(x + 2, y + 2, 3, 2); ctx.fillRect(x + 1, y - 4, 1, 1);

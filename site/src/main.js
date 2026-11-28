@@ -6,17 +6,17 @@ import * as desk from './desk.js';
 import * as feedback from './feedback.js';
 
 let stage = null, term = null, town = null;
+// touch screens tap, mice click
+if (matchMedia('(pointer: coarse)').matches) document.querySelector('#hint [data-i18n]').dataset.i18n = 'stage.tap';
 const lang = i18n.pick();
 i18n.apply(lang);
 
-// first paint: a still of the hero town in the visitor's light (the live one fades in over it when it is ready), sized the
+// first paint: a still of the hero town at dusk, the hero's light (the live one fades in over it when it is ready), sized the
 // way the scene sizes it: the biggest whole number of device pixels per art pixel that fits the stage
 const poster = document.getElementById('poster');
 {
-  const h = new Date().getHours(), m = h >= 21 || h < 6 ? 'night' : h >= 18 ? 'dusk' : h >= 10 ? 'day' : 'morning';
   const box = document.getElementById('town').getBoundingClientRect(), d = devicePixelRatio || 1;
   const S = Math.max(1, Math.min(Math.floor((box.width * d) / 336), Math.floor((box.height * d) / 272), Math.floor((80 * d) / 19)));
-  poster.src = `/shots/poster-${m}.webp`;
   poster.style.width = `${(336 * S) / d}px`;
   poster.style.left = `${box.left - poster.parentElement.getBoundingClientRect().left + Math.round((box.width - (336 * S) / d) / 2)}px`;
   poster.style.top = `${box.top - poster.parentElement.getBoundingClientRect().top + Math.round((box.height - (272 * S) / d) / 2)}px`;

@@ -78,20 +78,26 @@
       </div>
       <div class="stage-col">
         <div class="stage" id="stage">
-          <img class="poster" id="poster" alt="" width="336" height="272" decoding="async" hidden>
+          <img class="poster" id="poster" src="/shots/poster-dusk.webp" alt="" width="336" height="272" decoding="async" hidden>
           <div class="town" id="town"><noscript><img src="/shots/states.webp" alt="The Villagent island with villagers working, waiting and done." width="421" height="432"></noscript></div>
           <p class="hint" id="hint" aria-hidden="true"><span class="hint-arrow"></span><span data-i18n="stage.hint">Click a villager to open its terminal</span></p>
-          <div class="bar">
-          <nav class="strip" id="strip-bar" aria-label="Terminals in the village" data-i18n-label="strip.label"></nav>
-          <div class="controls">
-            <div class="seg" role="group" aria-label="Time of day" data-i18n-label="stage.time" id="moments">
-              <button type="button" data-m="morning" data-i18n="m.morning">morning</button><button type="button" data-m="day" data-i18n="m.day">day</button><button type="button" data-m="dusk" data-i18n="m.dusk">dusk</button><button type="button" data-m="night" data-i18n="m.night">night</button>
-            </div>
-            <div class="seg seasons" role="group" aria-label="Season" data-i18n-label="stage.season" id="seasons">
-              <button type="button" data-s="spring" data-i18n="s.spring">spring</button><button type="button" data-s="summer" data-i18n="s.summer">summer</button><button type="button" data-s="autumn" data-i18n="s.autumn">autumn</button><button type="button" data-s="winter" data-i18n="s.winter">winter</button>
-            </div>
+        </div>
+      </div>
+    </div>
+    <div class="dock">
+      <div class="tb">
+        <span class="tb-start" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="tb-app a1" aria-hidden="true"></span><span class="tb-app a2" aria-hidden="true"></span><span class="tb-app a3" aria-hidden="true"></span>
+        <nav class="strip" id="strip-bar" aria-label="Terminals in the village" data-i18n-label="strip.label"></nav>
+        <div class="tb-right">
+          <div class="seg" role="group" aria-label="Time of day" data-i18n-label="stage.time" id="moments">
+            <button type="button" data-m="morning" data-i18n="m.morning">morning</button><button type="button" data-m="day" data-i18n="m.day">day</button><button type="button" data-m="dusk" data-i18n="m.dusk">dusk</button><button type="button" data-m="night" data-i18n="m.night">night</button>
           </div>
+          <div class="seg seasons" role="group" aria-label="Season" data-i18n-label="stage.season" id="seasons">
+            <button type="button" data-s="spring" data-i18n="s.spring">spring</button><button type="button" data-s="summer" data-i18n="s.summer">summer</button><button type="button" data-s="autumn" data-i18n="s.autumn">autumn</button><button type="button" data-s="winter" data-i18n="s.winter">winter</button>
           </div>
+          <span class="tb-tray" id="tb-tray" role="img" aria-label="0 pending"><img src="/icon-16.png" width="32" height="32" alt=""><b id="tb-count" hidden>0</b></span>
+          <time class="tb-clock" id="tb-clock">12:00</time>
         </div>
       </div>
     </div>
@@ -99,12 +105,13 @@
 
   <section class="desk" id="desktop" aria-labelledby="desk-title">
     <div class="wrap">
-      <h2 id="desk-title" data-i18n="desk.t">Work first. The terminal always wins.</h2>
-      <p class="sub" data-i18n="desk.b">The island is transparent and sits by the taskbar. Clicks go straight through to whatever is behind it, in full screen too. Try clicking around it.</p>
+      <h2 id="desk-title" data-i18n="desk.t">Your work stays clickable.</h2>
+      <p class="sub" data-i18n="desk.b">The island is transparent and sits by the taskbar. Clicks go straight through to whatever is behind it, in full screen too. The terminal always wins. Click around the island, then on it.</p>
     </div>
     <div class="monitor">
       <div class="screen" id="screen" role="img" aria-label="A desktop with a code editor. The Villagent island floats over the taskbar in the bottom right corner." data-i18n-label="desk.alt">
         <div class="editor" aria-hidden="true">
+          <div class="ed-title"><span>session.js · editor</span><i></i><i></i><i></i></div>
           <div class="ed-bar"><span>session.js</span><span>login.test.js</span></div>
           <ol class="ed-code" id="code"></ol>
         </div>
@@ -135,10 +142,11 @@
       <div class="bento">
         <article class="b-tray">
           <div class="tray-demo">
-            <img src="/shots/tray-faces.webp" width="248" height="60" loading="lazy" alt="Tray icon faces: one pending, nine or more pending, an update ready." data-i18n-alt="shot.tray">
+            <img src="/shots/tray-faces.webp" width="218" height="60" loading="lazy" alt="Tray icon faces: one pending, nine or more pending, an update ready." data-i18n-alt="shot.tray">
             <div class="tray-bar" aria-hidden="true"><img src="/icon-32.png" width="32" height="32" alt=""><span>12:41</span></div>
           </div>
           <h3 data-i18n="f.tray.t">The tray keeps count.</h3><p data-i18n="f.tray.b">The tray icon shows how many terminals need you. One click does what the shortcut does.</p>
+          <p class="b-also"><span data-i18n="f.update.t">Updates itself.</span> <span data-i18n="f.update.b">New versions come from GitHub Releases and are offered in the tray.</span></p>
         </article>
         <article class="b-keys">
           <div class="keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd class="wide">Space</kbd></div>
@@ -156,10 +164,6 @@
   "tool_name": "Bash", ... }
 <b>200</b></pre>
           <h3 data-i18n="f.local.t">Local and private.</h3><p data-i18n="f.local.b">Hooks post to a server on 127.0.0.1. Villagent never edits your settings.json, and there is no telemetry.</p>
-        </article>
-        <article class="b-update">
-          <img src="/shots/tray-update.webp" width="72" height="60" loading="lazy" alt="">
-          <h3 data-i18n="f.update.t">Updates itself.</h3><p data-i18n="f.update.b">New versions come from GitHub Releases and are offered in the tray.</p>
         </article>
       </div>
     </div>

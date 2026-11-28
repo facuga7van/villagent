@@ -3,6 +3,7 @@
 import * as town from './town.js';
 import * as term from './term.js';
 import * as sky from './sky.js';
+import * as lens from './lens.js';
 import { t, current } from './i18n.js';
 import { svg } from '../../src/renderer/glyphs.js';
 
@@ -16,16 +17,34 @@ const TWO = { groups: [G.p, G.c], terms: T2 }, THREE = { groups: [G.p, G.c, G.h]
 const W = (tool) => ({ state: 'working', tool });
 const TOOLS = ['Bash', 'Edit', 'Read', 'WebFetch', 'Grep', 'Write'];
 
+// m: the chapter's time of day (a day goes by as the story scrolls; the last chapter starts on the visitor's own clock)
 const CHAPTERS = [
-  { town: TWO, st: { t1: W('Bash'), t2: 'attn', t3: 'listo', t4: W('Read'), t5: W('Edit') }, life: 'mixed' },
-  { town: TWO, st: { t1: 'idle', t2: 'idle', t3: 'idle', t4: W('Read'), t5: 'idle' }, life: 'door' },
-  { town: TWO, st: { t1: W('Bash'), t2: W('Edit'), t3: W('Read'), t4: W('WebFetch'), t5: W('Grep') }, life: 'tools' },
-  { town: TWO, st: { t1: W('Bash'), t2: 'attn', t3: W('Read'), t4: 'attn', t5: W('Edit') } },
-  { town: TWO, st: { t1: 'listo', t2: 'dormido', t3: 'error', t4: 'listo', t5: 'dormido' } },
-  { town: THREE, st: { t1: W('Edit'), t2: 'idle', t3: 'listo', t4: W('Read'), t5: 'idle', t6: W('Bash'), t7: 'idle' }, life: 'grow' },
-  { town: THREE, st: { t1: { ...W('Agent'), apprentices: [{ id: 'a1', desc: 'explore' }, { id: 'a2', desc: 'tests' }] }, t2: 'idle', t3: 'idle', t4: { ...W('Agent'), apprentices: [{ id: 'a3', desc: 'review' }] }, t5: 'listo', t6: W('Bash'), t7: 'dormido' }, life: 'crew' },
-  { town: THREE, st: { t1: W('Bash'), t2: 'listo', t3: 'idle', t4: W('Read'), t5: 'attn', t6: 'idle', t7: W('Edit') }, life: 'clock' },
+  { m: 'dusk', town: TWO, st: { t1: W('Bash'), t2: 'attn', t3: 'listo', t4: W('Read'), t5: W('Edit') }, life: 'mixed' },
+  { m: 'night', town: TWO, st: { t1: 'idle', t2: 'idle', t3: 'idle', t4: W('Read'), t5: 'idle' }, life: 'door' },
+  { m: 'morning', town: TWO, st: { t1: W('Bash'), t2: W('Edit'), t3: W('Read'), t4: W('WebFetch'), t5: W('Grep') }, life: 'tools' },
+  { m: 'day', town: TWO, st: { t1: W('Bash'), t2: 'attn', t3: W('Read'), t4: 'attn', t5: W('Edit') }, life: 'look' },
+  { m: 'dusk', town: TWO, st: { t1: 'listo', t2: 'dormido', t3: 'error', t4: 'listo', t5: 'dormido' }, life: 'look' },
+  { m: 'night', town: THREE, st: { t1: W('Edit'), t2: 'idle', t3: 'listo', t4: W('Read'), t5: 'idle', t6: W('Bash'), t7: 'idle' }, life: 'grow' },
+  { m: 'morning', town: THREE, st: { t1: { ...W('Agent'), apprentices: [{ id: 'a1', desc: 'explore' }, { id: 'a2', desc: 'tests' }] }, t2: 'idle', t3: 'idle', t4: { ...W('Agent'), apprentices: [{ id: 'a3', desc: 'review' }] }, t5: 'listo', t6: W('Bash'), t7: 'dormido' }, life: 'crew' },
+  { m: null, town: THREE, st: { t1: W('Bash'), t2: 'listo', t3: 'idle', t4: W('Read'), t5: 'attn', t6: 'idle', t7: W('Edit') }, life: 'clock' },
 ];
+// what each chapter's lens looks at: { id, text } (null: keep looking where it was)
+const ids = (f) => town.terminals().filter((x) => f(town.stateOf(x.id))).map((x) => x.id);
+const pickOf = (list) => (list.length ? list[tick % list.length] : null);
+const LENS = [
+  null,
+  () => (town.stateOf('t3') ? say('t3') : { id: 't3', text: `Personal · notas · ${stateLabel('gone')}` }),
+  () => say(pickOf(ids((s) => s?.state === 'working'))),
+  () => say(pickOf(ids((s) => s?.state === 'attn'))),
+  () => say(pickOf(ids((s) => ['listo', 'error', 'dormido'].includes(s?.state)))),
+  () => say(town.stateOf('t6') ? 't6' : 't4'),
+  () => say('t1'),
+  () => say('t1'),
+];
+function say(id) {
+  const x = id && town.terminals().find((y) => y.id === id), s = x && town.stateOf(id);
+  return x ? { id, text: `${x.group.name} · ${x.label} · ${stateLabel(s?.state)}${s?.state === 'working' && s.tool ? ` ${s.tool}` : ''}` } : null;
+}
 // the town a chapter shows at life tick k: chapter 1 without t3 on odd ticks, chapter 5 without horno on odd ticks
 function townAt(n, k) {
   if (n === 1 && k % 2) return { groups: TWO.groups, terms: T2.filter((x) => x[0] !== 't3') };
@@ -34,18 +53,25 @@ function townAt(n, k) {
 }
 
 let ch = -1, lifeTimer = 0, tick = 0, stage, strip, picked = { m: null, s: null }, visible = true, mounted = false;
+const story = () => document.getElementById('story');
 
 export async function init() {
   stage = document.getElementById('stage');
   strip = document.getElementById('strip-bar');
+  // each chapter gets a live close-up under its text (wide screens; CSS hides it on small ones)
+  for (const a of document.querySelectorAll('.chapter')) {
+    const f = document.createElement('figure');
+    f.className = 'lens'; f.setAttribute('aria-hidden', 'true');
+    f.innerHTML = '<canvas></canvas><figcaption></figcaption>';
+    a.append(f);
+  }
   apply(0, true);
   const host = document.getElementById('town');
   const boxSize = () => town.setSize(innerWidth < 900 ? 'chico' : innerWidth < 1280 ? 'normal' : 'grande', innerWidth < 600 ? 16 : 24);
   boxSize(); addEventListener('resize', boxSize);
   await town.mount(host, current());
   mounted = true;
-  const light = town.setClock(null);
-  showLight(light);
+  showLight(town.setClock(iso(CHAPTERS[ch].m, null)));
   pixel();
   host.classList.add('ready', 'float');
   document.getElementById('poster').classList.add('gone');
@@ -54,7 +80,10 @@ export async function init() {
   const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) apply(+e.target.dataset.ch); }, { rootMargin: '-50% 0px -50% 0px' });
   for (const c of document.querySelectorAll('[data-ch]')) io.observe(c);
   // pause the life and the sky while the story is off screen
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; sky.setVisible(visible); if (visible) life(); else clearTimeout(lifeTimer); }, { rootMargin: '0px' }).observe(document.getElementById('story'));
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; lens.setVisible(visible); if (visible) life(); else clearTimeout(lifeTimer); }, { rootMargin: '0px' }).observe(story());
+  // the sky goes on under the rest of the page: the story's light while it shows, then the night
+  new IntersectionObserver(([e]) => sky.setMoment(e.isIntersecting ? currentMoment : 'deep'), { rootMargin: '0px 0px -40% 0px' }).observe(story());
+  setInterval(tickClock, 15000); tickClock();
   document.getElementById('moments').addEventListener('click', (e) => { const m = e.target.closest('[data-m]')?.dataset.m; if (m) { picked.m = m; clock(); } });
   document.getElementById('seasons').addEventListener('click', (e) => { const s = e.target.closest('[data-s]')?.dataset.s; if (s) { picked.s = s; clock(); } });
   addEventListener('resize', pixel);
@@ -72,10 +101,13 @@ function hintLoop() {
   const list = town.terminals(), target = list.find((x) => town.stateOf(x.id)?.state === 'attn' && !term.busy(x.id)) ?? list[0];
   const p = target && town.pointOf(target.id), r = stage.getBoundingClientRect();
   if (p && visible) {
-    const w = hint.offsetWidth, right = p.x - r.left + 22 + w < r.width;
-    hint.classList.toggle('flip', !right);
-    hint.style.left = `${Math.round(right ? p.x - r.left + 22 : p.x - r.left - 22 - w)}px`;
-    hint.style.top = `${Math.round(p.y - r.top - hint.offsetHeight / 2)}px`;
+    // beside it (right, else left) when it fits inside the stage; else under its feet, centred
+    const w = hint.offsetWidth, h = hint.offsetHeight, x = p.x - r.left, y = p.y - r.top;
+    const right = x + 22 + w < r.width, left = x - 22 - w >= 0;
+    hint.classList.toggle('flip', !right && left);
+    hint.classList.toggle('under', !right && !left);
+    hint.style.left = `${Math.round(right ? x + 22 : left ? x - 22 - w : Math.max(0, Math.min(r.width - w, x - w / 2)))}px`;
+    hint.style.top = `${Math.round(right || left ? y - h / 2 : y + 28)}px`;
   }
   hintTimer = setTimeout(hintLoop, 300);
 }
@@ -87,11 +119,13 @@ function apply(n, first = false) {
   if (n === ch) return;
   ch = n;
   for (const c of document.querySelectorAll('[data-ch]')) c.classList.toggle('on', +c.dataset.ch === n);
-  stage.classList.toggle('c7', n === 7);
+  story().classList.toggle('c7', n === 7);
   tick = 0;
   setTown();
   if (!first) setTimeout(pixel, 900);
-  if (n !== 7 && !picked.m && !picked.s && mounted) showLight(town.setClock(null));
+  if (!picked.m && !picked.s && mounted) showLight(town.setClock(n === 7 ? null : iso(CHAPTERS[n].m, null)));
+  const a = document.querySelector(`.chapter[data-ch="${n}"] .lens`);
+  lens.show(a, LENS[n]);
   renderStrip();
   if (mounted) life();
 }
@@ -113,6 +147,7 @@ function life() {
 }
 const free = (ids) => ids.filter((id) => !term.busy(id));
 function step(kind) {
+  if (kind === 'look') return;
   if (kind === 'door' || kind === 'grow') return setTown();
   const ids = free(townAt(ch, tick).terms.map((x) => x[0]));
   if (kind === 'tools') for (const [i, id] of ids.entries()) { if ((i + tick) % 3 === 0) town.state(id, W(TOOLS[(i + tick) % TOOLS.length])); }
@@ -144,8 +179,10 @@ function clock() {
   const m = picked.m ?? cur.moment, l = town.setClock(iso(m, picked.s), picked.s ? 'south' : 'auto');
   showLight(l);
 }
+let currentMoment = 'dusk';
 function showLight(l) {
   if (!l) return;
+  currentMoment = l.moment;
   sky.setMoment(l.moment);
   for (const b of document.querySelectorAll('#moments [data-m]')) b.setAttribute('aria-pressed', String(b.dataset.m === l.moment));
   for (const b of document.querySelectorAll('#seasons [data-s]')) b.setAttribute('aria-pressed', String(b.dataset.s === l.season));
@@ -177,18 +214,21 @@ export function renderStrip() {
       if (st === 'attn') pending++;
       b.type = 'button'; b.dataset.st = st; b.dataset.id = x.id;
       b.classList.toggle('active', term.showing() === x.id);
-      b.setAttribute('aria-label', `${x.group.name} · ${x.label} · ${stateLabel(st)}`);
+      b.setAttribute('aria-label', `${n} · ${x.group.name} · ${x.label} · ${stateLabel(st)}`);
       b.append(svg(['attn', 'listo', 'working', 'idle', 'dormido', 'error'].includes(st) ? st : 'idle'), String(n));
       g.append(b);
     }
     kids.push(g);
   }
-  const pend = document.createElement('span'); pend.className = `pend${pending ? ' some' : ''}`;
-  pend.textContent = t('strip.pending', pending);
-  kids.push(pend);
   strip.replaceChildren(...kids);
+  // the taskbar's tray icon: the pending count on the house, like the app's tray face
+  const c = document.getElementById('tb-count');
+  c.textContent = pending > 9 ? '9+' : String(pending); c.hidden = !pending;
+  document.getElementById('tb-tray').setAttribute('aria-label', t('strip.pending', pending));
 }
-const stateLabel = (st) => ({ en: { attn: 'needs you', listo: 'done', working: 'working', idle: 'free', dormido: 'asleep', error: 'error' }, es: { attn: 'te necesita', listo: 'listo', working: 'trabajando', idle: 'libre', dormido: 'dormido', error: 'error' } })[current()][st] ?? st;
+const stateLabel = (st) => ({ en: { attn: 'needs you', listo: 'done', working: 'working', idle: 'free', dormido: 'asleep', error: 'error', gone: 'closed, walked home' }, es: { attn: 'te necesita', listo: 'listo', working: 'trabajando', idle: 'libre', dormido: 'dormido', error: 'error', gone: 'cerrada, volvió a casa' } })[current()][st] ?? st;
+// the taskbar clock: the visitor's own time
+function tickClock() { const d = new Date(), el = document.getElementById('tb-clock'); el.textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; el.dateTime = d.toISOString(); }
 
 export function bindStrip() {
   strip.addEventListener('click', (e) => { const b = e.target.closest('button[data-id]'); if (b) pick(b.dataset.id, e.detail === 0); });
