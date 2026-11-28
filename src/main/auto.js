@@ -440,7 +440,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       if (top === null) top = cy;
       if (cx >= t.left && cx < t.right) { if (cy >= t.top && cy < t.bottom) covered++; else if (cy >= t.bottom) below = Math.min(below, cy); }
     }
-    const wa = __t.geometry().area, inBox = t.top >= wa.y - 0.5 && t.left >= wa.x - 0.5 && t.right <= wa.x + wa.width + 0.5; // the work area (stream w)
+    const wa = __t.geometry().area, inBox = t.top >= wa.y - 0.5 && t.left >= wa.x - 0.5 && t.right <= wa.x + wa.width + 0.5 && t.bottom <= wa.y + wa.height + 0.5; // the work area (stream w): seen whole on an uncut window
     return { text: document.querySelector(${q(sel)}).textContent, lines: Math.round((t.height / px - 15) / 9) + 1, tip: { top: t.top, bottom: t.bottom, left: t.left, right: t.right },
       box: i, inBox, townTop: __t.townTop(), drawnTop: top, covered, clear: below === Infinity ? null : below - t.bottom, gap: top === null ? null : top - t.bottom,
       zone: __t.decideAt(t.x + t.width / 2, t.y + t.height / 2) };
