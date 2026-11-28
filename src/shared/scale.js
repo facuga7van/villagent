@@ -26,3 +26,16 @@ export function pickScale({ boxW, boxH, scaleFactor, figureH, size, need }) {
   for (let s = (c[0] ?? 2) - 1; !S && s >= 1; s--) if (fit(s)) S = s; // too small for the range: go below it
   return S ? { S, w: Math.floor(pw / S), h: Math.floor(ph / S) } : { S: 0, w: 0, h: 0 };
 }
+
+// the fit ladder (village.js ladder, organic town spec §7) over the two needs alone: need = the whole island, cut() = the
+// island cut to what is built (a function: the renderer computes it only when asked). Main runs it too (placement's
+// townBox: the box the town draws whole in). -> { S, w, h, crop, pan, need }
+export function ladderFit(box, need, cut) {
+  const at = (n) => pickScale({ ...box, need: { minW: n.w, minH: n.h } }), floor = floorScale(box.scaleFactor, box.figureH, box.size);
+  const a = at(need);
+  if (a.S >= floor) return { ...a, crop: false, pan: false, need };
+  const c = cut(), b = at(c);
+  if (b.S >= floor) return { ...b, crop: true, pan: false, need: c };
+  const w = Math.floor(Math.round(box.boxW * box.scaleFactor) / floor), h = Math.floor(Math.round(box.boxH * box.scaleFactor) / floor);
+  return w >= 64 && h >= 64 ? { S: floor, w, h, crop: true, pan: true, need: c } : { S: 0, w: 0, h: 0, crop: true, pan: true, need: c };
+}

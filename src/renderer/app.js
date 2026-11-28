@@ -25,7 +25,7 @@ import * as settings from './settings.js';
 import * as welcome from './welcome.js';
 import * as tips from './tips.js';
 import { setLang, t as tr } from '../shared/i18n.js';
-import { pick as panelPick } from '../shared/panel-rule.js';
+import { pick as panelPick, closesOnBlur } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
 import { DUR, EASE } from '../shared/motion.js';
 import { closeAsk, errorText, deadKind } from '../shared/life.js';
@@ -274,7 +274,7 @@ async function modalInvoke(ch, ...a) {
   try { return await api.invoke(ch, ...a); } finally {
     if (--modal === 0 && modalBlur) {
       modalBlur = false;
-      setTimeout(() => { if (snap?.ui.closeOnBlur && panelOpen && !hasFocus()) closePanel(); pushPanel(); }, 0);
+      setTimeout(() => { if (blurCloses() && panelOpen && !hasFocus()) closePanel(); pushPanel(); }, 0);
     }
   }
 }
@@ -319,6 +319,8 @@ const choose = {
   newGroup: async () => { const r = await api.invoke('createGroup'); if (r?.group) snap.groups.push(r.group); },
   frame: () => resize.enter(), // "Ajustar tamaño": the size frame until Enter, Esc or a click outside (Task 27b)
   mini: () => raw.toggleCollapse(),
+  // Ctrl+= / Ctrl+- / Ctrl+0 (keys.js): the font a step up or down, 0 = the default 14, through setUi (fontTo, one patch)
+  zoom: (dir) => { const n = dir ? Math.max(8, Math.min(32, T.fontSize() + dir)) : 14; if (n !== T.fontSize()) return setUi({ fontSize: n }); },
   settings: () => raw.settings(),
   feedback: () => raw.settings('feedback'), // the tray's "Enviar comentarios": Opciones on its feedback page
   rename: async (id) => {
@@ -646,11 +648,12 @@ document.getElementById('terms').addEventListener('wheel', (e) => {
 // clicks on gaps, the title bar or the strip never take the keyboard away from the terminal (spec §4.1)
 document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, input, button, textarea')) e.preventDefault(); });
 window.addEventListener('focus', () => { if (!menu.renaming()) focusBack(); pushPanel(); }); // back from another window: an open rename keeps the keyboard
-// Esc never closes the panel (it's Claude's) and losing the focus doesn't either, unless ui.closeOnBlur (spec §7). A
-// blur under our own menu or dialog waits for it to settle (modalInvoke)
+// Esc never closes the panel (it's Claude's); losing the focus does per ui.closeOnBlur (spec §7; stream w: auto = on a
+// landscape monitor), never mid-rename or mid-grip. A blur under our own menu or dialog waits for it to settle (modalInvoke)
+function blurCloses() { return closesOnBlur({ setting: snap?.ui.closeOnBlur, vertical: !!snap?.geometry?.vertical, busy: menu.renaming() || layout.gripBusy() }); }
 window.addEventListener('blur', () => {
   if (modal) modalBlur = true;
-  else if (snap?.ui.closeOnBlur && panelOpen) closePanel();
+  else if (blurCloses() && panelOpen) closePanel();
   pushPanel();
 });
 // click-through and the island drag (overlay spec §3, §4): hit.js. Every mode passes clicks through where nothing is

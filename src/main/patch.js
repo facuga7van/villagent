@@ -18,7 +18,7 @@ const RULES = {
     muted: bool, motion: bool, ambience: bool, hemisphere: oneOf('auto', 'south', 'north'), fontSize: (v) => Number.isInteger(v) && v >= 8 && v <= 32, active: (v, d) => v === null || d.terminals.some((t) => t.id === v),
     language: oneOf('auto', 'es', 'en'), volume: (v) => Number.isInteger(v) && v >= 0 && v <= 100, villagerSize: oneOf('chico', 'normal', 'grande'),
     autoSleep: oneOf(...AUTO_SLEEP), // stream l: minutes, 0 = nunca
-    hideFullscreen: bool, updates: bool, closeOnBlur: bool, notify: bool, muteFullscreen: bool, windowMode: bool, pasteWarn: bool,
+    hideFullscreen: bool, updates: bool, closeOnBlur: oneOf('auto', 'always', 'never'), notify: bool, muteFullscreen: bool, windowMode: bool, pasteWarn: bool,
     tipsSeen: (v) => Array.isArray(v) && v.every((x) => TIPS.includes(x)) && new Set(v).size === v.length,
     feedback: isDraft, // the feedback page's draft, as typed: kept until a send works
   },

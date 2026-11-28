@@ -10,6 +10,15 @@ export function aldeaKey(ev) {
   if (ev.code === 'Tab') return ['cycle', ev.shiftKey ? -1 : 1];
   if (!ev.shiftKey && /^Digit[1-9]$/.test(ev.code)) return ['go', +ev.code.slice(5)];
   if (ev.shiftKey && SHIFTED[ev.code]) return [SHIFTED[ev.code]];
+  return zoomKey(ev);
+}
+
+// Ctrl+= / Ctrl+- / Ctrl+0 (audit power item 11, as Windows Terminal): the terminal's font, never the PTY. By the key's
+// character (a Spanish keyboard's + is another key than a US =), or the numpad's; Ctrl+0 without Shift (Shift+0 is = there)
+function zoomKey(ev) {
+  if (ev.key === '+' || ev.key === '=' || ev.code === 'NumpadAdd') return ['zoom', 1];
+  if (ev.key === '-' || ev.code === 'NumpadSubtract') return ['zoom', -1];
+  if (!ev.shiftKey && (ev.code === 'Digit0' || ev.code === 'Numpad0')) return ['zoom', 0];
   return null;
 }
 

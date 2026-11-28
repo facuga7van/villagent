@@ -4,7 +4,7 @@
 // x, y = the island's top-left relative to the work area (null = centered / on the dock edge), w, h = fractions of the
 // work area for preset null, panel.w/h = fractions of the panel's maximum. x null on a landscape display = against the
 // right edge (organic town decision, 2026-11-27: near-square boxes in a bottom corner), on a vertical one = centered.
-import { floorScale } from '../shared/scale.js';
+import { floorScale, ladderFit } from '../shared/scale.js';
 
 export const SIZES = ['chica', 'normal', 'grande', 'full'];
 // vertical: full-width bands; landscape: near-square boxes docked in a corner (the author, 2026-11-27: a town needs height)
@@ -37,15 +37,20 @@ export function dock({ bounds: b, workArea: a }) {
 // never turns off the full screen's town fit)
 export const defaultPlace = () => ({ docked: true, x: null, y: null, preset: 'normal', panel: { w: 1, h: 1 }, panelFull: { w: 1, h: 1 } });
 
+// an auto-hidden taskbar (audit item 17): the work area is the whole monitor, so an island on the edge would hold the one
+// row the mouse reveals the bar with. 2 px stay free at the dock edge (dock() can't see a hidden bar's side: bottom)
+const whole = ({ bounds: b, workArea: a }) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+export const reveal = (d) => (whole(d) ? 2 : 0);
+
 // where x null puts a box `width` wide, relative to the work area: the right corner on landscape, centered on vertical
 const nullX = (d, width) => (vertical(d) ? (d.workArea.width - width) / 2 : d.workArea.width - width);
 
 // a width x height island placed by `place` on d: docked -> on the dock edge; loose -> where it was; always inside
 function position(d, place, width, height) {
-  const a = d.workArea;
+  const a = d.workArea, top = dock(d) === 'top', lo = top ? reveal(d) : 0, hi = a.height - height - (top ? 0 : reveal(d));
   const x = place.x ?? nullX(d, width);
-  const y = place.docked || place.y == null ? (dock(d) === 'top' ? 0 : a.height - height) : place.y;
-  return { x: a.x + Math.round(clamp(x, 0, a.width - width)), y: a.y + Math.round(clamp(y, 0, a.height - height)), width, height };
+  const y = place.docked || place.y == null ? (top ? lo : hi) : place.y;
+  return { x: a.x + Math.round(clamp(x, 0, a.width - width)), y: a.y + Math.round(clamp(y, lo, Math.max(lo, hi))), width, height };
 }
 
 // the preset's (or the place's own fractions') size, before the need: { width, height } in DIP
@@ -58,15 +63,30 @@ export function presetSize(d, place) {
 }
 
 // the island rect (absolute DIP) + full. Never below `need` (logical px) at the floor scale (scale.js floorScale:
-// villagers >= 24 DIP, never above the smallest candidate), never past the work area.
-export function islandBox(d, place, need, { figureH, size }) {
+// villagers >= 24 DIP, never above the smallest candidate), never past the work area. room = the preset's box itself,
+// never shrunk to the town (townBox): the size frame edits it, its guides are the presets' rooms
+export function islandBox(d, place, need, { figureH, size }, room = false) {
   const a = d.workArea;
-  if (place.preset === 'full') return { ...a, full: true };
+  if (place.preset === 'full') return { ...a, height: a.height - reveal(d), full: true };
   const S = floorScale(d.scaleFactor, figureH, size), min = (n) => Math.ceil(n * S / d.scaleFactor);
   const p = presetSize(d, place);
   const width = clamp(Math.max(p.width, min(need.minW)), 0, a.width);
-  const height = clamp(Math.max(p.height, min(need.minH)), 0, a.height);
-  return { ...position(d, place, width, height), full: false };
+  const height = clamp(Math.max(p.height, min(need.minH)), 0, a.height - reveal(d));
+  const t = room ? null : townBox(d, width, height, need, { figureH, size });
+  return { ...position(d, place, t?.width ?? width, t?.height ?? height), full: false };
+}
+
+// stream w (feedback items 1 and 5): the preset is the room; a town that fits whole there draws in a box its own size, at
+// the scale the scene's ladder picks in the room (the same ladder in the smaller box picks the same S and town: nothing
+// bigger fit the room). Then a drag moves what you see (a band as wide as the screen never moved sideways: the town went
+// back to its middle) and the panel sits against the town, not against empty box. A town the room cuts (the ladder's pan)
+// keeps the room. need.fullW/H = the uncut island (the renderer's report); none yet -> null (the room, as before)
+function townBox(d, width, height, need, { figureH, size }) {
+  if (!(need.fullW > 0 && need.fullH > 0)) return null;
+  const f = ladderFit({ boxW: width, boxH: height, scaleFactor: d.scaleFactor, figureH, size }, { w: need.fullW, h: need.fullH }, () => ({ w: need.minW, h: need.minH }));
+  if (!f.S || f.pan) return null;
+  const k = f.S / d.scaleFactor, dip = (n, room) => Math.min(room, Math.ceil(n * k - 1e-9));
+  return { width: dip(f.need.w, width), height: dip(f.need.h, height) };
 }
 
 // the display under the island's center (else the nearest), magnet to its dock edge (and on it to its two corners: the
@@ -129,7 +149,13 @@ export function panelRect(d, island, panel, town = null) {
   const side = [first, other].find((s) => (s === 'up' ? up : down) >= ROOM);
   const size = (max, f) => clamp(Math.round(max * f), PANEL_MIN, max);
   const auto = panel.fit !== false && panel.h >= 1;
-  if (side) {
+  const left = island.x - a.x, right = bottomX(a) - bottomX(island), hroom = Math.max(left, right);
+  // landscape (stream w): above or below only when it holds a bigger panel than beside it (the terminal wins: a small town
+  // docked in the corner leaves room above it, but beside it the panel is 800 tall)
+  const roomV = side && (side === 'up' ? up : down) - GAP;
+  const besideWins = !vertical(d) && side && hroom >= ROOM
+    && Math.min(hroom - GAP, 960) * Math.min(a.height, 800) > Math.min(a.width, Math.max(island.width, 960)) * Math.min(roomV, 800);
+  if (side && !besideWins) {
     const room = (side === 'up' ? up : down) - GAP, tall = Math.round(a.height * 0.7);
     if (vertical(d) && tall > room + 2 * GAP) {
       const width = size(a.width, panel.w), fitH = clamp(room, PANEL_MIN, tall), height = auto ? fitH : size(tall, panel.h);
@@ -144,7 +170,6 @@ export function panelRect(d, island, panel, town = null) {
     const y = side === 'up' ? island.y - GAP - height : bottom(island) + GAP;
     return { rect: { x, y, width, height }, side, over: false };
   }
-  const left = island.x - a.x, right = bottomX(a) - bottomX(island), hroom = Math.max(left, right);
   if (!vertical(d) && hroom >= ROOM) {
     const s = left >= right ? 'left' : 'right';
     const width = size(Math.min(hroom - GAP, 960), panel.w), height = size(Math.min(a.height, 800), panel.h);

@@ -9,7 +9,7 @@ import * as motion from './motion.js';
 const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
 const grps = new Map();  // group id -> { el, ini }
-let M, row, pend, ind, lastActive = null;
+let M, row, pend, ind, show, lastActive = null, wasMini = null;
 let off = new Set(); // Task 68: the villagers a panned island doesn't show (scene.js): their marks carry a top bar
 
 const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
@@ -24,15 +24,19 @@ export function init({ model, onChange, actions }) {
   pend = el('span', 'pend');
   pend.append(el('b', ''), el('span', 'w'));
   ind = el('span', 'ind'); // the active mark's line while it slides to a new one (spec §5.3)
-  root.replaceChildren(row, pend, ind);
+  // the isla mini's visible way back (audit first-run item 10): a pixel ▲ at the strip's end, only folded (app.css)
+  show = el('span', 'show');
+  show.append(svg('up'));
+  root.replaceChildren(row, pend, show, ind);
   // non-focusable spans; app.js's document mousedown guard keeps the keyboard in the terminal
   root.addEventListener('click', (e) => {
     const m = e.target.closest('.mark');
     if (m) actions.pick(m.dataset.id); // open / switch / close / focus, like its villager (spec §7)
     else if (e.target.closest('.pend.some')) actions.next(); // the count never scrolls away: it reaches hidden attn marks too
+    else if (e.target.closest('.show')) actions.toggleCollapse();
   });
   // the isla mini (Task 26c): a double click on the strip (not on a mark: those are clicks) goes back to the island
-  root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some')) actions.toggleCollapse(); });
+  root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some, .show')) actions.toggleCollapse(); });
   // overflow: the vertical wheel scrolls sideways (deltaX is native); a mouse notch eases (the platform's smooth scroll),
   // a touchpad's small deltas move 1:1
   // the row scrolling under a sliding line (a wheel, or the smooth scroll to a new mark): its target moved, so the line
@@ -63,6 +67,13 @@ function all() {
   for (const id of grps.keys()) if (!groups.some((g) => g.id === id)) grps.delete(id);
   for (const id of seen) update(id);
   count();
+  // folded, the strip says how it comes back (its marks and the count keep their own titles)
+  const mini = !!M().layout.collapsed;
+  root.title = mini ? tr('strip.mini') : '';
+  show.title = tr('strip.show');
+  // folding or unfolding changes the row's width (the isla mini is narrower, its ▲ takes room): the active mark stays in view
+  if (wasMini !== null && mini !== wasMini) requestAnimationFrame(() => marks.get(M().active)?.el.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
+  wasMini = mini;
   const { active } = M();
   if (active !== lastActive) {
     lastActive = active;

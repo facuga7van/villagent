@@ -60,6 +60,7 @@ let nav = null, hoverApp = null, crewDrawn = 0;
 // is held until it ends); deferred = a change waits for a closed terminal's villager to walk in; laidT = the town of L,
 // needT = the one main sizes the box for (the new town only once it stands); pan = { from, to, t0 } while a panned
 // view scrolls to the active neighborhood (panFocus), offSig = the villagers it doesn't show (the strip marks them)
+let unsized = false; // stream w: the first layout waits for a box sized to the town (layout)
 let grow = null, deferred = false, laidT = null, needT = null, pan = null, panFocus = null, offSig = '';
 // stream v: the cut town moved by hand (hit.js's drag on its ground, the wheel). manual = { active }: the pan holds until
 // the active terminal changes (followStep); grab0 = the scroll at the drag's press; panSeen = the active terminal the
@@ -301,7 +302,13 @@ const sigOf = () => { const { groups, list } = M(); return JSON.stringify([group
 // when it still fits whole there (Task 68: growth never moves a house); else the ladder's place
 function layout(before) {
   if (!art || !W) return;
+  // stream w: main sizes the box to the town once it knows the uncut island (placement's townBox, geometry.sized): the
+  // first layout waits for that geometry (sync lays out once it lands: unsized), or every start would show the town in the
+  // preset's room and then slide it into its own box
+  if (!laidT && !M().geometry?.sized && view.town(M())) { unsized = true; layoutSig = sigOf(); reportNeed(); return; }
+  unsized = false;
   bakes++;
+  view.setAlign(alignX());
   layoutSig = sigOf(); // a resize's fit() then sync() must not lay it out again
   grow = null;
   if (waitBox) { clearTimeout(waitBox.timer); waitBox = null; } // laid out at once (a shot, a resize of its own)
@@ -330,6 +337,13 @@ function layout(before) {
     scrollX = -d.x; scrollY = -d.y; pan = camera({ x: 0, y: 0 });
   }
   reportNeed();
+}
+// stream w (feedback item 5): a full island's town rests against the open panel beside it (landscape: the right column),
+// not in the middle of the room the panel leaves
+function alignX() {
+  const g = M().geometry;
+  if (!g?.full || !document.body.classList.contains('open')) return 0;
+  return g.side === 'right' ? 1 : g.side === 'left' ? -1 : 0;
 }
 // L = v's layout on screen: villagers to it, the layers baked, the mask, the apprentices' field. P: a change animating
 function install(v, prev, P) {
@@ -609,6 +623,7 @@ function sync() {
   if (view) ambience();
   if (waitBox && M().geometry !== waitBox.geo) boxed(); // main's answer for a waiting change
   reportNeed(); // before the W check: a scene too short to draw must still ask for room
+  if (unsized && M().geometry?.sized) layoutSig = ''; // the box knows the town now: the first layout
   const { list, states } = M();
   const sig = sigOf(), t = now();
   if (sig !== layoutSig && W) {
@@ -684,14 +699,15 @@ function stepCrew(dt) {
 // main sizes the window from this (Task 23a), deduped: the generator's real minimums for these groups and counts
 let needSent = '';
 // the island cut to what is built (the ladder's 2nd step): main grows the box to it at the floor scale (3rd step)
+// fullW/H (stream w): the uncut island too, so main sizes the box to the town it draws whole (placement's townBox)
 function need() {
-  const n = (needT ?? view?.town(M()))?.cut().need ?? { w: 64, h: 64 }; // Task 68: the town on screen, the new one once it stands
-  return { minW: n.w, minH: n.h };
+  const T = needT ?? view?.town(M()), n = T?.cut().need ?? { w: 64, h: 64 }; // Task 68: the town on screen, the new one once it stands
+  return T ? { minW: n.w, minH: n.h, fullW: T.need.w, fullH: T.need.h } : { minW: n.w, minH: n.h };
 }
 const full = () => !!M().geometry?.full;
 // lean (Task 68): the side the town grows past its box ({ x, y }: -1, 0, 1): main grows the box toward it if it can
 function reportNeed(lean = null) {
-  const n = need(), s = `${n.minW}x${n.minH}`;
+  const n = need(), s = `${n.minW}x${n.minH} ${n.fullW}x${n.fullH}`;
   if (s !== needSent) { needSent = s; window.api.send('need', lean ? { ...n, lean } : n); }
 }
 
@@ -973,6 +989,11 @@ export function townTop() {
   const vs = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sy !== undefined && !v.gone);
   const y = Math.min(L.bounds.y, ...vs.map((v) => v.sy + (['attn', 'listo', 'error'].includes(v.st) ? BUBBLE.dy - 10 : -30)));
   return cv.getBoundingClientRect().top + ((y - scrollY) * S) / dpr;
+}
+// the bottom of what the town draws (its bounds) as a client y: a plate goes under a town docked at the top (tips.place)
+export function townBottom() {
+  if (!L?.bounds || !W || tiny || collapsed()) return null;
+  return cv.getBoundingClientRect().top + ((L.bounds.y + L.bounds.h - scrollY) * S) / dpr;
 }
 // for Task 25's drag: is this client point island ground?
 export function solidAt(cx, cy) { return hit(cx, cy)?.kind === 'island'; }

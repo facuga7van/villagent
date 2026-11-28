@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, setRect, clampInto, nudgeFor, placeKey, MAX, stageRect } from '../src/main/overlay.js';
+import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, TIPX, setRect, clampInto, nudgeFor, placeKey, MAX, stageRect } from '../src/main/overlay.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox } from '../src/main/placement.js';
 import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
@@ -425,7 +425,7 @@ test('shapeOf: the island grown by the tooltip margin on the side the tooltip an
   assert.deepEqual([up.opaque, geometry(lay(), ds, 1, NEED23, SC23, false, null, true).opaque, fullG.opaque, fullWm.opaque, forRenderer(fullG).opaque], [false, true, false, true, false]);
   // window mode at Normal (ui.windowMode, Task 33a): a normal opaque window, the whole of it, open or closed
   for (const open of [true, false]) assert.deepEqual(shapeOf({ ...up, window: true }, open), [{ x: 0, y: 0, width: up.want.width, height: up.want.height }]);
-  const down = geometry(lay({ display: '2', places: { 2: { preset: 'chica' } } }), ds, 1, NEED23, SC23); // top dock: the panel below
+  const down = geometry(lay({ display: '2', places: { 2: { preset: null, w: 0.9, h: 0.4 } } }), ds, 1, NEED23, SC23); // top dock, a wide island: the panel below
   assert.equal(down.side, 'down');
   const d = down.island, dg = { ...d, height: d.height + TIP }; // the tooltip under the feet
   assert.deepEqual(shapeOf(down, true), [dg, down.panel]);
@@ -719,4 +719,13 @@ test('stage: the window is the island monitor\'s work area, the clip the island 
   assert.equal(geometry(lay, ds, 1, need, sc, false, null, true, true).stage, false, 'window mode: never the stage');
   // an auto-hidden taskbar: the work area is the whole monitor; the stage stays 1 DIP short (never "fullscreen")
   assert.deepEqual(stageRect(ds[1]), { x: 1920, y: 1, width: 1920, height: 1079 });
+});
+
+// stream w: on the stage a small town is its own box; the clip grows sideways too (TIPX), so a villager's tooltip at the
+// town's edge isn't cut, never past the window
+test('shapeOf: a town-sized island on the stage, the tooltip margin on both sides as well', () => {
+  const ds = fakeDisplays(V2), g = geometry(lay(), ds, 1, { minW: 120, minH: 140, fullW: 150, fullH: 170 }, SC23, false, null, false, true);
+  const i = g.island, [grown] = shapeOf(g, false);
+  assert.ok(i.width < 864 && i.x > TIPX, JSON.stringify(i));
+  assert.deepEqual(grown, { x: i.x - TIPX, y: i.y - TIP, width: i.width + 2 * TIPX, height: i.height + TIP });
 });

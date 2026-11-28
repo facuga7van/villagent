@@ -7,7 +7,7 @@ import * as scene from './scene/scene.js';
 import { t as tr } from '../shared/i18n.js';
 import { gripSize, toggleFrac, gripRect } from '../shared/grip.js';
 import { spring, bezier, SPRING, DUR, EASE, gridKeyframes } from '../shared/motion.js';
-import { place, IN, out } from './tips.js';
+import { place, IN, out, report } from './tips.js';
 import { sceneBox } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
 
@@ -158,7 +158,7 @@ let plateTimer = 0;
 export function plate(text, ms = 6000, act = null) {
   const g = M().geometry, i = g?.island && sceneBox(g, body.classList.contains('open'));
   if (!i) return;
-  const gone = () => out(plateEl, 'plate', () => { plateEl.hidden = true; });
+  const gone = () => out(plateEl, 'plate', () => { plateEl.hidden = true; report(); });
   plateEl.replaceChildren(text);
   if (act) {
     const b = document.createElement('button');
@@ -210,9 +210,12 @@ const last = { h: null, w: null }; // the size a double click goes back to, per 
 let live = null; // the panel's rect a grip shows now (window px), over main's; null = main's
 // ends a grip drag without applying it: the panel closed, or its maximum or side changed under it (layout.js, app.js)
 export let cancelGrip = () => {};
+// a grip drag, or its release easing: a blur then never closes the panel (app.js blurCloses)
+export let gripBusy = () => false;
 function grips() {
   let drag = null; // { el, grip, g, size, raw, x, y }
   let busy = false; // a release, a cancel or a double click easing or in flight: no new drag until it lands
+  gripBusy = () => !!drag || busy;
   let frame = 0, ease = 0;
   const plateEl = document.getElementById('grip-plate');
   const show = (r) => { live = { ...r }; rect('panel', r); };

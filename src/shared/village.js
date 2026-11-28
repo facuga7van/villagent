@@ -7,7 +7,7 @@
 //              3. else the floor scale (a 24 DIP villager) with the cut island's need reported (main grows the box) and
 //              4. pan: until the box grows, the scene centers the active neighborhood and cuts the rest. S 0: too small
 //              for anything (strip only)
-//   place(T, fit, { focus, measure, offset }) -> the layout in window space (w x h logical px). Only the island and what
+//   place(T, fit, { focus, measure, offset, alignX }) -> the layout in window space (w x h logical px). Only the island and what
 //              stands on it: around it nothing is drawn, in every mode (full screen too: the island floats over the desktop)
 //   width      = w, height = h (the scene scrolls over a bigger one: pan)
 //   ground     [{ name, x, y, w?, h?, sx?, sy? }]: flat tiles, top-left, in paint order (island cells, their texture,
@@ -25,7 +25,7 @@
 // Pure: no DOM, no art. measure = { size, text, roof, catalog: the stamps.json data }.
 import { generate, cropped } from './village/generate.js';
 import { load } from './village/stamps.js';
-import { pickScale, floorScale } from './scale.js';
+import { ladderFit } from './scale.js';
 
 const catalogs = new WeakMap();   // stamps.json data -> its frozen catalog, loaded once
 const catalogOf = (json) => { if (!catalogs.has(json)) catalogs.set(json, load(json)); return catalogs.get(json); };
@@ -36,15 +36,7 @@ export function prepare(groups, terminals, seed, measure, env = {}) {
   return { ...T, cut: () => (cut ??= cropped(T, measure, 0)) };
 }
 
-export function ladder(box, T) {
-  const at = (need) => pickScale({ ...box, need: { minW: need.w, minH: need.h } }), floor = floorScale(box.scaleFactor, box.figureH, box.size);
-  const a = at(T.need);
-  if (a.S >= floor) return { ...a, crop: false, pan: false, need: T.need };
-  const need = T.cut().need, b = at(need);
-  if (b.S >= floor) return { ...b, crop: true, pan: false, need };
-  const w = Math.floor(Math.round(box.boxW * box.scaleFactor) / floor), h = Math.floor(Math.round(box.boxH * box.scaleFactor) / floor);
-  return w >= 64 && h >= 64 ? { S: floor, w, h, crop: true, pan: true, need } : { S: 0, w: 0, h: 0, crop: true, pan: true, need };
-}
+export const ladder = (box, T) => ladderFit(box, T.need, () => T.cut().need);
 
 // a name cut with … until its plate fits w
 function fit(name, w, text) {
@@ -53,12 +45,13 @@ function fit(name, w, text) {
   return n;
 }
 
-// what the town draws (B: its bounds) at rest on the box's bottom, centered across it; when it pans, the focus group's
-// hall in the middle, the town's edges never inside the box
-function offsetOf(B, need, w, h, pan, core) {
+// what the town draws (B: its bounds) at rest on the box's bottom, centered across it (alignX 1: against its right edge,
+// -1: its left, stream w: a full island's town against the open panel); when it pans, the focus group's hall in the
+// middle, the town's edges never inside the box
+function offsetOf(B, need, w, h, pan, core, alignX = 0) {
   const left = B.x, top = B.y;
   const clamp = (v, lo, hi) => Math.max(Math.min(lo, hi), Math.min(Math.max(lo, hi), v));
-  let ox = Math.round((w - need.w) / 2) - left, oy = h - need.h - top;
+  let ox = (alignX > 0 ? w - need.w : alignX < 0 ? 0 : Math.round((w - need.w) / 2)) - left, oy = h - need.h - top;
   if (pan && core && need.w > w) ox = clamp(Math.round(w / 2 - core.x), w - (left + need.w), -left);
   if (pan && core && need.h > h) oy = clamp(Math.round(h / 2 - core.y), h - (top + need.h), -top);
   return { x: ox, y: oy };
@@ -67,7 +60,7 @@ function offsetOf(B, need, w, h, pan, core) {
 export function place(T0, f, opts = {}) {
   const T = f.crop ? T0.cut() : T0, { w, h } = f;
   const core = T.lots.find((l) => l.group === opts.focus)?.core ?? T.lots[0]?.core;
-  const { x: dx, y: dy } = opts.offset ?? offsetOf(T.bounds, T.need, w, h, f.pan, core);
+  const { x: dx, y: dy } = opts.offset ?? offsetOf(T.bounds, T.need, w, h, f.pan, core, opts.alignX);
   const r = (q) => q && { ...q, x: q.x + dx, y: q.y + dy }, pt = r;
   const door = (d) => d && { ...d, x: d.x + dx, y: d.y + dy, rect: r(d.rect), apron: r(d.apron) };
   const obj = (o) => ({ ...o, x: o.x + dx, y: o.y + dy, ...(o.z !== undefined && { z: o.z + dy }), footprint: r(o.footprint), ...(o.door && { door: door(o.door) }), flip: false });

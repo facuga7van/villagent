@@ -273,7 +273,7 @@ import { ordered } from '../shared/order.js';
 import * as menus from './menus.js';
 import * as win32 from './win32.js';
 import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, MAX, stageRect } from './overlay.js';
-import { pickScale, floorScale } from '../shared/scale.js';
+import { pickScale, floorScale, ladderFit } from '../shared/scale.js';
 import { boxAt, hit, FIGURE, MINI } from '../shared/village/geom.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
 
@@ -354,6 +354,15 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   const press = (keyCode, modifiers = []) => { ev({ type: 'keyDown', keyCode, modifiers }); ev({ type: 'keyUp', keyCode, modifiers }); };
   const type = async (s) => { for (const ch of s) { ev({ type: 'keyDown', keyCode: ch }); ev({ type: 'char', keyCode: ch }); ev({ type: 'keyUp', keyCode: ch }); await sleep(15); } };
   const since = (t0) => fs.readFileSync(EVENTS, 'utf8').split('\n').filter((l) => +l.split(' ')[0] >= t0);
+  // the renderer's need as main last logged it since t0: `need WxH`, with the uncut island's `needfull WxH` logged right
+  // before it (stream w: placement's townBox reads both). None = main's starting NEED0
+  const needSince = (t0) => {
+    const ls = since(t0), i = ls.findLastIndex((l) => / need \d+x\d+$/.test(l));
+    if (i < 0) return NEED0;
+    const wh = (l) => l.split(' ').pop().split('x').map(Number), [minW, minH] = wh(ls[i]);
+    const f = i > 0 && / needfull \d+x\d+$/.test(ls[i - 1]) ? wh(ls[i - 1]) : null;
+    return f ? { minW, minH, fullW: f[0], fullH: f[1] } : { minW, minH };
+  };
   const waitLog = async (re, t0, ms = 60000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) {
       const hit = since(t0).find((l) => re.test(l));
@@ -402,7 +411,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       if (top === null) top = cy;
       if (cx >= t.left && cx < t.right) { if (cy >= t.top && cy < t.bottom) covered++; else if (cy >= t.bottom) below = Math.min(below, cy); }
     }
-    const inBox = t.top >= i.y - 0.5 && t.left >= i.x - 0.5 && t.right <= i.x + i.width + 0.5;
+    const wa = __t.geometry().area, inBox = t.top >= wa.y - 0.5 && t.left >= wa.x - 0.5 && t.right <= wa.x + wa.width + 0.5; // the work area (stream w)
     return { text: document.querySelector(${q(sel)}).textContent, lines: Math.round((t.height / px - 15) / 9) + 1, tip: { top: t.top, bottom: t.bottom, left: t.left, right: t.right },
       box: i, inBox, townTop: __t.townTop(), drawnTop: top, covered, clear: below === Infinity ? null : below - t.bottom, gap: top === null ? null : top - t.bottom,
       zone: __t.decideAt(t.x + t.width / 2, t.y + t.height / 2) };
@@ -825,9 +834,23 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const sounds = await js('__t.sounds()');
     check(sounds.decided > 0 && sounds.played === 0, 'no-sound-in-auto', sounds);
 
-    // ---- the place phase 2 restores (place-restored): a loose Grande island near the primary's top-left, a smaller
-    // panel. Last, so nothing above runs on it ----
-    await js(`window.api.invoke('setPlace', ${q(PLACE2)})`); await sleep(300);
+    // ---- the place phase 2 restores (place-restored): a loose Chica island near the primary's top-left, a smaller
+    // panel. Last, so nothing above runs on it. Stream w (feedback item 1): the size and the panel by setPlace, the spot
+    // by a real title-bar drag (the driver's cursor), so phase 2 proves a drop survives a relaunch ----
+    {
+      await js(`window.api.invoke('setPlace', ${q({ preset: PLACE2.preset, panel: PLACE2.panel })})`); await sleep(500);
+      await js('__t.panel(true)'); await sleep(400);
+      const g = await js('__t.geometry()'), bar = await rect('#titlebar'), wa = screen.getPrimaryDisplay().workArea, s1 = Date.now();
+      ev({ type: 'mouseDown', x: bar.x, y: bar.y, button: 'left', clickCount: 1 });
+      ev({ type: 'mouseMove', x: bar.x + 10, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] });
+      await waitLog(/ drag start /, s1, 3000);
+      drag.to({ x: wa.x + PLACE2.x - (g.island.x - g.area.x) + bar.x, y: wa.y + PLACE2.y - (g.island.y - g.area.y) + bar.y });
+      ev({ type: 'mouseMove', x: bar.x + 12, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(250);
+      ev({ type: 'mouseUp', x: bar.x + 12, y: bar.y, button: 'left', clickCount: 1 });
+      await waitLog(/ drag end /, s1, 3000); await sleep(600);
+      const l = (await fromMain()).layout, p = l.places[l.display];
+      check(p?.docked === false && p.x === PLACE2.x && p.y === PLACE2.y && p.preset === PLACE2.preset, 'drag-place2', { place: p, end: since(s1).find((x) => / drag end /.test(x)) });
+    }
 
     // ---- the seed for phase 2: what main holds now (= what it saves, the place above included), t1 active, a dead session ----
     const end = await fromMain();
@@ -857,8 +880,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     {
       await waitLog(/ need \d+x\d+$/, T0, 15000); await sleep(300);
       const s2 = await fromMain(), pd = screen.getPrimaryDisplay(), ds = screen.getAllDisplays(), k = String(pd.id);
-      const nl = since(T0).filter((l) => / need \d+x\d+$/.test(l)).at(-1)?.split(' ').pop().split('x');
-      const need = nl ? { minW: +nl[0], minH: +nl[1] } : NEED0;
+      const need = needSince(T0);
       const scale = { figureH: JSON.parse(fs.readFileSync(new URL('../../assets/manifest.json', import.meta.url), 'utf8')).human.figureH, size: s2.ui.villagerSize };
       const stg = !!(await js('__t.geometry()'))?.stage; // the stage window: the work area either way, the island differs
       const g = geometry(s2.layout, ds, pd.id, need, scale, false, null, false, stg), gDef = geometry({ ...s2.layout, places: {} }, ds, pd.id, need, scale, false, null, false, stg);
@@ -1021,13 +1043,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     press('Left'); await sleep(500); // English -> Español
     const back = { lang: (await fromMain()).lang, word: await word() };
 
-    // a toggle with Space: the login row is greyed out here (not packaged), so Down goes Idioma, Atajo, closeOnBlur
+    // the login row is greyed out here (not packaged), so Down goes Idioma, Atajo, closeOnBlur (stream w: a choice, Auto
+    // first; Right = Siempre), then a toggle with Space: notify
     press('Down'); await sleep(150); press('Down'); await sleep(150);
     const on = await rowNow();
-    press(' '); await sleep(400);
+    press('Right'); await sleep(400);
     const cob = (await fromMain()).ui.closeOnBlur;
+    press('Down'); await sleep(150);
+    const on2 = await rowNow(), n0 = (await fromMain()).ui.notify;
+    press(' '); await sleep(400);
+    const n1 = (await fromMain()).ui.notify;
+    press(' '); await sleep(400); // notify back as it was
     const login = (await st()).rows.find((x) => x.id === 'login');
-    check(back.lang === 'es' && back.word === 'libre' && on === 'closeOnBlur' && cob === true && login?.disabled === true, 'settings-toggle', { back, focus: on, closeOnBlur: cob, login });
+    check(back.lang === 'es' && back.word === 'libre' && on === 'closeOnBlur' && cob === 'always' && on2 === 'notify' && n1 === !n0 && login?.disabled === true,
+      'settings-toggle', { back, focus: on, closeOnBlur: cob, toggle: { focus: on2, before: n0, after: n1 }, login });
 
     // closeOnBlur vs our own menus (Step 5b): AUTO never has the real focus, __t.fakeFocus stands in for it
     const blurDuring = async (focused) => {
@@ -1042,7 +1071,25 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const plain = !(await js(`(async () => { window.dispatchEvent(new Event('blur')); await new Promise((r) => setTimeout(r, 50)); return __t.panel().open; })()`));
     await js('__t.fakeFocus(null)');
     check(keptOpen && closedGone && plain, 'close-on-blur-guard', { menuCancelKeepsOpen: keptOpen, focusGoneCloses: closedGone, plainBlurCloses: plain });
-    await js(`(async () => { await window.api.invoke('patch', { ui: { closeOnBlur: false } }); })()`);
+    // stream w: Auto (the default) closes on a landscape monitor and keeps the panel on a vertical one (a geometry through
+    // the real path, its orientation flipped); Nunca never closes. Back to Auto
+    {
+      const blurOpen = async (patch, flip) => {
+        await js(`__t.ui({ closeOnBlur: ${q(patch)} })`); await sleep(100);
+        const g = await js('__t.geometry()');
+        if (flip) await js(`__t.setGeometry(${q({ ...g, vertical: !g.vertical })})`);
+        await js('__t.panel(true)'); await sleep(150);
+        const v = !!(await js('__t.geometry()')).vertical;
+        const open = await js(`(async () => { window.dispatchEvent(new Event('blur')); await new Promise((r) => setTimeout(r, 50)); return __t.panel().open; })()`);
+        if (flip) await js(`__t.setGeometry(${q(g)})`);
+        return { vertical: v, open };
+      };
+      const a = await blurOpen('auto', false), b = await blurOpen('auto', true), n = await blurOpen('never', false);
+      const land = a.vertical ? b : a, vert = a.vertical ? a : b;
+      check(a.vertical !== b.vertical && !land.open && vert.open && n.open, 'close-on-blur-auto', { auto: [a, b], never: n });
+      await js(`__t.ui({ closeOnBlur: 'auto' })`);
+      await js('__t.panel(true)'); await sleep(150);
+    }
 
     // the volume by keys: one patch when they stop, never a sound in AUTO
     await js('__t.panel(true)');
@@ -1108,7 +1155,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       && h4.row.note === 'set.hotkey.taken' && q(h4.row.noteArgs) === q(['Ctrl+Shift+J', 'Ctrl+Shift+M']) && h4.ui === 'Ctrl+Shift+M'
       && !h5.rec && h5.open && h5.ui === 'Ctrl+Shift+M', 'hotkey-capture', { h1, h2, h3, h4, h5 });
 
-    // Isla: the island's size live (main's geometry follows), villager size, hide on fullscreen, reduce motion, font size
+    // Isla: the island's size live (main's geometry follows; stream w: a town that fits whole keeps its own box, so Grande
+    // never makes it smaller), villager size, hide on fullscreen, reduce motion, font size
     await js(`document.querySelector('.st-tab[data-tab="island"]').click()`); await sleep(500);
     const isl = () => js('__t.settings().rows');
     const islandH = async () => (await js('__t.geometry()'))?.island?.height;
@@ -1145,7 +1193,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const fr = await rowNow();
     press('Right'); await sleep(60); press('Right'); await sleep(700); // font 14 -> 16, one patch
     const fs2 = { ui: (await fromMain()).ui.fontSize, fit: await js('__t.fit()') };
-    check(big.preset === 'grande' && big.h > h0 && big.focus === 'islandSize' && back2.preset === 'normal' && back2.h === h0 && vs === 'chico' && hf === false
+    check(big.preset === 'grande' && big.h >= h0 && big.focus === 'islandSize' && back2.preset === 'normal' && back2.h === h0 && vs === 'chico' && hf === false
       && mo.ui === false && mo.still && fr === 'fontSize' && fs2.ui === 16 && fs2.fit?.fit?.cols === fs2.fit?.cols, 'settings-island', { h0, big, back: back2, villagers: vs, hideFullscreen: hf, motion: mo, font: fs2 });
 
     // Acerca de: the version, the update row (AUTO = no updater: greyed out with why), the opt-out greyed out too, the
@@ -1181,7 +1229,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     press('Escape'); await sleep(300);
 
     // the values phase settings2 must get back from aldea.json
-    await js(`window.api.invoke('patch', { ui: { language: 'en', notify: false, muteFullscreen: true, closeOnBlur: true, windowMode: false } })`);
+    await js(`window.api.invoke('patch', { ui: { language: 'en', notify: false, muteFullscreen: true, closeOnBlur: 'always', windowMode: false } })`);
     await sleep(800); // main's save is debounced 300 ms
     fs.copyFileSync(path.join(app.getPath('userData'), 'aldea.json'), path.join(logDir, 'seed-settings.json'));
     completed = true;
@@ -1206,7 +1254,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const got = { lang: s.lang, language: u.language, volume: u.volume, notify: u.notify, muteFullscreen: u.muteFullscreen, closeOnBlur: u.closeOnBlur, windowMode: u.windowMode,
       mode: await js('__t.mode()'), hotkey: u.hotkey, villagerSize: u.villagerSize, motion: u.motion, fontSize: u.fontSize, hideFullscreen: u.hideFullscreen, tipsSeen: u.tipsSeen,
       ambience: u.ambience, hemisphere: u.hemisphere };
-    check(isDeepStrictEqual(got, { lang: 'en', language: 'en', volume: 85, notify: false, muteFullscreen: true, closeOnBlur: true, windowMode: false, mode: 'overlay',
+    check(isDeepStrictEqual(got, { lang: 'en', language: 'en', volume: 85, notify: false, muteFullscreen: true, closeOnBlur: 'always', windowMode: false, mode: 'overlay',
       hotkey: 'Ctrl+Shift+M', villagerSize: 'chico', motion: false, fontSize: 16, hideFullscreen: false, tipsSeen: [], ambience: true, hemisphere: 'north' }), 'settings-restart', got);
     completed = true;
   }
@@ -1420,7 +1468,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const bootPanel = await js('__t.panel()'); // checked with the panel block below
     // the renderer's need now: the last one main logged (it logs only a change from its starting NEED0). It is the town's
     // cut island (village.js ladder, step 3): what main grows the box to
-    const needNow = () => { const l = since(T0).filter((x) => / need \d+x\d+$/.test(x)).at(-1); return l ? (([w, h]) => ({ minW: +w, minH: +h }))(l.split(' ').pop().split('x')) : NEED0; };
+    const needNow = () => needSince(T0);
     const need0 = needNow();
     // what the renderer's fit ladder picks for a box (village.js): the whole island (__t.scene().need) at the largest scale
     // in the villager range, else the cut one (the need it reports), else the floor scale, panning; under 64 logical px
@@ -1438,6 +1486,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // ---- Task 24: the scene is an island ----
     // its box is geometry.island, its scale pickScale's (overlay spec §5)
+    await waitFor('!__t.scene().pop', 2000); // the first layout's pop (stream w: it waits for the box sized to the town)
     const box = await js(`(() => { const f = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
       return { scene: f(document.getElementById('scene')), canvas: f(document.querySelector('#scene canvas')) }; })()`);
     const i0 = await js('__t.scene()');
@@ -2039,8 +2088,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       return STG && !island.full && !s.ui.windowMode ? stageRect(r.display) : windowRect(r.display, island, panelRect(r.display, island, MAX).rect).rect;
     };
     // the renderer's need: once its art is in (no line = it equals main's starting constant)
-    const nl = await waitLog(/ need \d+x\d+$/, T0, 15000);
-    const need0 = nl ? (([w, h]) => ({ minW: +w, minH: +h }))(since(T0).filter((l) => / need \d+x\d+$/.test(l)).at(-1).split(' ').pop().split('x')) : NEED0;
+    await waitLog(/ need \d+x\d+$/, T0, 15000);
+    const need0 = needSince(T0);
     await sleep(300);
     const w0 = wants(T0).at(-1), e0 = await expected(need0);
     const s0 = await fromMain();
@@ -2067,7 +2116,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const placed = s3.layout.places[String(ds[0].id)], rend3 = await js('__t.geometry()');
     const want = { docked: true, x: null, y: null, preset: 'grande', panel: { w: 1, h: 0.5 }, panelFull: { w: 1, h: 1 }, bounds: ds[0].bounds };
     // on the vertical the window already spans the work area: Grande changes the island and the panel, not the window
-    check(isDeepStrictEqual(placed, want) && s3.layout.display === String(ds[0].id) && !!w3 && q(w3) === q(e3) && r?.island.height > island.height
+    check(isDeepStrictEqual(placed, want) && s3.layout.display === String(ds[0].id) && !!w3 && q(w3) === q(e3) && r?.panel.height < g0.panel.height
       && q(r) === q(rend3) && q(r) === q(s3.geometry),
       'set-place', { placed, want: w3, expected: e3, returned: r, renderer: rend3 });
 
@@ -2173,6 +2222,23 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       check(still ? !up.snap.length && !down.snap.length : conv(up.snap) && (STG || conv(down.snap)) && !loose.snap.length, 'drag-snap',
         { up: up.snap.length, down: down.snap.length, loose: loose.snap.length, upPath: up.snap.slice(0, 3).concat(up.snap.slice(-2)), still });
     }
+    // feedback item 1 (stream w): the island stays where it is dropped. On 1 (vertical, docked at the bottom from `down`)
+    // the title bar drags it 150 right and 400 up, a free spot away from the dock: what the town draws (its client rect on
+    // the work area) moved by exactly that, the place is loose there; a preset change keeps its top-left
+    {
+      const townAt = async () => { const g = await js('__t.geometry()'), c = (await js('__t.scene()')).client.town; return c && { x: Math.round(c.x - g.area.x), y: Math.round(c.y - g.area.y) }; };
+      await sleep(800); // the last drop's landing slide over
+      const g0 = await js('__t.geometry()'), t0 = await townAt(), i0 = { x: D1.x + g0.island.x - g0.area.x, y: D1.y + g0.island.y - g0.area.y };
+      const r = await dragOnce({ x: i0.x + 150, y: i0.y - 400 }); await sleep(400);
+      const t1 = await townAt(), g1 = await js('__t.geometry()'), at1 = { x: g1.island.x - g1.area.x, y: g1.island.y - g1.area.y };
+      await js(`window.api.invoke('setPlace', { preset: 'grande' })`); await sleep(700);
+      const g2 = await js('__t.geometry()'), at2 = { x: g2.island.x - g2.area.x, y: g2.island.y - g2.area.y }, place2 = (await fromMain()).layout.places['1'];
+      await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(500);
+      const moved = t0 && t1 && { x: t1.x - t0.x, y: t1.y - t0.y };
+      check(!!moved && Math.abs(moved.x - 150) <= 1 && Math.abs(moved.y + 400) <= 1 && r.display === '1' && r.place.docked === false && r.mid.magnet === null
+        && q(at2) === q(at1) && place2.docked === false && place2.x === r.place.x && place2.y === r.place.y,
+        'drag-stays', { before: t0, after: t1, moved, place: r.place, island: [g0.island, g1.island], preset: { at1, at2, place2 } });
+    }
     // the pace (spec §5.1): a burst of 40 pointer moves 2 ms apart gives at most one tick per frame, each at its frame's
     // rAF time (never the old 16 ms timer: none logs a move without a tick)
     {
@@ -2275,22 +2341,26 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       for (const d of ds.slice(0, 2)) {
         await pickSize({ action: 'moveTo', value: d.id });
         for (const p of ['chica', 'normal', 'grande', 'full']) {
-          const b0 = (await js('__t.scene()')).bakes;
+          const b0 = (await js('__t.scene()')).bakes, gb = await js('__t.geometry()');
           const { c, s1 } = await pickSize({ action: 'size', value: p });
           const sn = await fromMain(), r = reconcile(sn.layout, ds, ds[0].id), g = await js('__t.geometry()'), i = await js('__t.scene()');
           const want = wants(s1).at(-1), size = sn.ui.villagerSize;
           const box = box4(islandBox(r.display, r.place, need0, { figureH, size }));
           const abs = want && { x: want.x + g.island.x, y: want.y + g.island.y, width: g.island.width, height: g.island.height };
-          const ps = pickScale({ boxW: g.island.width, boxH: g.island.height, scaleFactor: i.dpr, figureH, size, need: need0 });
-          rows.push({ d: d.id, p, chosen: c?.value, placed: r.place.preset, island: abs, box, S: i.S, pickS: ps.S, tiny: i.tiny, bakes: i.bakes - b0, mode: ov.mode() });
+          // the scene's S = its fit ladder's over the town's two needs (stream w: a small town's box is the town itself)
+          const sb = { boxW: g.island.width, boxH: g.island.height, scaleFactor: i.dpr, figureH, size };
+          const ps = need0.fullW ? ladderFit(sb, { w: need0.fullW, h: need0.fullH }, () => ({ w: need0.minW, h: need0.minH })) : pickScale({ ...sb, need: need0 });
+          // one bake per box size change; a town that is its own box in two presets keeps it (no change, no bake)
+          const changed = gb.island.width !== g.island.width || gb.island.height !== g.island.height || p === 'full' || gb.full;
+          rows.push({ d: d.id, p, chosen: c?.value, placed: r.place.preset, island: abs, box, S: i.S, pickS: ps.S, tiny: i.tiny, bakes: i.bakes - b0, wantBakes: changed ? 1 : 0, mode: ov.mode() });
         }
       }
-      const okRow = (x) => x.chosen === x.p && x.placed === x.p && q(x.island) === q(x.box) && x.S === x.pickS && !x.tiny && x.bakes === 1 && x.mode === (x.p === 'full' ? 'window' : 'overlay');
+      const okRow = (x) => x.chosen === x.p && x.placed === x.p && q(x.island) === q(x.box) && x.S === x.pickS && !x.tiny && x.bakes === x.wantBakes && x.mode === (x.p === 'full' ? 'window' : 'overlay');
       await sleep(1000); // no loop stays running after the last pop
       const f1 = await js('__t.frames()'); await sleep(1000);
       const f2 = await js('__t.frames()');
       check(rows.length === 8 && rows.every(okRow) && f2 === f1, 'size-presets', { bad: rows.filter((x) => !okRow(x)), rows: rows.length, framesAfter: [f1, f2] });
-      check(rows.every((x) => x.bakes === 1), 'resize-one-bake', rows.map((x) => `${x.d}:${x.p}=${x.bakes}`));
+      check(rows.every((x) => x.bakes === x.wantBakes), 'resize-one-bake', rows.map((x) => `${x.d}:${x.p}=${x.bakes}/${x.wantBakes}`));
 
       // full from the menu is window mode, by the logged setters (AUTO never makes them); back to Normal is overlay
       const s1 = Date.now();
@@ -2350,6 +2420,28 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         await pickSize({ action: 'size', value: 'normal' });
       }
       check(Object.values(fitAt).every((f) => f.ok), 'tip-fit-presets', fitAt);
+
+      // feedback item 5 (stream w): no empty space between the open panel and the town. Each preset on both orientations,
+      // the panel open at its own size: the gap between the panel's rect and what the town draws (its client rect), along
+      // the axis that separates them, is the panel's GAP (8) at most, plus a px of rounding. gap-<orientation>-<preset>.png
+      // A fake display at another scale than the real screen draws the town at the screen's (smaller or bigger than the box
+      // main sized for it): there the gap is to the island's box. Full vertical: the panel stops at its 70 % (stream v, the
+      // owner's cap), so a small town leaves room under it: measured, not asserted
+      const gaps = {}, sep = (pr, t) => t && Math.round(Math.max(pr.x - (t.x + t.width), t.x - (pr.x + pr.width), pr.y - (t.y + t.height), t.y - (pr.y + pr.height)));
+      for (const d of ds.slice(0, 2)) {
+        await pickSize({ action: 'moveTo', value: d.id });
+        for (const p of ['chica', 'normal', 'grande', 'full']) {
+          await pickSize({ action: 'size', value: p });
+          await js('__t.panel(true)'); await sleep(900); // the panel's drawer, the town's refit and its slide
+          const g = await js('__t.geometry()'), sc = await js('__t.scene()'), t = sc.client.town, pr = g.panel, same = Math.abs(sc.dpr - g.scaleFactor) < 0.01;
+          const name = `${d.id === ds[0].id ? 'vertical' : 'landscape'}-${p}`;
+          await shot(`gap-${name}`, 'geo');
+          gaps[name] = { gap: sep(pr, same || g.full ? t : g.island), toTown: sep(pr, t), sameScale: same, side: g.side, over: g.over, panel: pr, town: t && Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round(v)])), island: g.island };
+        }
+        await pickSize({ action: 'size', value: 'normal' });
+      }
+      log(`auto gaps ${q(Object.fromEntries(Object.entries(gaps).map(([k, v]) => [k, v.toTown])))}`);
+      check(Object.entries(gaps).every(([k, x]) => k === 'vertical-full' || (x.gap !== null && x.gap >= 0 && x.gap <= 9)), 'panel-tight', gaps);
       await pickSize({ action: 'resetPlace' });
     }
 
@@ -2397,8 +2489,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       check(!out.menu && !out.expanded && !!wantOut && q(wantOut) === q(eOut) && !(await js(`document.body.classList.contains('framing')`))
         && !lines(s2).some((l) => l.startsWith('input ') && l.endsWith(' "\\u001b"')), 'frame-leave', { frame: out, want: wantOut, expected: eOut });
 
-      // direct: resting on the left edge's 6 px band shows its grip only after 150 ms; before that the point isn't ours
-      const g = await js('__t.geometry()'), band = { x: g.island.x + 2, y: g.island.y + Math.round(g.island.height / 2) };
+      // direct: resting on the left edge's 6 px band shows its grip only after 150 ms; before that the point isn't ours.
+      // Stream w: the box is the town, so the band point is one where nothing is drawn (never the town's own edge)
+      const g = await js('__t.geometry()');
+      let band = { x: g.island.x + 2, y: g.island.y + Math.round(g.island.height / 2) };
+      for (let y = g.island.y + 8; y < g.island.y + g.island.height - 8; y += 4) if (!(await js(`__t.hitAt(${band.x}, ${y})`))) { band = { x: band.x, y }; break; }
       const clear = await js('__t.clear()');
       if (clear) { ev({ type: 'mouseMove', x: clear.x, y: clear.y }); await sleep(300); }
       ev({ type: 'mouseMove', x: band.x, y: band.y }); await sleep(50);
@@ -4034,7 +4129,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         await sleep(700); const all = shapes(t0);
         rows.push({ p, setBounds: q(win.getBounds()) !== q(wb), shapes: all.length, union: mid[0]?.split(' ').length - 1, final: all.at(-1)?.split(' ').length - 1 });
       }
-      check(rows.every((r) => !r.setBounds && r.shapes <= 2 && r.union >= r.final), 'stage-glide', rows);
+      // (stream w: a town that is its own box in two presets keeps it: no clip change at all there)
+      check(rows.every((r) => !r.setBounds && r.shapes <= 2 && (r.shapes === 0 || r.union >= r.final)) && rows.some((r) => r.shapes > 0), 'stage-glide', rows);
       // the in-stage drag (spec §5.1 P2): the window never moves, the page follows the pointer 1:1 in whole device px, a
       // docked drop lands from where it shows; then a drag out of the monitor carries the window (behind the veil) and its
       // drop re-stages (veil, staged)

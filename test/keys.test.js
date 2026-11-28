@@ -24,7 +24,7 @@ test('Ctrl+Shift+F = search the scrollback (Ctrl+F still goes to the PTY)', () =
 });
 
 test('everything else goes to the PTY', () => {
-  for (const c of ['KeyR', 'KeyW', 'KeyT', 'KeyO', 'KeyB', 'KeyL', 'KeyC', 'KeyV', 'Digit0']) assert.equal(k(c, 'c'), null, c);
+  for (const c of ['KeyR', 'KeyW', 'KeyT', 'KeyO', 'KeyB', 'KeyL', 'KeyC', 'KeyV']) assert.equal(k(c, 'c'), null, c);
   assert.equal(k('Tab', 's'), null); // Shift+Tab
   assert.equal(k('Digit1', 'cs'), null);
   assert.equal(k('Digit1', 'ca'), null); // AltGr = Ctrl+Alt
@@ -46,4 +46,21 @@ test('auto-repeat acts only for navigation', () => {
 test('stream l: Ctrl+Shift+T reopens the last closed terminal (Ctrl+T still goes to the PTY)', () => {
   assert.deepEqual(k('KeyT', 'cs'), ['reopen']);
   assert.equal(k('KeyT', 'c'), null);
+});
+
+// audit power item 11: the font by keys, as Windows Terminal; never the PTY. By character (US = and -, a Spanish keyboard's
+// + key), the numpad, and Ctrl+0 back to the default
+test('Ctrl+= / Ctrl+- / Ctrl+0: the terminal font', () => {
+  const z = (code, key, mods = 'c') => aldeaKey({ code, key, ctrlKey: mods.includes('c'), shiftKey: mods.includes('s'), altKey: mods.includes('a'), metaKey: false });
+  assert.deepEqual(z('Equal', '='), ['zoom', 1]);
+  assert.deepEqual(z('Equal', '+', 'cs'), ['zoom', 1]); // US Shift+= is +
+  assert.deepEqual(z('BracketRight', '+'), ['zoom', 1]); // the Spanish keyboard's + key
+  assert.deepEqual(z('Minus', '-'), ['zoom', -1]);
+  assert.deepEqual(z('Slash', '-'), ['zoom', -1]); // the Spanish keyboard's - key
+  assert.deepEqual(z('Digit0', '0'), ['zoom', 0]);
+  assert.deepEqual([z('NumpadAdd', '+'), z('NumpadSubtract', '-'), z('Numpad0', '0')], [['zoom', 1], ['zoom', -1], ['zoom', 0]]);
+  assert.deepEqual(z('Digit0', '=', 'cs'), ['zoom', 1]); // Spanish Shift+0 is =
+  assert.equal(z('Minus', '-', ''), null); // no Ctrl: typed
+  assert.equal(z('Minus', '-', 'ca'), null); // AltGr
+  assert.equal(z('Minus', '_', 'cs'), null);
 });

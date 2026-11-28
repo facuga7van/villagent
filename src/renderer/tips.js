@@ -3,7 +3,7 @@
 // this file draws it. None in AUTO unless the driver turns them on (__t.tips(true)). Never imports app.js.
 import { createTips } from '../shared/tips.js';
 import { t as tr } from '../shared/i18n.js';
-import { townTop, onLaid } from './scene/scene.js';
+import { townTop, townBottom, onLaid } from './scene/scene.js';
 import { sceneBox } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
 
@@ -21,7 +21,7 @@ export function init(o) {
   on = !!o.enabled;
   el.addEventListener('click', (e) => { e.stopPropagation(); end(); });
 }
-export const enable = (v) => { on = !!v; if (!on) { clearTimeout(timer); el.hidden = true; } };
+export const enable = (v) => { on = !!v; if (!on) { clearTimeout(timer); el.hidden = true; report(); } };
 export const current = () => (el.hidden ? null : { id: q.current(), text: el.textContent, rect: el.getBoundingClientRect().toJSON() });
 
 function apply(r) {
@@ -41,16 +41,30 @@ export function textOf(id) {
 }
 
 // a plate over the island (a tip, layout.plate's): centered across the box, GAP px over the topmost thing the town draws
-// (scene.townTop), never above the box's top (the window's shape). A compact plate first; too tall for the air over the
-// town, as wide as the island (fewer lines); still too tall, at the box's top, over the town's top as little as it can
+// (scene.townTop). Stream w: the box is the town itself (placement's townBox), so the plate goes past the box, up to the
+// work area's edge (geometry.area), as wide as 180 art px (at most 2 lines), and main adds it to the window's shape
+// (report). No room over the town (docked at the top): GAP px under it; no room there either, at the work area's top
 const GAP = 8;
 export function place(p, i) {
-  const top = townTop(), room = top === null ? Infinity : top - GAP - i.y;
-  p.style.maxWidth = `min(${Math.max(120, i.width - 16)}px, calc(180 * var(--px)))`;
-  if (p.offsetHeight > room) p.style.maxWidth = `${Math.max(120, i.width - 16)}px`;
+  const a = M?.().geometry?.area ?? { x: 0, y: 0, width: innerWidth, height: innerHeight }, top = townTop();
+  p.style.maxWidth = `min(${Math.max(120, a.width - 16)}px, calc(180 * var(--px)))`;
   const dev = (v) => Math.round(v * devicePixelRatio) / devicePixelRatio; // whole device pixels: crisp at 125 % too
-  p.style.left = `${dev(i.x + Math.max(0, (i.width - p.offsetWidth) / 2))}px`;
-  p.style.top = `${dev(top === null ? i.y + GAP : Math.max(i.y, top - GAP - p.offsetHeight))}px`;
+  const x = Math.min(Math.max(a.x + 8, i.x + (i.width - p.offsetWidth) / 2), a.x + a.width - 8 - p.offsetWidth);
+  p.style.left = `${dev(x)}px`;
+  const h = p.offsetHeight, low = townBottom();
+  const y = top === null ? i.y + GAP : top - GAP - h >= a.y ? top - GAP - h : low !== null && low + GAP + h <= a.y + a.height ? low + GAP : a.y;
+  p.style.top = `${dev(y)}px`;
+  report();
+}
+// the plates up, to main (the window's shape keeps them: a plate past the island's box would be cut). Their pop moves them
+// 3 --px low and 1 over: the rect grows by 4 --px each way
+const plates = () => [el, document.getElementById('plate')].filter((p) => p && !p.hidden);
+let sent = '';
+export function report() {
+  const k = 4 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 2);
+  const rs = plates().map((p) => { const r = p.getBoundingClientRect(); return { x: Math.floor(r.left - k), y: Math.floor(r.top - k), width: Math.ceil(r.width + 2 * k), height: Math.ceil(r.height + 2 * k) }; });
+  const s = JSON.stringify(rs);
+  if (s !== sent) { sent = s; window.api.send('plates', rs); }
 }
 
 // the town grew or moved under a plate that's up (its first terminal's house, a bigger box): the plate follows it
@@ -79,6 +93,7 @@ function end() {
   clearTimeout(timer);
   motion.stop('tip');
   el.hidden = true;
+  report();
   const done = ended; ended = null;
   done?.();
   apply(q.done(seen()));

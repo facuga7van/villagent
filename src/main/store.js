@@ -13,7 +13,7 @@ const defaults = () => ({
   layout: { collapsed: false, display: null, places: {} }, // places: per display key (placement.js), only setPlace writes them
   ui: {
     active: null, muted: false, motion: true, fontSize: 14, recentCwds: [], language: 'auto', volume: 100, hotkey: 'Ctrl+Shift+Space',
-    hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: false, notify: true, muteFullscreen: false, tipsSeen: [],
+    hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: 'auto', notify: true, muteFullscreen: false, tipsSeen: [],
     pasteWarn: true, // a multi-line paste into a shell asks first (its confirm's "No volver a preguntar" turns it off)
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
     lastVersion: null, // main writes it (Task 35)
@@ -30,6 +30,8 @@ export function load(file, info = {}) {
     const p = JSON.parse(raw), d = defaults();
     const { village, villageHeight, window, places, display, ...layout } = p.layout ?? {}; // v1 keys the overlay dropped
     const out = { ...d, ...p, layout: { ...d.layout, ...layout }, ui: { ...d.ui, ...p.ui } };
+    // closeOnBlur was a toggle until stream w: on = 'always'; off was the default nobody chose, so it takes the new one
+    if (typeof out.ui.closeOnBlur === 'boolean') out.ui.closeOnBlur = out.ui.closeOnBlur ? 'always' : 'auto';
     // places go through setPlace's validators: a hand-edited file never reaches setBounds as NaN
     if (places && typeof places === 'object' && !Array.isArray(places)) for (const [k, v] of Object.entries(places)) setPlace(out, k, v);
     if (!Array.isArray(out.closed)) out.closed = []; // a hand-edited file: the reopen list is checked again on use
