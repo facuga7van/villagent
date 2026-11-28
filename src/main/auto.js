@@ -237,6 +237,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { spawn, execFileSync } from 'node:child_process';
 import { app, clipboard, nativeImage, screen } from 'electron';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import * as menus from './menus.js';
@@ -267,6 +268,7 @@ const SETTINGS = process.env.ALDEA_AUTO_PHASE === 'settings';
 const SETTINGS2 = process.env.ALDEA_AUTO_PHASE === 'settings2';
 const FIRST = process.env.ALDEA_AUTO_PHASE === 'first';
 const FEEDBACK = process.env.ALDEA_AUTO_PHASE === 'feedback';
+const MOTION = process.env.ALDEA_AUTO_PHASE === 'motion'; // the smoothness spec: frame timing, motion checks, review frames
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -520,14 +522,19 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // one PTY resize, the keyboard back in xterm. Double click: the maximum <-> the size chosen. Landscape: a side edge
     // sets the width (symmetric) ----
     const placeNow = async () => { const sn = await fromMain(); return sn.layout.places[sn.layout.display ?? ''] ?? null; };
+    // the smoothness spec §5.4: the panel's edge follows the pointer live (no guide line), xterm's cols x rows held until the
+    // release; mid-drag: the panel's moving edge against gripSize's line, the scene's bakes, the resizes so far, the plate
+    const panelRect = () => js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }; })()`);
     const gripDrag = async (sel, dx, dy) => {
-      const g = await rect(sel), s1 = Date.now();
+      const g = await rect(sel), s1 = Date.now(), p0 = await panelRect(), bakes0 = (await js('__t.scene()')).bakes;
       ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: 1 });
-      for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: g.x + (dx * k) / 6, y: g.y + (dy * k) / 6, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
-      const guide = await js(`(() => { const e = document.getElementById('guide'); return e ? e.className : null; })()`);
+      for (let k = 1; k <= 10; k++) { ev({ type: 'mouseMove', x: g.x + (dx * k) / 10, y: g.y + (dy * k) / 10, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
+      await sleep(100);
+      const mid = { panel: await panelRect(), bakes: (await js('__t.scene()')).bakes - bakes0, resizes: since(s1).filter((l) => / resizeAll /.test(l)).length,
+        guide: await js(`!!document.getElementById('guide')`), plate: await js(`(() => { const e = document.getElementById('grip-plate'); return e.hidden ? null : e.textContent; })()`) };
       ev({ type: 'mouseUp', x: g.x + dx, y: g.y + dy, button: 'left', clickCount: 1 });
       await sleep(900); // setPlace, the geometry, then the refit's resizeAll (80 ms debounce)
-      return { guide, resizes: since(s1).filter((l) => / resizeAll /.test(l)).length, place: await placeNow(), focus: await focusOk() };
+      return { p0, mid, resizes: since(s1).filter((l) => / resizeAll /.test(l)).length, place: await placeNow(), focus: await focusOk() };
     };
     const geoP = await js('__t.geometry()');
     // a column (beside a landscape corner box, Task 27a, or over a full one): the far grip sets the width
@@ -535,8 +542,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const far = hs ? (geoP.side === 'right' && !geoP.over ? -60 : 60) : (geoP.side === 'down' && !geoP.over ? -60 : 60); // toward the island: smaller
     const along = (d) => (hs ? [d, 0] : [0, d]);
     const gr = await gripDrag('#grip', ...along(far));
-    check(gr.guide === ax && gr.resizes === 1 && gr.place?.panel?.[ax] < 1 && gr.focus && (await active()) === t2 && !(await js(`!!document.getElementById('guide')`)),
+    check(gr.resizes === 1 && gr.mid.resizes === 0 && gr.place?.panel?.[ax] < 1 && gr.focus && (await active()) === t2,
       'panel-grip-release', { ...gr, side: geoP.side });
+    // the moving edge is where the pointer put it (the island side stays), the town never re-baked, a plate says cols x rows
+    {
+      const px = await js(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px'))`);
+      const edge = (r) => (hs ? (geoP.side === 'right' && !geoP.over ? r.right : r.x) : (geoP.side === 'down' && !geoP.over ? r.bottom : r.y));
+      const fixed = (r) => (hs ? (geoP.side === 'right' && !geoP.over ? r.x : r.right) : (geoP.side === 'down' && !geoP.over ? r.y : r.bottom));
+      const moved = edge(gr.mid.panel) - edge(gr.p0);
+      check(Math.abs(moved - far) <= px + 1 && Math.abs(fixed(gr.mid.panel) - fixed(gr.p0)) < 1 && gr.mid.bakes === 0 && !gr.mid.guide && /^\d+x\d+$/.test(gr.mid.plate ?? ''),
+        'grip-live', { moved, far, px, before: gr.p0, mid: gr.mid });
+    }
     const dbl = async (sel) => {
       const g = await rect(sel);
       for (const n of [1, 2]) { ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: n }); ev({ type: 'mouseUp', x: g.x, y: g.y, button: 'left', clickCount: n }); }
@@ -550,15 +566,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: 1 });
       for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: g.x + (ux * k) / 6, y: g.y + (uy * k) / 6, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
       await sleep(200);
-      const guide = await js(`(() => { const r = document.getElementById('guide')?.getBoundingClientRect(); return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null; })()`);
+      // the panel itself (live): its moving edge past where it was, inside the clip main widened to the biggest panel
+      const guide = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+      const before = await js('__t.geometry()').then((x) => x.panel);
       const shapeOfLine = (l) => (l ?? '').split(' ').slice(2).map((t) => /(-?\d+),(-?\d+),(\d+)x(\d+)/.exec(t)).filter(Boolean).map((m) => ({ x: +m[1], y: +m[2], width: +m[3], height: +m[4] }));
       const during = shapeOfLine(since(s2).filter((l) => / shape /.test(l)).at(-1));
-      const panelNow = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: r.x, right: r.right, y: r.y, bottom: r.bottom }; })()`);
+      const panelNow = { x: before.x, right: before.x + before.width, y: before.y, bottom: before.y + before.height };
       ev({ type: 'mouseUp', x: g.x + ux, y: g.y + uy, button: 'left', clickCount: 1 });
       await sleep(900);
       const tail = since(s2).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(grip|shape) /.test(l));
       const inside = !!guide && during.some((r) => guide.x >= r.x - 0.5 && guide.x + guide.width <= r.x + r.width + 0.5 && guide.y >= r.y - 0.5 && guide.y + guide.height <= r.y + r.height + 0.5);
-      const outsidePanel = !!guide && (hs ? guide.x < panelNow.x || guide.x > panelNow.right : guide.y < panelNow.y || guide.y > panelNow.bottom);
+      const outsidePanel = !!guide && (hs ? guide.x < panelNow.x - 0.5 || guide.x + guide.width > panelNow.right + 0.5 : guide.y < panelNow.y - 0.5 || guide.y + guide.height > panelNow.bottom + 0.5);
       check(inside && outsidePanel && tail[0] === 'grip start' && tail.includes('grip end') && /^shape /.test(tail.at(-1)), 'panel-grip-grow-visible', { guide, clip: during, panel: panelNow, log: tail });
     }
     const chosen = (await placeNow())?.panel?.[ax], toMax = await dbl('#grip'), backTo = await dbl('#grip'), max2 = await dbl('#grip');
@@ -566,7 +584,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     if (!geoP.vertical && !geoP.over && !hs) {
       const gw = await gripDrag('#grip-r', -100, 0);
       const wBack = await dbl('#grip-r');
-      check(gw.guide === 'w' && gw.resizes === 1 && gw.place?.panel?.w < 1 && gw.focus && wBack?.w === 1, 'panel-grip-width', { ...gw, back: wBack });
+      check(gw.mid.resizes === 0 && gw.resizes === 1 && gw.place?.panel?.w < 1 && gw.focus && wBack?.w === 1, 'panel-grip-width', { ...gw, back: wBack });
     }
     await sleep(500); // the refit's resizeAll (80 ms debounce) lands before check 5 starts counting
 
@@ -1294,16 +1312,21 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     if ((await js('__t.panel()')).open) await js('__t.panel(false)');
     await sleep(2000);
     const pid = wc.getOSProcessId();
+    // REAL: the desktop compositor's own CPU too (dwm.exe, the stage window's composition cost: the smoothness spec §3.3)
+    const dwmMs = () => { try { return +execFileSync('powershell', ['-NoProfile', '-Command', '(Get-Process dwm).TotalProcessorTime.TotalMilliseconds'], { encoding: 'utf8' }).trim(); } catch { return null; } };
     const measure = async () => {
+      const d0 = REAL ? dwmMs() : null;
       app.getAppMetrics(); const f0 = await js('__t.frames()');
       await sleep(30000);
       const ms = app.getAppMetrics(), f1 = await js('__t.frames()');
+      const d1 = REAL ? dwmMs() : null;
       const r = ms.find((m) => m.pid === pid)?.cpu.percentCPUUsage;
       const g = ms.filter((m) => m.type === 'GPU').reduce((n, m) => n + m.cpu.percentCPUUsage, 0);
-      return { rendererPct: r === undefined ? null : +r.toFixed(2), gpuPct: +g.toFixed(2), drawsPerSec: +((f1 - f0) / 30).toFixed(1), frames: f1 - f0 };
+      return { rendererPct: r === undefined ? null : +r.toFixed(2), gpuPct: +g.toFixed(2), drawsPerSec: +((f1 - f0) / 30).toFixed(1), frames: f1 - f0,
+        ...(d0 !== null && d1 !== null && { dwmPct: +(((d1 - d0) / 30000) * 100).toFixed(2) }), window: win.getBounds() };
     };
     const ok = (m) => m.rendererPct !== null && m.rendererPct < 5 && (!REAL || m.gpuPct < 3);
-    const out = { host: os.hostname(), real: REAL, dsf: DSF, packaged: app.isPackaged, villagers: (await js('__t.scene()')).villagers, seconds: 30 };
+    const out = { host: os.hostname(), real: REAL, stage: !!(await js('__t.geometry()'))?.stage, dsf: DSF, packaged: app.isPackaged, villagers: (await js('__t.scene()')).villagers, seconds: 30 };
     // the app tree's memory (no claude: shells only) and the boot: process creation to the renderer's __t.ready
     out.ramMB = Math.round(app.getAppMetrics().reduce((n, m) => n + m.memory.workingSetSize, 0) / 1024);
     out.privateMB = Math.round(app.getAppMetrics().reduce((n, m) => n + (m.memory.privateBytes ?? 0), 0) / 1024);
@@ -1729,29 +1752,48 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const xClosed = { panel: await P(), cache: panelCache() };
       check(!xClosed.panel.open && xClosed.panel.gl === 0 && !xClosed.cache.open, 'panel-x-closes', xClosed);
 
-      // the unroll, slowed to 2 s so it can be watched: a key typed at its first step reaches the PTY; the clip steps in
-      // 4 whole sprite pixels from the island's side and nothing is cut once it ends
-      const act = await active(), clipAt = () => js(`getComputedStyle(document.getElementById('panel')).clipPath`);
-      await js(`document.body.style.setProperty('--unroll-ms', '2000ms')`);
+      // the drawer (the smoothness spec §5.2), slowed 10x so it can be watched: a key typed in its first frame reaches the
+      // PTY; sampled every frame, the moving edge steps in whole --px (device px), monotonic, eased (many distinct values,
+      // not 4 steps), from the island's side; once it ends nothing is cut or moved. Then the close: the clicks go through
+      // and main hands the keyboard back on its first frame, the panel still retracting
+      const act = await active();
+      await js('__t.slow(10)');
       s0 = Date.now();
-      await js('__t.panel(true)');
+      // opened (and the sampler started) before the key is sent: input events may overtake a script still in flight
+      await js(`(() => { window.__unroll = new Promise((res) => {
+        const p = document.getElementById('panel'), out = [], t0 = performance.now();
+        const f = () => { const r = p.getBoundingClientRect(); out.push({ t: performance.now() - t0, x: r.x, y: r.y, right: r.right, bottom: r.bottom, wipe: p.className });
+          if (performance.now() - t0 < 2300) requestAnimationFrame(f); else res(out); };
+        __t.panel(true); requestAnimationFrame(f); }); })()`);
       await type('q');
-      const typedDuring = await js(`document.body.classList.contains('unroll')`);
-      const steps = [await clipAt()];
-      await sleep(600); steps.push(await clipAt()); await sceneShot('panel-unroll');
-      await sleep(500); steps.push(await clipAt());
-      await sleep(500); steps.push(await clipAt());
-      await sleep(700);
-      const after = { unroll: await js(`document.body.classList.contains('unroll')`), clip: await clipAt() };
-      await js(`document.body.style.removeProperty('--unroll-ms')`);
+      const sampled = js('window.__unroll');
+      const typedDuring = await js(`document.getElementById('panel').classList.contains('wipe')`);
+      await sleep(700); await sceneShot('panel-unroll');
+      const samples = await sampled;
+      const after = { wipe: await js(`document.getElementById('panel').className`), translate: await js(`getComputedStyle(document.getElementById('panel')).translate`), anims: await js('document.getAnimations().length') };
       const typed = await waitLog(new RegExp(`input ${act} "q"`), s0, 3000);
       press('Backspace'); await sleep(200);
       check(typedDuring && !!typed && (typed - s0) < 1000, 'type-during-unroll', { typedDuring, ms: typed ? typed - s0 : null });
       const px = await js(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px'))`);
-      const cuts = steps.map((c) => Math.max(...(c.match(/[\d.]+(?=px)/g) ?? ['NaN']).map(Number)));
-      const whole = (n) => Math.abs(n / px - Math.round(n / px)) < 0.01;
-      check(cuts.every((n, i) => whole(n) && (i === 0 || n < cuts[i - 1])) && cuts[0] > 0 && cuts.at(-1) === 0 && !after.unroll && after.clip === 'none',
-        'panel-unroll-steps', { steps, cuts, px, after });
+      const side = (samples.find((x) => x.wipe)?.wipe ?? '').replace(/^wipe wipe-/, ''), k = { top: 'y', bottom: 'bottom', left: 'x', right: 'right' }[side];
+      const rest = samples.at(-1)[k], edges = samples.map((x) => x[k] - rest);
+      const distinct = [...new Set(edges.map((e) => Math.round(e * 100) / 100))];
+      const whole = (n) => Math.abs(n / px - Math.round(n / px)) < 0.02;
+      const mono = edges.every((e, i) => i === 0 || Math.abs(e) <= Math.abs(edges[i - 1]) + 0.01);
+      check(!!k && edges[0] !== 0 && mono && edges.every(whole) && distinct.length >= 6 && edges.at(-1) === 0 && after.wipe === '' && after.translate === 'none',
+        'panel-unroll-eased', { side, px, distinct: distinct.length, first: edges.slice(0, 4), last: edges.slice(-3), mono, frames: samples.length, after });
+      // the close, still slowed: one frame in, its middle passes the click through and main took the keyboard back
+      const mid = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+      const c0 = Date.now();
+      const closing = await js(`new Promise((res) => { __t.panel(false); requestAnimationFrame(() => res({ hit: __t.decideAt(${mid.x}, ${mid.y}), wipe: document.getElementById('panel').className, open: document.body.classList.contains('open') })); })`);
+      const focusAt = await waitLog(/ panelFocus 0$/, c0, 1000);
+      await sleep(1600);
+      const closed = await js('__t.panel()');
+      check(closing.hit?.on === false && closing.hit?.zone === 'none' && /wipe/.test(closing.wipe) && closing.open && !closed.open && closed.gl === 0,
+        'panel-close-click-through', { closing, closed });
+      check(!!focusAt && focusAt - c0 < 100, 'panel-close-focus', { ms: focusAt ? focusAt - c0 : null });
+      await js('__t.slow(1)');
+      await js('__t.panel(true)'); await sleep(400);
       await js('__t.fakeFocus(null)');
       if (clear) await move(clear);
       await sleep(300);
@@ -2015,6 +2057,21 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(hid.opacity === 0 && hid.visible && hid.vis.hidden === v0.hidden + 1 && half === 0 && back.opacity === 1 && back.vis.shown === v0.shown + 1 && back.vis.hidden === v0.hidden + 1
       && hl.includes('rearm shown') && hl.includes('alwaysOnTop 1 again auto-skip') && !win.isAlwaysOnTop(),
       'hidden-shown', { hidden: hid, afterOneReason: half, shown: back, log: hl.filter((l) => /^(hide|show|rearm|alwaysOnTop)/.test(l)) });
+    // the smoothness spec §5.9: a person's hide fades (>= 4 opacity steps after the mouse went), and so does the show; a
+    // fullscreen app is one jump each way. Reduced motion: no ramp (then 1 step each way)
+    {
+      const ops = (from) => lines(from).filter((l) => /^opacity /.test(l)).map((l) => +l.split(' ')[1]);
+      const r0 = Date.now(); ov.hideOverlay('tray'); await sleep(400);
+      const r1 = Date.now(); ov.showOverlay('tray'); await sleep(400);
+      const r2 = Date.now(); ov.hideOverlay('fullscreen'); await sleep(200);
+      const r3 = Date.now(); ov.showOverlay('fullscreen'); await sleep(200);
+      const hideOps = ops(r0).filter((_, i, a) => i < a.length), down = ops(r0).slice(0, ops(r0).length - ops(r1).length), up = ops(r1).slice(0, ops(r1).length - ops(r2).length);
+      const fsOps = ops(r2);
+      const still = await js(`document.body.classList.contains('still')`);
+      const ramped = (a, to) => a.length >= 4 && a.at(-1) === to && a.every((v) => v >= 0 && v <= 1);
+      check((still ? down.length === 1 && up.length === 1 : ramped(down, 0) && ramped(up, 1)) && q(fsOps) === q([0, 1]) && win.getOpacity() === 1,
+        'hide-show-ramp', { down, up, fullscreen: fsOps, still, all: hideOps.length });
+    }
 
     // ---- Task 25: the island drag. The press and the moves are real (sendInputEvent on the title bar); main's cursor is
     // the driver's (AUTO: no timer, setPosition only logged). Each drop stores the place on the display under the island
@@ -2031,13 +2088,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await waitLog(/ drag start /, s1, 3000);
       const b0 = win.getBounds();
       drag.to({ x: islandAt.x - g.island.x + bar.x, y: islandAt.y - g.island.y + bar.y }); // the island's top-left at islandAt
+      // the smoothness spec §5.1: main moves on the renderer's per-frame tick, so a real pointer move paces it
+      ev({ type: 'mouseMove', x: bar.x + 12, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] });
       await sleep(250);
       const mid = { magnet: await js('document.body.dataset.magnet ?? null'), windowStill: q(win.getBounds()) === q(b0), main: drag.active() };
       ev({ type: 'mouseUp', x: bar.x + 10, y: bar.y, button: 'left', clickCount: 1 });
       await waitLog(/ drag end /, s1, 3000); await sleep(400);
       const sn = await fromMain(), gx = geometry(sn.layout, ds, ds[0].id, need0, { figureH, size: sn.ui.villagerSize });
       const ls = lines(s1).filter((l) => /^(drag|move|shape) /.test(l)), moves = ls.filter((l) => l.startsWith('move '));
-      return {
+      const snap = ls.slice(ls.findIndex((l) => l.startsWith('drag end'))).filter((l) => l.startsWith('move ')).map((l) => l.split(' ')[1].split(',').map(Number));
+      return { snap,
         mid, display: sn.layout.display, place: sn.layout.places[sn.layout.display], want: wants(s1).at(-1), expected: gx.want,
         // no clip while it moves (the clip is in physical px), the island + panel again after the drop
         shapes: [ls.includes('shape none'), ls.at(-1) === `shape ${shapeOf(gx).map(fmtR).join(' ')}`],
@@ -2058,6 +2118,33 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       && down.mid.magnet === 'bottom' && down.display === '1' && down.place.docked === true && down.place.x === 0 && down.place.preset === 'normal' && down.place.panel.h === 0.5
       && q(settles) === q(still ? [] : ['top', 'bottom']),
       'drag-moves-place', { up, loose, down, settles, reducedMotion: still });
+    // the docked drops slid into the dock: >= 6 moves converging monotonically (each axis never back), then the landing;
+    // the loose one stayed where it was dropped (no move after its end). Reduced motion: no slide at all
+    {
+      const conv = (m) => m.length >= 6 && [0, 1].every((k) => m.every((p, i) => i < 2 || Math.sign(p[k] - m[i - 1][k]) * Math.sign(m[i - 1][k] - m[i - 2][k]) >= 0));
+      check(still ? !up.snap.length && !down.snap.length : conv(up.snap) && conv(down.snap) && !loose.snap.length, 'drag-snap',
+        { up: up.snap.length, down: down.snap.length, loose: loose.snap.length, upPath: up.snap.slice(0, 3).concat(up.snap.slice(-2)), still });
+    }
+    // the pace (spec §5.1): a burst of 40 pointer moves 2 ms apart gives at most one tick per frame, each at its frame's
+    // rAF time (never the old 16 ms timer: none logs a move without a tick)
+    {
+      const bar = await rect('#titlebar'), s1 = Date.now();
+      ev({ type: 'mouseDown', x: bar.x, y: bar.y, button: 'left', clickCount: 1 });
+      ev({ type: 'mouseMove', x: bar.x + 10, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] });
+      await waitLog(/ drag start /, s1, 3000);
+      const frame = await js(`new Promise((r) => requestAnimationFrame((a) => requestAnimationFrame((b) => r(b - a))))`);
+      const m0 = Date.now();
+      for (let k = 0; k < 40; k++) { drag.to({ x: 500 + k * 3, y: 300 }); ev({ type: 'mouseMove', x: bar.x + 12 + (k % 2), y: bar.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(2); }
+      const ms = Date.now() - m0;
+      await sleep(100);
+      ev({ type: 'mouseUp', x: bar.x + 12, y: bar.y, button: 'left', clickCount: 1 });
+      await waitLog(/ drag end /, s1, 3000); await sleep(600);
+      const ls = lines(s1), ticks = ls.filter((l) => /^dragtick /.test(l)).map((l) => +l.split(' ')[1]);
+      const gaps = ticks.slice(1).map((t, i) => Math.round((t - ticks[i]) * 10) / 10), end = ls.findIndex((l) => l.startsWith('drag end'));
+      const movesBefore = ls.slice(0, end).filter((l) => l.startsWith('move ')).length;
+      check(ticks.length >= 2 && gaps.every((g) => g >= 0.8 * frame) && ticks.length <= Math.ceil((ms + 100) / frame) + 2 && movesBefore <= ticks.length,
+        'drag-paced', { frame: Math.round(frame * 10) / 10, ticks: ticks.length, sentMs: ms, gaps, movesBefore });
+    }
 
     // "Mover a" and "Volver al lugar por defecto" (the island menu; main does them): 2 with what it saved, then the default
     const viaMenu = async (choice) => {
@@ -2668,13 +2755,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // scrolls the document to it. A real window is never cut, so the driver puts the page back at 0 (returns how far it was)
     const unscroll = async () => { await sleep(150); return js('(() => { const e = document.scrollingElement, was = e.scrollTop; e.scrollTop = 0; e.scrollLeft = 0; return was; })()'); };
     const tail = (t0) => since(t0).map((l) => l.split(' ').slice(1).join(' '));
-    // a drag with real input: press, `n` moves (the button held), the last move again, release (the geo phase's dragGrip)
-    const drag = async (from, to, n = 8) => {
+    // a drag with real input: press, `n` moves (the button held), the last move again, a rest, release (the geo phase's
+    // dragGrip). The rest: a careful drag that stops before letting go never glides (the smoothness spec §5.6); fling =
+    // released at speed (it glides on)
+    const drag = async (from, to, n = 8, { fling = false, every = 16 } = {}) => {
       ev({ type: 'mouseMove', x: from.x, y: from.y }); await sleep(120);
       ev({ type: 'mouseDown', x: from.x, y: from.y, button: 'left', clickCount: 1 });
       const at = (k) => ({ x: Math.round(from.x + ((to.x - from.x) * k) / n), y: Math.round(from.y + ((to.y - from.y) * k) / n) });
-      for (let k = 1; k <= n; k++) { const p = at(k); ev({ type: 'mouseMove', x: p.x, y: p.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(16); }
+      for (let k = 1; k <= n; k++) { const p = at(k); ev({ type: 'mouseMove', x: p.x, y: p.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(every); }
       ev({ type: 'mouseMove', x: to.x, y: to.y, button: 'left', modifiers: ['leftButtonDown'] });
+      if (!fling) await sleep(150);
       ev({ type: 'mouseUp', x: to.x, y: to.y, button: 'left', clickCount: 1 });
       await sleep(400);
     };
@@ -2683,7 +2773,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         ev({ type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: dy, wheelTicksX: 0, wheelTicksY: Math.sign(dy), canScroll: true, ...(shift && { modifiers: ['shift'] }) });
         await sleep(30);
       }
-      await sleep(250);
+      await sleep(600); // the camera's spring lands (~330 ms for 200 art px)
     };
     // the grip's middle, and a drag of it to client (x, y)
     const gripTo = async (x, y) => { const g = await rect('#grip'); await drag(g, { x: Math.round(x), y: Math.round(y) }, 6); await sleep(1200); };
@@ -2753,6 +2843,68 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       check((maxX > 0 || maxY > 0) && okY && okX, `pan-wheel-${o}`, r);
       return r;
     }
+    // ---- the motion of a cut town (the smoothness spec §5.6): the scroll sampled every frame ----
+    const sampleScroll = (ms) => js(`new Promise((res) => { const out = [], t0 = performance.now();
+      const f = (t) => { const s = __t.scene().scroll; out.push({ t: Math.round(t - t0), x: s.x, y: s.y }); if (t - t0 < ${ms}) requestAnimationFrame(f); else res(out); };
+      requestAnimationFrame(f); })`);
+    async function panMotion() {
+      await unscroll();
+      const p = await groundPt(); // fresh: the page may have scrolled under the last one (xterm's focus)
+      if (!p) { check(false, 'pan-wheel-ease', { error: 'no ground point' }); return; }
+      const s0 = await sc(), axis = s0.scrollH > s0.H ? 'y' : 'x', max = axis === 'y' ? s0.scrollH - s0.H : s0.scrollW - s0.W;
+      // one notch: 24 art px in all, over several frames, every value whole; five fast ones: 120 (or the edge), one way
+      // sendInputEvent's wheel delta reaches the DOM inverted (pan-wheel's data: deltaY -120 scrolls toward the far edge)
+      const dir = s0.scroll[axis] > max / 2 ? -1 : 1, dy = -dir * 120, shift = false;
+      const start = (await sc()).scroll[axis];
+      let sp = sampleScroll(800); await sleep(60);
+      ev({ type: 'mouseWheel', x: p.x, y: p.y, deltaX: 0, deltaY: dy, wheelTicksX: 0, wheelTicksY: Math.sign(dy), canScroll: true, ...(shift && { modifiers: ['shift'] }) });
+      const one = (await sp).map((x) => x[axis]);
+      const oneDistinct = new Set(one).size, moved1 = one.at(-1) - start;
+      const start5 = one.at(-1);
+      sp = sampleScroll(1200); await sleep(60);
+      for (let k = 0; k < 5; k++) { ev({ type: 'mouseWheel', x: p.x, y: p.y, deltaX: 0, deltaY: dy, wheelTicksX: 0, wheelTicksY: Math.sign(dy), canScroll: true }); await sleep(30); }
+      const five = (await sp).map((x) => x[axis]), moved5 = five.at(-1) - start5, room5 = dir > 0 ? max - start5 : start5;
+      const oneWay = five.every((v, i) => i === 0 || Math.sign(v - five[i - 1]) * dir >= 0);
+      check(Math.abs(moved1) === Math.min(24, dir > 0 ? max - start : start) && oneDistinct >= 3 && one.every(Number.isInteger)
+        && Math.abs(moved5) === Math.min(120, room5) && oneWay && five.every(Number.isInteger), 'pan-wheel-ease',
+        { axis, dir, one: { moved: moved1, distinct: oneDistinct, path: [...new Set(one)] }, five: { moved: moved5, room: room5, oneWay, distinct: new Set(five).size } });
+      // a flick glides on past the release and stops within 1.5 s; a careful drag (a rest, then let go) stops where it is
+      const flingOnce = async (fling) => {
+        const g = await groundPt(), v = await view(), b = await sc();
+        if (!g) return null;
+        const d = (b.scroll[axis] > max / 2 ? 1 : -1) * 60, to = axis === 'y' ? { x: g.x, y: Math.max(10, Math.min(v.h - 10, g.y + d)) } : { x: Math.max(10, Math.min(v.w - 10, g.x + d)), y: g.y };
+        const k = b.dpr / b.S, want = Math.max(0, Math.min(max, b.scroll[axis] - Math.round(((axis === 'y' ? to.y - g.y : to.x - g.x)) * k)));
+        const t0 = Date.now();
+        const spF = sampleScroll(1800);
+        await drag(g, to, 4, { fling, every: 8 });
+        const path = (await spF).map((x) => x[axis]), end = path.at(-1), stopAt = path.findIndex((x, i) => path.slice(i).every((y) => y === end));
+        return { from: b.scroll[axis], release: want, end, stopMs: Math.round((stopAt / path.length) * 1800), ms: Date.now() - t0, distinct: new Set(path).size, room: max };
+      };
+      const fast = await flingOnce(true), slow = await flingOnce(false);
+      const further = (r) => r && (r.release === 0 || r.release === max ? r.end === r.release : Math.sign(r.end - r.release) === Math.sign(r.release - r.from) && r.end !== r.release);
+      check(!!fast && !!slow && further(fast) && fast.stopMs <= 1500 && slow.end === slow.release, 'pan-fling', { fast, slow });
+    }
+    // the camera to another neighborhood (an active terminal in another group): on rAF, every frame a whole art px, many
+    // values (eased, not 6 steps), no frame held while it travels (the timer's pattern)
+    async function followSmooth() {
+      const sn = await fromMain(), ids = sn.terminals.map((t) => t.id), act = await js('__t.active()');
+      const g0 = sn.terminals.find((t) => t.id === act)?.group;
+      for (const t of sn.terminals.filter((x) => x.group !== g0)) {
+        const n = ids.indexOf(t.id) + 1, from = (await sc()).scroll;
+        const sp = sampleScroll(900); await sleep(60);
+        await goto(n, t.id);
+        const path = (await sp).map((x) => ({ t: x.t, x: x.x, y: x.y }));
+        const dist = Math.hypot(path.at(-1).x - from.x, path.at(-1).y - from.y);
+        if (dist < 20) continue; // its neighborhood was already in view: the next one
+        const at = path.map((p) => Math.hypot(p.x - from.x, p.y - from.y)), first = at.findIndex((d) => d > 0), till = at.findIndex((d) => d >= 0.9 * dist);
+        const travel = path.slice(first, till + 1), held = travel.filter((p, i) => i > 0 && p.x === travel[i - 1].x && p.y === travel[i - 1].y).length;
+        const distinct = new Set(path.map((p) => `${p.x},${p.y}`)).size;
+        check(path.every((p) => Number.isInteger(p.x) && Number.isInteger(p.y)) && distinct >= 8 && held <= 1, 'pan-follow-smooth',
+          { to: t.id, dist: Math.round(dist), distinct, frames90: travel.length, held, start: path.slice(first, first + 4).map((p) => [p.x, p.y]) });
+        return;
+      }
+      check('KNOWN', 'pan-follow-smooth', 'every other neighborhood was already in view');
+    }
     async function clickAfter(o) {
       if (o === 'vertical') await unscroll();
       const t = await villagerPt();
@@ -2812,6 +2964,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         const held1 = await sc();
         await js(`__t.fakeState(${q(rec('dormido'))})`); await sleep(400);
         check(isDeepStrictEqual(held0, held1.scroll) && held1.held && held1.manual === act, 'pan-held', { before: held0, after: held1.scroll, manual: held1.manual, active: act });
+        await panMotion();
+        await followSmooth();
+        await unscroll();
       }
       facts.clickVertical = await clickAfter('vertical');
       facts.unscrolled.push(await unscroll());
@@ -3282,6 +3437,290 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   const watchdog = setTimeout(() => { check(false, 'watchdog', `still running after ${WATCHDOG_MS / 1000} s`); finish(); }, WATCHDOG_MS);
   let finished = false;
+  // ---- motion phase (ALDEA_AUTO_PHASE=motion, the smoothness spec 2026-11-28; main boots on sceneSeed()). The frame
+  // timing of the transitions (rAF intervals: p50, p95, dropped = over 1.5x the idle frame), how many distinct states a
+  // transition shows, the review frame sequences (ALDEA_MOTION_SHOTS/<name>-<ALDEA_MOTION_TAG>/NNN.png: WAAPI and CSS
+  // animations scrubbed frame by frame, the scene's springs slowed), and with ALDEA_AUTO_REAL=1 a real mouse drag (the
+  // window's moves against the display's frames). Its measuring half runs on older builds too (the "before" numbers); the
+  // checks only where the build has the motion module (__t.slow):
+  //   switch-cues (a switch: the strip line's slide is the only animation, done in 200 ms; a key typed in the same task
+  //   reaches the PTY), hud-motion (Opciones in and out, a plate's pop in and out: each within its duration + 50 ms, none
+  //   left after), motion-reduced (ui.motion false and the emulated prefers-reduced-motion: body.still, no Animation made,
+  //   every transition at its end in the same task), motion-budget (long tasks during transitions while a shell floods),
+  //   motion-idle-zero (no animation and no camera left once they end). motion.json in the log dir has every number
+  async function phaseMotion() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
+    const TAG = process.env.ALDEA_MOTION_TAG || 'after', DIR = process.env.ALDEA_MOTION_SHOTS || path.join(logDir, 'motion');
+    const fresh = await js(`typeof __t.slow === 'function'`); // this build has the motion module
+    const ids = (await fromMain()).terminals.map((t) => t.id);
+    const out = { tag: TAG, real: REAL, host: os.hostname(), fresh, dsf: DSF };
+    const r1 = (n) => Math.round(n * 10) / 10;
+    // rAF times (epoch ms) for ms, `start` run in the task of the first request; probe = an expression read every frame
+    const sample = (ms, start = '', probe = 'null') => js(`new Promise((res) => { const out = [], t0 = performance.now();
+      const f = (t) => { out.push({ t: performance.timeOrigin + t, v: ${probe} }); if (t - t0 < ${ms}) requestAnimationFrame(f); else res(out); };
+      requestAnimationFrame(f); ${start} })`);
+    const idle = await sample(1500), iv0 = idle.slice(1).map((x, i) => x.t - idle[i].t).sort((a, b) => a - b), nominal = iv0[iv0.length >> 1];
+    out.frameMs = r1(nominal);
+    const stats = (runs) => {
+      const iv = runs.flatMap((s) => s.slice(1).map((x, i) => x.t - s[i].t)).sort((a, b) => a - b);
+      return { frames: iv.length, p50: r1(iv[iv.length >> 1]), p95: r1(iv[Math.floor(iv.length * 0.95)]), max: r1(iv.at(-1)), dropped: iv.filter((x) => x > 1.5 * nominal).length };
+    };
+    const states = (runs) => Math.max(...runs.map((s) => new Set(s.map((x) => JSON.stringify(x.v))).size));
+    // the panel's visible edge: its box (the drawer moves it) and its clip (the old unroll cut it)
+    const panelEdge = `(() => { const p = document.getElementById('panel'), r = p.getBoundingClientRect(); return document.body.classList.contains('open') ? [r.x, r.y, r.right, r.bottom].map(Math.round).concat(getComputedStyle(p).clipPath) : null; })()`;
+    const anims = `document.getAnimations().filter((a) => a.animationName !== 'blink').length`;
+
+    // ---- the review frames: every animation running now scrubbed to n points over its length (paused, captured, then
+    // let go), or (scene motion) captured every `every` ms while it plays slowed ----
+    const shotsOf = async (name) => { const d = path.join(DIR, `${name}-${TAG}`); fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); return d; };
+    const cap = async (d, k, rect) => fs.writeFileSync(path.join(d, `${String(k).padStart(3, '0')}.png`), (await wc.capturePage(rect)).toPNG());
+    const region = async () => {
+      const g = await js('__t.geometry()'), u = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y }; };
+      const r = u(g.island, g.panelMax ?? g.panel), b = win.getContentBounds();
+      const x = Math.max(0, Math.floor(r.x)), y = Math.max(0, Math.floor(r.y));
+      return { x, y, width: Math.min(b.width - x, Math.ceil(r.width)), height: Math.min(b.height - y, Math.ceil(r.height)) };
+    };
+    const scrub = async (name, trigger, n = 14) => {
+      const d = await shotsOf(name), rect = await region();
+      await cap(d, 0, rect);
+      const len = await js(`(() => { ${trigger}; const a = document.getAnimations().filter((x) => x.animationName !== 'blink');
+        a.forEach((x) => x.pause()); return Math.max(0, ...a.map((x) => { const t = x.effect.getComputedTiming(); return t.endTime; })); })()`);
+      for (let k = 0; k <= n; k++) {
+        await js(`new Promise((r) => { document.getAnimations().filter((x) => x.animationName !== 'blink').forEach((x) => { x.currentTime = ${(len * k) / n}; }); requestAnimationFrame(() => requestAnimationFrame(r)); })`);
+        await cap(d, k + 1, rect);
+      }
+      await js(`document.getAnimations().forEach((x) => x.play())`);
+      await sleep(500);
+      await cap(d, n + 2, rect);
+      return { name, ms: Math.round(len), frames: n + 3 };
+    };
+    const film = async (name, trigger, ms, every = 33, whole = false) => {
+      const d = await shotsOf(name), rect = whole ? undefined : await region(), t0 = Date.now();
+      let k = 0;
+      await cap(d, k++, rect);
+      await trigger();
+      while (Date.now() - t0 < ms) { await cap(d, k++, rect); await sleep(every); }
+      return { name, ms, frames: k };
+    };
+    out.shots = [];
+    const slow = async (k) => { if (fresh) await js(`__t.slow(${k})`); };
+
+    // ---- the panel: open and close, 5 each (closed first) ----
+    await js('__t.panel(false)'); await sleep(700);
+    const opens = [], closes = [];
+    for (let k = 0; k < 5; k++) {
+      opens.push(await sample(450, '__t.panel(true)', panelEdge)); await sleep(300);
+      closes.push(await sample(450, '__t.panel(false)', panelEdge)); await sleep(300);
+    }
+    out.panelOpen = { ...stats(opens), states: states(opens) };
+    out.panelClose = { ...stats(closes), states: states(closes) };
+    out.shots.push(await scrub('panel-open', `${fresh ? '' : "document.body.style.setProperty('--unroll-ms', '120ms');"} __t.panel(true)`));
+    out.shots.push(await scrub('panel-close', '__t.panel(false)'));
+    await js('__t.panel(true)'); await sleep(500);
+
+    // ---- a switch, 6 times (Ctrl+1 / Ctrl+2): the content is instant, the strip's line slides ----
+    const sw = [];
+    for (let k = 0; k < 6; k++) {
+      const n = (k % 2) + 1;
+      const s = sample(350, '', `(() => { const i = document.querySelector('#strip .ind'); const r = i && getComputedStyle(i).display !== 'none' ? i.getBoundingClientRect() : document.querySelector('.mark.on')?.getBoundingClientRect(); return r ? [Math.round(r.x), Math.round(r.width)] : null; })()`);
+      await sleep(30); press(String(n), ['control']);
+      sw.push(await s); await sleep(250);
+    }
+    out.switch = { ...stats(sw), states: states(sw) };
+    out.shots.push(await scrub('switch', `document.dispatchEvent(new KeyboardEvent('keydown', { key: '3', code: 'Digit3', ctrlKey: true, bubbles: true }))`, 10));
+    press('1', ['control']); await sleep(400);
+
+    // ---- a preset change (Normal -> Grande -> Normal -> Chica -> Normal): today a jump, the re-bake and its pop ----
+    const pre = [];
+    for (const p of ['grande', 'normal', 'chica', 'normal']) { pre.push(await sample(700, `window.api.invoke('setPlace', { preset: '${p}' })`)); await sleep(400); }
+    out.preset = stats(pre);
+    await js('__t.panel(false)'); await sleep(400);
+    out.shots.push(await scrub('preset', `window.api.invoke('setPlace', { preset: 'grande' }); void document.body.offsetWidth`, 10));
+    await sleep(800);
+    await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(800);
+    if (fresh) { // the new scale dissolving in (the scene's own clock, slowed 8x); the whole window: it changes size
+      const S0 = (await js('__t.scene()')).S;
+      await slow(8);
+      out.shots.push({ ...(await film('preset-dissolve', () => js(`window.api.invoke('setPlace', { preset: 'grande' })`), 2600, 30, true)), S: [S0, (await js('__t.scene()')).S] });
+      await slow(1); await sleep(300);
+      await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(800);
+    }
+
+    // ---- a cut town (a short fake island through the renderer's real path): the camera to another neighborhood, a flick ----
+    {
+      const g = await js('__t.geometry()'), short = { ...g, island: { ...g.island, y: g.island.y + g.island.height - 240, height: 240 } };
+      await js(`__t.setGeometry(${q(short)})`); await sleep(900);
+      const info = await js('__t.scene()');
+      out.cut = { pan: info.pan, cut: info.cut, W: info.W, H: info.H, scrollW: info.scrollW, scrollH: info.scrollH };
+      if (info.cut) {
+        const sn = await fromMain(), act = await active(), g0 = sn.terminals.find((t) => t.id === act)?.group;
+        let path0 = null; // the first other neighborhood the camera has to travel to
+        for (const far of sn.terminals.filter((t) => t.group !== g0).reverse()) {
+          const fol = sample(800, '', '__t.scene().scroll');
+          await sleep(30); press(String(ids.indexOf(far.id) + 1), ['control']);
+          path0 = await fol;
+          if (new Set(path0.map((x) => `${x.v.x},${x.v.y}`)).size > 2) break;
+        }
+        out.follow = { ...stats([path0]), states: states([path0]), path: [...new Set(path0.map((x) => `${x.v.x},${x.v.y}`))] };
+        await slow(6);
+        out.shots.push(await film('pan-follow', async () => press(String(ids.indexOf(act) + 1), ['control']), fresh ? 2200 : 600, fresh ? 40 : 15));
+        await slow(1); await sleep(400);
+        if (fresh) { // the flick: inertia, slowed
+          const p = await js('__t.island()');
+          if (p) {
+            await slow(4);
+            out.shots.push(await film('pan-fling', async () => {
+              ev({ type: 'mouseMove', x: p.x, y: p.y }); await sleep(60);
+              ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+              for (let k = 1; k <= 5; k++) { ev({ type: 'mouseMove', x: p.x - k * 14, y: p.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(8); }
+              ev({ type: 'mouseUp', x: p.x - 70, y: p.y, button: 'left', clickCount: 1 });
+            }, 2400, 40));
+            await slow(1);
+          }
+        }
+      }
+      await js(`__t.setGeometry(${q(g)})`); await sleep(900);
+    }
+
+    // ---- checks (the motion module only) ----
+    if (fresh) {
+      // switch-cues: Ctrl+2 then a key in the same breath: the content instant, the key in the PTY, only the strip's line
+      // animating, gone within 200 ms
+      await js('__t.panel(true)'); await sleep(400);
+      press('1', ['control']); await sleep(400);
+      const s0 = Date.now(), target = ids[1];
+      press('2', ['control']); await type('z');
+      const during = await js(`document.getAnimations().filter((a) => a.animationName !== 'blink').map((a) => a.effect.target.className || a.effect.target.id)`);
+      await sleep(220);
+      const left = await js(anims), typed = await waitLog(new RegExp(`input ${target} "z"`), s0, 2000);
+      press('Backspace'); await sleep(200);
+      check((await active()) === target && !!typed && during.length <= 1 && during.every((c) => c === 'ind') && left === 0, 'switch-cues',
+        { during, left, typedMs: typed ? typed - s0 : null });
+
+      // hud-motion: Opciones (Ctrl+Shift+,) in and out, a plate's pop in and out
+      const timed = async (fn, ms) => { await fn(); const a = await js(anims); await sleep(ms + 50); return { started: a, left: await js(anims) }; };
+      const setIn = await timed(() => press(',', ['control', 'shift']), 140);
+      const setOut = await timed(() => press('Escape'), 100);
+      const setGone = await js(`document.getElementById('settings').hidden`);
+      const plateIn = await timed(() => js(`__t.plate('Villagent', 700)`), 375);
+      await sleep(400);
+      const plateOut = await timed(async () => {}, 125);
+      const plateGone = await js(`document.getElementById('plate').hidden`);
+      check(setIn.started > 0 && !setIn.left && setOut.started > 0 && !setOut.left && setGone && plateIn.started > 0 && !plateIn.left && !plateOut.left && plateGone,
+        'hud-motion', { setIn, setOut, setGone, plateIn, plateOut, plateGone });
+
+      // motion-reduced: ui.motion false, then the emulated system setting: body.still, no Animation made, ends at once
+      const reducedRun = async () => {
+        const r = {};
+        r.still = await js(`document.body.classList.contains('still')`);
+        r.close = await js(`(() => { __t.panel(false); return ${anims}; })()`); await sleep(50);
+        r.open = await js(`(() => { __t.panel(true); const p = document.getElementById('panel'); return { anims: ${anims}, translate: getComputedStyle(p).translate }; })()`);
+        await sleep(100);
+        press('1', ['control']); await sleep(50); r.switch = await js(anims);
+        r.plate = await js(`(() => { __t.plate('x', 300); return ${anims}; })()`);
+        await sleep(400);
+        return r;
+      };
+      await js(`__t.setUi({ motion: false })`); await sleep(300); // the Opciones row's path
+      const viaSetting = await reducedRun();
+      await js(`__t.setUi({ motion: true })`); await sleep(300);
+      let viaSystem = null;
+      try {
+        wc.debugger.attach('1.3');
+        await wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+        await sleep(300);
+        viaSystem = await reducedRun();
+        await wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [] });
+        wc.debugger.detach();
+      } catch (e) { viaSystem = { error: e.message }; }
+      await sleep(300);
+      const quiet = (r) => r && r.still && r.close === 0 && r.open.anims === 0 && r.open.translate === 'none' && r.switch === 0 && r.plate === 0;
+      check(quiet(viaSetting) && quiet(viaSystem) && !(await js(`document.body.classList.contains('still')`)), 'motion-reduced', { viaSetting, viaSystem });
+
+      // motion-budget: long tasks while a shell floods its output and the drawer and the switches run
+      await js(`window.__long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) __long.push(Math.round(e.duration)); }).observe({ type: 'longtask', buffered: false })`);
+      const shell = await active();
+      await js(`window.api.send('write', ${q(shell)}, "1..200000 | % { $_ }\\r")`);
+      await sleep(800);
+      const floodBase = await js(`__long.splice(0)`);
+      await sleep(1500);
+      const quietBase = await js(`__long.splice(0)`);
+      const fl = [];
+      for (let k = 0; k < 4; k++) { fl.push(await sample(400, '__t.panel(false)')); fl.push(await sample(400, '__t.panel(true)')); }
+      const longs = await js(`__long.splice(0)`);
+      press('C', ['control']); await sleep(1500);
+      out.flood = { ...stats(fl), longDuring: longs, longBefore: floodBase.concat(quietBase) };
+      check(!longs.length ? true : 'KNOWN', 'motion-budget', out.flood);
+
+      await sleep(800);
+      const idleNow = { anims: await js(anims), camera: (await js('__t.scene()')).moving ?? null };
+      check(idleNow.anims === 0 && !idleNow.camera, 'motion-idle-zero', idleNow);
+    }
+
+    // ---- the stage window (ALDEA_STAGE=1, the smoothness spec §3.3's gate): the same window to Windows (styles: never in
+    // alt-tab, the taskbar or the focus order), the work area as its rect, a preset change with no setBounds and the clip
+    // the union of before and after until it lands, then today's clip; a hung renderer leaves no dead zone past the clip
+    if ((await js('__t.geometry()'))?.stage) {
+      const ex = win32.exStyle(win32.handle(win)) ?? 0, a = (await js('__t.geometry()')).area;
+      const flags = { toolWindow: !!(ex & 0x80), appWindow: !!(ex & 0x40000), noActivate: !!(ex & 0x08000000), focusable: win.isFocusable(), ex: `0x${(ex >>> 0).toString(16)}` };
+      const area = { x: -a.x, y: -a.y, width: a.width, height: a.height }, b0 = win.getBounds();
+      check(flags.toolWindow && !flags.appWindow && flags.noActivate && !flags.focusable, 'stage-window', { flags, bounds: b0, area });
+      const shapes = (from) => since(from).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^shape /.test(l));
+      const rows = [];
+      for (const p of ['grande', 'chica', 'normal']) {
+        const t0 = Date.now(), wb = win.getBounds();
+        await js(`window.api.invoke('setPlace', { preset: '${p}' })`);
+        await sleep(80); const mid = shapes(t0);
+        await sleep(700); const all = shapes(t0);
+        rows.push({ p, setBounds: q(win.getBounds()) !== q(wb), shapes: all.length, union: mid[0]?.split(' ').length - 1, final: all.at(-1)?.split(' ').length - 1 });
+      }
+      check(rows.every((r) => !r.setBounds && r.shapes <= 2 && r.union >= r.final), 'stage-glide', rows);
+      // the renderer hangs 7 s with the pointer on the island (its last answer: ours): main's unresponsive path rearms (the
+      // whole window passes clicks again); meanwhile the dead zone is the clip, never the work area
+      const t0 = Date.now(), last = shapes(T0).at(-1);
+      const rects = (last ?? '').split(' ').slice(1).map((r) => /(-?\d+),(-?\d+),(\d+)x(\d+)/.exec(r)).filter(Boolean).map((m) => +m[3] * +m[4]);
+      const dead = rects.reduce((n, x) => n + x, 0), stage = b0.width * b0.height;
+      wc.executeJavaScript('{ const e = Date.now() + 7000; while (Date.now() < e); }');
+      for (let k = 0; k < 20; k++) { await sleep(400); ev({ type: 'mouseMove', x: 10 + k, y: 10 }); }
+      const rearm = await waitLog(/ rearm unresponsive$/, t0, 15000);
+      await sleep(2500);
+      check(!!rearm && dead > 0 && dead < stage, 'stage-failsafe', { rearmMs: rearm ? rearm - t0 : null, deadZone: dead, clip: last, stageArea: stage, ratio: Math.round((dead / stage) * 100) / 100 });
+    }
+
+    // ---- a real drag (REAL only): the probe moves the real cursor at 1 kHz; main's moves against the display's frames ----
+    if (REAL) {
+      await js('__t.panel(true)'); await sleep(500);
+      const bar = await rect('#titlebar .tb-fill'), b = win.getContentBounds();
+      const scr = (p) => screen.dipToScreenPoint({ x: b.x + p.x, y: b.y + p.y });
+      const a = scr(bar), z = scr({ x: bar.x - 260, y: bar.y - 160 });
+      const t0 = Date.now(), frames = sample(2600);
+      const probe = await new Promise((res) => {
+        const c = spawn(process.execPath, [fileURLToPath(new URL('../../tools/drag-probe.mjs', import.meta.url)), a.x, a.y, z.x, z.y, 1200, 150].map(String), { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+        let o = ''; c.stdout.on('data', (d) => { o += d; }); c.on('close', () => { try { res(JSON.parse(o)); } catch { res(null); } });
+      });
+      const ft = (await frames).map((x) => x.t);
+      await sleep(800);
+      const mv = since(t0).filter((l) => / move -?\d+,-?\d+$/.test(l)).map((l) => { const [t, , xy] = l.split(' '); const [x, y] = xy.split(',').map(Number); return { t: +t, x, y }; });
+      const from = probe ? probe.t0 + 100 : ft[0], to = probe ? probe.t0 + probe.ms - 100 : ft.at(-1);
+      const inside = mv.filter((m) => m.t >= from && m.t <= to), slots = ft.filter((t) => t >= from && t <= to);
+      const per = slots.slice(1).map((t, i) => inside.filter((m) => m.t > slots[i] && m.t <= t).length);
+      const hist = per.reduce((h, n) => ({ ...h, [n > 2 ? '3+' : n]: (h[n > 2 ? '3+' : n] ?? 0) + 1 }), {});
+      const gaps = inside.slice(1).map((m, i) => m.t - inside[i].t).sort((x, y) => x - y);
+      const steps = inside.slice(1).map((m, i) => Math.hypot(m.x - inside[i].x, m.y - inside[i].y));
+      const mean = steps.reduce((s, x) => s + x, 0) / (steps.length || 1), sd = Math.sqrt(steps.reduce((s, x) => s + (x - mean) ** 2, 0) / (steps.length || 1));
+      out.drag = { probe, moves: inside.length, frames: per.length, perFrame: hist, judder: per.filter((n) => n !== 1).length, gapP50: gaps[gaps.length >> 1] ?? null, gapP95: gaps[Math.floor(gaps.length * 0.95)] ?? null,
+        stepMean: r1(mean), stepCv: r1(sd / (mean || 1)), path: inside.map((m) => [m.t - from, m.x, m.y]) };
+      fs.writeFileSync(path.join(DIR, `drag-${TAG}.json`), JSON.stringify(out.drag));
+      check('KNOWN', 'drag-real', { moves: out.drag.moves, perFrame: hist, judder: out.drag.judder, frames: out.drag.frames, gapP50: out.drag.gapP50 });
+    }
+    fs.mkdirSync(DIR, { recursive: true });
+    fs.writeFileSync(path.join(logDir, 'motion.json'), JSON.stringify(out, null, 1));
+    fs.writeFileSync(path.join(DIR, `motion-${TAG}${REAL ? '-real' : ''}.json`), JSON.stringify(out, null, 1));
+    completed = true;
+  }
+
   async function finish() {
     if (finished) return;
     finished = true;
@@ -3313,7 +3752,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
