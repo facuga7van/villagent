@@ -405,8 +405,12 @@ function art(sheets, layers, missing) {
       });
       let c = lit(base, key);
       // stream x: a theme with allLit has every window lit in its own tones, at every moment (the same lamps)
-      const glow = theme.allLit ? { '#181425': theme.lit['#feae34'], ...theme.lit } : lamp && moment === 'night' ? LAMP : null;
-      if (glow && base.windows?.length) c = memo(`${key}@${moment}@lamp`, () => { const k = copy(c); for (const r of base.windows) lightUp(k, base, r, glow); return k; });
+      // (its glass by its day tones: #262b44 and the ink, as the mockups lit them); classic keeps Task 52's lamp: the glass
+      // the night made ink
+      if (theme.allLit && base.windows?.length) {
+        const glow = { '#181425': theme.lit['#feae34'], '#262b44': theme.lit['#feae34'], ...theme.lit };
+        c = memo(`${key}@${moment}@lamp`, () => { const k = copy(c); for (const r of base.windows) lightUp(k, base, r, glow); return k; });
+      } else if (lamp && moment === 'night' && base.windows?.length) c = memo(`${key}@night@lamp`, () => { const k = copy(c); for (const r of base.windows) swap(k, LAMP, r); return k; });
       ctx.drawImage(c, x - (c.width >> 1), y - c.height);
     },
     house(ctx, color, x, y) { ctx.drawImage(house(color), x, y); },

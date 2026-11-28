@@ -8,7 +8,8 @@
 //            ambience.about says); the "!" bubble and the attention orange never, in any theme
 // Composition with the time of day and the seasons (manifest ambience), per source color s, e = s's nearest ENDESGA 32:
 //   classic  today's remap: the season's crowns on e, then the moment's map (day: s untouched)
-//   a theme  the table first (t = table[s], else map32[e]); then the crowns and the moment move e to e2 INSIDE ENDESGA 32,
+//   a theme  the table first (t = table[s], else map32[e]; e = the OKLab anchor the table used for s, else the nearest);
+//            then the crowns and the moment move e to e2 INSIDE ENDESGA 32,
 //            and t moves by the same step in the theme's palette: t + map32[e2] - map32[e]. Day = the table exactly; at
 //            night every shade keeps its offset from its neighbors (the pack's shading survives, the theme stays itself)
 // Pure: no DOM. sprites.js applies it per pixel, memoized per color.
@@ -45,9 +46,9 @@ export const base = (theme, h) => theme.table?.[h] ?? theme.map32?.[nearest32(h)
 
 // the source color s as drawn: theme, then the season's crowns (tree crowns only) and the moment's light (both ENDESGA 32 maps)
 export function sceneColor(theme, s, { light = {}, crowns = null } = {}) {
-  const e = nearest32(s);
-  if (!theme.map32) { const x = crowns?.[e] ?? s; return light[nearest32(x)] ?? x; }
-  const t = base(theme, s), e1 = crowns?.[e] ?? e, e2 = light[e1] ?? e1;
+  if (!theme.map32) { const e = nearest32(s), x = crowns?.[e] ?? s; return light[nearest32(x)] ?? x; }
+  // the step is taken from the row the table took the color from (its OKLab anchor), else the nearest
+  const e = theme.table?.[s] ? anchor(s) : nearest32(s), t = base(theme, s), e1 = crowns?.[e] ?? e, e2 = light[e1] ?? e1;
   if (e2 === e) return t;
   const a = rgb(theme.map32[e]), b = rgb(theme.map32[e2]), c = rgb(t);
   return hex(c.map((v, i) => v + b[i] - a[i]));
@@ -77,7 +78,12 @@ function unlab([L, a, b]) {
 const KLAB = EDG32.map((e) => lab(rgb(e)));
 const FIX = { '#9d573f': '#be4a2f' };   // the cliff's dark band keeps its own anchor (a theme can paint it)
 // the ENDESGA 32 color a source anchors to: OKLab with chroma counted double (the pack's roof orange #ef9734 is a warm, not the path)
-function anchor(h) {
+const anchors = new Map();
+export function anchor(h) {
+  if (!anchors.has(h)) anchors.set(h, anchorOf(h));
+  return anchors.get(h);
+}
+function anchorOf(h) {
   if (FIX[h]) return FIX[h];
   const p = lab(rgb(h));
   let best = 0, bd = Infinity;

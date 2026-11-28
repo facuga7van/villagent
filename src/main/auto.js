@@ -3555,12 +3555,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // a close-up of the props at 400 %: the first graveyard, lantern, spire and crystal of the day shot
     {
       const r = dark.day, S = r.info.S, at = (n) => Object.entries(d1.pieces).find(([k]) => k.startsWith(n))?.[1][0];
-      const cs = [['prop.df.grave', 34, 34, 24], ['prop.df.cross', 34, 34, 24], ['prop.df.lantern', 28, 28, 26], ['part.df.spire', 40, 72, 64], ['tree.dead1', 34, 36, 34], ['prop.df.crystal', 24, 20, 16], ['flat.df.mush', 24, 18, 12]]
-        .map(([n, w, h, up]) => { const p = at(n); return p && [p.x - (w >> 1), p.y - up, w, h]; }).filter(Boolean);
+      const cs = [['prop.df.grave', 60, 44, 26, 14], ['prop.df.lantern', 28, 28, 26, 14], ['part.df.spire', 40, 72, 64, 20], ['tree.dead1', 34, 36, 34, 17], ['tree.dead2', 26, 42, 40, 13], ['prop.df.crystal', 24, 20, 16, 12], ['flat.df.mush', 24, 18, 12, 12]]
+        .map(([n, w, h, up, left]) => { const p = at(n); return p && [p.x - left, p.y - up, w, h]; }).filter(Boolean);
       const src = nativeImage.createFromDataURL(r.url), k = 4, tiles = []; // the shot is at 3x: x2 more
       if (!cs.length) cs.push([0, 0, 8, 8]);
       // each crop at 1 art px = k device px, nearest neighbor (never a smoothed resize)
-      for (const [x, y, w, h] of cs) { const t = src.crop({ x: (x - r.info.scroll.x) * S, y: (y - r.info.scroll.y) * S, width: w * S, height: h * S }); tiles.push({ b: t.toBitmap(), w: w * S, h: h * S, f: k >> 1 }); }
+      for (const [x, y, w, h] of cs) { const t = src.crop({ x: (x - r.info.scroll.x) * S, y: (y - r.info.scroll.y) * S, width: w * S, height: h * S }), z = t.getSize(); if (z.width && z.height) tiles.push({ b: t.toBitmap(), w: z.width, h: z.height, f: k >> 1 }); }
       const W = tiles.reduce((n, t) => n + t.w * t.f + 8, 8), H = Math.max(...tiles.map((t) => t.h * t.f)) + 16;
       const out = Buffer.alloc(W * H * 4);
       for (let i = 0; i < out.length; i += 4) { out[i] = 0x88; out[i + 1] = 0x69; out[i + 2] = 0x5a; out[i + 3] = 255; }   // #5a6988, BGRA

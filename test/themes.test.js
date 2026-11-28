@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { THEMES, THEME_IDS, themeOf, nearest32, base, sceneColor, recolors, uiVars, tableColor, EDG32 } from '../src/shared/themes.js';
+import { THEMES, THEME_IDS, themeOf, nearest32, anchor, base, sceneColor, recolors, uiVars, tableColor, EDG32 } from '../src/shared/themes.js';
 
 const DF = themeOf('dark-fantasy'), C = themeOf('classic');
 const M = JSON.parse(fs.readFileSync(new URL('../assets/manifest.json', import.meta.url), 'utf8'));
@@ -53,18 +53,24 @@ test('classic composition is today\'s remap: the season\'s crowns, then the mome
 });
 
 test('themed composition: the theme table first, then the moment as the same step inside the theme\'s 32', () => {
-  const s = Object.keys(DF.table).find((h) => nearest32(h) === '#63c74d');
+  const s = Object.keys(DF.table).find((h) => anchor(h) === '#63c74d');
   assert.equal(sceneColor(DF, s, {}), DF.table[s]);   // day = the table
   // night moves #63c74d to #265c42: the theme color moves by map32[#265c42] - map32[#63c74d]
   const d = [0, 1, 2].map((i) => ch(DF.map32['#265c42'], i) - ch(DF.map32['#63c74d'], i));
   const want = '#' + [0, 1, 2].map((i) => Math.max(0, Math.min(255, ch(DF.table[s], i) + d[i])).toString(16).padStart(2, '0')).join('');
   assert.equal(sceneColor(DF, s, { light: NIGHT }), want);
   // shading survives the night too
-  const greens = Object.keys(DF.table).filter((h) => nearest32(h) === '#63c74d');
+  const greens = Object.keys(DF.table).filter((h) => anchor(h) === '#63c74d');
   assert.ok(new Set(greens.map((h) => sceneColor(DF, h, { light: NIGHT }))).size > 1);
   // a color the moment leaves alone stays the table's
-  const kept = Object.keys(DF.table).find((h) => !(nearest32(h) in DUSK));
+  const kept = Object.keys(DF.table).find((h) => !(anchor(h) in DUSK));
   assert.equal(sceneColor(DF, kept, { light: DUSK }), DF.table[kept]);
+});
+
+test('the moment step comes from the row the table used: the roof orange #e5a74c stays a grey at night, never a teal', () => {
+  assert.equal(anchor('#e5a74c'), '#e4a672');           // OKLab: a path tone, though its RGB nearest is #feae34
+  const n = sceneColor(DF, '#e5a74c', { light: NIGHT }), [r, g, b] = [0, 1, 2].map((i) => ch(n, i));
+  assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 24, `${n} is no grey`);
 });
 
 test('dark fantasy stays readable at every moment: its night ground never falls to the ink', () => {
