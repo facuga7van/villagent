@@ -192,6 +192,10 @@ body.collapsed #strip { --strip-top: calc(2 * var(--px)); }
 .mark.off::before { content: ''; position: absolute; left: var(--px); right: var(--px); top: var(--px); height: var(--px); background: var(--muted); }
 .pend { flex: none; display: flex; align-items: flex-start; gap: calc(3 * var(--px)); padding: var(--strip-top) calc(4 * var(--px)) 0; color: var(--muted); }
 .pend.some { cursor: pointer; }
+/* the isla mini's ▲ (strip.js): back to the island; folded only */
+#strip .show { display: none; flex: none; padding: var(--strip-top) calc(3 * var(--px)) 0; color: var(--text); cursor: pointer; }
+body.collapsed #strip .show { display: flex; }
+#strip .show:hover { background: var(--surface); color: var(--text-strong); }
 .pend.some:hover { background: var(--surface); }
 .pend b { color: var(--muted); font-weight: normal; }
 .pend.some b { color: var(--attn); }

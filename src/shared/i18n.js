@@ -52,6 +52,7 @@ export const TABLE = {
     'pending': ['pendiente', 'pendientes'],
     'pending.count': ['{0} pendiente', '{0} pendientes'],
     'pending.next': 'ir al próximo · Ctrl+Shift+A',
+    'strip.show': 'Mostrar la isla · Ctrl+Shift+H', 'strip.mini': 'Doble clic: mostrar la isla · Ctrl+Shift+H',
     // state words (glyphs.js)
     'apprentice.tip': 'subagente: {0}', // Task 70: the tooltip over an apprentice
     'state.attn': 'te necesita',
@@ -242,6 +243,7 @@ export const TABLE = {
     'pending': ['pending', 'pending'],
     'pending.count': ['{0} pending', '{0} pending'],
     'pending.next': 'go to the next one · Ctrl+Shift+A',
+    'strip.show': 'Show the island · Ctrl+Shift+H', 'strip.mini': 'Double-click: show the island · Ctrl+Shift+H',
     'apprentice.tip': 'subagent: {0}',
     'state.attn': 'needs you',
     'state.listo': 'done',
