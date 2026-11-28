@@ -3519,15 +3519,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     };
     const bangBox = (r) => { const a = r.info.villagers.find((v) => v.id === ids[3]); return a && [a.x - 9 + 3, a.y - 21 - 24 + 3 + 3, 12, 16]; };
     const housesNow = async () => q((await js('__t.scene()')).houses.map((h) => [h.id, h.x, h.y]));
-    const spotsNow = async () => q((await js('__t.villagers()')).filter((v) => v.still).map((v) => [v.id, v.x, v.y]).sort());
+    const spotsNow = async () => q((await js('__t.themeInfo()')).spots);   // every spot, sleep spot and home of the layout
     // 1. classic: the baseline (its 4 moments in January)
     const c0 = await js('__t.themeInfo()'), px0 = await js('__t.themePixels()'), houses0 = await housesNow(), spots0 = await spotsNow();
     const classic = {};
+    await shoot('2026-01-15T07:30:00');   // a first shot settles everyone on their places
     for (const [m, hm] of Object.entries(hours)) { classic[m] = await shoot(`2026-01-15T${hm}:00`); png(`themes-classic-${m}`, classic[m].url); }
     await js(`__t.clock('2026-01-15T12:00:00')`); await sleep(300);
     // 2. dark fantasy, live: a dissolve in place (none under reduced motion), nothing moves
     const still = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('still')`);
-    await js(`__t.ui({ theme: 'dark-fantasy' })`);
+    await js(`__t.setUi({ theme: 'dark-fantasy' })`);
     const d0 = await js('__t.themeInfo()');
     await sleep(800);
     const d1 = await js('__t.themeInfo()'), px1 = await js('__t.themePixels()');
@@ -3557,6 +3558,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const cs = [['prop.df.grave', 34, 34, 24], ['prop.df.cross', 34, 34, 24], ['prop.df.lantern', 28, 28, 26], ['part.df.spire', 40, 72, 64], ['tree.dead1', 34, 36, 34], ['prop.df.crystal', 24, 20, 16], ['flat.df.mush', 24, 18, 12]]
         .map(([n, w, h, up]) => { const p = at(n); return p && [p.x - (w >> 1), p.y - up, w, h]; }).filter(Boolean);
       const src = nativeImage.createFromDataURL(r.url), k = 4, tiles = []; // the shot is at 3x: x2 more
+      if (!cs.length) cs.push([0, 0, 8, 8]);
       // each crop at 1 art px = k device px, nearest neighbor (never a smoothed resize)
       for (const [x, y, w, h] of cs) { const t = src.crop({ x: (x - r.info.scroll.x) * S, y: (y - r.info.scroll.y) * S, width: w * S, height: h * S }); tiles.push({ b: t.toBitmap(), w: w * S, h: h * S, f: k >> 1 }); }
       const W = tiles.reduce((n, t) => n + t.w * t.f + 8, 8), H = Math.max(...tiles.map((t) => t.h * t.f)) + 16;
@@ -3568,10 +3570,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         x0 += t.w * t.f + 8;
       }
       fs.writeFileSync(path.join(SCREENS ?? logDir, 'themes-props-closeup.png'), nativeImage.createFromBitmap(out, { width: W, height: H }).toPNG());
-      check(tiles.length >= 4 ? true : 'KNOWN', 'themes-closeup', { tiles: tiles.length });
+      check(tiles.length >= 4, 'themes-closeup', { tiles: tiles.length });
     }
     // 4. back to classic, live
-    await js(`__t.ui({ theme: 'classic' })`); await sleep(800);
+    await js(`__t.setUi({ theme: 'classic' })`); await sleep(800);
     const c1 = await js('__t.themeInfo()');
     check(c1.theme === 'classic' && !Object.keys(c1.pieces).length && c1.vars['--bg'] === c0.vars['--bg'] && houses0 === await housesNow() && q(await js('__t.themePixels()')) === q(px0), 'themes-back', { theme: c1.theme, pieces: Object.keys(c1.pieces).length, bg: c1.vars['--bg'] });
     // 5. every hall type: the 8 groups, one terminal more each, dark fantasy at day and at night
@@ -3580,11 +3582,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     for (const g of snap.groups) if (!snap.terminals.some((t) => t.group === g.id)) { await js(`__t.create({ group: ${q(g.id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`); await sleep(250); }
     snap = await fromMain();
     await waitFor(`__t.scene().villagers === ${snap.terminals.length}`, 15000);
-    await js(`__t.ui({ theme: 'dark-fantasy' })`); await sleep(1500);
+    await js(`__t.setUi({ theme: 'dark-fantasy' })`); await sleep(1500);
     for (const m of ['day', 'night']) { const r = await shoot(`2026-01-15T${hours[m]}:00`); png(`themes-dark-8halls-${m}`, r.url); }
     const e = await js('__t.themeInfo()');
     check(snap.groups.length === 8 && e.faults && !e.faults.some((f) => /^D[12] /.test(f)), 'themes-8halls', { groups: snap.groups.length, faults: e.faults?.slice(0, 5), pieces: Object.keys(e.pieces).length });
-    await js(`__t.ui({ theme: 'classic' })`);
+    await js(`__t.setUi({ theme: 'classic' })`);
     await js('__t.clock(null)');
     completed = true;
   }

@@ -1246,7 +1246,8 @@ export async function themeInfo() {
   const G = L?.island ? { ...L, ground: { island: L.island } } : null, pieces = {};
   for (const o of L?.objects ?? []) if (o.theme) (pieces[o.name] ??= []).push({ x: o.x, y: o.y });
   const css = getComputedStyle(document.documentElement), vars = Object.fromEntries(['--bg', '--surface', '--text', '--attn', '--attn-hi', '--attn-lo'].map((k) => [k, css.getPropertyValue(k).trim()]));
-  return { theme: themeId, art: art.themeId(), pieces, vars, dissolve: !!dissolve, faults: G ? [...check(G, measure).map((f) => f.msg), ...lint(G, measure).map((f) => `${f.id} ${f.msg}`)] : null };
+  const spots = [...Object.values(L?.walkAreas ?? {}).map((a) => a.spots), ...(L?.lots ?? []).map((l) => [l.sleep, l.homes])];
+  return { theme: themeId, art: art.themeId(), pieces, vars, spots, dissolve: !!dissolve, faults: G ? [...check(G, measure).map((f) => f.msg), ...lint(G, measure).map((f) => `${f.id} ${f.msg}`)] : null };
 }
 // AUTO (stream x): what the art draws for the "!" bubble and one villager's idle frame, alone on a clear canvas (PNG data
 // URLs): a theme must leave both exactly as they are
