@@ -13,7 +13,7 @@
 - Each terminal is a real terminal (a Windows pseudo console) running `claude` or a shell. Villagent shows one at a time, in a panel that opens next to the island.
 - Each villager shows its terminal's state: working, needs you (a `!` when Claude asks for a permission or a question), done (`✓`), error, or asleep (exited, resumed when you open it).
 - Terminals are grouped by project; each group is a house in the village.
-- The island is transparent and lets clicks through around it. It hides by itself while another app is fullscreen on its monitor (Settings > Island can turn that off).
+- The island is transparent and lets clicks through around it, in full screen too. It hides by itself while another app is fullscreen on its monitor (Settings > Island can turn that off).
 - **Ctrl+Shift+Space** from any app opens the panel on the next terminal that needs you; press it again to close it. Change the combination in Settings > General.
 - The tray icon shows how many terminals need you, and a click on it does what the shortcut does. Its menu: Show or Hide the island, Mute, Settings, Window mode, Open the data folder and Quit, plus the update when there is one.
 - If the island shows up gray or black (some graphics drivers can't do transparency), turn on **Window mode (no transparency)** in Settings > General or in the tray menu: the island becomes a normal window.
@@ -85,7 +85,7 @@ The source is public so the app can update itself from GitHub without a token. I
 - Cada terminal es una terminal real (una pseudoconsola de Windows) que corre `claude` o una shell. Villagent muestra una por vez, en un panel que se abre al lado de la isla.
 - Cada aldeano muestra el estado de su terminal: trabajando, necesita atención (un `!` cuando Claude pide un permiso o hace una pregunta), listo (`✓`), error o dormido (la terminal se cerró y se retoma al abrirla).
 - Las terminales se agrupan por proyecto; cada grupo es una casa de la aldea.
-- La isla es transparente y deja pasar los clics a su alrededor. Se oculta sola mientras otra aplicación está en pantalla completa en su monitor (se puede desactivar en Opciones > Isla).
+- La isla es transparente y deja pasar los clics a su alrededor, también en pantalla completa. Se oculta sola mientras otra aplicación está en pantalla completa en su monitor (se puede desactivar en Opciones > Isla).
 - **Ctrl+Shift+Space** desde cualquier aplicación abre el panel en la próxima terminal que necesita atención; otra vez lo cierra. La combinación se cambia en Opciones > General.
 - El ícono de la bandeja muestra cuántas terminales necesitan atención, y un clic en él hace lo mismo que el atajo. Su menú: Mostrar u Ocultar la isla, Silenciar, Opciones, Modo ventana, Abrir carpeta de datos y Salir, más la actualización cuando hay una.
 - Si la isla se ve gris o negra (algunos drivers de video no manejan la transparencia), activar **Modo ventana (sin transparencia)** en Opciones > General o en el menú de la bandeja: la isla pasa a ser una ventana normal.

@@ -39,7 +39,7 @@ layout(groups, counts, w, h, seed, measure, opts)
   -> { profile, ground, paths, objects, pens, walkAreas, lots, labels, minHeight, minWidth, offset }
 ```
 
-`opts.full` (modo ventana, pantalla completa): la isla pasa a ser **tierra firme**: el pasto cubre todo `w x h`, sin acantilado y sin un solo píxel transparente. La aldea es la misma.
+Pantalla completa (modo ventana) dibuja lo mismo que una caja: la isla flotante, con su acantilado, y nada alrededor (decisión del autor, 2026-11-27: el fondo transparente; antes era tierra firme con el pasto cubriendo `w x h`, y después el mar del pack). Los clicks sobre lo transparente pasan al escritorio (overlay spec §3, §6).
 
 Pura. `measure.size(name) -> { w, h, foot, footprint }` y `measure.text(s) -> px`: los tamaños salen del manifest.
 
@@ -389,7 +389,7 @@ El autor dejó las decisiones visuales y de UX a criterio del diseño. Quedan as
 | Sin nieve, sin casa a dos aguas por ahora | Lo que no sale limpio del pack no entra |
 | En el perfil bajo, la calle por el medio y los barrios en zigzag | Con todo al fondo los aldeanos quedaban en fila en un pasillo, que es justo lo que la escena tiene que evitar. Repartir los edificios a los dos lados da profundidad sin un píxel más de alto; el precio (casas de espaldas) ya estaba aprobado en el perfil hondo |
 | Perfil bajo entre 176 y 239 px, en vez de un layout aparte | Media pantalla es mucho para un overlay apaisado. El perfil bajo conserva la isla, los caminos y los corrales con las mismas reglas; un segundo layout sería otro código que mantener y otra cosa que testear |
-| Pantalla completa = tierra firme, sin transparencias | Una ventana normal con agujeros se lee como un error |
+| Pantalla completa = la isla flotante, transparente alrededor (decisión del autor, 2026-11-27; reemplaza "tierra firme") | El fondo transparente deja ver el escritorio y los clicks pasan ahí, como en los tamaños en caja |
 
 ## 13. Qué se mejoró en esta vuelta ("que no ratonee")
 

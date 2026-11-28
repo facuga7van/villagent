@@ -80,7 +80,7 @@ La ventana tiene **dos modos**, según el tamaño de la isla (§5):
 | | Modo overlay (Chica, Normal, Grande, a medida) | Modo ventana (Pantalla completa) |
 |---|---|---|
 | Siempre arriba | Sí | No |
-| Click-through | Sí, por píxel | No (todo es Aldea) |
+| Click-through | Sí, por píxel | Sí, por píxel: alrededor de la isla no se dibuja nada (decisión del autor, stream u) |
 | Enfocable | Solo a pedido (§7) | Sí, como cualquier app |
 | Barra de tareas y Alt+Tab | No | Sí |
 | Se puede minimizar | No | Sí |
@@ -92,7 +92,9 @@ Opciones base: `transparent`, `frame: false`, `backgroundColor: '#00000000'`, `r
 
 Protección contra la zona muerta: main arranca en "ignorar mouse" y vuelve a eso ante `unresponsive`, `render-process-gone` y cada recarga. Si `setShape` anda bien con transparencia (se prueba en la Tarea 20b), además se recorta la ventana a isla + panel abierto, actualizando solo al abrir/cerrar (lección del juego de referencia: `SetWindowRgn` parpadea si se actualiza seguido).
 
-## 3. Click-through (modo overlay)
+## 3. Click-through (modo overlay y pantalla completa)
+
+La misma regla rige en pantalla completa (modo ventana): la ventana sigue enfocable, en la barra de tareas y sin siempre-arriba, y además deja pasar los clicks donde no hay nada dibujado. `WS_EX_TRANSPARENT` solo cambia el hit-test del mouse, no el teclado ni la activación. La excepción es `ui.windowMode` (el respaldo sin transparencia, Tarea 33a): opaca y sin click-through.
 
 `win.setIgnoreMouseEvents(true, { forward: true })` por defecto. Con `forward`, Chromium sigue recibiendo `mousemove`; el renderer decide y avisa a main solo cuando cambia.
 
@@ -176,7 +178,7 @@ Por qué:
 - "Fondo de pantalla" (detrás de todo) exige colgarse de ventanas internas del shell (`WorkerW`), que se rompe entre versiones de Windows, y queda tapada por cualquier ventana maximizada.
 - El caso real es un monitor dedicado a la aldea: ahí una ventana normal es exactamente lo esperado, y si otra app la tapa, se vuelve con la barra de tareas, Alt+Tab o el atajo.
 
-En este modo vuelven las señales de barra de tareas que ya existen en el código (`flashFrame` y el contador sobre el ícono). El generador pinta un fondo opaco: sin huecos transparentes (un hueco mostraría el escritorio pero no dejaría pasar el click).
+En este modo vuelven las señales de barra de tareas que ya existen en el código (`flashFrame` y el contador sobre el ícono). **Alrededor de la isla no se dibuja nada** (decisión del autor, 2026-11-27: "yo quería que sea transparente el fondo"; reemplaza al pasto y después al mar del pack que la rodeaban): la isla flota sobre el escritorio igual que en los tamaños en caja, en el mismo lugar y a la misma escala, y los clicks sobre lo transparente pasan a lo que está detrás (§3). La isla y el panel toman el mouse. Con `ui.windowMode` (el respaldo sin transparencia) la ventana sigue opaca y sin click-through.
 
 **Panel sobre la isla.** Regla única para cualquier tamaño: si del lado libre de la isla hay al menos 320 px, el panel va **al lado** de la isla (bocetos 1 y 2). Si no hay (pantalla completa, o una isla a medida enorme), el panel va **encima de la isla, opaco y anclado a un lado**:
 
