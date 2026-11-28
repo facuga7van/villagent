@@ -1,4 +1,4 @@
-/* Every chrome color, from ENDESGA 32 (docs/research/visual-direction.md §4.1-4.2). Components use only these.
+/* Every chrome color, from ENDESGA 32 (docs/internal/research/visual-direction.md §4.1-4.2). Components use only these.
    Group colors are data (Okabe-Ito, src/shared/palette.js), set inline from the group record. */
 /* the one chrome font: m5x7 at 16 sprite px (app.css's body), so one font pixel is one --px. No '…' in it: Chromium's
    text-overflow then draws '...' in m5x7 itself */

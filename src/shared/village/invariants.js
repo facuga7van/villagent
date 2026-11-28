@@ -1,5 +1,5 @@
 // The 9 invariants of the village (generator spec §6, organic town spec §8 rule 9), one pure function per rule; port of World.check in
-// docs/research/village-mock/scene3.py. Each returns [{ rule, msg, a?, b? }]; check() is their union (empty = legal).
+// docs/internal/research/village-mock/scene3.py. Each returns [{ rule, msg, a?, b? }]; check() is their union (empty = legal).
 //
 // The layout they read (rects are { x, y, w, h }; every coordinate absolute, logical px):
 //   ground.island  { x0, yb, cols, rows, top: [n], bottom: [n], cliffRows } (island.js silhouette): per 16 px column, the cells missing at the top / bottom

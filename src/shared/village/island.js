@@ -1,5 +1,5 @@
 // The floating island (spec §5.1): per 16 px column, the cells missing at the top / bottom. Pure; port of World.island
-// in docs/research/village-mock/scene3.py. Neighbors differ by at most 1 (the pack only has one-cell diagonals) and every
+// in docs/internal/research/village-mock/scene3.py. Neighbors differ by at most 1 (the pack only has one-cell diagonals) and every
 // local peak is at least 2 columns wide (there is no tile for a one-cell peak).
 import { rngFor } from './geom.js';
 import { hash } from '../villagers.js';

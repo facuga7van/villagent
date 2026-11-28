@@ -1,5 +1,5 @@
 {
-  "about": "Coordinates and names only, no art. The art is Sunnyside World by danieldiggle (https://danieldiggle.itch.io/sunnyside), gitignored under assets/sunnyside/. Mapping and checklist: docs/research/visual-direction.md §6.",
+  "about": "Coordinates and names only, no art. The art is Sunnyside World by danieldiggle (https://danieldiggle.itch.io/sunnyside), gitignored under assets/sunnyside/. Mapping and checklist: docs/internal/research/visual-direction.md §6.",
   "root": "sunnyside/pack/Sunnyside_World_ASSET_PACK_V2.1/Sunnyside_World_Assets/",
   "sheets": {
     "tiles": "Tileset/spr_tileset_sunnysideworld_16px.png",

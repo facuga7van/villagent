@@ -1,5 +1,5 @@
 // The organic town (organic town spec §1-3): a plaza at (0, 0), 8 sites around it, one plot per terminal. Port of plan() in
-// docs/research/village-mock/town.py, in town coordinates (the plaza's well on the origin). Pure. The hard rule is §2's:
+// docs/internal/research/village-mock/town.py, in town coordinates (the plaza's well on the origin). Pure. The hard rule is §2's:
 // plot(seed, site, k) never reads how many plots or sites exist, so growth only appends and closing a terminal only frees
 // its plot. Every seeded choice is a hash of the seed and what it decides (its direction, site, plot), nothing else.
 //

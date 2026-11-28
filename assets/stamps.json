@@ -1,5 +1,5 @@
 {
-  "about": "Village stamps (spec section 4), format in src/shared/village/stamps.js. Lot-local: x from the lot's left edge, y from the street's top edge (negative = the back). Written for the deep profile; expand() derives the shallow one. The first four are the mockup's neighborhoods: docs/research/village-mock/scene4.py at 360x251 (lot-local y = y - 114) checked against scene5.py.",
+  "about": "Village stamps (spec section 4), format in src/shared/village/stamps.js. Lot-local: x from the lot's left edge, y from the street's top edge (negative = the back). Written for the deep profile; expand() derives the shallow one. The first four are the mockup's neighborhoods: docs/internal/research/village-mock/scene4.py at 360x251 (lot-local y = y - 114) checked against scene5.py.",
   "stamps": [
     {
       "id": "granja.casona", "type": "granja", "lead": true, "w": 128, "back": 76, "front": 82,
