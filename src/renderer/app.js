@@ -247,6 +247,8 @@ const choose = {
   newGroup: async () => { const r = await api.invoke('createGroup'); if (r?.group) snap.groups.push(r.group); },
   frame: () => resize.enter(), // "Ajustar tamaño": the size frame until Enter, Esc or a click outside (Task 27b)
   mini: () => raw.toggleCollapse(),
+  // Ctrl+= / Ctrl+- / Ctrl+0 (keys.js): the font a step up or down, 0 = the default 14, through setUi (fontTo, one patch)
+  zoom: (dir) => { const n = dir ? Math.max(8, Math.min(32, T.fontSize() + dir)) : 14; if (n !== T.fontSize()) return setUi({ fontSize: n }); },
   settings: () => raw.settings(),
   feedback: () => raw.settings('feedback'), // the tray's "Enviar comentarios": Opciones on its feedback page
   rename: async (id) => {
