@@ -227,6 +227,9 @@ async function goId(id, { open = true, wake = true, fresh: fresh0 } = {}) {
 // a terminal main just made (create, reopen): in the model, its view shown, the panel open on it
 function adopt(r) {
   snap.terminals.push(r.terminal);
+  // main's recent list took the folder too (store.pushRecent): the empty state's Recientes reads it here
+  const cwd = r.terminal.cwd;
+  snap.ui.recentCwds = [cwd, ...(snap.ui.recentCwds ?? []).filter((c) => c.toLowerCase() !== cwd.toLowerCase())].slice(0, 8);
   states[r.terminal.id] = r.state;
   relist();
   T.ensureView(r.terminal.id, r.terminal.kind);
