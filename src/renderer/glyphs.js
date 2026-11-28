@@ -23,6 +23,9 @@ export const SPRITES = {
   plus: ['...#...', '...#...', '...#...', '#######', '...#...', '...#...', '...#...'],
   // the isla mini's way back (audit first-run item 10): the island rises out of the strip
   up: ['.......', '.......', '...#...', '..###..', '.#####.', '#######', '.......'],
+  // the strip's overflow cue (Facu's feedback item 9): more groups that way; 3x7, a 3x5 triangle on the caps' rows
+  left: ['...', '..#', '.##', '###', '.##', '..#', '...'],
+  right: ['...', '#..', '##.', '###', '##.', '#..', '...'],
   // speaker with an x, same grid: 9x7
   mute: ['...#.....', '..##.....', '####.#.#.', '####..#..', '####.#.#.', '..##.....', '...#.....'],
 };

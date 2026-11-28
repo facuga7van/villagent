@@ -53,3 +53,50 @@ test('moveTo: last in the target, the source stays dense', () => {
   assert.deepEqual(moveTo(loose, 'a', null), [{ id: 'a', group: null, order: 1 }, { id: 'b', order: 0 }, { id: 'c', order: 1 }]);
   assert.deepEqual(moveTo(loose, 'l', 'g2'), [{ id: 'l', group: 'g2', order: 5 }]);
 });
+
+// a3: a group squeezed in the strip shows what tells it apart, never "Grup..." three times
+test('shortName: the number of a numbered name, the initials of several words, the end after a shared start', async () => {
+  const { shortName } = await import('../src/shared/groups.js');
+  const names = ['Grupo 6', 'Grupo 7', 'Grupo 10', 'Mi Proyecto Web', 'horno', 'colmena-api', 'colmena-web', 'Personal'];
+  assert.equal(shortName('Grupo 6', names), 'G6');
+  assert.equal(shortName('Grupo 10', names), 'G10');
+  assert.equal(shortName('Mi Proyecto Web', names), 'MPW');
+  assert.equal(shortName('horno', names), 'horno'); // short already: as it is
+  assert.equal(shortName('colmena-api', names), '...api'); // the shared start goes
+  assert.equal(shortName('colmena-web', names), '...web');
+  assert.equal(shortName('Personal', names), 'Personal'); // unique start: CSS cuts it ("Perso...") and that tells it apart
+  // the same short twice: the shortest end (3+ characters) no other name has
+  assert.equal(shortName('Grupo 6', ['Grupo 6', 'Gente 6']), '...o 6');
+  assert.equal(shortName('Gente 6', ['Grupo 6', 'Gente 6']), '...e 6');
+  assert.equal(shortName('Alfa Beta', ['Alfa Beta', 'Aire Bajo']), '...eta');
+});
+
+// a4 + groups design 3.D: drag in the strip. Patch entries only for what changed; dense 0..n-1 in every group touched
+test('dropTo: reorder inside a group, move to another group or to "sin grupo" at an index', async () => {
+  const { dropTo } = await import('../src/shared/groups.js');
+  const T = [
+    { id: 'a', group: 'g1', order: 0 }, { id: 'b', group: 'g1', order: 1 }, { id: 'c', group: 'g1', order: 2 },
+    { id: 'd', group: 'g2', order: 0 }, { id: 'e', group: 'g2', order: 1 }, { id: 'l', group: null, order: 0 },
+  ];
+  assert.deepEqual(dropTo(T, 'c', 'g1', 0), [{ id: 'c', order: 0 }, { id: 'a', order: 1 }, { id: 'b', order: 2 }]);
+  assert.deepEqual(dropTo(T, 'a', 'g1', 2), [{ id: 'b', order: 0 }, { id: 'c', order: 1 }, { id: 'a', order: 2 }]);
+  assert.deepEqual(dropTo(T, 'b', 'g1', 1), []); // where it was
+  assert.deepEqual(dropTo(T, 'a', 'g1', 99), [{ id: 'b', order: 0 }, { id: 'c', order: 1 }, { id: 'a', order: 2 }]); // clamped: last
+  // to g2 between d and e: the source closes its gap
+  assert.deepEqual(dropTo(T, 'a', 'g2', 1), [{ id: 'a', group: 'g2', order: 1 }, { id: 'e', order: 2 }, { id: 'b', order: 0 }, { id: 'c', order: 1 }]);
+  // to "sin grupo" first
+  assert.deepEqual(dropTo(T, 'e', null, 0), [{ id: 'e', group: null, order: 0 }, { id: 'l', order: 1 }]);
+  // a loose one into a group (a missing order counts as 0, sparse orders come out dense)
+  assert.deepEqual(dropTo([{ id: 'x', group: 'g', order: 4 }, { id: 'y', group: null }], 'y', 'g', 1), [{ id: 'x', order: 0 }, { id: 'y', group: 'g', order: 1 }]);
+  assert.deepEqual(dropTo(T, 'zz', 'g1', 0), []);
+});
+
+test('reorderGroups: a group label dropped at an index; dense orders, only the changed ones', async () => {
+  const { reorderGroups } = await import('../src/shared/groups.js');
+  const G = [{ id: 'g1', order: 0 }, { id: 'g2', order: 1 }, { id: 'g3', order: 2 }];
+  assert.deepEqual(reorderGroups(G, 'g3', 0), [{ id: 'g3', order: 0 }, { id: 'g1', order: 1 }, { id: 'g2', order: 2 }]);
+  assert.deepEqual(reorderGroups(G, 'g1', 2), [{ id: 'g2', order: 0 }, { id: 'g3', order: 1 }, { id: 'g1', order: 2 }]);
+  assert.deepEqual(reorderGroups(G, 'g2', 1), []);
+  assert.deepEqual(reorderGroups([{ id: 'a', order: 5 }, { id: 'b', order: 9 }], 'b', 0), [{ id: 'b', order: 0 }, { id: 'a', order: 1 }]);
+  assert.deepEqual(reorderGroups(G, 'nope', 0), []);
+});
