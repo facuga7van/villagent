@@ -36,7 +36,7 @@ export function init({ model, onChange, actions }) {
   root.replaceChildren(row, plus, pend, show, ind);
   // the row's width changes (the isla mini is narrower, its ▲ takes room, the box follows the town a moment later): the
   // active mark stays in view
-  new ResizeObserver(() => marks.get(M().active)?.el.scrollIntoView({ inline: 'nearest', block: 'nearest' })).observe(row);
+  new ResizeObserver(() => reveal(marks.get(M().active)?.el)).observe(row);
   // non-focusable spans; app.js's document mousedown guard keeps the keyboard in the terminal
   root.addEventListener('click', (e) => {
     const m = e.target.closest('.mark');
@@ -88,8 +88,18 @@ function all() {
     lastActive = active;
     const to = marks.get(active)?.el;
     slide(was, to);
-    to?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: motion.reduced() ? 'auto' : 'smooth' }); // overflow: a new active mark scrolls into view
+    reveal(to, !motion.reduced()); // overflow: a new active mark scrolls into view
   }
+}
+// a mark scrolled whole into the row's view. The row snaps to an item's start (app.css), so scrollIntoView can settle on
+// the snap point just short of it and leave it cut: past the right edge, the first item start from which it is whole
+function reveal(el, smooth = false) {
+  if (!el) return;
+  const r = row.getBoundingClientRect(), e = el.getBoundingClientRect(), x = row.scrollLeft;
+  if (e.left >= r.left - 0.5 && e.right <= r.right + 0.5) return;
+  const want = e.left < r.left ? e.left - r.left + x : e.right - r.right + x;
+  const starts = [...row.querySelectorAll('.gname, .mark')].map((k) => k.getBoundingClientRect().left - r.left + x).filter((v) => v >= want - 0.5);
+  row.scrollTo({ left: e.left < r.left ? want : Math.min(...starts, e.left - r.left + x), behavior: smooth ? 'smooth' : 'auto' });
 }
 // the active line slides from the old mark to the new one, moving and widening in whole --px (140 ms, eased); the mark's
 // own line (.mark.on::after) waits under it. Not when the new mark is out of the row's view (it scrolls there) or reduced
