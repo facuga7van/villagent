@@ -3960,9 +3960,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const esc = { open: (await askNow()).open, focus: await focusOk() };
     // the pointer never moved: the link under it works again after the box
     const still = await ctrlClick(pPng);
-    const box = await js(`(() => { const r = document.querySelector('.ask-box')?.getBoundingClientRect(); return r && { x: Math.round(r.x + r.width / 2), y: Math.round(r.y - 6) }; })()`);
+    const box = await js(`(() => { const r = document.querySelector('.ask-box')?.getBoundingClientRect(); if (!r) return null; const x = Math.round(r.x + r.width / 2), y = Math.round(r.y - 6), e = document.elementFromPoint(x, y); return { x, y, under: e ? e.tagName + '.' + e.className : null }; })()`);
     if (box) { await click(box); await sleep(400); }
-    check(!esc.open && esc.focus && still && !(await askNow()).open && !opens(t0).length && (await focusOk()), 'link-cancel', { esc, still, beside: (await askNow()).open, opens: opens(t0) });
+    check(!esc.open && esc.focus && still && !(await askNow()).open && !opens(t0).length && (await focusOk()), 'link-cancel', { esc, still, box, beside: (await askNow()).open, opens: opens(t0) });
+    if ((await askNow()).open) { press('Escape'); await sleep(300); }
 
     // a program: only its folder; main refuses to open it even when asked straight
     const okX = await ctrlClick(await at(exe)), ax = await askNow();
