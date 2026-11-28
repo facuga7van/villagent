@@ -129,6 +129,19 @@
 //   full-panel-back-<o> (closed: the box is the island, the same fit and town rect as before it opened), full-panel-click-<o>
 //   (a villager's pixel switches the open panel to it; the panel's middle is the panel's zone, the scene hits nothing there).
 //
+// Pan phase (ALDEA_AUTO_PHASE=pan, stream v; main boots on sceneSeed() on PAN_DISPLAYS or ALDEA_FAKE_DISPLAY). The terminal
+// always wins: the panel's grip reaches its maximum even where that cuts the town, and the cut town pans by hand. Real
+// input (sendInputEvent) on the grip, the ground and the villagers; shots pan-<name>.png in the log dir, pan.json:
+//   grow-max-vertical-normal (vertical Normal: the default is the room beside the island, the town whole; the grip dragged
+//   past the 70 % makes it the 70 %, fit false, over the island: the scene's box is the band it leaves, the town cut and
+//   panned there), pan-drag-<o> (a drag on the ground moves the view by the drag, whole px, clamped; never the window, never
+//   the focus, nothing picked), pan-wheel-<o> (the wheel pans up and down, Shift sideways, to the town's edges and no
+//   further), pan-drag-clamp (a drag past the edge stops at it), pan-held (a pan by hand survives a model change),
+//   pan-click-<o> (a villager clicked after the pan opens it; the pan is let go), grow-max-landscape-full (landscape full:
+//   the default is already the maximum; shrunk by the grip, then grown back past it: the maximum, the town cut),
+//   bar-moves-when-cut (the title bar moves the window, the view stays), drag-whole-moves-window (the town whole: a drag on
+//   its ground moves the window, as before).
+//
 // Grow phase (ALDEA_AUTO_PHASE=grow, Task 68; main boots on growSeed(): the author's 4 groups and no terminal, on the real
 // screen's geometry): the author's 9 shells opened one by one (Personal, Colmena, horno, campanas, Personal, horno, Personal x3).
 //   growth-houses-stay (each open: a change animates, after the box grew when the town needed it; from the build's start
@@ -222,7 +235,7 @@ import { app, clipboard, nativeImage, screen } from 'electron';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import * as menus from './menus.js';
 import * as win32 from './win32.js';
-import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0 } from './overlay.js';
+import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, MAX } from './overlay.js';
 import { pickScale, floorScale } from '../shared/scale.js';
 import { boxAt, hit, FIGURE, MINI } from '../shared/village/geom.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
@@ -239,6 +252,7 @@ const EN = process.env.ALDEA_AUTO_PHASE === 'en';
 const GEO = process.env.ALDEA_AUTO_PHASE === 'geo';
 const SHOTS = process.env.ALDEA_AUTO_PHASE === 'shots';
 const GATE = process.env.ALDEA_AUTO_PHASE === 'gate';
+const PAN = process.env.ALDEA_AUTO_PHASE === 'pan';
 const PERF = process.env.ALDEA_AUTO_PHASE === 'perf';
 const LIFE = process.env.ALDEA_AUTO_PHASE === 'life';
 const VDEBUG = process.env.ALDEA_VILLAGE_DEBUG === '1';
@@ -249,6 +263,10 @@ const FIRST = process.env.ALDEA_AUTO_PHASE === 'first';
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
+// the pan phase's (stream v): the vertical with its taskbar on top (the island at the top of the work area: its cut part
+// stays inside this notebook's 912 DIP screen, where the bottom-dock one's falls past it) and a 1366x768 landscape (its
+// full-screen panel column leaves 683 x 720: the 9 houses are cut there)
+export const PAN_DISPLAYS = '1080x1920@1.25,top;1366x768@1,bottom';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
 // the primary's place phase 1 saves and phase 2 must get back (place-restored): x, y are work-area offsets
 // Chica: landscape Grande is the work area's full height (Task 27a), so a loose one can't sit at y 40
@@ -1796,7 +1814,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const expected = async (n) => {
       const s = await fromMain(), r = reconcile(s.layout, ds, ds[0].id);
       const island = islandBox(r.display, r.place, n, { figureH, size: s.ui.villagerSize });
-      return windowRect(r.display, island, panelRect(r.display, island, { w: 1, h: 1 }).rect).rect;
+      return windowRect(r.display, island, panelRect(r.display, island, MAX).rect).rect;
     };
     // the renderer's need: once its art is in (no line = it equals main's starting constant)
     const nl = await waitLog(/ need \d+x\d+$/, T0, 15000);
@@ -1948,7 +1966,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const s1 = Date.now();
       press('H', ['control', 'shift']);
       const wm = await lastWant(s1), sn = await fromMain(), r = reconcile(sn.layout, ds, ds[0].id), strip = stripBox(r.display, r.place);
-      const em = windowRect(r.display, strip, panelRect(r.display, strip, { w: 1, h: 1 }).rect).rect;
+      const em = windowRect(r.display, strip, panelRect(r.display, strip, MAX).rect).rect;
       await sleep(300);
       const s2 = Date.now();
       press('H', ['control', 'shift']);
@@ -2491,6 +2509,236 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- pan phase (ALDEA_AUTO_PHASE=pan, stream v): see the header ----
+  async function phasePan() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
+    const ds = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || PAN_DISPLAYS);
+    const orient = (d) => (d.workArea.height > d.workArea.width ? 'vertical' : 'landscape');
+    const vert = ds.find((d) => orient(d) === 'vertical'), land = ds.find((d) => orient(d) === 'landscape');
+    const pick = async (choice) => { menuQueue.push(choice); await js(`window.api.invoke('menu', { target: 'island', id: null })`); await sleep(600); };
+    const place = async (p) => { await js(`window.api.invoke('setPlace', ${q(p)})`); await sleep(1500); };
+    const near = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
+    const meet = (a, b) => !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const view = () => js('({ w: innerWidth, h: innerHeight })');
+    const sc = async () => {
+      const i = await js('__t.scene()');
+      return { S: i.S, W: i.W, H: i.H, dpr: i.dpr, pan: i.pan, crop: i.crop, cut: i.cut, scroll: i.scroll, scrollW: i.scrollW, scrollH: i.scrollH,
+        manual: i.manual, held: i.held, panning: i.panning, town: i.client?.town ?? null, box: i.client?.box ?? null };
+    };
+    const placeNow = async () => { const sn = await fromMain(); return sn.layout.places[sn.layout.display]; };
+    const cap = (name) => shot(name, 'pan');
+    // the fake vertical's window is cut to this screen (1488 DIP in 912): focusing xterm (low in the panel, past the cut)
+    // scrolls the document to it. A real window is never cut, so the driver puts the page back at 0 (returns how far it was)
+    const unscroll = async () => { await sleep(150); return js('(() => { const e = document.scrollingElement, was = e.scrollTop; e.scrollTop = 0; e.scrollLeft = 0; return was; })()'); };
+    const tail = (t0) => since(t0).map((l) => l.split(' ').slice(1).join(' '));
+    // a drag with real input: press, `n` moves (the button held), the last move again, release (the geo phase's dragGrip)
+    const drag = async (from, to, n = 8) => {
+      ev({ type: 'mouseMove', x: from.x, y: from.y }); await sleep(120);
+      ev({ type: 'mouseDown', x: from.x, y: from.y, button: 'left', clickCount: 1 });
+      const at = (k) => ({ x: Math.round(from.x + ((to.x - from.x) * k) / n), y: Math.round(from.y + ((to.y - from.y) * k) / n) });
+      for (let k = 1; k <= n; k++) { const p = at(k); ev({ type: 'mouseMove', x: p.x, y: p.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(16); }
+      ev({ type: 'mouseMove', x: to.x, y: to.y, button: 'left', modifiers: ['leftButtonDown'] });
+      ev({ type: 'mouseUp', x: to.x, y: to.y, button: 'left', clickCount: 1 });
+      await sleep(400);
+    };
+    const wheel = async (pt, dy, shift = false, n = 1) => {
+      for (let k = 0; k < n; k++) {
+        ev({ type: 'mouseWheel', x: pt.x, y: pt.y, deltaX: 0, deltaY: dy, wheelTicksX: 0, wheelTicksY: Math.sign(dy), canScroll: true, ...(shift && { modifiers: ['shift'] }) });
+        await sleep(30);
+      }
+      await sleep(250);
+    };
+    // the grip's middle, and a drag of it to client (x, y)
+    const gripTo = async (x, y) => { const g = await rect('#grip'); await drag(g, { x: Math.round(x), y: Math.round(y) }, 6); await sleep(1200); };
+    // a point of the cut town's bare ground inside the box and the real viewport, nearest the box's middle (villagers
+    // wander: decided now, used at once)
+    const groundPt = async () => {
+      const s = await sc(), v = await view(), b = s.box;
+      if (!b) return null;
+      const pts = [];
+      for (let gy = 1; gy < 12; gy++) for (let gx = 1; gx < 12; gx++) {
+        const x = Math.round(b.x + (b.width * gx) / 12), y = Math.round(b.y + (b.height * gy) / 12);
+        if (x > 30 && y > 30 && x < v.w - 30 && y < v.h - 30) pts.push({ x, y });
+      }
+      const mid = { x: b.x + b.width / 2, y: Math.min(b.y + b.height / 2, v.h / 2) };
+      pts.sort((p, r) => Math.hypot(p.x - mid.x, p.y - mid.y) - Math.hypot(r.x - mid.x, r.y - mid.y));
+      for (const p of pts) { const d = await js(`__t.decideAt(${p.x}, ${p.y})`); if (d?.zone === 'canvas' && d.sceneHit?.kind === 'island') return p; }
+      return null;
+    };
+    // a villager that isn't the active one, on a pixel where the window's own hit test finds it, inside the real viewport
+    const villagerPt = async () => {
+      const ids = (await fromMain()).terminals.map((t) => t.id), v = await view();
+      for (let k = 0; k < 40; k++) {
+        const act = await js('__t.active()');
+        for (const [i, id] of ids.entries()) {
+          const pt = id !== act && (await js(`__t.villager(${i})`));
+          if (!pt || pt.x < 8 || pt.y < 8 || pt.x >= v.w - 8 || pt.y >= v.h - 8) continue;
+          if ((await js(`__t.decideAt(${pt.x}, ${pt.y})`))?.sceneHit?.id === id) return { id, pt };
+        }
+        await sleep(100);
+      }
+      return null;
+    };
+    // a drag on the cut town's ground: toward the room the view has (the scroll falls when the pointer goes down/right)
+    async function panDrag(o) {
+      if (o === 'vertical') await unscroll();
+      const s0 = await sc(), p = await groundPt(), v = await view();
+      if (!p) { check(false, `pan-drag-${o}`, { error: 'no ground point', s0 }); return { o }; }
+      const room = { x: s0.scrollW > s0.W, y: s0.scrollH > s0.H }, far = { x: s0.scrollW - s0.W, y: s0.scrollH - s0.H };
+      const dir = (k, n) => (s0.scroll[k] > far[k] / 2 ? 1 : -1) * n; // toward the bigger room: + pulls the scroll back toward 0
+      const to = { x: room.x ? Math.max(10, Math.min(v.w - 10, p.x + dir('x', 48))) : p.x, y: room.y ? Math.max(10, Math.min(v.h - 10, p.y + dir('y', 40))) : p.y };
+      const act0 = await js('__t.active()'), open0 = (await js('__t.panel()')).open, f0 = await focusOk(), t0 = Date.now(), win0 = win.getBounds();
+      await drag(p, to);
+      const s1 = await sc(), k = s1.dpr / s1.S;
+      const clampA = (val, n, tot) => (tot - n <= 0 ? Math.round((tot - n) / 2) : Math.max(0, Math.min(tot - n, Math.round(val))));
+      const want = { x: clampA(s0.scroll.x - Math.round((to.x - p.x) * k), s1.W, s1.scrollW), y: clampA(s0.scroll.y - Math.round((to.y - p.y) * k), s1.H, s1.scrollH) };
+      const log0 = tail(t0), act1 = await js('__t.active()'), open1 = (await js('__t.panel()')).open, f1 = await focusOk();
+      const r = { o, from: p, to, room, before: s0.scroll, after: s1.scroll, want, manual: s1.manual, panning: s1.panning, active: [act0, act1], open: [open0, open1], focus: [f0, f1],
+        moves: log0.filter((l) => /^(drag |move )/.test(l)), focusLog: log0.filter((l) => /^(focusable 1|focus auto-skip|restore)/.test(l)), win: [win0, win.getBounds()] };
+      const moved = s1.scroll.x !== s0.scroll.x || s1.scroll.y !== s0.scroll.y;
+      check(moved && isDeepStrictEqual(s1.scroll, want) && Number.isInteger(s1.scroll.x) && Number.isInteger(s1.scroll.y) && s1.held && s1.manual === act0 && !s1.panning
+        && act1 === act0 && open1 === open0 && f1 === f0 && !r.moves.length && !r.focusLog.length && isDeepStrictEqual(r.win[0], r.win[1]), `pan-drag-${o}`, r);
+      return { ...r, p };
+    }
+    // the wheel: many notches each way (and Shift), the view stops at the town's edges
+    async function panWheel(o, p) {
+      const s0 = await sc(), ends = {};
+      for (const [name, dy, shift] of [['yA', -120, false], ['yB', 120, false], ['xA', -120, true], ['xB', 120, true]]) {
+        await wheel(p, dy, shift, 40);
+        ends[name] = (await sc()).scroll;
+      }
+      const maxX = s0.scrollW - s0.W, maxY = s0.scrollH - s0.H, ys = [ends.yA.y, ends.yB.y].sort((a, b) => a - b), xs = [ends.xA.x, ends.xB.x].sort((a, b) => a - b);
+      const r = { o, start: s0.scroll, ends, max: { x: maxX, y: maxY } };
+      // with room on both axes: the plain wheel reaches 0 and the far edge up and down (x untouched), Shift sideways; an axis
+      // without room hands its notches to the other one (shared/pan.js wheelPan)
+      const okY = maxY > 0 ? ys[0] === 0 && ys[1] === maxY && (maxX <= 0 || ends.yA.x === s0.scroll.x) : true;
+      const okX = maxX > 0 ? xs[0] === 0 && xs[1] === maxX : true;
+      check((maxX > 0 || maxY > 0) && okY && okX, `pan-wheel-${o}`, r);
+      return r;
+    }
+    async function clickAfter(o) {
+      if (o === 'vertical') await unscroll();
+      const t = await villagerPt();
+      let clicked = false;
+      if (t) {
+        ev({ type: 'mouseDown', x: t.pt.x, y: t.pt.y, button: 'left', clickCount: 1 });
+        ev({ type: 'mouseUp', x: t.pt.x, y: t.pt.y, button: 'left', clickCount: 1 });
+        clicked = await waitFor(`__t.active() === ${q(t.id)} && __t.panel().open`, 3000);
+      }
+      await sleep(600);
+      const s = await sc();
+      check(clicked && !s.held, `pan-click-${o}`, { target: t, clicked, held: s.held, scroll: s.scroll });
+      return { target: t, clicked };
+    }
+    const facts = {};
+
+    // ---- vertical Normal (top dock): the grip to its maximum, over the island; the town cut there ----
+    if (vert) {
+      await pick({ action: 'moveTo', value: vert.id });
+      await place({ docked: true, x: null, preset: 'normal' });
+      const first = (await fromMain()).terminals[0].id;
+      await goto(1, first); // an active terminal: the pan by hand holds for it (Ctrl+1 opens the panel on it)
+      await js('__t.panel(true)'); await sleep(1200);
+      facts.unscrolled = [await unscroll()];
+      const g0 = await js('__t.geometry()'), s0 = await sc();
+      await cap('vertical-normal-default');
+      const max = g0.panelMax, far = g0.side === 'up' ? max.y + max.height + 30 : max.y - 30; // past the 70 %: clamped there
+      await gripTo(g0.panel.x + g0.panel.width / 2, far);
+      facts.unscrolled.push(await unscroll());
+      const g1 = await js('__t.geometry()'), s1 = await sc(), pl = await placeNow();
+      await cap('vertical-normal-max');
+      const r = { before: { panel: g0.panel, panelMax: g0.panelMax, auto: g0.panelAuto, side: g0.side, over: g0.over, pan: s0.pan, cut: s0.cut, box: s0.box, town: s0.town },
+        after: { panel: g1.panel, auto: g1.panelAuto, place: pl?.panel, pan: s1.pan, cut: s1.cut, box: s1.box, town: s1.town, W: s1.W, H: s1.H, scrollW: s1.scrollW, scrollH: s1.scrollH } };
+      facts.vertical = r;
+      check(g0.panelAuto && g0.panel.height < max.height && !meet(g0.panel, g0.island) && !s0.pan && !s0.cut
+        && near(g1.panel, g1.panelMax) && pl?.panel?.h === 1 && pl.panel.fit === false && !g1.panelAuto && meet(g1.panel, g1.island)
+        && s1.pan && s1.cut && !!s1.box && !meet(s1.box, g1.panel) && (s1.town.width > s1.box.width + 1 || s1.town.height > s1.box.height + 1),
+      'grow-max-vertical-normal', r);
+      const d = await panDrag('vertical');
+      await cap('vertical-normal-max-panned');
+      facts.dragVertical = d;
+      if (d.p) {
+        facts.wheelVertical = await panWheel('vertical', d.p);
+        // at an edge, a drag further past it stops there: the wheel left the view at one end of an axis with room
+        const s2 = await sc(), axis = s2.scrollH > s2.H ? 'y' : 'x', atZero = s2.scroll[axis] === 0, p = await groundPt(), v = await view();
+        if (p) {
+          const push = atZero ? 60 : -60, to = axis === 'y' ? { x: p.x, y: Math.max(10, Math.min(v.h - 10, p.y + push)) } : { x: Math.max(10, Math.min(v.w - 10, p.x + push)), y: p.y };
+          await drag(p, to);
+          const s3 = await sc(), edge = atZero ? 0 : axis === 'y' ? s2.scrollH - s2.H : s2.scrollW - s2.W;
+          check(s3.scroll[axis] === edge && s2.scroll[axis] === edge, 'pan-drag-clamp', { axis, before: s2.scroll, after: s3.scroll, edge, from: p, to });
+        } else check(false, 'pan-drag-clamp', { error: 'no ground point' });
+        // held: a model change (another terminal's state) leaves the view where the hand put it
+        await wheel(d.p, 120, false, 2);
+        const held0 = (await sc()).scroll, ids = (await fromMain()).terminals.map((t) => t.id), act = await js('__t.active()');
+        const other = ids.find((id) => id !== act), rec = (state) => ({ id: other, kind: 'shell', state, tool: null, error: null, since: Date.now(), alive: true });
+        await js(`__t.fakeState(${q(rec('attn'))})`); await sleep(900);
+        const held1 = await sc();
+        await js(`__t.fakeState(${q(rec('dormido'))})`); await sleep(400);
+        check(isDeepStrictEqual(held0, held1.scroll) && held1.held && held1.manual === act, 'pan-held', { before: held0, after: held1.scroll, manual: held1.manual, active: act });
+      }
+      facts.clickVertical = await clickAfter('vertical');
+      facts.unscrolled.push(await unscroll());
+      // the title bar always moves the window, the cut town or not: the view stays
+      {
+        const s4 = await sc(), bar = await rect('#titlebar'), t0 = Date.now();
+        const there = await js(`(() => { const e = document.elementFromPoint(${bar.x}, ${bar.y}); return { el: e ? e.id || e.className : null, inBar: !!e?.closest('#titlebar'), at: __t.decideAt(${bar.x}, ${bar.y}), dragging: __t.dragging(), panning: __t.panning() }; })()`);
+        await drag(bar, { x: bar.x + 14, y: bar.y });
+        const s5 = await sc(), l = tail(t0);
+        check(l.some((x) => x.startsWith('drag start')) && l.some((x) => x.startsWith('drag end')) && isDeepStrictEqual(s4.scroll, s5.scroll) && s4.cut,
+          'bar-moves-when-cut', { bar, there, log: l.filter((x) => /^(drag|ignore) /.test(x)), before: s4.scroll, after: s5.scroll, cut: s4.cut });
+      }
+      // the panel closed: the town whole in the island again, and a drag on its ground moves the window as before
+      {
+        await js('__t.panel(false)'); await sleep(1200);
+        const s6 = await sc(), p = await js('__t.island()'), t0 = Date.now();
+        if (p) await drag(p, { x: p.x + 14, y: p.y });
+        const l = tail(t0), s7 = await sc();
+        check(!!p && !s6.cut && l.some((x) => x.startsWith('drag start')) && !s7.panning && isDeepStrictEqual(s6.scroll, s7.scroll), 'drag-whole-moves-window',
+          { at: p, cut: s6.cut, pan: s6.pan, log: l.filter((x) => /^drag /.test(x)), before: s6.scroll, after: s7.scroll });
+      }
+      await place({ docked: true, x: null, preset: 'normal', panel: { w: 1, h: 1, fit: true } });
+    }
+
+    // ---- landscape full screen: the default already is the maximum; shrunk by the grip, then grown back past it ----
+    // the 9 houses fit the column's 683 x 720 at 150 % (the floor scale draws them 561 DIP wide): 8 groups of 3 (the gate's
+    // 8x3, 599 x 624 logical) are cut there at any scale
+    if (land) {
+      await js('__t.ui({ motion: false })');
+      for (let i = 0; i < 4; i++) { menuQueue.push({ action: 'newGroup' }); await js(`__t.menu('island', null)`); await sleep(400); }
+      let snap = await fromMain();
+      for (const g of snap.groups) for (let n = snap.terminals.filter((t) => t.group === g.id).length; n < 3; n++) { await js(`__t.create({ group: ${q(g.id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`); await sleep(250); }
+      snap = await fromMain();
+      for (const g of snap.groups) for (const t of snap.terminals.filter((x) => x.group === g.id).slice(3)) { await js(`__t.close(${q(t.id)})`); await sleep(150); }
+      await waitFor('__t.scene().villagers === 24', 15000);
+      await js('__t.ui({ motion: true })'); await sleep(800);
+      await pick({ action: 'moveTo', value: land.id });
+      await pick({ action: 'size', value: 'full' });
+      await js('__t.panel(true)'); await sleep(1500);
+      const g0 = await js('__t.geometry()');
+      await gripTo(g0.panel.x + 200, g0.panel.y + g0.panel.height / 2);
+      const g1 = await js('__t.geometry()');
+      await gripTo(g0.panelMax.x - 40, g0.panel.y + g0.panel.height / 2);
+      const g2 = await js('__t.geometry()'), s2 = await sc(), pl = await placeNow();
+      await cap('landscape-full-max');
+      const r = { panel0: g0.panel, panelMax: g0.panelMax, shrunk: g1.panel, grown: g2.panel, place: pl?.panelFull, pan: s2.pan, cut: s2.cut, box: s2.box, town: s2.town };
+      facts.landscape = r;
+      check(near(g0.panel, g0.panelMax) && g1.panel.width < g0.panelMax.width - 100 && near(g2.panel, g2.panelMax) && pl?.panelFull?.w === 1
+        && s2.pan && s2.cut && !!s2.box && !meet(s2.box, g2.panel), 'grow-max-landscape-full', r);
+      const d = await panDrag('landscape');
+      await cap('landscape-full-max-panned');
+      facts.dragLandscape = d;
+      if (d.p) facts.wheelLandscape = await panWheel('landscape', d.p);
+      facts.clickLandscape = await clickAfter('landscape');
+      await js('__t.panel(false)'); await sleep(600);
+    }
+    await pick({ action: 'resetPlace' });
+    fs.writeFileSync(path.join(logDir, 'pan.json'), JSON.stringify(facts, null, 1));
+    completed = true;
+  }
+
+
   // ---- grow phase (ALDEA_AUTO_PHASE=grow, Task 68): the town grows on screen as terminals open and close ----
   async function phaseGrow() {
     await waitFor('!!window.__t', 20000);
@@ -2930,7 +3178,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (SCENE ? phaseScene : GATE ? phaseGate : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

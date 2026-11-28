@@ -20,7 +20,7 @@ import { pendingCount, decideSound } from '../shared/signals.js';
 import { ordered, nextNeedsYou, label } from '../shared/order.js';
 import { createTray } from './tray.js';
 import { summon as summonSteps } from './summon.js';
-import { runAuto, sceneSeed, growSeed, GEO_DISPLAYS } from './auto.js';
+import { runAuto, sceneSeed, growSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -48,7 +48,9 @@ const LANG_PIN = AUTO && !EN && !SETTINGS2 ? process.env.ALDEA_LANG || 'es' : nu
 const GEO = AUTO && process.env.ALDEA_AUTO_PHASE === 'geo';
 // AUTO shots phase (Task 27a's visual gate) and gate phase (Task 69's): the scene phase's town (the author's 4 groups, 9 shells)
 // on the geo phase's displays
-const SHOTS = AUTO && ['shots', 'gate'].includes(process.env.ALDEA_AUTO_PHASE);
+const SHOTS = AUTO && ['shots', 'gate', 'pan'].includes(process.env.ALDEA_AUTO_PHASE);
+// AUTO pan phase (stream v): the same town on its own displays (auto.js PAN_DISPLAYS)
+const PANP = AUTO && process.env.ALDEA_AUTO_PHASE === 'pan';
 // AUTO grow phase (Task 68): the author's 4 groups with no terminal, the driver opens them one by one
 const GROW = AUTO && process.env.ALDEA_AUTO_PHASE === 'grow';
 // AUTO first-run phase (Task 34): a fresh first run, the welcome card and the tips
@@ -822,7 +824,7 @@ app.whenReady().then(async () => {
   if (GROW) save(FILE, growSeed());
   if (EN) save(FILE, { ui: { language: 'en' } });
   if (SETTINGS2) fs.copyFileSync(path.join(LOGDIR, 'seed-settings.json'), FILE); // missing = the settings phase didn't run with this ALDEA_LOGDIR
-  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (GEO || SHOTS || FIRST ? GEO_DISPLAYS : ''));
+  if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (PANP ? PAN_DISPLAYS : GEO || SHOTS || FIRST ? GEO_DISPLAYS : ''));
   if (fake) log(`fake-displays ${JSON.stringify(fake)}`);
   // the first run's group is named in the system language ('auto' = the default); then the saved setting wins
   // an invalid pin falls back like 'auto'
