@@ -2,6 +2,7 @@
 // (src/shared/hit-rule.js); this file finds the zone under the pointer, asks the scene once per move, and tells main
 // only when the answer changes. Main moves the window during a drag; this file only says when it starts and ends.
 import { decide } from '../shared/hit-rule.js';
+import { dragKind, dragged } from '../shared/pan.js';
 import * as scene from './scene/scene.js';
 import * as frame from './resize.js';
 
@@ -12,6 +13,7 @@ let hitOn = false; // what main was last told (false = it ignores the mouse)
 let last = null; // the last pointer position: re-decided when the scene moves under a still pointer, or after a rearm
 let pressed = false; // a press that began in THIS document (another app's drag passing over never counts)
 let pending = null, moving = false, swallow = false; // the island drag: pressed, past 4 px, its closing click
+let panning = false; // stream v: a drag on a cut town's ground pans it instead (scene.panStart), past the same 4 px
 
 // the zone under a client point. A closed panel is visibility: hidden, so elementFromPoint never returns it
 function zoneOf(el) {
@@ -28,7 +30,7 @@ function zoneOf(el) {
 // what a point is (the driver reads it too): its zone, the scene's hit there (asked once), and the rule's answer
 export function at(x, y) {
   const zone = zoneOf(document.elementFromPoint(x, y)), sceneHit = zone === 'canvas' ? scene.hit(x, y) : null;
-  return { zone, sceneHit, on: decide({ dragging: pressed || moving, zone, sceneHit }) };
+  return { zone, sceneHit, on: decide({ dragging: pressed || moving || panning, zone, sceneHit }) };
 }
 
 // decide the last pointer position again: on every move, every scene frame where something moved, a change of the
@@ -36,30 +38,42 @@ export function at(x, y) {
 export function redecide() {
   if (!last) return;
   const r = at(last.x, last.y);
-  if (!pressed && !moving) frame.track(last.x, last.y, r.zone); // the size grip of an edge band, after 150 ms of rest
+  if (!pressed && !moving && !panning) frame.track(last.x, last.y, r.zone); // the size grip of an edge band, after 150 ms of rest
   scene.hover(r.sceneHit); // the hover outline follows the same answer: one scene hit per move
   if (!through()) return; // ui.windowMode (opaque): always interactive, main isn't ignoring (a rearm on the way back resets hitOn)
   if (r.on !== hitOn) { hitOn = r.on; api.send('hit', r.on); }
 }
 
 // ---- the island drag: a press on island ground or the title bar, then 4 px of movement; below that it's a click ----
+// stream v: on a CUT town (the view shows part of it) a drag on its ground pans the view instead; the title bar always
+// moves the window (shared/pan.js dragKind). A pan never asks for the focus (app.js only does for the panel or a villager)
 function grab(e) {
   swallow = false; // a stale one (a drag whose up landed nowhere) must never eat this click
   pending = null;
-  if (e.button !== 0 || moving || noDrag()) return;
+  if (e.button !== 0 || moving || panning) return;
   // the title bar, or the isla mini's strip (Task 26c: it drags and docks like the island); below 4 px it's a click
   const t = e.target, bar = t.closest('#titlebar') ?? (body.classList.contains('collapsed') ? t.closest('#strip') : null);
-  if (bar ? t.closest('input, button') : !(t.closest('#scene') && scene.solidAt(e.clientX, e.clientY))) return;
-  pending = { x: e.clientX, y: e.clientY, el: bar ?? t.closest('#scene'), id: e.pointerId };
+  const ground = !bar && !!t.closest('#scene') && scene.solidAt(e.clientX, e.clientY);
+  const kind = dragKind({ bar: !!bar && !t.closest('input, button'), ground, cut: ground && scene.cut(), noDrag: noDrag() });
+  if (!kind) return;
+  pending = { kind, x: e.clientX, y: e.clientY, el: bar ?? t.closest('#scene'), id: e.pointerId };
 }
 function follow(e) {
-  if (!pending || moving || Math.hypot(e.clientX - pending.x, e.clientY - pending.y) < 4) return;
-  moving = true;
+  if (panning) { scene.panDrag(e.clientX - pending.x, e.clientY - pending.y); return; }
+  if (!pending || moving || !dragged(e.clientX - pending.x, e.clientY - pending.y)) return;
   try { pending.el.setPointerCapture(pending.id); } catch {} // a fast drag out of the window keeps its pointer
-  api.send('dragStart', { x: pending.x, y: pending.y }); // the press point: main keeps it under the cursor
+  if (pending.kind === 'pan') {
+    if (!scene.panStart()) { pending = null; return; } // the town became whole under the press: a click after all
+    panning = true;
+    scene.panDrag(e.clientX - pending.x, e.clientY - pending.y); // from the press point: the first 4 px count too
+  } else {
+    moving = true;
+    api.send('dragStart', { x: pending.x, y: pending.y }); // the press point: main keeps it under the cursor
+  }
   redecide(); // rule 1: ours until the drop
 }
 function drop() {
+  if (panning) { panning = false; pending = null; swallow = true; scene.panEnd(); redecide(); return; } // the view stays there
   pending = null;
   if (!moving) return;
   moving = false; swallow = true;
@@ -96,7 +110,7 @@ export function init(o) {
   // only while the panel has focus: a non-focusable window never blurs (main's button check is the failsafe)
   addEventListener('blur', () => { pressed = false; drop(); });
   // Esc ends a drag, and never reaches xterm (it would interrupt claude)
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && moving) { e.preventDefault(); e.stopPropagation(); drop(); } }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && (moving || panning)) { e.preventDefault(); e.stopPropagation(); drop(); } }, true);
   // the click that ends a drag is no click: a drop over a villager must not switch to it
   addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); } }, true);
   body.addEventListener('animationend', () => body.classList.remove('settle-top', 'settle-bottom'));
@@ -108,3 +122,4 @@ export function init(o) {
 }
 
 export const dragging = () => moving;
+export const panningNow = () => panning;

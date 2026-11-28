@@ -344,6 +344,7 @@ window.__t = {
   groundAt: (x, y) => scene.groundAt(x, y), // a logical point: the canvas pixel, the ground's pixel, covered by a sprite?
   decideAt: (x, y) => hit.at(x, y), // click-through's answer there: { zone, sceneHit, on } (Task 25)
   dragging: () => hit.dragging(),
+  panning: () => hit.panningNow(), // stream v: a drag on a cut town's ground in progress
   menu: (target, id) => actions.menu(target, id), // the real menu action (its choice from main's canned queue in AUTO)
   frame: () => resize.state(), // the size frame: menu mode, the armed edge, a drag, the work-area window asked (Task 27b)
   at: (x, y) => scene.clientOf(x, y), // a logical scene point (as villagers() reports it) as a client point

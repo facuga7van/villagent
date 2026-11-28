@@ -26,6 +26,7 @@ import { createHold } from '../plates.js';
 import * as crewOf from '../../shared/apprentices.js';
 import { t as tr } from '../../shared/i18n.js';
 import { sceneBox } from '../../shared/panel-rule.js';
+import { clampScroll, dragScroll, wheelPan, followStep } from '../../shared/pan.js';
 
 // both from ENDESGA 32, the pack's palette (visual-direction §4.1): the outline ink and its lightest grey (--text-strong)
 const INK = '#181425', HOVER = '#ffffff';
@@ -59,6 +60,10 @@ let nav = null, hoverApp = null, crewDrawn = 0;
 // needT = the one main sizes the box for (the new town only once it stands); pan = { from, to, t0 } while a panned
 // view scrolls to the active neighborhood (panFocus), offSig = the villagers it doesn't show (the strip marks them)
 let grow = null, deferred = false, laidT = null, needT = null, pan = null, panFocus = null, offSig = '';
+// stream v: the cut town moved by hand (hit.js's drag on its ground, the wheel). manual = { active }: the pan holds until
+// the active terminal changes (followStep); grab0 = the scroll at the drag's press; panSeen = the active terminal the
+// view last answered to (a new one out of the view: the view goes to it)
+let manual = null, grab0 = null, panSeen;
 // waitBox = { geo, timer }: a change waits for main to grow the box first (the town keeps its pixels in the bigger one)
 let waitBox = null, lastBox = null; // lastBox: how main grew the box for the last change, and the slide it took (AUTO)
 // Task 53: the village debug overlay (debug.js, imported only with ALDEA_VILLAGE_DEBUG); refAt = the reference box F10 picked
@@ -106,9 +111,16 @@ export async function init({ model, onChange, actions }) {
   addEventListener('pointerup', () => press(null));
   addEventListener('blur', () => { press(null); if (hold.blur()) redraw(); });
   for (const type of ['keydown', 'keyup']) addEventListener(type, onCtrl, true); // capture: before xterm or a text box
+  // the wheel over a cut town pans it (stream v): up and down, Shift sideways; a pan by hand (held: follow()). Never
+  // the focus: a wheel event takes none
   wrap.addEventListener('wheel', (e) => {
     if (e.ctrlKey) return sizeStep(e);
-    if (scrollW > W) { scrollX = Math.max(0, Math.min(scrollW - W, scrollX + Math.sign(e.deltaY || e.deltaX) * 24)); wake(); }
+    if (!cut()) return;
+    e.preventDefault();
+    const m = wheelPan({ dx: e.deltaX, dy: e.deltaY, shift: e.shiftKey }, { x: scrollW > W, y: scrollH > H });
+    if (!m.x && !m.y) return;
+    pan = null; manual = { active: M().active };
+    viewAt(clampScroll({ x: scrollX + m.x, y: scrollY + m.y }, { W, H }, { w: scrollW, h: scrollH }));
   }, { passive: false });
   wrap.addEventListener('animationend', () => wrap.classList.remove('pop'));
   resize();
@@ -208,8 +220,11 @@ function layout(before) {
   // (follow() centers it, clamped: no clamp here, or a resize would scroll a narrow island off center first)
   scrollX = F.pan ? scrollX + (d?.x ?? 0) : 0;
   scrollY = F.pan ? scrollY + (d?.y ?? 0) : 0;
+  if (grab0 && d) { grab0.x += d.x; grab0.y += d.y; } // a drag in progress keeps its ground under the pointer
   panFocus = undefined; pan = null;
-  if (F.pan) follow(!prev?.pan || !d);
+  if (!F.pan) { manual = null; grab0 = null; wrap.classList.remove('panning'); } // the town whole: nothing to hold
+  // a pan by hand holds (clamped to the new box) until the active terminal changes; else the view goes there
+  if (F.pan) { follow(!prev?.pan || !d); if (manual) viewAt(clampScroll({ x: scrollX, y: scrollY }, { W, H }, { w: scrollW, h: scrollH }), false); }
   // the same box and scale, the town moved in it (it grew past it): it slides there in the pan's 6 whole-pixel steps
   else if (d && (d.x || d.y) && before && before.S === F.S && before.w === F.w && before.h === F.h && !frozenMotion()) {
     scrollX = -d.x; scrollY = -d.y; pan = { from: { x: -d.x, y: -d.y }, to: { x: 0, y: 0 }, t0: now() };
@@ -369,17 +384,50 @@ function endGrow() {
   B.place(world, env());
   moved?.();
 }
-// pan: the view to the active terminal's neighborhood, in 6 whole-pixel steps over 250 ms (instant: at once)
+// pan: the view to the active terminal's neighborhood, in 6 whole-pixel steps over 250 ms (instant: at once). A pan by
+// hand holds until the active terminal changes (stream v: followStep); a new active villager standing out of the view
+// (its strip mark clicked) brings the view to it, and to the villager itself when its neighborhood's center leaves it out
 function follow(instant) {
-  const { list, active } = M(), gid = list.find((x) => x.id === active)?.group ?? L.lots[0]?.group;
-  if (gid === panFocus) return;
+  const { list, active } = M(), gid = list.find((x) => x.id === active)?.group ?? L.lots[0]?.group, v = world.V.get(active);
+  const step = followStep({ manual, active, gid, focus: panFocus, seen: panSeen, offView: !!v && v.sx !== undefined && !shows(v, scrollX, scrollY) });
+  if (step === 'hold') return;
+  manual = null; panSeen = active;
+  if (step === 'stay') return;
   panFocus = gid;
   const core = L.lots.find((l) => l.group === gid)?.core ?? L.lots[0]?.core;
   if (!core) return;
-  const to = G.scrollTo(core, W, H, scrollW, scrollH);
+  let to = G.scrollTo(core, W, H, scrollW, scrollH);
+  if (v && v.sx !== undefined && !shows(v, to.x, to.y)) to = G.scrollTo({ x: v.sx, y: v.sy - 12 }, W, H, scrollW, scrollH);
   if (instant || frozenMotion()) { scrollX = to.x; scrollY = to.y; pan = null; return; }
   pan = { from: { x: scrollX, y: scrollY }, to, t0: now() };
 }
+// a villager's feet inside the view at scroll (sx, sy) (offMarks' rule)
+const shows = (v, sx, sy) => { const X = Math.round(v.sx) - Math.round(sx), Y = Math.round(v.sy) - Math.round(sy); return X >= 0 && X < W && Y >= 0 && Y < H; };
+// the view at a new scroll (whole logical px), drawn now; hit.js decides again under a still pointer
+function viewAt(s, draw = true) {
+  if (s.x === scrollX && s.y === scrollY) return;
+  scrollX = s.x; scrollY = s.y;
+  if (draw) { redraw(); moved?.(); }
+}
+
+// ---- the cut town by hand (stream v; hit.js runs the drag: below 4 px it's a click, then this) ----
+// the town is cut: the view shows only part of it (the ladder's pan fit, with room on an axis)
+export const cut = () => !!F?.pan && !tiny && !collapsed() && W > 0 && (scrollW > W || scrollH > H);
+// a drag on its ground starts: the view stops where it is (a follow in progress too) and holds for this terminal
+export function panStart() {
+  if (!cut()) return false;
+  pan = null;
+  grab0 = { x: Math.round(scrollX), y: Math.round(scrollY) };
+  manual = { active: M().active };
+  wrap.classList.add('panning');
+  return true;
+}
+// the pointer moved (dx, dy) CSS px from the press: the ground under the press stays under it, clamped to the town
+export function panDrag(dx, dy) {
+  if (!grab0) return;
+  viewAt(dragScroll(grab0, dx, dy, dpr / S, { W, H }, { w: scrollW, h: scrollH }));
+}
+export function panEnd() { grab0 = null; wrap.classList.remove('panning'); }
 
 // ---- time of day and seasons (Task 52) ----
 const clock = () => (clockAt ? new Date(clockAt) : new Date());
@@ -755,7 +803,7 @@ export function hover(h) {
   const id = h?.kind === 'terminal' ? h.id : null;
   hoverApp = (id && h.app) || null;
   if (id !== hoverId) { hoverId = id; redraw(); }
-  wrap.style.cursor = hoverId ? 'pointer' : '';
+  wrap.style.cursor = hoverId ? 'pointer' : h?.kind === 'island' && cut() ? 'grab' : ''; // a cut town's ground pans (stream v)
   refreshTip();
 }
 export const onMoved = (fn) => { moved = fn; };
@@ -870,7 +918,7 @@ export function sceneAt(cw, ch, d) {
 }
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking, still: !v.path }));
 const town = () => (view && M ? view.town(M()) : null);
-export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), plates: platesDrawn,
+export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, scrollH, cut: cut(), held: !!manual, manual: manual?.active ?? null, panning: !!grab0, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), plates: platesDrawn,
   lanes: (L?.paths ?? []).filter((p) => p.id.startsWith('lane.')).length,   // the cross streets drawn (Facu's gate)
   // Task 68: every house in layout coordinates (offset = where the town's origin is: minus it, town coordinates), the
   // view's scroll, a change animating (its phases) or waiting for a villager to walk in, the strip's off-view marks
