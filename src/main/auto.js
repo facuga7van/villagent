@@ -3952,15 +3952,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // Mostrar en la carpeta, by a real click on its button
     await ctrlClick(pPng);
     t0 = Date.now(); await click((await askNow()).buttons.find((b) => b.id === 'reveal').at); await sleep(600);
-    check(q(opens(t0)) === q([`reveal ${png} auto-skip`]) && (await focusOk()), 'link-reveal', { opens: opens(t0), focus: await focusOk() });
+    check(q(opens(t0)) === q([`open reveal ${png} auto-skip`]) && (await focusOk()), 'link-reveal', { opens: opens(t0), focus: await focusOk() });
     // Esc and a press beside the box: nothing opens
     await ctrlClick(pPng);
     t0 = Date.now(); press('Escape'); await sleep(400);
     const esc = { open: (await askNow()).open, focus: await focusOk() };
-    await ctrlClick(pPng);
-    const box = await js(`(() => { const r = document.querySelector('.ask-box').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y - 6) }; })()`);
-    await click(box); await sleep(400);
-    check(!esc.open && esc.focus && !(await askNow()).open && !opens(t0).length && (await focusOk()), 'link-cancel', { esc, beside: (await askNow()).open, opens: opens(t0) });
+    // the pointer never moved: the link under it works again after the box
+    const still = await ctrlClick(pPng);
+    const box = await js(`(() => { const r = document.querySelector('.ask-box')?.getBoundingClientRect(); return r && { x: Math.round(r.x + r.width / 2), y: Math.round(r.y - 6) }; })()`);
+    if (box) { await click(box); await sleep(400); }
+    check(!esc.open && esc.focus && still && !(await askNow()).open && !opens(t0).length && (await focusOk()), 'link-cancel', { esc, still, beside: (await askNow()).open, opens: opens(t0) });
 
     // a program: only its folder; main refuses to open it even when asked straight
     const okX = await ctrlClick(await at(exe)), ax = await askNow();
@@ -3985,9 +3986,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     t0 = Date.now(); await click(pUrl); await sleep(500);
     const plainUrl = opens(t0);
     t0 = Date.now(); await click(pUrl, ['control']); await sleep(600);
-    check(!plainUrl.length && q(opens(t0)) === q(['url https://example.com/aldea-auto auto-skip']) && !(await askNow()).open, 'link-url', { plain: plainUrl, ctrl: opens(t0) });
+    check(!plainUrl.length && q(opens(t0)) === q(['open url https://example.com/aldea-auto auto-skip']) && !(await askNow()).open, 'link-url', { plain: plainUrl, ctrl: opens(t0) });
     t0 = Date.now(); await click(await at('osc8 link'), ['control']); await sleep(600);
-    check(q(opens(t0)) === q(['url https://example.com/osc8 auto-skip']), 'link-osc8', { opens: opens(t0) });
+    check(q(opens(t0)) === q(['open url https://example.com/osc8 auto-skip']), 'link-osc8', { opens: opens(t0) });
     t0 = Date.now();
     const bad = await js(`Promise.all(['file:///C:/Windows/notepad.exe', 'javascript:alert(1)', 'ms-settings:'].map((url) => window.api.invoke('linkOpen', null, { url })))`);
     check(bad.every((x) => x?.error) && !opens(t0).length, 'link-url-scheme', { bad, opens: opens(t0) });

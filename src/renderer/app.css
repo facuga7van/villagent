@@ -236,8 +236,9 @@ body.still .mark.s-attn .px { animation: none; }
 
 /* ---- the in-panel question (ask.js: a terminal link, a multi-line paste): a plate over the terminal, centered, square,
    flat. Lines trimmed to the caps, 3 px apart under their descenders; buttons 15 rows tall like Opciones'. The keyboard's
-   button has the strong frame (Enter takes the first). A press beside the box cancels it (#ask catches it, transparent) */
-#ask { position: absolute; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; }
+   button has the strong frame (Enter takes the first). A press beside the box goes to the terminal and cancels it */
+#ask { position: absolute; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.ask-box { pointer-events: auto; }
 #ask[hidden] { display: none; }
 .ask-box { box-sizing: border-box; max-width: calc(100% - 16 * var(--px)); display: flex; flex-direction: column; gap: calc(3 * var(--px));
   padding: calc(6 * var(--px)) calc(8 * var(--px)); background: var(--surface); border: var(--px) solid var(--border); color: var(--text); }

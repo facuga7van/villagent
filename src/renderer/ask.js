@@ -1,6 +1,6 @@
 // The in-panel question (terminal links, a multi-line paste): a pixel box over the terminal, never a native dialog. It
 // only ever opens on a press in the panel (which has the keyboard then): it never takes the focus from another app.
-// Enter = the first button, Esc or a click beside the box = cancel. The caller puts the keyboard back in xterm.
+// Enter = the first button, Esc or a press beside the box (in the terminal) = cancel. The caller puts the keyboard back in xterm.
 //   ask({ lines: [{ text, cls }], buttons: [{ id, label }], check: { label } }) -> Promise<{ id: button id | 'cancel', checked }>
 import { svg } from './glyphs.js';
 import * as motion from './motion.js';
@@ -62,7 +62,9 @@ export function ask({ lines, buttons, check }) {
       const d = e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey) ? 1 : e.key === 'ArrowLeft' || e.key === 'Tab' ? -1 : 0;
       if (d) { e.preventDefault(); f[(i + d + f.length) % f.length].focus(); }
     });
-    el.onmousedown = (e) => { if (e.target === el) { e.preventDefault(); end('cancel'); } }; // beside the box
+    // a press beside the box lands in the terminal (#ask lets the mouse through: xterm keeps the pointer, so a link under a
+    // still pointer works again after the box) and takes the keyboard: that cancels. Another window taking it doesn't
+    box.addEventListener('focusout', (e) => { if (e.relatedTarget?.classList.contains('xterm-helper-textarea')) end('cancel'); });
     el.replaceChildren(box);
     el.hidden = false;
     motion.pop('ask', box, IN);
