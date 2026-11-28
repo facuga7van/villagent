@@ -134,3 +134,12 @@ test('stream l (f2) + groups: a hall "Nueva claude en" opens in the active termi
   assert.equal(at('group', 'g1', D(), 'C:/Users/me', null, { cwd: () => 'C:/elsewhere' }), 'C:/work/y'); // active is elsewhere: the group's last
   assert.equal(at('group', 'g2', d, 'C:/Users/me', null, { cwd: () => 'C:/elsewhere' }), undefined); // an empty group: no folder to repeat
 });
+
+// b1: each item shows its shortcut (the one table's accelerator), shown only: keys.js owns the keys
+test('accelerators: the items with a key show it, never registered', () => {
+  const acc = (items) => Object.fromEntries(items.filter((i) => i.accelerator).map((i) => [i.action, [i.accelerator, i.registerAccelerator]]));
+  assert.deepEqual(acc(build('island', null, D(), '')), { reopen: ['Ctrl+Shift+T', false], mini: ['Ctrl+Shift+H', false], mute: ['Ctrl+Shift+M', false], settings: ['Ctrl+Shift+,', false] });
+  assert.deepEqual(acc(build('terminal', 't1', D(), '')), { close: ['Ctrl+Shift+W', false], reopen: ['Ctrl+Shift+T', false] });
+  assert.deepEqual(acc(build('plaza', null, D(), '')), { newPick: ['Ctrl+Shift+O', false] });
+  assert.deepEqual(acc(build('group', 'g1', D(), '')), {});
+});

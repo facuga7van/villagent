@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { SIZES } from './placement.js';
 import { emptyDraft } from '../shared/feedback.js';
 import { keyOf } from '../shared/projects.js';
+import { DEFAULT_HOTKEYS } from '../shared/shortcuts.js';
 
 const defaults = () => ({
   version: 1,
@@ -11,10 +12,11 @@ const defaults = () => ({
   closed: [], // the last closed terminals, newest first (shared/life.js pushClosed): Ctrl+Shift+T reopens them
   layout: { collapsed: false, display: null, places: {} }, // places: per display key (placement.js), only setPlace writes them
   ui: {
-    active: null, muted: false, motion: true, fontSize: 14, language: 'auto', volume: 100, hotkey: 'Ctrl+Shift+Space',
-    hotkeyNew: 'Super+Shift+N', // groups design 4.A: a new claude where the last active terminal is, from any app
+    active: null, muted: false, motion: true, fontSize: 14, language: 'auto', volume: 100, hotkey: DEFAULT_HOTKEYS.hotkey,
+    hotkeyNew: DEFAULT_HOTKEYS.hotkeyNew, // groups design 4.A: a new claude where the last active terminal is, from any app
     projects: {}, // the picker's own history (shared/projects.js record): { [keyOf(cwd)]: { cwd, at, n, group, hidden? } }
     hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: 'auto', notify: true, muteFullscreen: false, tipsSeen: [],
+    summonTo: 'attn', // r1: the summon hotkey goes back to the last one; 'attn' = a terminal waiting with "!" wins over it, 'last' = never
     pasteWarn: true, // a multi-line paste into a shell asks first (its confirm's "No volver a preguntar" turns it off)
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
     lastVersion: null, // main writes it (Task 35)

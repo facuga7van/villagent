@@ -12,10 +12,10 @@ const INFO_B = { ...INFO, version: '0.3.0', preset: 'normal', fullscreen: true, 
 const ids = (tab, ui = UI, info = INFO_B) => rows(tab, ui, info).map((r) => r.id);
 const row = (tab, id, ui = UI, info = INFO_B) => rows(tab, ui, info).find((r) => r.id === id);
 
-test('four tabs; General and Sonido have their rows, with the values from ui and main', () => {
-  assert.deepEqual(TABS, ['general', 'island', 'sound', 'about']);
-  // both hotkeys together; stream l's two rows last
-  assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'hotkeyNew', 'login', 'closeOnBlur', 'notify', 'windowMode', 'autoSleep', 'pasteWarn']);
+test('five tabs; General and Sonido have their rows, with the values from ui and main', () => {
+  assert.deepEqual(TABS, ['general', 'island', 'sound', 'keys', 'about']);
+  // both hotkeys together; stream l's two rows, then the summon choice (r1)
+  assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'hotkeyNew', 'login', 'closeOnBlur', 'notify', 'windowMode', 'autoSleep', 'pasteWarn', 'summonTo']);
   assert.deepEqual(rows('sound', UI, INFO).map((r) => r.id), ['muted', 'volume', 'muteFullscreen']);
   const g = by('general', { ...UI, language: 'en', closeOnBlur: 'always', windowMode: true }, { ...INFO, login: { available: true, on: true } });
   assert.deepEqual([g.language.value, g.closeOnBlur.value, g.notify.value, g.windowMode.value, g.login.value], ['en', 'always', true, true, true]);
@@ -175,4 +175,19 @@ test('stream l: the auto-sleep row, nunca by default, its four choices; the arro
   assert.equal(r.ui, 'autoSleep');
   assert.equal(stepValue(r, 'ArrowRight'), 30);
   assert.equal(stepValue({ ...r, value: 120 }, 'ArrowRight'), 0);
+});
+
+// r1: what the summon hotkey may prefer over the last terminal; default "salvo una que espera"
+test('General: the summon choice, attn by default', () => {
+  const r = by('general').summonTo;
+  assert.deepEqual([r.kind, r.ui, r.value, r.options.map((o) => o.value)], ['choice', 'summonTo', 'attn', ['attn', 'last']]);
+  assert.equal(by('general', { ...UI, summonTo: 'last' }).summonTo.value, 'last');
+  assert.equal(by('general', { ...UI, summonTo: 'junk' }).summonTo.value, 'attn');
+});
+
+// b1: the Atajos page lists the one table (shared/shortcuts.js), read-only
+test('Atajos: one key row per shortcut, the global hotkeys last', () => {
+  const r = rows('keys', UI, INFO);
+  assert.ok(r.length > 15 && r.every((x) => x.kind === 'key'));
+  assert.deepEqual(r.slice(-2).map((x) => x.value), ['Ctrl+Shift+Space', 'Win+Shift+N']);
 });
