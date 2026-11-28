@@ -4,7 +4,7 @@ Estado: **aprobado por el autor (2026-11-27).** En apaisado, el Normal es una ca
 
 **Por qué.** Los tres layouts anteriores (hondo, bajo, zigzag) cuelgan los lotes de **una** calle horizontal: siempre se leen como un pasillo. El autor: "quiero que el pueblo se vaya agrandando y se vaya acomodando de manera procedural para encajar en la cantidad de terminales y grupos".
 
-Mockups (`docs/research/village-mock/`, hechos por un **prototipo que genera**, no ubicados a mano; todos pasan los 9 invariantes):
+Mockups (`docs/internal/research/village-mock/`, hechos por un **prototipo que genera**, no ubicados a mano; todos pasan los 9 invariantes):
 
 | Archivo | Qué es |
 |---|---|

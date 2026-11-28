@@ -96,7 +96,7 @@ The reviewer checked against `src/` and against Electron's `native_window_views.
     - Task 24's mask and Task 25's `decide()` go in modules with no DOM at import.
     - Task 26 Step 8: add `placement.js` and its test to the files.
     - Task 52: add `ui.hemisphere` and `ui.ambience` to store, patch and Settings; the hemisphere defaults from the timezone.
-    - Copy `<tmp>\aldea-mock\scene3.py`, `scene4.py` and the mockups into `docs/research/village-mock/`.
+    - Copy `<tmp>\aldea-mock\scene3.py`, `scene4.py` and the mockups into `docs/internal/research/village-mock/`.
     - Task 36 Step 5: audit `src/` for fixed paths (`auto.js` `SANDBOX` defaults to `<tmp>\…`).
 
 ## Ordering and parallelism

@@ -4,7 +4,7 @@ Estado: **isla aprobada por el autor.** Esta vuelta agrega tamaño libre, borde 
 
 Mockups (sprites reales del pack, ubicados a mano con las reglas de este documento; los tres pasan los 8 invariantes de §6):
 
-| Archivo en `docs/research/village-mock/` | Qué es |
+| Archivo en `docs/internal/research/village-mock/` | Qué es |
 |---|---|
 | `aldea-shallow2-360x176.png`, `-537x182.png`, `-288x176.png` | **Perfil bajo, con profundidad** (el vigente): la calle por el medio y los barrios en zigzag. 537x182 es el Normal apaisado real; 288 es una pantalla angosta |
 | `aldea-village-mockup-short.png` | Perfil bajo, primera versión (todo al fondo). **Reemplazada**: se leía como un pasillo |

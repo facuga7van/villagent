@@ -3,9 +3,9 @@
 App de escritorio para Windows que **hospeda** las terminales de Claude Code del autor y las muestra como una aldea pixel-art estilo Stardew Valley: cada terminal es un aldeano, cada grupo es un edificio. Objetivo: ver de un vistazo quién te necesita y saltar ahí, en un monitor vertical, sin lag.
 
 Investigación previa (leer para el detalle):
-- `docs/research/2026-11-25-scope-v0.md`: scope inicial, lecciones de la app de referencia (sección 7), Warp y Terax (8b), riesgos.
-- `docs/research/2026-11-25-spike-electron.md`: spike ganador (9/9).
-- `docs/research/2026-11-25-spike-gpui.md`: spike descartado (6/9 + 3 parciales).
+- `docs/internal/research/2026-11-25-scope-v0.md`: scope inicial, lecciones de la app de referencia (sección 7), Warp y Terax (8b), riesgos.
+- `docs/internal/research/2026-11-25-spike-electron.md`: spike ganador (9/9).
+- `docs/internal/research/2026-11-25-spike-gpui.md`: spike descartado (6/9 + 3 parciales).
 
 ## 1. Decisiones tomadas
 
