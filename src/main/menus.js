@@ -5,10 +5,13 @@ import { ordered, label as labelOf } from '../shared/order.js';
 import { SITES, townFull } from './store.js';
 import { t as tr } from '../shared/i18n.js';
 import { SIZES } from './placement.js';
+import { accelFor } from '../shared/shortcuts.js';
 
 // a table item: `key` is the i18n key, `label` its text in the current language (data items carry no key); `args` fill
 // its placeholders
-const item = (key, o = {}) => ({ key, label: tr(key, ...(o.args ?? [])), ...o });
+// its shortcut beside it (b1): the one table's accelerator, shown only (registerAccelerator false: keys.js owns the keys)
+const keyOf = (action) => { const a = accelFor(action); return a ? { accelerator: a, registerAccelerator: false } : {}; };
+const item = (key, o = {}) => ({ key, label: tr(key, ...(o.args ?? [])), ...keyOf(o.action), ...o });
 const amp = (s) => s.replaceAll('&', '&&'); // Windows menus read a single & as a mnemonic
 const sep = { type: 'separator' };
 const base = (cwd) => (cwd ?? '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd || '';

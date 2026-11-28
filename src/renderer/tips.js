@@ -1,25 +1,37 @@
-// The first-time tips (overlay spec §14.1, Task 34): a pixel plate on the island, gone after 6 s or a click, once in a
-// lifetime each (ui.tipsSeen; Acerca de's "Volver a mostrarlos" empties it). Which one shows is pure (shared/tips.js);
+// The first-time tips (overlay spec §14.1, Task 34): a pixel plate on the island, once in a lifetime each (ui.tipsSeen;
+// Acerca de's "Volver a mostrarlos" empties it). b3 (audit first-run item 4): it counts as seen only once seen: a click
+// ends it at once, the mouse over it counts, and else it stays until the next press on the island, 6 s at least. Which one shows is pure (shared/tips.js);
 // this file draws it. None in AUTO unless the driver turns them on (__t.tips(true)). Never imports app.js.
 import { createTips } from '../shared/tips.js';
 import { t as tr } from '../shared/i18n.js';
+import { accelLabel } from '../shared/accel.js';
 import { townTop, townBottom, onLaid } from './scene/scene.js';
 import { sceneBox } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
 
 export const TIP_MS = 6000, HIDE_MS = 3000; // first-hide holds the island back: shorter
-let M, setUi, isHidden, on = false, timer = 0, ended = null;
+let M, setUi, isHidden, keyOk = () => true, on = false, timer = 0, ended = null;
+let touched = false, armed = false; // b3: someone saw the plate up now (the mouse over it, a press); its 6 s are over
 const q = createTips();
 const el = document.getElementById('tip');
 const seen = () => M().ui.tipsSeen ?? [];
 // where a plate goes: over the scene's box (the island, or what the open panel leaves of a full one)
 const box = () => { const g = M?.().geometry; return g?.island && sceneBox(g, document.body.classList.contains('open')); };
 
-// model() -> app's model; setUi(o) -> the ui patch; hidden() -> the island is hidden now (a tip waits for 'shown')
+// model() -> app's model; setUi(o) -> the ui patch; hidden() -> the island is hidden now (a tip waits for 'shown');
+// hotkeyOk() -> Windows gave us the summon hotkey (a tip never teaches one that doesn't work)
 export function init(o) {
   ({ model: M, setUi, hidden: isHidden } = o);
+  keyOk = o.hotkeyOk ?? keyOk;
   on = !!o.enabled;
-  el.addEventListener('click', (e) => { e.stopPropagation(); end(); });
+  el.addEventListener('click', (e) => { e.stopPropagation(); end(true); });
+  el.addEventListener('mouseenter', () => { touched = true; });
+  // the next press on the island after its 6 s ends it, seen (one before them: it goes at 6 s)
+  document.addEventListener('pointerdown', (e) => {
+    if (el.hidden || e.target.closest('#tip')) return;
+    touched = true;
+    if (armed) out(el, 'tip', () => end(true));
+  }, true);
 }
 export const enable = (v) => { on = !!v; if (!on) { clearTimeout(timer); el.hidden = true; report(); } };
 export const current = () => (el.hidden ? null : { id: q.current(), text: el.textContent, rect: el.getBoundingClientRect().toJSON() });
@@ -33,11 +45,13 @@ function apply(r) {
 export function want(id) { if (on) apply(q.want(id, seen(), !isHidden())); }
 export function flush() { if (on) apply(q.flush(seen())); } // the island shows again
 
+// b3: the global hotkey only when Windows gave it to us; the attn tip teaches it only when it goes to a waiting one (r1)
 export function textOf(id) {
-  const key = M().ui.hotkey;
+  const ui = M().ui, key = keyOk() && ui.hotkey ? accelLabel(ui.hotkey) : null;
   if (id === 'first-terminal') return key ? tr('tip.terminal.key', key) : tr('tip.terminal');
   if (id === 'first-hide') return key ? tr('tip.hide.key', key) : tr('tip.hide');
-  return tr(id === 'first-attn' ? 'tip.attn' : 'tip.drag');
+  if (id === 'first-attn') return key && ui.summonTo !== 'last' ? tr('tip.attn', key) : tr('tip.attn.nokey');
+  return tr('tip.drag');
 }
 
 // a plate over the island (a tip, layout.plate's): centered across the box, GAP px over the topmost thing the town draws
@@ -81,22 +95,26 @@ function draw(id) {
   if (i) place(el, i);
   motion.pop('tip', el, IN); // in: 3 frames (spec §5.11)
   clearTimeout(timer);
-  timer = setTimeout(() => out(el, 'tip', end), id === 'first-hide' ? HIDE_MS : TIP_MS);
+  touched = false; armed = false;
+  // first-hide holds the island back (the person just chose Ocultar: seen); the rest wait for someone to have seen them
+  const hide = id === 'first-hide';
+  timer = setTimeout(() => { if (hide || touched) out(el, 'tip', () => end(true)); else armed = true; }, hide ? HIDE_MS : TIP_MS);
 }
 // a plate's pop (the "!"'s grammar, in --px): in = 3 low, 1 over, in place; out = 1 up, then gone. A click ends one at
 // once (the person asked it to go)
 export const IN = [3, -1, 0];
 export function out(p, slot, done) { motion.pop(slot, p, [-1], -1).then((ok) => { if (ok) done(); }); }
 
-function end() {
+function end(viewed) {
   if (el.hidden) return;
   clearTimeout(timer);
+  armed = false;
   motion.stop('tip');
   el.hidden = true;
   report();
   const done = ended; ended = null;
   done?.();
-  apply(q.done(seen()));
+  apply(q.done(seen(), viewed));
 }
 
 // the island menu's Ocultar: the first time, "Villagent sigue en la bandeja" shows first (3 s or a click), then it hides

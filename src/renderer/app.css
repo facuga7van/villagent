@@ -62,7 +62,11 @@ body.hside:not(.over)[data-side='right'] #grip { left: auto; right: 0; }
 #titlebar > .tb-fill { flex: 1; }
 .tb-mute { display: flex; color: var(--muted); }
 #titlebar > .tb-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
-.tb-mute[hidden], .tb-note[hidden], .tb-none { display: none; }
+/* a5: how many others wait, a click away (a button: never the keyboard). Cut first when the bar is narrow */
+#titlebar > .tb-wait { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: inherit; color: var(--text); margin: 0; border: 0; border-radius: 0;
+  background: none; padding: 0 0 calc(2 * var(--px)); cursor: pointer; text-box: trim-both cap alphabetic; outline: none; }
+#titlebar > .tb-wait:hover { color: var(--text-strong); background: var(--surface); }
+.tb-mute[hidden], .tb-note[hidden], .tb-wait[hidden], .tb-none { display: none; }
 #titlebar.empty > :not(.tb-none, .tb-fill, .tb-mute, .tb-btn) { display: none; }
 /* ≡ and ×: pixel glyphs on the 7x7 grid, flat hover (no focus ring: they never take the keyboard); 11 px squares on
    rows 1..11, so the glyph sits on rows 3..9 like the text */
@@ -204,6 +208,23 @@ body.collapsed #strip .show { display: flex; }
 #strip .show:hover { background: var(--surface); color: var(--text-strong); }
 .pend.some:hover { background: var(--surface); }
 .pend b { color: var(--muted); font-weight: normal; }
+/* the overflow cue (Facu's feedback item 9; strip.js cue): an arrow over each cut edge, on --bg with a --px rule on its
+   inner side, and a scrollbar on the bottom row (the active mark's line is 2 rows up): a --surface track, a --muted thumb.
+   Only while the row is cut; strip.js places them on whole --px */
+#strip .edge { position: absolute; top: 0; height: calc(12 * var(--px)); box-sizing: border-box; display: flex; align-items: flex-start;
+  padding: var(--strip-top) calc(2 * var(--px)) 0; background: var(--bg); color: var(--muted); cursor: pointer; z-index: 1; }
+#strip .edge.l { border-right: var(--px) solid var(--border); }
+#strip .edge.r { border-left: var(--px) solid var(--border); }
+#strip .edge:hover { color: var(--text-strong); background: var(--surface); }
+#strip .sbar { position: absolute; bottom: 0; height: calc(2 * var(--px)); cursor: pointer; z-index: 1; }
+#strip .sbar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: var(--px); background: var(--surface); }
+#strip .sbar .thumb { position: absolute; bottom: 0; height: var(--px); background: var(--muted); }
+#strip .sbar:hover .thumb { background: var(--text-strong); }
+#strip .edge[hidden], #strip .sbar[hidden], #strip .drop[hidden] { display: none; }
+/* a drag (a4): the dragged mark or name on --surface, the line where it lands (one --px, the caps' and glyphs' rows) */
+#strip.dragging, #strip.dragging * { cursor: grabbing; }
+#strip .mark.drag, #strip .gname.drag { background: var(--surface); }
+#strip .drop { position: absolute; top: calc(var(--strip-top) - var(--px)); height: calc(9 * var(--px)); width: var(--px); background: var(--text-strong); pointer-events: none; z-index: 2; }
 .pend.some b { color: var(--attn); }
 
 /* ---- state colors: glyph AND word carry the state, color only reinforces ---- */

@@ -89,3 +89,13 @@
 /* inside the welcome card's step 3 (groups design 2.4): the step's width, the search and the first rows */
 .wc-step > .picker { align-self: stretch; background: none; }
 .wc-step > .picker .pk-body { gap: calc(3 * var(--px)); }
+
+/* the quick switcher (switcher.js, a1: Ctrl+Shift+P): the picker's box and rows, the state glyph first (colored by its
+   state class, as the strip's marks) and the state word last, in the state's color as the title bar's */
+#switcher { position: absolute; inset: 0; z-index: 11; }
+#switcher[hidden] { display: none; }
+#switcher > .picker { position: absolute; inset: 0; }
+.sw-row .pk-nm { width: calc(60 * var(--px)); }
+.pk-ag.sw-st { width: calc(60 * var(--px)); overflow: hidden; text-overflow: ellipsis; }
+.sw-row.s-attn .sw-st { color: var(--attn); }
+.sw-row.s-listo .sw-st { color: var(--listo); }

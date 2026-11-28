@@ -1,9 +1,8 @@
-// Spec §4.2: Aldea takes ONLY Ctrl+digit, Ctrl+Tab and these Ctrl+Shift letters. Everything else goes to the PTY, except
-// the terminal's own copy and paste (terminals.js): Ctrl+C with a selection, Ctrl+Shift+C, Ctrl+V and Ctrl+Shift+V.
-// Task 26c: E = the active terminal's menu at the title bar, Comma (Ctrl+Shift+,) = Opciones (overlay spec §8).
-// F = search the active terminal's scrollback (find.js). stream l: T = reopen the last closed terminal (the browser's Ctrl+Shift+T)
-// groups design 3.D: G = the active terminal's group menu (the plaza's for a loose one)
-const SHIFTED = { KeyA: 'next', KeyN: 'newSame', KeyO: 'newPick', KeyW: 'close', KeyH: 'toggleCollapse', KeyM: 'toggleMute', KeyE: 'termMenu', KeyG: 'groupMenu', Comma: 'settings', KeyF: 'search', KeyT: 'reopen' };
+// Spec §4.2: Aldea takes ONLY Ctrl+digit, Ctrl+Tab and the Ctrl+Shift letters of shared/shortcuts.js (one table: the
+// menus and Opciones' Atajos page read it too). Everything else goes to the PTY, except the terminal's own copy and paste
+// (terminals.js): Ctrl+C with a selection, Ctrl+Shift+C, Ctrl+V and Ctrl+Shift+V.
+import { SHIFTED as TABLE } from '../shared/shortcuts.js';
+const SHIFTED = Object.fromEntries(TABLE.map((s) => [s.code, s.action]));
 
 // -> [action, arg] or null
 export function aldeaKey(ev) {

@@ -82,7 +82,7 @@ test('every menus.build label is a table key in both languages (data labels asid
 test('tips: one line of 56 characters with Ctrl+Shift+Space', () => {
   for (const l of ['es', 'en']) {
     setLang(l);
-    for (const [k, ...a] of [['tip.terminal'], ['tip.terminal.key', 'Ctrl+Shift+Space'], ['tip.attn'], ['tip.hide'], ['tip.hide.key', 'Ctrl+Shift+Space'], ['tip.drag']]) {
+    for (const [k, ...a] of [['tip.terminal'], ['tip.terminal.key', 'Ctrl+Shift+Space'], ['tip.attn', 'Ctrl+Shift+Space'], ['tip.attn.nokey'], ['tip.hide'], ['tip.hide.key', 'Ctrl+Shift+Space'], ['tip.drag']]) {
       const s = t(k, ...a);
       assert.ok(s.length <= 56, `${l} ${k}: ${s.length} > 56: ${s}`);
     }

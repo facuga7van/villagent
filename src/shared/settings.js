@@ -8,11 +8,14 @@
 //   button: a button row's own word; text: a text row's raw text (release notes: data, never translated)
 //   go: the page a button opens (Acerca de -> feedback); draft: the feedback draft's key a row edits; send: the send button
 //   disabled: shown but greyed out; note says why
+//   kind 'key' (the Atajos page): value = the keys as they read
 import { KINDS, MAX, EMAIL_MAX, emptyDraft, isDraft } from './feedback.js';
 import { AUTO_SLEEP } from './life.js';
 import { accelLabel } from './accel.js';
+import { shortcutRows } from './shortcuts.js';
 
-export const TABS = ['general', 'island', 'sound', 'about'];
+// keys (b1): every shortcut, read-only, from the one table (shared/shortcuts.js)
+export const TABS = ['general', 'island', 'sound', 'keys', 'about'];
 // a page with no tab of its own: Acerca de's button and the tray open it, the bar keeps Acerca de marked
 export const PAGES = [...TABS, 'feedback'];
 
@@ -64,7 +67,11 @@ export function rows(tab, ui, info = {}) {
     { id: 'autoSleep', kind: 'choice', label: 'set.autoSleep', value: ui.autoSleep ?? 0, ui: 'autoSleep', note: 'set.autoSleep.help', disabled: false,
       options: AUTO_SLEEP.map((m) => opt(m, `set.sleep.${m}`)) },
     toggle('pasteWarn', 'set.pasteWarn', ui.pasteWarn !== false), // the paste confirm's "No volver a preguntar" undone here
+    // r1: the summon hotkey goes back to the last terminal; may a waiting one (attn, never a listo) win over it
+    { id: 'summonTo', kind: 'choice', label: 'set.summonTo', value: ui.summonTo === 'last' ? 'last' : 'attn', ui: 'summonTo', note: 'set.summonTo.help', disabled: false,
+      options: [opt('attn', 'set.summon.attn'), opt('last', 'set.summon.last')] },
   ];
+  if (tab === 'keys') return shortcutRows(ui, info);
   if (tab === 'island') return [
     // the island's size on its display (Task 27a's presets, applied by main and seen live); a custom size chooses none
     { id: 'islandSize', kind: 'choice', label: 'set.islandSize', value: info.preset ?? null, op: 'preset', note: null, disabled: false,

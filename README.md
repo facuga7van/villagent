@@ -14,7 +14,7 @@
 - Each villager shows its terminal's state: working, needs you (a `!` when Claude asks for a permission or a question), done (`✓`), error, or asleep (exited, resumed when you open it).
 - Terminals are grouped by project; each group is a house in the village.
 - The island is transparent and lets clicks through around it, in full screen too. It hides by itself while another app is fullscreen on its monitor (Settings > Island can turn that off).
-- **Ctrl+Shift+Space** from any app opens the panel on the next terminal that needs you; press it again to close it. Change the combination in Settings > General.
+- **Ctrl+Shift+Space** from any app brings the panel back on the terminal you were in, or on one waiting with a `!` (Settings > General can make it always go back to the last one); press it again to close it, or to go to the next one waiting. Change the combination in Settings > General.
 - The tray icon shows how many terminals need you, and a click on it does what the shortcut does. Its menu: Show or Hide the island, Mute, Settings, Send feedback, Window mode, Open the data folder and Quit, plus the update when there is one.
 - The terminal works like Windows Terminal: **Ctrl+click** opens a URL in your browser, or a file or folder path (Claude's `D:/tmp/shot.png`, `src/main.js:120`) in its Windows app after a confirmation in the panel (programs and scripts are only shown in their folder). Right click copies the selection or pastes, **Ctrl+Shift+C** / **Ctrl+Shift+V** copy and paste, dropping files pastes their paths, and **Ctrl+Shift+F** searches the scrollback. Pasting several lines into a shell asks first.
 - If the island shows up gray or black (some graphics drivers can't do transparency), turn on **Window mode (no transparency)** in Settings > General or in the tray menu: the island becomes a normal window.
@@ -27,6 +27,32 @@ Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/d
 2. **Install Villagent**: download `Villagent-Setup-x.y.z.exe` ([direct link to the latest](https://villagent.wampaland.com.ar/download/setup)) and run it. It opens by itself when it's done; later, find it in the Start menu.
 3. **Open your first terminal**: a welcome card checks for Claude Code (when it's missing it links to the install guide, when it's npm-only or too old it says what to run, and Retry checks again without a restart), lets you pick the island's monitor when you have more than one, and **Choose folder** starts claude there, with its villager.
 4. **Open more**: **Ctrl+Shift+O** opens a new terminal in a folder you pick; **Ctrl+Shift+N** opens another claude in the same folder as the active one.
+5. **Get around**: **Ctrl+Shift+P** finds a terminal by name, folder, group or state; drag the marks in the bottom strip to reorder them or move them to another group. Every shortcut (also in Settings > Shortcuts):
+
+<!-- shortcuts:en -->
+| Keys | What it does |
+| --- | --- |
+| Ctrl+Shift+P | Find a terminal (name, folder, group, state) |
+| Ctrl+Shift+A | Go to the next one waiting |
+| Ctrl+Shift+N | Another claude in the same folder |
+| Ctrl+Shift+O | New terminal in another folder |
+| Ctrl+Shift+W | Close the terminal |
+| Ctrl+Shift+T | Reopen the last closed |
+| Ctrl+Shift+E | Terminal menu |
+| Ctrl+Shift+G | Group menu |
+| Ctrl+Shift+I | Island menu |
+| Ctrl+Shift+F | Search the scrollback |
+| Ctrl+Shift+H | Mini island |
+| Ctrl+Shift+M | Mute |
+| Ctrl+Shift+, | Settings |
+| Ctrl+1..8 | Go to terminal 1 to 8 |
+| Ctrl+9 | Go to the last terminal |
+| Ctrl+Tab | Next terminal (wakes a sleeping one) |
+| Ctrl+Shift+Tab | Previous terminal |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Bigger, smaller, normal font |
+| Ctrl+Shift+Space | Bring Villagent from any app |
+| Win+Shift+N | New claude from any app |
+<!-- /shortcuts:en -->
 
 ## Install
 
@@ -92,7 +118,7 @@ The code is MIT licensed ([LICENSE](LICENSE)). The Sunnyside art bundled in the 
 - Cada aldeano muestra el estado de su terminal: trabajando, necesita atención (un `!` cuando Claude pide un permiso o hace una pregunta), listo (`✓`), error o dormido (la terminal se cerró y se retoma al abrirla).
 - Las terminales se agrupan por proyecto; cada grupo es una casa de la aldea.
 - La isla es transparente y deja pasar los clics a su alrededor, también en pantalla completa. Se oculta sola mientras otra aplicación está en pantalla completa en su monitor (se puede desactivar en Opciones > Isla).
-- **Ctrl+Shift+Space** desde cualquier aplicación abre el panel en la próxima terminal que necesita atención; otra vez lo cierra. La combinación se cambia en Opciones > General.
+- **Ctrl+Shift+Space** desde cualquier aplicación vuelve a abrir el panel en la terminal donde se estaba, o en una que espera con `!` (en Opciones > General se puede hacer que vuelva siempre a la última); otra vez lo cierra, o va a la próxima que espera. La combinación se cambia en Opciones > General.
 - El ícono de la bandeja muestra cuántas terminales necesitan atención, y un clic en él hace lo mismo que el atajo. Su menú: Mostrar u Ocultar la isla, Silenciar, Opciones, Enviar comentarios, Modo ventana, Abrir carpeta de datos y Salir, más la actualización cuando hay una.
 - La terminal funciona como Windows Terminal: **Ctrl+clic** abre una URL en el navegador, o una ruta de archivo o carpeta (el `D:/tmp/captura.png` o `src/main.js:120` que nombra Claude) con su programa de Windows después de confirmar en el panel (los programas y scripts solo se muestran en su carpeta). El clic derecho copia la selección o pega, **Ctrl+Shift+C** / **Ctrl+Shift+V** copian y pegan, soltar archivos pega sus rutas y **Ctrl+Shift+F** busca en el historial. Pegar varias líneas en una shell pregunta antes.
 - Si la isla se ve gris o negra (algunos drivers de video no manejan la transparencia), activar **Modo ventana (sin transparencia)** en Opciones > General o en el menú de la bandeja: la isla pasa a ser una ventana normal.
@@ -105,6 +131,32 @@ Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com
 2. **Instalar Villagent**: descargar `Villagent-Setup-x.y.z.exe` ([enlace directo a la última](https://villagent.wampaland.com.ar/download/setup)) y ejecutarlo. Se abre solo al terminar; después se encuentra en el menú Inicio.
 3. **Abrir la primera terminal**: una tarjeta de bienvenida busca Claude Code (si falta, enlaza la guía de instalación; si está instalado con npm o es viejo, dice qué correr; Reintentar vuelve a buscar sin reiniciar), permite elegir el monitor de la isla cuando hay más de uno, y **Elegir carpeta** arranca claude ahí, con su aldeano.
 4. **Abrir más**: **Ctrl+Shift+O** abre una terminal nueva en la carpeta que se elija; **Ctrl+Shift+N** abre otro claude en la misma carpeta que la terminal activa.
+5. **Moverse**: **Ctrl+Shift+P** busca una terminal por nombre, carpeta, grupo o estado; las marcas de la tira de abajo se arrastran para ordenarlas o pasarlas a otro grupo. Todos los atajos (también en Opciones > Atajos):
+
+<!-- shortcuts:es -->
+| Teclas | Qué hace |
+| --- | --- |
+| Ctrl+Shift+P | Buscar una terminal (nombre, carpeta, grupo, estado) |
+| Ctrl+Shift+A | Ir a la próxima que espera |
+| Ctrl+Shift+N | Otra claude en la misma carpeta |
+| Ctrl+Shift+O | Nueva terminal en otra carpeta |
+| Ctrl+Shift+W | Cerrar la terminal |
+| Ctrl+Shift+T | Reabrir la última cerrada |
+| Ctrl+Shift+E | Menú de la terminal |
+| Ctrl+Shift+G | Menú del grupo |
+| Ctrl+Shift+I | Menú de la isla |
+| Ctrl+Shift+F | Buscar en el historial |
+| Ctrl+Shift+H | Isla mini |
+| Ctrl+Shift+M | Silenciar |
+| Ctrl+Shift+, | Opciones |
+| Ctrl+1..8 | Ir a la terminal 1 a 8 |
+| Ctrl+9 | Ir a la última terminal |
+| Ctrl+Tab | Siguiente terminal (despierta una dormida) |
+| Ctrl+Shift+Tab | Terminal anterior |
+| Ctrl+= / Ctrl+- / Ctrl+0 | Letra más grande, más chica, normal |
+| Ctrl+Shift+Space | Traer Villagent desde cualquier app |
+| Win+Shift+N | Nueva claude desde cualquier app |
+<!-- /shortcuts:es -->
 
 ### Instalación
 

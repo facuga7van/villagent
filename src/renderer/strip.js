@@ -2,8 +2,13 @@
 // design 3.1: last, so a new loose one never shifts the groups' Ctrl+1..9); a "+" (a new terminal: the picker, 2.F, for
 // the isla mini and a cut town where the well is out of view); the pending count on the right.
 // Marks are reused by id: a state change touches ONE mark, a full pass only moves/updates nodes (no innerHTML).
+// The navigation batch (stream n): a squeezed group shows its short name (a3); a mark drags to reorder or into another
+// group, a group's name drags to reorder the groups (a4 + groups design 3.D); past the row's width a thin pixel scrollbar
+// and an arrow at each cut edge say there's more (Facu's feedback item 9).
 import { svg, stateOf, markTitle } from './glyphs.js';
 import { label, numberOf } from '../shared/order.js';
+import { shortName } from '../shared/groups.js';
+import { dragged } from '../shared/pan.js';
 import { t as tr } from '../shared/i18n.js';
 import { gridKeyframes, DUR, EASE } from '../shared/motion.js';
 import * as motion from './motion.js';
@@ -11,7 +16,8 @@ import * as motion from './motion.js';
 const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
 const grps = new Map();  // group id -> { el, ini }
-let M, row, pend, ind, plus, show, lastActive = null;
+let M, A, row, pend, ind, plus, show, lastActive = null;
+let edgeL, edgeR, sbar, thumb, dropEl; // the overflow cue and a drag's insertion line
 const LOOSE = '~plaza'; // the loose segment's data-id: menu.js opens the plaza's menu on it
 let off = new Set(); // Task 68: the villagers a panned island doesn't show (scene.js): their marks carry a top bar
 
@@ -22,7 +28,7 @@ const place = (parent, kids) => {
 };
 
 export function init({ model, onChange, actions }) {
-  M = model;
+  M = model; A = actions;
   row = el('div', 'groups');
   pend = el('span', 'pend');
   pend.append(el('b', ''), el('span', 'w'));
@@ -33,10 +39,19 @@ export function init({ model, onChange, actions }) {
   // the isla mini's visible way back (audit first-run item 10): a pixel ▲ at the strip's end, only folded (app.css)
   show = el('span', 'show');
   show.append(svg('up'));
-  root.replaceChildren(row, plus, pend, show, ind);
+  // the overflow cue: an arrow over each cut edge (a click pages that way) and the scrollbar on the bottom row
+  edgeL = el('span', 'edge l'); edgeL.append(svg('left')); edgeL.title = tr('strip.left');
+  edgeR = el('span', 'edge r'); edgeR.append(svg('right')); edgeR.title = tr('strip.right');
+  sbar = el('span', 'sbar'); thumb = el('span', 'thumb'); sbar.append(thumb);
+  dropEl = el('span', 'drop'); dropEl.hidden = true;
+  root.replaceChildren(row, plus, pend, show, ind, edgeL, edgeR, sbar, dropEl);
   // the row's width changes (the isla mini is narrower, its ▲ takes room, the box follows the town a moment later): the
-  // active mark stays in view
-  new ResizeObserver(() => reveal(marks.get(M().active)?.el)).observe(row);
+  // active mark stays in view; the names and the cue follow the new width
+  new ResizeObserver(() => { names(); reveal(marks.get(M().active)?.el); cue(); }).observe(row);
+  edgeL.addEventListener('click', () => page(-1));
+  edgeR.addEventListener('click', () => page(1));
+  scrollbar();
+  dragging();
   // non-focusable spans; app.js's document mousedown guard keeps the keyboard in the terminal
   root.addEventListener('click', (e) => {
     const m = e.target.closest('.mark');
@@ -46,12 +61,12 @@ export function init({ model, onChange, actions }) {
     else if (e.target.closest('.show')) actions.toggleCollapse();
   });
   // the isla mini (Task 26c): a double click on the strip (not on a mark: those are clicks) goes back to the island
-  root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some, .show, .plus')) actions.toggleCollapse(); });
+  root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some, .show, .plus, .edge, .sbar')) actions.toggleCollapse(); });
   // overflow: the vertical wheel scrolls sideways (deltaX is native); a mouse notch eases (the platform's smooth scroll),
   // a touchpad's small deltas move 1:1
   // the row scrolling under a sliding line (a wheel, or the smooth scroll to a new mark): its target moved, so the line
   // goes and the mark's own shows (never a line landing beside the mark)
-  row.addEventListener('scroll', () => { if (root.classList.contains('sliding')) { motion.stop('strip-ind'); root.classList.remove('sliding'); } }, { passive: true });
+  row.addEventListener('scroll', () => { if (root.classList.contains('sliding')) { motion.stop('strip-ind'); root.classList.remove('sliding'); } cue(); }, { passive: true });
   row.addEventListener('wheel', (e) => {
     if (Math.abs(e.deltaY) >= 50 && !motion.reduced()) row.scrollBy({ left: e.deltaY, behavior: 'smooth' });
     else row.scrollLeft += e.deltaY;
@@ -68,7 +83,7 @@ function all() {
   const seg = (id, name, color, ts) => {
     let ge = grps.get(id);
     if (!ge) { ge = { el: el('span', `grp${id === LOOSE ? ' loose' : ''}`), ini: el('span', 'gname') }; ge.el.dataset.id = id; grps.set(id, ge); } // data-id: menu.js's group target
-    ge.ini.textContent = name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch)
+    ge.ini.dataset.name = name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch; squeezed: names())
     ge.ini.style.color = color; // group color is data (Okabe-Ito); sin grupo is the chrome's muted
     ge.ini.title = name;
     place(ge.el, [ge.ini, ...ts.map((t) => { seen.add(t.id); return mark(t.id).el; })]);
@@ -79,6 +94,7 @@ function all() {
   for (const id of grps.keys()) if (!groups.some((g) => g.id === id) && !(id === LOOSE && (loose.length || !gs.length))) grps.delete(id);
   for (const id of seen) update(id);
   count();
+  names();
   // folded, the strip says how it comes back (its marks and the count keep their own titles)
   const mini = !!M().layout.collapsed;
   root.title = mini ? tr('strip.mini') : '';
@@ -90,6 +106,145 @@ function all() {
     slide(was, to);
     reveal(to, !motion.reduced()); // overflow: a new active mark scrolls into view
   }
+  cue();
+}
+
+// a3 (audit power item 1): a name the row squeezed under its own width (down to 5 characters, app.css) shows what tells
+// it apart ("G6", "MPW", "...api": shared/groups.js shortName), never "Grup..." repeated. All full first, read once, then
+// the short ones written
+function names() {
+  for (const e of row.querySelectorAll('.gname')) if (e.textContent !== e.dataset.name) e.textContent = e.dataset.name;
+  const els = [...row.querySelectorAll('.grp:not(.loose) .gname')]; // "sin grupo" keeps its own words (CSS cuts them)
+  // squeezed = cut AND under its 10ch: a long name with room keeps its own start ("Mi Proyect...")
+  const squeezed = (e) => { const c = getComputedStyle(e); return e.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) < parseFloat(c.maxWidth) - 0.5; };
+  const all = els.map((e) => e.dataset.name), cut = els.filter((e) => e.scrollWidth > e.clientWidth + 0.5 && squeezed(e));
+  for (const e of cut) e.textContent = shortName(e.dataset.name, all);
+}
+
+// ---- the overflow cue (Facu's feedback item 9, "una barrita que represente el scroll"): only while the row is cut. The
+// thumb is the view's share of the row, on the strip's bottom row of pixels; an arrow covers each edge with more past it
+// (a click pages that way). Whole --px: every length a multiple of it from the row's own left ----
+const unit = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 2;
+function cue() {
+  if (!row) return;
+  const max = row.scrollWidth - row.clientWidth, cut = max > 1, x = row.scrollLeft;
+  root.classList.toggle('cut', cut);
+  edgeL.hidden = !cut || x <= 0.5;
+  edgeR.hidden = !cut || x >= max - 0.5;
+  sbar.hidden = !cut;
+  if (!cut) return;
+  const u = unit(), snap = (v) => Math.round(v / u) * u;
+  const s = root.getBoundingClientRect(), r = row.getBoundingClientRect(), L = r.left - s.left, W = snap(r.width);
+  edgeL.style.left = `${L}px`;
+  edgeR.style.left = `${L + W - snap(edgeR.offsetWidth)}px`;
+  sbar.style.left = `${L}px`; sbar.style.width = `${W}px`;
+  const tw = Math.max(4 * u, snap((W * row.clientWidth) / row.scrollWidth));
+  thumb.style.width = `${tw}px`;
+  thumb.style.left = `${snap(((W - tw) * x) / max)}px`;
+}
+// an arrow's click: most of a view that way (the platform's smooth scroll; a jump when reduced)
+function page(dir) { row.scrollBy({ left: dir * Math.round(row.clientWidth * 0.8), behavior: motion.reduced() ? 'auto' : 'smooth' }); }
+// the scrollbar drags too: the thumb's middle follows the pointer (the row's snapping off while it does)
+function scrollbar() {
+  let on = false;
+  const to = (e) => {
+    const r = sbar.getBoundingClientRect(), tw = thumb.offsetWidth, max = row.scrollWidth - row.clientWidth;
+    row.scrollLeft = Math.max(0, Math.min(1, (e.clientX - r.left - tw / 2) / Math.max(1, r.width - tw))) * max;
+  };
+  sbar.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; on = true; sbar.setPointerCapture(e.pointerId); row.style.scrollSnapType = 'none'; to(e); });
+  sbar.addEventListener('pointermove', (e) => { if (on) to(e); });
+  const end = () => { if (!on) return; on = false; row.style.scrollSnapType = ''; };
+  sbar.addEventListener('pointerup', end);
+  sbar.addEventListener('lostpointercapture', end);
+}
+
+// ---- a4 + groups design 3.D: drag in the strip. A mark lands before or after the mark under the pointer, or first in the
+// group whose name it's over ("sin grupo" too: it moves there). A group's name lands before or after the group under it
+// ("sin grupo" stays last). Past 4 px it's a drag (a click below that); a line of one --px shows where it lands; near an
+// edge the row scrolls; Esc cancels. Nothing animates: whole-pixel jumps, the same with reduced motion ----
+let drag = null, swallow = false, raf = 0;
+const segs = () => [...row.querySelectorAll('.grp')];
+const gidOf = (seg) => (seg.dataset.id === LOOSE ? null : seg.dataset.id);
+function nearest(els, x) {
+  let best = null, d = Infinity;
+  for (const e of els) { const r = e.getBoundingClientRect(), k = x < r.left ? r.left - x : x > r.right ? x - r.right : 0; if (k < d) { d = k; best = e; } }
+  return best;
+}
+// where a drop at client x lands: { group, index, x } for a mark (x: the line's client x); { index, x } for a group
+function spot(x) {
+  if (drag.kind === 'mark') {
+    const items = segs().flatMap((g) => [g.querySelector('.gname'), ...g.querySelectorAll('.mark')]).filter((e) => e && e !== drag.el);
+    const e = nearest(items, x);
+    if (!e) return null;
+    const seg = e.closest('.grp'), r = e.getBoundingClientRect();
+    if (e.classList.contains('gname')) return { group: gidOf(seg), index: 0, x: r.right };
+    const ms = [...seg.querySelectorAll('.mark')].filter((m) => m !== drag.el), i = ms.indexOf(e), before = x < r.left + r.width / 2;
+    return { group: gidOf(seg), index: before ? i : i + 1, x: before ? r.left : r.right };
+  }
+  const gs = segs().filter((g) => g.dataset.id !== LOOSE && g.dataset.id !== drag.id);
+  if (!gs.length) return null;
+  const span = (g) => ({ l: g.querySelector('.gname').getBoundingClientRect().left, r: g.lastElementChild.getBoundingClientRect().right });
+  let i = gs.findIndex((g) => { const p = span(g); return x < (p.l + p.r) / 2; });
+  if (i < 0) i = gs.length;
+  const u = unit();
+  return { index: i, x: i < gs.length ? span(gs[i]).l - 5 * u : span(gs.at(-1)).r + 4 * u };
+}
+function showDrop(at) {
+  dropEl.hidden = !at;
+  if (!at) return;
+  const u = unit(), s = root.getBoundingClientRect();
+  dropEl.style.left = `${Math.round((at.x - s.left) / u) * u}px`;
+}
+function finish(commit) {
+  const d = drag;
+  drag = null;
+  cancelAnimationFrame(raf);
+  if (!d?.on) return;
+  swallow = true; // the click that ends a drag is no click (never a switch to the mark it lands on)
+  setTimeout(() => { swallow = false; }, 0);
+  try { d.el.releasePointerCapture(d.pid); } catch {}
+  d.el.classList.remove('drag');
+  root.classList.remove('dragging');
+  row.style.scrollSnapType = '';
+  showDrop(null);
+  if (!commit || !d.at) return;
+  if (d.kind === 'mark') A.reorder(d.id, d.at.group, d.at.index);
+  else A.reorderGroup(d.id, d.at.index);
+}
+function dragging() {
+  row.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || drag) return;
+    const m = e.target.closest('.mark'), g = m ? null : e.target.closest('.gname'), gid = g?.parentElement.dataset.id;
+    if (!m && !(g && gid !== LOOSE)) return;
+    drag = { kind: m ? 'mark' : 'group', id: m ? m.dataset.id : gid, el: m ?? g, x: e.clientX, y: e.clientY, pid: e.pointerId, on: false, at: null, cx: e.clientX };
+  });
+  // near an edge the row scrolls under a still pointer, 2 --px a frame
+  const tick = () => {
+    if (!drag?.on) return;
+    const r = row.getBoundingClientRect(), u = unit(), d = drag.cx < r.left + 8 * u ? -2 * u : drag.cx > r.right - 8 * u ? 2 * u : 0;
+    if (d) { row.scrollLeft += d; drag.at = spot(drag.cx); showDrop(drag.at); }
+    raf = requestAnimationFrame(tick);
+  };
+  addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    drag.cx = e.clientX;
+    if (!drag.on) {
+      if (!dragged(e.clientX - drag.x, e.clientY - drag.y)) return;
+      drag.on = true;
+      try { drag.el.setPointerCapture(drag.pid); } catch {}
+      drag.el.classList.add('drag');
+      root.classList.add('dragging');
+      row.style.scrollSnapType = 'none'; // the edge scroll moves a few pixels at a time
+      raf = requestAnimationFrame(tick);
+    }
+    drag.at = spot(e.clientX);
+    showDrop(drag.at);
+  });
+  addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.pid) finish(true); });
+  addEventListener('pointercancel', () => finish(false));
+  addEventListener('blur', () => finish(false));
+  addEventListener('keydown', (e) => { if (drag?.on && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } }, true);
+  root.addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); } }, true);
 }
 // a mark scrolled whole into the row's view. The row snaps to an item's start (app.css), so scrollIntoView can settle on
 // the snap point just short of it and leave it cut: past the right edge, the first item start from which it is whole
@@ -147,4 +302,16 @@ function count() {
 export function offView(ids) {
   off = new Set(ids);
   for (const [id, m] of marks) m.el.classList.toggle('off', off.has(id));
+}
+
+// the driver's view (AUTO): the names as stored and as shown, the marks by group, the numbers, the scroll, the cue, a drag
+export function state() {
+  const r = (e) => { if (!e || e.hidden) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; };
+  return {
+    groups: segs().map((g) => ({ id: g.dataset.id, name: g.querySelector('.gname').dataset.name, shown: g.querySelector('.gname').textContent, marks: [...g.querySelectorAll('.mark')].map((m) => m.dataset.id) })),
+    numbers: Object.fromEntries([...marks].map(([id, m]) => [id, m.n.textContent])),
+    scroll: { left: row.scrollLeft, width: row.scrollWidth, client: row.clientWidth }, cut: root.classList.contains('cut'),
+    row: r(row), edgeL: r(edgeL), edgeR: r(edgeR), bar: r(sbar), thumb: sbar.hidden ? null : r(thumb),
+    drag: drag?.on ? { kind: drag.kind, id: drag.id, at: drag.at, line: r(dropEl) } : null,
+  };
 }

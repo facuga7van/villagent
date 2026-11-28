@@ -180,6 +180,12 @@ function control(r) {
     return b;
   }
   if (r.kind === 'button') return button('st-btn', tr(r.button), r, () => change(r));
+  // the Atajos page (b1): the keys as they read, read-only; a stop each, so Up/Down walk (and scroll) the list
+  if (r.kind === 'key') {
+    const k = h('span', 'st-keys', r.value);
+    k.tabIndex = 0; k.dataset.stop = '';
+    return k;
+  }
   if (r.kind === 'textarea' || r.kind === 'input') return field(r);
   return null; // text
 }

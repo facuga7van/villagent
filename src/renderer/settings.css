@@ -103,3 +103,9 @@
    first line's (a note under the text never moves it) */
 .st-row[data-row="fbSend"] { align-items: flex-start; }
 .st-row[data-row="fbSend"] .st-label { flex: 1 1 0; }
+
+/* Atajos (b1): one compact row per key, the keys in the hotkey's --px frame (read-only: never lit on hover) */
+.st-row.k-key { min-height: 0; padding: 0; }
+.st-row.k-key .st-label { padding: calc(3 * var(--px)) 0; }
+.st-keys { height: calc(11 * var(--px)); padding: 0 calc(3 * var(--px)); border: var(--px) solid var(--border); color: var(--text-strong); box-sizing: border-box;
+  display: flex; align-items: center; white-space: nowrap; text-box: trim-both cap alphabetic; }

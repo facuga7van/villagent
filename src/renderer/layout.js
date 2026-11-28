@@ -1,7 +1,7 @@
 // Title bar, the island and panel rects, the panel's side, and collapse (spec §4.1, overlay spec §2, §7). Never imports app.js: it
 // gets everything in init().
 import { svg, stateOf, stateWord } from './glyphs.js';
-import { label } from '../shared/order.js';
+import { label, waiting } from '../shared/order.js';
 import * as strip from './strip.js';
 import * as scene from './scene/scene.js';
 import { t as tr } from '../shared/i18n.js';
@@ -24,7 +24,7 @@ export function init({ model, onChange, actions, T: t, closePanel: close }) {
   strip.init({ model, onChange, actions });
   scene.init({ model, onChange, actions }).catch((e) => console.error(e)); // the art loads in the background: the terminal never waits on it
   // one line: cheap enough on every change; a state change only matters here for the active terminal
-  onChange((id) => { if (id && id !== T.active()) return; applyLayout(); renderBar(); });
+  onChange((id) => { if (!id || id === T.active()) applyLayout(); renderBar(); }); // the bar too for another one: its "N más esperan" (a5)
   applyLayout(); renderBar();
 }
 
@@ -131,6 +131,13 @@ function buildBar() {
   tb.word = span('tb-word');
   tb.state.append(tb.glyph, tb.word);
   tb.note = span('tb-note');
+  // a5: "3 más esperan · Ctrl+Shift+A", a click goes to the next one (never takes the keyboard: a button, as ≡ and ×)
+  tb.wait = document.createElement('button');
+  tb.wait.className = 'tb-wait'; tb.wait.tabIndex = -1;
+  tb.wait.addEventListener('mousedown', (e) => e.preventDefault());
+  tb.wait.addEventListener('click', () => A.next());
+  // b5: a double click on the label renames, as everywhere else (the island drag needs 4 px of movement: a click stays one)
+  tb.label.addEventListener('dblclick', () => { const id = M().active; if (id) A.choose({ action: 'rename', id }); });
   tb.mute = span('tb-mute');
   tb.mute.title = tr('tb.muted');
   tb.mute.append(svg('mute'));
@@ -147,7 +154,7 @@ function buildBar() {
   tb.menuBtn = btn('menu', tr('tb.menu'), () => { const r = tb.menuBtn.getBoundingClientRect(); A.menu('island', null, r.left, r.bottom); });
   tb.closeBtn = btn('close', tr('tb.close'), () => closePanel());
   bar.replaceChildren(span('tb-none', tr('tb.none')), tb.group, span('sep', '·'), tb.label, span('sep', '·'), tb.cwd,
-    span('sep', '·'), tb.state, span('tb-fill'), document.getElementById('find'), tb.note, tb.mute, tb.menuBtn, tb.closeBtn); // find.js's box
+    span('sep', '·'), tb.state, span('tb-fill'), document.getElementById('find'), tb.wait, tb.note, tb.mute, tb.menuBtn, tb.closeBtn); // find.js's box
 }
 
 // a plate on the island (Task 28a: the hotkey another program holds), just over the town, as a tip. Gone after `ms` (never
@@ -188,7 +195,9 @@ function renderBar() {
   tb.mute.hidden = !ui.muted;
   if (noteId && noteId !== active) noteId = null;
   tb.note.hidden = !noteId;
-  const t = terminals.find((x) => x.id === active);
+  const t = terminals.find((x) => x.id === active), n = t ? waiting(list, states, active) : 0;
+  tb.wait.hidden = !n;
+  tb.wait.textContent = n ? tr('tb.wait', n) : '';
   bar.classList.toggle('empty', !t);
   if (!t) { bar.title = ''; return; }
   const g = groups.find((x) => x.id === t.group);

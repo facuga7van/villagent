@@ -55,7 +55,8 @@ function grab(e) {
   pending = null;
   if (e.button !== 0 || moving || panning) return;
   // the title bar, or the isla mini's strip (Task 26c: it drags and docks like the island); below 4 px it's a click
-  const t = e.target, bar = t.closest('#titlebar') ?? (body.classList.contains('collapsed') ? t.closest('#strip') : null);
+  // (never from a mark, a group name or the overflow cue: those drag inside the strip, a4)
+  const t = e.target, bar = t.closest('#titlebar') ?? (body.classList.contains('collapsed') && !t.closest('.mark, .gname, .edge, .sbar') ? t.closest('#strip') : null);
   const ground = !bar && !!t.closest('#scene') && scene.solidAt(e.clientX, e.clientY);
   const kind = dragKind({ bar: !!bar && !t.closest('input, button'), ground, cut: ground && scene.cut(), noDrag: noDrag() });
   if (!kind) return;

@@ -5,7 +5,7 @@ const KEYS = { Space: 'Space', Enter: 'Enter', Tab: 'Tab', Backspace: 'Backspace
   Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`' };
 const MODS = ['Ctrl', 'Alt', 'Shift', 'Super']; // the order every accelerator is written in
 
-function keyOf(code) {
+export function keyOf(code) {
   if (Object.hasOwn(KEYS, code)) return KEYS[code];
   let m;
   if ((m = /^Key([A-Z])$/.exec(code))) return m[1];
