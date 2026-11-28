@@ -2,7 +2,10 @@
   "name": "villagent",
   "version": "0.1.0",
   "productName": "Villagent",
+  "description": "A pixel village for your AI coding agents",
   "private": true,
+  "license": "MIT",
+  "author": "Facundo Galván",
   "type": "module",
   "main": "src/main/main.js",
   "scripts": {
@@ -30,6 +33,11 @@
     "productName": "Villagent",
     "npmRebuild": false,
     "asar": true,
+    "electronLanguages": [
+      "en-US",
+      "es",
+      "es-419"
+    ],
     "asarUnpack": [
       "node_modules/node-pty/**",
       "node_modules/koffi/**",
@@ -50,6 +58,10 @@
       "output": "dist",
       "buildResources": "build"
     },
+    "extraFiles": [
+      "LICENSE",
+      "CREDITS.md"
+    ],
     "win": {
       "icon": "build/icon.ico",
       "target": [
