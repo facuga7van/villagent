@@ -19,6 +19,7 @@ const defaults = () => ({
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
     lastVersion: null, // main writes it (Task 35)
     autoSleep: 0, // minutes without input or output before a terminal sleeps (shared/life.js AUTO_SLEEP); 0 = nunca
+    theme: 'classic', // stream x: the world theme (shared/themes.js THEME_IDS)
     feedback: emptyDraft(), // the feedback page's draft (kind, message, email) until a send works
   },
 });

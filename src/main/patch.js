@@ -4,6 +4,7 @@ import { freePlot } from './store.js';
 import { TIPS } from '../shared/tips.js';
 import { isDraft } from '../shared/feedback.js';
 import { AUTO_SLEEP } from '../shared/life.js';
+import { THEME_IDS } from '../shared/themes.js';
 
 const bool = (v) => typeof v === 'boolean';
 const order = (v) => Number.isInteger(v) && v >= 0;
@@ -18,6 +19,7 @@ const RULES = {
     muted: bool, motion: bool, ambience: bool, hemisphere: oneOf('auto', 'south', 'north'), fontSize: (v) => Number.isInteger(v) && v >= 8 && v <= 32, active: (v, d) => v === null || d.terminals.some((t) => t.id === v),
     language: oneOf('auto', 'es', 'en'), volume: (v) => Number.isInteger(v) && v >= 0 && v <= 100, villagerSize: oneOf('chico', 'normal', 'grande'),
     autoSleep: oneOf(...AUTO_SLEEP), // stream l: minutes, 0 = nunca
+    theme: oneOf(...THEME_IDS), // stream x: the world theme
     hideFullscreen: bool, updates: bool, closeOnBlur: oneOf('auto', 'always', 'never'), notify: bool, muteFullscreen: bool, windowMode: bool, pasteWarn: bool,
     tipsSeen: (v) => Array.isArray(v) && v.every((x) => TIPS.includes(x)) && new Set(v).size === v.length,
     feedback: isDraft, // the feedback page's draft, as typed: kept until a send works

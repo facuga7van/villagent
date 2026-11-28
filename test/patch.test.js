@@ -72,6 +72,16 @@ test('a terminal moved to another group gets the lowest free plot there', () => 
   assert.equal(d.terminals[0].plot, 1);
 });
 
+test('stream x: ui.theme is an implemented world theme; anything else is dropped', () => {
+  const d = D();
+  applyPatch(d, { ui: { theme: 'dark-fantasy' } });
+  assert.equal(d.ui.theme, 'dark-fantasy');
+  applyPatch(d, { ui: { theme: 'cyberpunk' } });
+  assert.equal(d.ui.theme, 'dark-fantasy');
+  applyPatch(d, { ui: { theme: 'classic' } });
+  assert.equal(d.ui.theme, 'classic');
+});
+
 test('Task 52: ui.ambience is a boolean, ui.hemisphere auto, south or north; anything else is dropped', () => {
   const d = D();
   applyPatch(d, { ui: { ambience: false, hemisphere: 'north' } });

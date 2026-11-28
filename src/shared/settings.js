@@ -11,6 +11,7 @@
 import { KINDS, MAX, EMAIL_MAX, emptyDraft, isDraft } from './feedback.js';
 import { AUTO_SLEEP } from './life.js';
 import { accelLabel } from './accel.js';
+import { THEME_IDS } from './themes.js';
 
 export const TABS = ['general', 'island', 'sound', 'about'];
 // a page with no tab of its own: Acerca de's button and the tray open it, the bar keeps Acerca de marked
@@ -76,6 +77,9 @@ export function rows(tab, ui, info = {}) {
     toggle('ambience', 'set.ambience', ui.ambience !== false, { note: 'set.ambience.help' }),
     { id: 'hemisphere', kind: 'choice', label: 'set.hemisphere', value: ui.hemisphere ?? 'auto', ui: 'hemisphere', note: null, disabled: ui.ambience === false,
       options: [opt('auto', 'set.hemi.auto'), opt('south', 'set.hemi.south'), opt('north', 'set.hemi.north')] },
+    // stream x: the world theme (shared/themes.js), only the implemented ones; the scene applies it live with a dissolve
+    { id: 'theme', kind: 'choice', label: 'set.theme', value: THEME_IDS.includes(ui.theme) ? ui.theme : 'classic', ui: 'theme', note: null, disabled: false,
+      options: THEME_IDS.map((t) => opt(t, `set.theme.${t}`)) },
     // the fullscreen watcher stopped (no koffi, a Win32 call failed): the row can't do anything (Task 29)
     toggle('hideFullscreen', 'set.hideFullscreen', ui.hideFullscreen, info.fullscreen === false ? { disabled: true, note: 'set.hideFullscreen.off' } : {}),
     toggle('motion', 'set.motion', ui.motion === false, { invert: true }),
