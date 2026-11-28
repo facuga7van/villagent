@@ -13,7 +13,7 @@ const eight = () => PALETTE.map((c, i) => ({ id: `g${i + 1}`, name: `G${i + 1}`,
 
 test('group menu (a hall): its head, new terminals there, rename, color, delete (always: its terminals stay or close)', () => {
   const m = build('group', 'g1', D(), 'C:/Users/me');
-  assert.deepEqual(labels(m), ['Personal · 2 terminales', 'Nueva terminal aquí…', 'Nueva claude en y', 'Dormir el grupo', '-', 'Renombrar grupo', 'Color', '-', 'Eliminar grupo…']);
+  assert.deepEqual(labels(m), ['Personal · 2 terminales', 'Nueva terminal aquí…', 'Nueva claude en y', 'Dormir el grupo', '-', 'Renombrar grupo', 'Color', 'Silenciar el grupo', '-', 'Eliminar grupo…']);
   assert.equal(m[0].enabled, false); // the head is no choice
   assert.deepEqual(pick(m, { action: 'newClaude' }), { action: 'newClaude', value: 'C:/work/y' }); // the group's last terminal's folder
   assert.deepEqual(pick(m, { action: 'newHere' }), { action: 'newHere', value: undefined });
@@ -22,7 +22,7 @@ test('group menu (a hall): its head, new terminals there, rename, color, delete 
   assert.equal(m[6].submenu[0].checked, true);
   assert.deepEqual(pick(m, { action: 'deleteGroup' }), { action: 'deleteGroup', value: undefined }); // with terminals too
   const e = build('group', 'g2', D(), 'C:/Users/me');
-  assert.deepEqual(labels(e), ['A&&B · 0 terminales', 'Nueva terminal aquí…', 'Dormir el grupo', '-', 'Renombrar grupo', 'Color', '-', 'Eliminar grupo…']); // empty: no folder to repeat
+  assert.deepEqual(labels(e), ['A&&B · 0 terminales', 'Nueva terminal aquí…', 'Dormir el grupo', '-', 'Renombrar grupo', 'Color', 'Silenciar el grupo', '-', 'Eliminar grupo…']); // empty: no folder to repeat
   assert.ok(!labels(m).includes('Nueva shell')); // the picker's Ctrl+Enter
   assert.equal(build('group', 'zz', D(), ''), null);
 });
@@ -63,7 +63,7 @@ test('the cap (groups design 3.E): with 8 groups every "Nuevo grupo" is greyed o
 test('plaza menu (the well\'s right-click): a new terminal, and its loose ones into a new group', () => {
   const d = D({ terminals: [{ id: 'a', group: null, order: 0, cwd: 'C:/a' }, { id: 'b', group: 'gone', order: 1, cwd: 'C:/b' }, { id: 'c', group: 'g1', order: 0, cwd: 'C:/c' }] });
   const m = build('plaza', null, d, '');
-  assert.deepEqual(labels(m), ['Plaza · 2 sin grupo', 'Nueva terminal…', 'Agrupar las 2 sueltas…', 'Dormir las sueltas']);
+  assert.deepEqual(labels(m), ['Plaza · 2 sin grupo', 'Nueva terminal…', 'Agrupar las 2 sueltas…', 'Dormir las sueltas', 'Silenciar las sueltas']);
   assert.deepEqual(pick(m, { action: 'groupLoose' }), { action: 'groupLoose', value: undefined });
   assert.equal(m[3].enabled, false); // nothing alive to put to sleep
   assert.equal(build('plaza', null, d, '', null, { alive: (id) => id === 'b' })[3].enabled, true); // a loose one alive
@@ -133,4 +133,14 @@ test('stream l (f2) + groups: a hall "Nueva claude en" opens in the active termi
   assert.equal(at('group', 'g1', d, 'C:/Users/me', null, { cwd: () => null }), 'C:/work/x'); // never said: stored
   assert.equal(at('group', 'g1', D(), 'C:/Users/me', null, { cwd: () => 'C:/elsewhere' }), 'C:/work/y'); // active is elsewhere: the group's last
   assert.equal(at('group', 'g2', d, 'C:/Users/me', null, { cwd: () => 'C:/elsewhere' }), undefined); // an empty group: no folder to repeat
+});
+
+test('stream s: "Silenciar el grupo" (a hall) and "Silenciar las sueltas" (the plaza) toggle ui.mutedGroups', () => {
+  const d = D();
+  assert.deepEqual(pick(build('group', 'g1', d, ''), { action: 'muteGroup' }), { action: 'muteGroup', value: 'g1' });
+  assert.deepEqual(pick(build('plaza', null, d, ''), { action: 'muteGroup' }), { action: 'muteGroup', value: 'plaza' });
+  const m = D({ ui: { ...d.ui, mutedGroups: ['g1', 'plaza'] } });
+  assert.ok(labels(build('group', 'g1', m, '')).includes('Activar el sonido del grupo'));
+  assert.ok(labels(build('group', 'g2', m, '')).includes('Silenciar el grupo'));
+  assert.equal(labels(build('plaza', null, m, '')).at(-1), 'Activar el sonido de las sueltas');
 });

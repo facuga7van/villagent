@@ -5,6 +5,7 @@ import { ordered, label as labelOf } from '../shared/order.js';
 import { SITES, townFull } from './store.js';
 import { t as tr } from '../shared/i18n.js';
 import { SIZES } from './placement.js';
+import { PLAZA } from '../shared/signals.js';
 
 // a table item: `key` is the i18n key, `label` its text in the current language (data items carry no key); `args` fill
 // its placeholders
@@ -29,6 +30,8 @@ const newGroup = (data, key, action, value) => (townFull(data.groups)
   : item(key, { action, value, args: [data.groups.length + 1, SITES] }));
 // a menu's first row (groups design, menus mockup): what it is about, never a choice
 const head = (key, ...args) => item(key, { args, enabled: false });
+// "Silenciar el grupo" (audit power item 12): its sounds and nothing else (the toast and the "!" stay); key = its id or PLAZA
+const muteItem = (data, key, on, off) => ((data.ui.mutedGroups ?? []).includes(key) ? item(off, { action: 'muteGroup', value: key }) : item(on, { action: 'muteGroup', value: key }));
 
 // screens (island only) = { list: the displays, primary: its id, current: the island's display key, preset: its size }
 // live (stream l) = main's PTYs: alive(id) -> it has a process (Dormir), cwd(id) -> a shell's real folder now or null
@@ -67,6 +70,7 @@ export function build(target, id, data, home, screens, live = {}) {
       sep,
       item('menu.renameGroup', { action: 'renameGroup' }),
       item('menu.color', { submenu: PALETTE.map((c, i) => item(`color.${i}`, { type: 'radio', checked: c === g.color, action: 'color', value: c })) }),
+      muteItem(data, id, 'menu.muteGroup', 'menu.unmuteGroup'),
       sep,
       item('menu.deleteGroup', { action: 'deleteGroup' }), // any group can go: its terminals stay, loose, or close (3.C)
     ];
@@ -100,6 +104,7 @@ export function build(target, id, data, home, screens, live = {}) {
       item('menu.newTerminal', { action: 'newPick' }),
       townFull(data.groups) ? item('menu.groupLoose.full', { args: [n, SITES], enabled: false }) : item('menu.groupLoose', { args: [n], action: 'groupLoose', enabled: n > 0 }),
       item('menu.sleepLoose', { action: 'sleepGroup', enabled: ls.some((t) => alive(t.id)) }), // stream l's Dormir, for the loose ones
+      muteItem(data, PLAZA, 'menu.muteLoose', 'menu.unmuteLoose'),
     ];
   }
   return null;

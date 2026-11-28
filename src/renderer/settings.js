@@ -10,6 +10,7 @@ import { svg } from './glyphs.js';
 import { t as tr } from '../shared/i18n.js';
 import { DUR } from '../shared/motion.js';
 import * as motion from './motion.js';
+import { parseClaudeArgs } from '../shared/term-opts.js';
 
 let M, patch, op, onClose, blip;
 let el, bar, body, tab = 'general', shown = false, info = {}, drawn = '', lastFocus = null, poll = 0, drawing = false;
@@ -20,6 +21,9 @@ const KEY_ROW = '[data-row="hotkey"], [data-row="hotkeyNew"]';
 // the feedback page: the draft as typed (the source of truth here; ui.feedback is its copy in aldea.json, kept 300 ms after
 // the last key), the last send's state (null | 'sending' | 'sent' | a failure reason) and main's send
 let fb = emptyDraft(), fbState = null, keepTimer = 0, sendFb;
+// Opciones > Terminal's claude arguments as typed (stream s): checked on every key (the note says what's refused), stored
+// 400 ms after the last key only when valid (main checks them again)
+let argsText = '', argsTimer = 0;
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const now = () => rows(tab, M().ui, { ...info, recording, hotkeyNote, feedback: fbState });
@@ -58,6 +62,7 @@ export async function show(to = tab) {
   el.classList.remove('leaving');
   if (!again) motion.fade('settings', el, true, { dur: DUR.short, rise: leaving ? 0 : 3, from });
   hotkeyNote = null;
+  if (!again) argsText = M().ui.claudeArgs ?? '';
   if (fbState !== 'sending') fbState = null; // a send's answer shows until Opciones closes
   draw();
   focusPage();
@@ -71,6 +76,7 @@ export function hide() {
   if (!shown) return;
   if (recording) stopRecording(null);
   if (keepTimer) keepDraft(); // what was typed in the last 300 ms
+  if (argsTimer) keepArgs();
   shown = false;
   lastFocus = null;
   clearInterval(poll);
@@ -187,6 +193,7 @@ function control(r) {
 // the feedback page's text boxes: what's typed goes to `fb` at once (a redraw makes them again from it) and to aldea.json
 // once the keys stop. The message box takes the row's width under its label, with the characters left beside the label
 function field(r) {
+  if (!r.draft) return argsField(r);
   const area = r.kind === 'textarea', f = h(area ? 'textarea' : 'input', `st-field st-${r.kind}`);
   if (area) f.rows = 6; else { f.type = 'text'; f.autocomplete = 'email'; f.inputMode = 'email'; }
   f.spellcheck = false;
@@ -206,6 +213,27 @@ function field(r) {
   const both = document.createDocumentFragment();
   both.append(left, f);
   return both;
+}
+
+// the claude arguments box: what's typed stays here (argsText); each key checks it and its note says what's refused
+function argsField(r) {
+  const f = h('input', 'st-field st-input st-args');
+  Object.assign(f, { type: 'text', spellcheck: false, maxLength: r.max, value: argsText });
+  f.dataset.stop = '';
+  f.setAttribute('aria-label', tr(r.label));
+  f.addEventListener('input', () => {
+    argsText = f.value;
+    const p = parseClaudeArgs(f.value), note = f.closest('.st-row')?.querySelector('.st-note');
+    if (note) { note.textContent = p.error ? tr(p.error, p.arg) : tr(r.note); note.classList.toggle('warn', !!p.error); }
+    clearTimeout(argsTimer); argsTimer = 0;
+    if (!p.error) argsTimer = setTimeout(keepArgs, 400);
+  });
+  return f;
+}
+function keepArgs() {
+  clearTimeout(argsTimer); argsTimer = 0;
+  if (parseClaudeArgs(argsText).error) return null;
+  return patch({ claudeArgs: argsText.trim() });
 }
 
 function keepDraft() {

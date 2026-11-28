@@ -55,6 +55,19 @@ test('tooltip: Villagent, with the pending count when there is one', () => {
   assert.equal(tooltip(3), 'Villagent · 3 pendientes');
 });
 
+test('tooltip: an update shows whatever the count (it never hides behind the pending "!")', () => {
+  setLang('es');
+  const [a, b, c] = UPDATES;
+  assert.equal(tooltip(0, a), 'Villagent · v0.2.0 disponible');
+  assert.equal(tooltip(2, a), 'Villagent · 2 pendientes · v0.2.0 disponible');
+  assert.equal(tooltip(1, b), 'Villagent · 1 pendiente · descargando v0.2.0');
+  assert.equal(tooltip(3, c), 'Villagent · 3 pendientes · v0.2.0 lista: reiniciar para instalar');
+  assert.equal(tooltip(2, { status: 'idle', version: null }), 'Villagent · 2 pendientes');
+  setLang('en');
+  assert.equal(tooltip(2, c), 'Villagent · 2 pending · v0.2.0 ready: restart to install');
+  setLang('es');
+});
+
 test('createTray in AUTO: no Tray, the last face, tooltip and menu kept for the driver', async () => {
   setLang('es');
   const tr = createTray({ auto: true, log: () => {} });

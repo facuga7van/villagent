@@ -5,6 +5,7 @@ import { t as tr } from '../shared/i18n.js';
 import * as links from './links.js';
 import * as find from './find.js';
 import { ask } from './ask.js';
+import { xtermOptions } from '../shared/term-opts.js';
 
 const termsEl = document.getElementById('terms');
 const views = new Map(); // id -> { id, term, fit, search, el, webgl, lastSel, lastSelTs, pasteGuard }
@@ -17,9 +18,10 @@ export function init(o) {
   links.init({ api, done: (e) => done(e) });
   find.init({ back: () => views.get(activeId)?.term.focus() });
   const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); // theme.css
+  // the font, cursor and scrollback are Opciones > Terminal's (applyOptions changes them live)
   opts = {
-    fontFamily: "'Cascadia Mono', Consolas, 'Segoe UI Emoji', monospace", fontSize: o.fontSize || 14,
-    cursorBlink: false, scrollback: 5000, allowProposedApi: true, theme: { background: bg }, linkHandler: links.oscHandler,
+    ...xtermOptions(ui()), fontSize: o.fontSize || 14,
+    allowProposedApi: true, theme: { background: bg }, linkHandler: links.oscHandler,
     ...(o.build ? { windowsPty: { backend: 'conpty', buildNumber: o.build } } : {}), // the reference terminal app f9c2cb6
   };
   // always ack, even with no view: unacked bytes pause the PTY (flow control)
@@ -55,6 +57,22 @@ export const focusActive = () => views.get(activeId)?.term.focus();
 // Ctrl+wheel (Task 26c): every view at once, without a fit (app.js holds the fit back until the last notch)
 export const fontSize = () => opts.fontSize;
 export function setFontSize(n) { opts.fontSize = n; for (const v of views.values()) v.term.options.fontSize = n; }
+// Opciones > Terminal, live on every view (stream s). A new font family changes the cell size: one refit (= at most one PTY
+// resize), as the font size does. -> true when something changed
+export function applyOptions(u) {
+  const o = xtermOptions(u), changed = Object.keys(o).filter((k) => opts[k] !== o[k]);
+  if (!changed.length) return false;
+  Object.assign(opts, o);
+  for (const v of views.values()) for (const k of changed) v.term.options[k] = o[k];
+  if (changed.includes('fontFamily')) {
+    shared = null; // with no view, the next size() measures the new cells; with one, the refit does
+    for (const v of views.values()) v.webgl?.clearTextureAtlas();
+    setDragging(true, 'font'); setDragging(false, 'font');
+  }
+  return true;
+}
+// the driver: a view's options as xterm holds them
+export const optionsOf = (id) => { const t = views.get(id)?.term; return t && { fontFamily: t.options.fontFamily, fontSize: t.options.fontSize, cursorStyle: t.options.cursorStyle, cursorBlink: t.options.cursorBlink, scrollback: t.options.scrollback }; };
 
 // the shared PTY size; before any view exists, measured with a throwaway xterm
 export function size() {
@@ -95,7 +113,13 @@ export function ensureView(id, kind) {
   views.set(id, v);
   term.onData((d) => { if (!intercept?.(id, d)) api.send('write', id, d); });
   term.onBinary((d) => api.send('write', id, d));
-  term.onSelectionChange(() => { const s = term.getSelection(); if (s) { v.lastSel = s; v.lastSelTs = Date.now(); } });
+  // copy on select (Opciones > Terminal): once the selection rests 150 ms (a drag changes it on every move)
+  term.onSelectionChange(() => {
+    const s = term.getSelection();
+    if (s) { v.lastSel = s; v.lastSelTs = Date.now(); }
+    clearTimeout(v.copyTimer);
+    if (s && ui().copyOnSelect) v.copyTimer = setTimeout(() => { const now = term.getSelection(); if (now) api.send('clipWrite', now); }, 150);
+  });
   // Claude emits OSC 52 when a drag-select is released (it owns the mouse): honor it (the reference terminal app 90cbfd4)
   term.parser.registerOscHandler(52, (data) => {
     // bad base64 throws inside xterm's parser: that terminal would stop forever and flow control would pause its PTY

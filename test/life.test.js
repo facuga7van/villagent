@@ -64,3 +64,12 @@ test('deadKind: which line a dead active terminal gets (null = alive or still wa
   assert.equal(deadKind({ state: 'dormido', alive: false }, { waking: true }), null);
   assert.equal(deadKind(undefined, {}), null);
 });
+
+test('quitAsk: Salir asks when a terminal works or waits on you (attn), else quits straight', async () => {
+  const { quitAsk } = await import('../src/shared/life.js');
+  const r = (...s) => s.map((state) => ({ state }));
+  assert.equal(quitAsk(r('idle', 'working', 'attn')), 'close.busy');
+  assert.equal(quitAsk(r('idle', 'attn', 'listo')), 'close.busyAttn');
+  assert.equal(quitAsk(r('idle', 'listo', 'dormido', 'error')), null);
+  assert.equal(quitAsk([]), null);
+});

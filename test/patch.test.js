@@ -121,3 +121,16 @@ test('stream l: ui.autoSleep takes only nunca / 30 / 60 / 120 minutes', () => {
   for (const v of [15, '30', -1, null, 600]) { applyPatch(d, { ui: { autoSleep: v } }); assert.equal(d.ui.autoSleep, 60, String(v)); }
   applyPatch(d, { ui: { autoSleep: 0 } }); assert.equal(d.ui.autoSleep, 0);
 });
+
+test('stream s: the Terminal tab, Sonar por and the muted groups take only valid values; claude args only the whitelist', () => {
+  const d = D();
+  applyPatch(d, { ui: { termFont: 'Consolas', cursorStyle: 'bar', cursorBlink: true, scrollback: 50000, copyOnSelect: true, shell: 'gitbash', claudeArgs: '--model opus --add-dir "C:\a b"', soundOn: 'both', mutedGroups: [d.groups[0].id, 'plaza'] } });
+  assert.deepEqual([d.ui.termFont, d.ui.cursorStyle, d.ui.cursorBlink, d.ui.scrollback, d.ui.copyOnSelect, d.ui.shell, d.ui.claudeArgs, d.ui.soundOn, d.ui.mutedGroups],
+    ['Consolas', 'bar', true, 50000, true, 'gitbash', '--model opus --add-dir "C:\a b"', 'both', [d.groups[0].id, 'plaza']]);
+  const before = JSON.stringify(d);
+  for (const ui of [{ termFont: 'Comic Sans' }, { termFont: "x', y" }, { cursorStyle: 'blink' }, { cursorBlink: 1 }, { scrollback: 7 }, { scrollback: '5000' }, { copyOnSelect: 'yes' },
+    { shell: 'bash -c x' }, { shell: 'zsh' }, { claudeArgs: '--model opus; calc' }, { claudeArgs: '--dangerously-skip-permissions' }, { claudeArgs: 3 }, { soundOn: 'never' },
+    { mutedGroups: ['nope'] }, { mutedGroups: ['plaza', 'plaza'] }, { mutedGroups: 'plaza' }])
+    applyPatch(d, { ui });
+  assert.equal(JSON.stringify(d), before);
+});

@@ -10,6 +10,9 @@ import * as motion from './motion.js';
 
 let M, api, A, el, pick = null;
 let claude = null, screens = [], shown = false, asking = 0;
+// stream s: "Iniciar con Windows" (main's login info: { available, on }; the installed build only), the install shell's id
+// (audit first item 14: when it exits or closes, the card comes back and reads Claude Code again) and that comeback
+let login = null, installId = null, again = false;
 const MAP_W = 120, MAP_H = 44; // the mini map's box, in sprite px
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -25,16 +28,19 @@ export function init(o) {
 
 export const isShown = () => shown;
 export const reread = () => read();
-export const state = () => ({ shown, claude: claude && { ...claude }, screens: screens.length, focusIn: !!el && el.contains(document.activeElement), picker: !!pick?.el.isConnected });
+export const state = () => ({ shown, claude: claude && { ...claude }, screens: screens.length, focusIn: !!el && el.contains(document.activeElement), picker: !!pick?.el.isConnected, login, installId });
 // the embedded picker's state (AUTO), null while it isn't on the card
 export const picker = () => (shown && pick?.el.isConnected ? pick.state() : null);
 
 // app's changed(): shows while there are no terminals; the first show (and every "Reintentar") reads main again
 export function sync() {
+  installDone();
   // stream l (d6): once a tip was seen this isn't a first run: closing the last terminal leaves app.js's empty line instead
-  const want = !M().terminals.length && !M().ui.tipsSeen?.length;
+  // (the install shell's comeback is the card's own: again)
+  const want = !M().terminals.length && (again || !M().ui.tipsSeen?.length);
   if (want === shown) return;
   shown = want;
+  if (want) again = false;
   // the first terminal: the card fades out in 120 ms (the keyboard is already in xterm: app's focusBack)
   if (!want) { el.style.pointerEvents = 'none'; motion.fade('welcome', el, false, { dur: 120 }).then(() => { if (!shown) el.hidden = true; el.style.pointerEvents = ''; }); return; }
   motion.stop('welcome');
@@ -48,9 +54,9 @@ async function read() {
   const n = ++asking;
   claude = null;
   draw();
-  const [c, d] = await Promise.all([api.invoke('claude'), api.invoke('displays')]);
+  const [c, d, s] = await Promise.all([api.invoke('claude'), api.invoke('displays'), api.invoke('settings', 'info')]);
   if (n !== asking) return; // a newer read is on its way
-  claude = c; screens = Array.isArray(d) ? d : [];
+  claude = c; screens = Array.isArray(d) ? d : []; login = s?.login ?? null;
   draw();
 }
 
@@ -85,6 +91,8 @@ function draw() {
   if (screens.length > 1) card.append(step(n++, tr('wc.where'), map(), h('div', 'wc-note', tr('wc.where.note'))));
   card.append(step(n++, 'Claude Code', ...claudeRows()));
   card.append(step(n, tr('wc.start'), ...startRows()));
+  // audit public item 8: an app that lives in the tray should come back after a restart: asked here, the installed build only
+  if (login?.available) card.append(loginRow());
   // no foot: the picker's own (.pk-keys) teaches the well and Ctrl+Shift+O; without Claude nothing offers them (stream l)
   el.replaceChildren(card);
   el.setAttribute('aria-label', 'Villagent');
@@ -119,6 +127,36 @@ function map() {
   return wrap;
 }
 
+// "Iniciar con Windows" as Opciones' toggle: the box glyph and its words, main's existing login op
+function loginRow() {
+  const b = h('button', 'wc-check');
+  b.dataset.k = 'login';
+  b.setAttribute('role', 'checkbox');
+  b.setAttribute('aria-checked', String(!!login.on));
+  b.append(svg(login.on ? 'boxOn' : 'boxOff'), h('span', null, tr('set.login')));
+  b.addEventListener('click', async () => { const r = await api.invoke('settings', 'login', !login.on); if (r?.login) { login = r.login; draw(); } });
+  return b;
+}
+
+// the button that runs `claude install` / `claude update` in a new shell in the home folder (main types it once the
+// prompt shows); the card goes while it runs (a terminal exists) and comes back when that shell exits or is closed
+function runButton(run) {
+  const b = button(tr(`wc.run.${run}`), async () => {
+    const r = await A.create({ group: null, cwd: claude.home, kind: 'shell', run });
+    if (r?.terminal) installId = r.terminal.id;
+  }, ' main');
+  b.dataset.k = 'run';
+  return b;
+}
+// the install shell exited (its process gone) or was closed: it goes, and the card comes back reading Claude Code again
+function installDone() {
+  if (!installId) return;
+  const id = installId, t = M().terminals.find((x) => x.id === id), s = M().states[id];
+  if (t && (!s || s.alive !== false)) return;
+  installId = null; again = true;
+  if (t) A.close(id);
+}
+
 function status(glyph, cls, text) {
   const s = h('div', `wc-status ${cls}`);
   s.append(svg(glyph), h('span', null, text));
@@ -134,10 +172,10 @@ function claudeRows() {
   const btns = (...b) => { const r = h('div', 'wc-btns'); r.append(...b); return r; };
   const v = claude.version;
   if (claude.status === 'ok' && claude.old) {
-    return [status('attn', 's-attn', tr('wc.claude.old', v, claude.min)), h('div', 'wc-note', tr('wc.claude.old.note')), btns(retry)];
+    return [status('attn', 's-attn', tr('wc.claude.old', v, claude.min)), h('div', 'wc-note', tr('wc.claude.old.note')), btns(runButton('update'), retry), h('div', 'wc-note', tr('wc.run.note'))];
   }
   if (claude.status === 'ok') return [status('listo', 's-listo', v ? tr('wc.claude.okV', v) : tr('wc.claude.ok'))];
-  if (claude.status === 'cmd') return [status('attn', 's-attn', tr('wc.claude.cmd')), h('div', 'wc-note', tr('wc.claude.cmd.note')), btns(guide, retry)];
+  if (claude.status === 'cmd') return [status('attn', 's-attn', tr('wc.claude.cmd')), h('div', 'wc-note', tr('wc.claude.cmd.note')), btns(runButton('install'), guide, retry), h('div', 'wc-note', tr('wc.run.note'))];
   return [status('error', 's-error', tr('wc.claude.missing')), h('div', 'wc-note', tr('wc.claude.missing.note')), btns(guide, retry)];
 }
 

@@ -205,6 +205,12 @@ body.collapsed #strip .show { display: flex; }
 .pend.some:hover { background: var(--surface); }
 .pend b { color: var(--muted); font-weight: normal; }
 .pend.some b { color: var(--attn); }
+/* stream s: a muted group's speaker after its name, and the update's dot (3x3 sprite px, a click opens Acerca de) */
+#strip .gmute { flex: none; display: flex; align-items: flex-start; padding: var(--strip-top) calc(3 * var(--px)) 0 0; color: var(--muted); }
+#strip .upd { flex: none; display: flex; align-items: flex-start; padding: calc(var(--strip-top) + 2 * var(--px)) calc(3 * var(--px)) 0; cursor: pointer; }
+#strip .upd[hidden] { display: none; }
+#strip .upd i { width: calc(3 * var(--px)); height: calc(3 * var(--px)); background: var(--listo); }
+#strip .upd:hover { background: var(--surface); }
 
 /* ---- state colors: glyph AND word carry the state, color only reinforces ---- */
 .px { flex: none; display: block; }
