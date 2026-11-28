@@ -2472,11 +2472,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         await pick({ action: 'size', value: p });
         await js('__t.panel(true)');
         await sleep(1500); // the villagers walk to their new places
-        if (p === 'normal') { const g = await js('__t.geometry()'), i = await js('__t.scene()'); whole.push({ o, side: g.side, over: g.over, S: i.S, crop: i.crop, pan: i.pan, tiny: i.tiny }); }
+        // the panel leaves the town alone at Normal: it never meets the island and the scene's box is the island. (Since
+        // stream v a vertical panel is anchored at the far edge, `over`, so its grip can grow it over the town; at its auto
+        // height it still stays in the room above)
+        if (p === 'normal') {
+          const g = await js('__t.geometry()'), i = await js('__t.scene()'), a = g.island, b = g.panel;
+          const meets = b.x < a.x + a.width && a.x < b.x + b.width && b.y < a.y + a.height && a.y < b.y + b.height;
+          const box = i.box, at = { x: a.x - g.area.x, y: a.y - g.area.y, w: a.width, h: a.height }; // work-area coords: no page scroll
+          const boxIsIsland = !!box && ['x', 'y', 'w', 'h'].every((k) => Math.abs(box[k] - at[k]) < 1);
+          whole.push({ o, side: g.side, over: g.over, meets, boxIsIsland, S: i.S, crop: i.crop, pan: i.pan, tiny: i.tiny });
+        }
         await shot(`${o}-${p}`, 'shots');
       }
     }
-    check(whole.length === 2 && whole.every((x) => !x.over && !x.crop && !x.pan && !x.tiny), 'shots-town-whole', whole);
+    check(whole.length === 2 && whole.every((x) => !x.meets && x.boxIsIsland && !x.crop && !x.pan && !x.tiny), 'shots-town-whole', whole);
     await pick({ action: 'resetPlace' });
     completed = true;
   }
@@ -3585,6 +3594,14 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(800);
     }
 
+    // ---- the isla mini: fold into the strip and unfold (filmed slowed 6x; the base build swaps at once) ----
+    await js('__t.panel(false)'); await sleep(500);
+    await slow(6);
+    out.shots.push(await film('mini-fold', async () => press('H', ['control', 'shift']), fresh ? 2400 : 700, fresh ? 40 : 30, true));
+    await sleep(fresh ? 600 : 300);
+    out.shots.push(await film('mini-unfold', async () => press('H', ['control', 'shift']), fresh ? 2800 : 700, fresh ? 40 : 30, true));
+    await slow(1); await sleep(800);
+
     // ---- a cut town (a short fake island through the renderer's real path): the camera to another neighborhood, a flick ----
     {
       const g = await js('__t.geometry()'), short = { ...g, island: { ...g.island, y: g.island.y + g.island.height - 240, height: 240 } };
@@ -3760,6 +3777,35 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         check(follows && !inStage.moves && !inStage.carry && inStage.bounds && inStage.after === 'none' && l2.includes('drag carry') && carried.translate === 'none' && !carried.stage
           && order('drag carry', 'staged') && restaged && win.getOpacity() === 1, 'stage-drag', { inStage, follows, carried, seq: seq.slice(0, 14), restaged, island: g0.island });
         await js(`window.api.invoke('setPlace', ${q({ docked: true, x: null, preset: 'normal' })})`); await sleep(600);
+      }
+      // the isla mini folds (spec §5.8): no setBounds, the clip union then final (2 shape lines a toggle), the town sinking
+      // and the strip sliding while it runs, nothing left 450 ms after; expanding tucks the strip, then the town rises
+      {
+        await js('__t.panel(false)'); await sleep(400);
+        const toggle = async () => {
+          const t0 = Date.now(), wb = win.getBounds();
+          press('H', ['control', 'shift']);
+          await sleep(60); const during = await js(`document.getAnimations().filter((a) => a.animationName !== 'blink').map((a) => a.effect.target.id || a.effect.target.tagName)`);
+          await sleep(390); const left = await js(anims);
+          await sleep(300);
+          return { during, left, setBounds: q(win.getBounds()) !== q(wb), shapes: since(t0).filter((l) => / shape /.test(l)).length, mini: (await fromMain()).layout.collapsed };
+        };
+        const down = await toggle(), up = await toggle();
+        check(down.mini && !up.mini && [down, up].every((x) => x.during.length > 0 && x.left === 0 && !x.setBounds && x.shapes <= 2)
+          && down.during.includes('CANVAS') && down.during.includes('strip'), 'mini-glide', { down, up });
+      }
+      // a menu move to another monitor (spec §5.10): fade out, the re-rect behind the veil, staged, fade in
+      const others2 = screen.getAllDisplays().filter((d) => d.id !== screen.getDisplayMatching(win.getBounds()).id);
+      if (others2.length && !REAL) {
+        const t0 = Date.now(), home = screen.getDisplayMatching(win.getBounds()).id;
+        await js(`window.api.invoke('moveTo', ${others2[0].id})`); await sleep(900);
+        const ls = since(t0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(opacity|geometry want|staged)/.test(l));
+        const ops = ls.filter((l) => l.startsWith('opacity')).map((l) => +l.split(' ')[1]);
+        const iGeo = ls.findIndex((l) => l.startsWith('geometry want')), iStaged = ls.findIndex((l) => l === 'staged'), zero = ops.indexOf(0);
+        const firstUp = ls.findIndex((l, i) => i > iGeo && l.startsWith('opacity') && +l.split(' ')[1] > 0);
+        check(zero >= 0 && ops.slice(0, zero).length >= 3 && iGeo > ls.indexOf('opacity 0') && iStaged > iGeo && firstUp > iStaged && ops.at(-1) === 1 && ops.filter((v) => v > 0 && v < 1).length >= 6,
+          'restage-handshake', { log: ls });
+        await js(`window.api.invoke('moveTo', ${home})`); await sleep(900);
       }
       // the renderer hangs 20 s (Chromium calls it unresponsive after ~15 s of unanswered input): main's unresponsive path
       // rearms (the whole window passes clicks again); meanwhile the dead zone is the clip, never the work area, and never
