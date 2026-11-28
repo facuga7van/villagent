@@ -195,6 +195,19 @@
 // aldea-34-titlebar[-empty].png, aldea-34-strip.png, aldea-34-plate[-island].png (layout.plate in the tips' look),
 // aldea-34-rename.png (the rename box over the title bar), aldea-34-strip-mini.png (the isla mini squeezed to 300 px).
 //
+// Life2 phase (ALDEA_AUTO_PHASE=life2, stream l "no perder trabajo"; main boots on a corrupt aldea.json, then a fresh first
+// run with one claude and one shell in the sandbox): config-bad-placa (the copy announced on the island, "Abrir carpeta"
+// logged), hooks-placa (main's "no hooks" notice, "ver ayuda" logged), welcome-no-claude-hint (no Ctrl+Shift+O without
+// Claude), spawn-missing (ALDEA_FAKE_CLAUDE's missing: no claude made; a folder that doesn't exist: no shell made),
+// cwd-real (a shell's cd, read from its prompt's OSC 9;9: cwdOf, the group menu's Nueva shell and Ctrl+Shift+N open
+// there), close-confirm-shell (a command running asks), close-confirm-attn (attn asks; closed, it's on the closed list
+// with its sessionId), reopen-resume (Ctrl+Shift+T: same group and folder, --resume, the panel on it), dead-line-enter
+// (an exited shell's line, Enter wakes it), dead-click-wakes (a click on its mark wakes it, the panel stays),
+// error-buttons (the error in words, Reintentar / Empezar de cero / Cerrar, by keyboard too, Reintentar wakes it),
+// sleep-wake (Dormir asks for a working one; asleep keeps the record and sessionId; Ctrl+n resumes; Dormir el grupo),
+// close-shows-next (the next one in order shown asleep, never woken by the close), empty-state (tipsSeen: one line, no
+// welcome), auto-sleep-row (Opciones > General, nunca). Shots life2-*.png in the log dir.
+//
 // Perf phase (ALDEA_AUTO_PHASE=perf; main boots on sceneSeed()): cost() alone. With ALDEA_AUTO_REAL=1 (main refuses it
 // unless ALDEA_REAL_HOST names this machine) the AUTO protections are off: really topmost, transparent, focusable when asked.
 //
@@ -247,6 +260,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
 import { app, clipboard, nativeImage, screen } from 'electron';
 import { RESUME_FAILED } from '../shared/reducer.js';
+import { ordered } from '../shared/order.js';
 import * as menus from './menus.js';
 import * as win32 from './win32.js';
 import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, MAX, stageRect } from './overlay.js';
@@ -275,7 +289,8 @@ const SETTINGS = process.env.ALDEA_AUTO_PHASE === 'settings';
 const SETTINGS2 = process.env.ALDEA_AUTO_PHASE === 'settings2';
 const FIRST = process.env.ALDEA_AUTO_PHASE === 'first';
 const FEEDBACK = process.env.ALDEA_AUTO_PHASE === 'feedback';
-const MOTION = process.env.ALDEA_AUTO_PHASE === 'motion'; // the smoothness spec: frame timing, motion checks, review frames
+const MOTION = process.env.ALDEA_AUTO_PHASE === 'motion';
+const LIFE2 = process.env.ALDEA_AUTO_PHASE === 'life2'; // stream l: "no perder trabajo" // the smoothness spec: frame timing, motion checks, review frames
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -349,6 +364,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   const fromMain = () => js(`window.api.invoke('snapshot')`);
   const stateIn = (snap, id) => snap.states.find((x) => x.id === id);
   const msgText = () => js(`(() => { const m = document.getElementById('msg'); return m.hidden ? null : m.textContent; })()`);
+  // stream l: the line's text (without its buttons) and its buttons' words
+  const msgLine = () => js(`(() => { const m = document.getElementById('msg'); if (m.hidden) return null; const s = m.querySelector('span');
+    return { text: [...s.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(), btns: [...s.querySelectorAll('.line-btn')].map((b) => b.textContent), error: m.classList.contains('error') }; })()`);
   const sessionOf = async (id) => (await fromMain()).terminals.find((t) => t.id === id)?.sessionId;
   // the session id logged by `hook <id> SessionStart <source> <session_id>` since t0, or null
   const sessionStart = async (id, source, t0, ms = 30000) => {
@@ -878,8 +896,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await sleep(400);
     const e = stateIn(await fromMain(), tf) ?? {};
     const sprite = await js(`!!document.querySelector('#msg .g-error')`); // the pixel x, not a text one
-    const line = await msgText(), tip = await js(`document.querySelector('.mark[data-id="${tf}"]').title`);
-    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line === 'no se pudo retomar la sesión · Ctrl+3 empieza de cero · Ctrl+Shift+W cierra' && sprite && tip.endsWith('error: no se pudo retomar la sesión') && (await focusOk()),
+    // stream l (d3): the error in words, then its buttons in the same line
+    const line = await msgLine(), tip = await js(`document.querySelector('.mark[data-id="${tf}"]').title`);
+    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line?.text === 'no se pudo retomar la sesión' && q(line.btns) === q(['Reintentar', 'Empezar de cero', 'Cerrar']) && sprite && tip.endsWith('error: no se pudo retomar la sesión') && (await focusOk()),
       'resume-failed', { sprite, state: `${e.state}${e.alive ? '+' : ''}`, error: e.error, line, tip, focus: await focusOk() });
     await shot('error', 'chunk2');
 
@@ -929,7 +948,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'en-chrome', { lang: s.lang, setting: s.ui.language, hint, none, pend });
     const labels = (target, id) => menus.build(target, id, s, os.homedir()).map((i) => i.label ?? '-');
     const island = labels('island', null), group = labels('group', s.groups[0].id);
-    check(q(island) === q(['New group', '-', 'Size', 'Adjust size', 'Move to', 'Back to the default place', 'Mini island', '-', 'Mute', 'Settings…', '-', 'Hide', 'Quit']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
+    check(q(island) === q(['New group', 'Reopen the last closed', '-', 'Size', 'Adjust size', 'Move to', 'Back to the default place', 'Mini island', '-', 'Mute', 'Settings…', '-', 'Hide', 'Quit']) && group[0] === 'New claude here…' && group.at(-1) === 'Delete group', 'en-menus', { island, group });
     const r = await js(`__t.create({ group: ${q(s.groups[0].id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
       ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);
@@ -3463,6 +3482,270 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- "no perder trabajo" (ALDEA_AUTO_PHASE=life2, stream l; main boots on a corrupt aldea.json): see the header ----
+  async function phaseLife2() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(600);
+    const USERDATA = app.getPath('userData');
+    const stored = () => { try { return JSON.parse(fs.readFileSync(path.join(USERDATA, 'aldea.json'), 'utf8')); } catch { return { terminals: [], closed: [] }; } }; // nothing saved yet: empty
+    const click = async (sel) => {
+      const p = await rect(sel);
+      ev({ type: 'mouseMove', x: p.x, y: p.y });
+      ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      await sleep(300);
+    };
+    // cut from the whole page in device pixels (as phaseFirst's shotOf): life2-<name>.png
+    const cut = async (name, sel) => {
+      const r = await js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(), d = devicePixelRatio, x = Math.round(r.x * d), y = Math.round(r.y * d);
+        return { x, y, width: Math.round(r.right * d) - x, height: Math.round(r.bottom * d) - y }; })()`);
+      try { fs.writeFileSync(path.join(SCREENS ?? logDir, `life2-${name}.png`), nativeImage.createFromBuffer((await wc.capturePage()).toPNG()).crop(r).toPNG()); }
+      catch (e) { log(`auto shot-error ${name} ${e.message}`); }
+    };
+    const plateNow = () => js(`(() => { const p = document.getElementById('plate'), b = p.querySelector('.line-btn'), r = b?.getBoundingClientRect();
+      return { shown: !p.hidden, text: p.firstChild?.textContent ?? '', btn: b?.textContent ?? null, act: p.classList.contains('act'), zone: r ? __t.decideAt(r.x + r.width / 2, r.y + r.height / 2) : null }; })()`);
+    const mainState = async (id) => stateIn(await fromMain(), id) ?? {};
+    const terms = async () => (await fromMain()).terminals;
+
+    // config-bad-placa (d7): the corrupt file became a copy, said once on the island with "Abrir carpeta" (its click opens
+    // the data folder: logged, never opened in AUTO); the plate takes the mouse only for its button (the 'tip' zone)
+    await waitFor(`!document.getElementById('plate').hidden`, 5000);
+    const pl = await plateNow();
+    await cut('placa-config', '#plate');
+    await cut('placa-config-island', '#scene');
+    const badLine = since(T0).find((l) => / config-bad /.test(l)), badCopy = badLine?.split(' config-bad ')[1];
+    let t0 = Date.now();
+    await click('#plate .line-btn');
+    const opened = since(t0).some((l) => l.endsWith('open data auto-skip'));
+    check(pl.shown && pl.text === 'No se pudo leer la configuración: se guardó una copia' && pl.btn === 'Abrir carpeta' && pl.act && pl.zone?.zone === 'tip' && pl.zone.on
+      && opened && !!badCopy && fs.existsSync(badCopy), 'config-bad-placa', { ...pl, opened, badCopy });
+
+    // hooks-placa (d5): main's "no hooks" notice (its 15 s timer stood in for by the driver): the plate and "ver ayuda"
+    await sleep(400);
+    wc.send('notice', 'hooks'); await sleep(500);
+    const hp = await plateNow();
+    await cut('placa-hooks', '#plate');
+    await cut('placa-hooks-island', '#scene');
+    t0 = Date.now();
+    await click('#plate .line-btn');
+    check(hp.text === 'Villagent no recibe los estados de Claude (versión, hooks desactivados):' && hp.btn === 'ver ayuda' && hp.zone?.zone === 'tip' && since(t0).some((l) => l.endsWith('open help auto-skip')),
+      'hooks-placa', hp);
+
+    // welcome-no-claude-hint (d4): without Claude the card's foot doesn't offer Ctrl+Shift+O; found, it does
+    const settled = async () => { await waitFor(`__t.welcome().claude !== null`, 10000); await sleep(150); };
+    const foot = () => js(`document.querySelector('#welcome .wc-foot')?.textContent ?? null`);
+    fakeClaude('missing'); await js('__t.welcomeRead()'); await settled();
+    const footMissing = await foot();
+    fakeClaude(null); await js('__t.welcomeRead()'); await settled();
+    const footOk = await foot();
+    check(footMissing === null && /Ctrl\+Shift\+O/.test(footOk ?? ''), 'welcome-no-claude-hint', { footMissing, footOk });
+
+    // spawn-missing (d4): a claude with Claude missing, a shell in a folder that doesn't exist: an error line, nothing made
+    fakeClaude('missing');
+    t0 = Date.now();
+    const r1 = await js(`__t.create(${q({ group: 'g1', cwd: SANDBOX, kind: 'claude' })})`);
+    const m1 = await msgText();
+    await cut('spawn-missing', '#panel');
+    fakeClaude(null);
+    const r2 = await js(`__t.create(${q({ group: 'g1', cwd: path.join(SANDBOX, 'no-such-folder'), kind: 'shell' })})`);
+    const made = (await terms()).length, spawns = since(t0).filter((l) => / spawn /.test(l)).length, saved = stored().terminals.length;
+    check(r1?.error === 'claude.exe no está en el PATH' && m1 === r1.error && /carpeta no existe/.test(r2?.error ?? '') && !made && !spawns && !saved,
+      'spawn-missing', { r1, msg: m1, r2, made, spawns, saved });
+
+    // the terminals: c1 a claude (its sessionId from SessionStart, no model call), s1 a shell
+    const mk = async (kind, cwd = SANDBOX) => {
+      const r = await js(`__t.create(${q({ group: 'g1', cwd, kind })})`);
+      if (!r?.terminal) throw new Error(`create ${kind}: ${q(r)}`);
+      return r.terminal.id;
+    };
+    const c1 = await mk('claude');
+    if (!(await claudeReady(c1))) throw new Error(`${c1} never showed the prompt`);
+    for (const end = Date.now() + 20000; !(await sessionOf(c1)) && Date.now() < end;) await sleep(300);
+    const sid = await sessionOf(c1);
+    if (!sid) throw new Error(`${c1} never got its sessionId`);
+    const s1 = await mk('shell');
+    if (!(await waitFor(`/PS /.test(__t.dump(${q(s1)}) || '')`))) throw new Error(`${s1} never showed the prompt`);
+    const pos = async (id) => ordered((await fromMain()).groups, (await fromMain()).terminals).findIndex((t) => t.id === id) + 1;
+
+    // cwd-real (f2): a shell's cd is read from its prompt (OSC 9;9): cwdOf, Ctrl+Shift+N and the group menu's Nueva shell
+    // open there
+    const sub = path.join(SANDBOX, 'l2-sub');
+    fs.mkdirSync(sub, { recursive: true });
+    await goto(await pos(s1), s1);
+    await type('cd l2-sub'); press('Enter');
+    await waitFor(`window.api.invoke('cwdOf', ${q(s1)}).then((c) => c === ${q(sub)})`, 8000);
+    const cwd = await js(`window.api.invoke('cwdOf', ${q(s1)})`);
+    menuQueue.push({ action: 'newShell' });
+    await js(`__t.menu('group', 'g1')`); await sleep(800);
+    const ns = (await terms()).find((t) => t.id !== s1 && t.id !== c1 && t.kind === 'shell');
+    if (ns) await js(`__t.close(${q(ns.id)})`);
+    await goto(await pos(s1), s1);
+    press('N', ['control', 'shift']); await sleep(1500);
+    const nc = (await terms()).find((t) => t.id !== c1 && t.kind === 'claude');
+    if (nc) await js(`__t.close(${q(nc.id)})`);
+    await sleep(500);
+    check(cwd === sub && ns?.cwd === sub && nc?.cwd === sub, 'cwd-real', { cwd, newShell: ns?.cwd ?? null, newSame: nc?.cwd ?? null });
+
+    // close-confirm-shell (d1): a command running in the shell (no prompt since its Enter) asks before Ctrl+Shift+W
+    await goto(await pos(s1), s1);
+    await type('ping -n 6 127.0.0.1'); press('Enter'); await sleep(1200);
+    const busy = await js(`window.api.invoke('shellBusy', ${q(s1)})`);
+    t0 = Date.now();
+    confirmQueue.push(false);
+    press('W', ['control', 'shift']); await sleep(800);
+    const keptShell = (await terms()).some((t) => t.id === s1);
+    await waitFor(`window.api.invoke('shellBusy', ${q(s1)}).then((b) => !b)`, 10000);
+    check(busy && keptShell && since(t0).some((l) => / confirm confirm\.closeShell false$/.test(l)), 'close-confirm-shell', { busy, kept: keptShell, confirms: since(t0).filter((l) => / confirm /.test(l)).map((l) => l.split(' ').slice(1).join(' ')) });
+
+    // close-confirm-attn (d1): Claude waiting on you asks too; no keeps it, yes closes it and it's on the closed list
+    await goto(await pos(c1), c1);
+    fakeState(c1, 'attn');
+    await waitFor(`/s-attn/.test(document.querySelector('.mark[data-id=${q(c1)}]')?.className ?? '')`, 3000);
+    t0 = Date.now();
+    confirmQueue.push(false);
+    press('W', ['control', 'shift']); await sleep(800);
+    const keptAttn = (await terms()).some((t) => t.id === c1);
+    confirmQueue.push(true);
+    press('W', ['control', 'shift']); await sleep(1000);
+    const goneAttn = !(await terms()).some((t) => t.id === c1);
+    const cl = since(t0).filter((l) => / confirm /.test(l)).map((l) => l.split(' ').slice(1).join(' '));
+    const closed = stored().closed ?? [];
+    check(keptAttn && goneAttn && q(cl) === q(['confirm confirm.closeAttn false', 'confirm confirm.closeAttn true']) && closed[0]?.sessionId === sid && closed[0]?.cwd === SANDBOX && closed[0]?.kind === 'claude',
+      'close-confirm-attn', { kept: keptAttn, gone: goneAttn, confirms: cl, closed: closed.slice(0, 2) });
+
+    // reopen-resume (d1): Ctrl+Shift+T makes it again in its group and resumes its conversation (--resume: the SessionStart
+    // says resume), through the wake path; the panel opens on it and the list drops it
+    t0 = Date.now();
+    press('T', ['control', 'shift']);
+    await waitFor(`window.api.invoke('snapshot').then((s) => s.terminals.some((t) => t.kind === 'claude' && t.sessionId === ${q(sid)}))`, 8000);
+    const c2 = (await terms()).find((t) => t.kind === 'claude' && t.sessionId === sid)?.id ?? null;
+    const resumed = c2 ? await sessionStart(c2, 'resume', t0, 30000) : null;
+    const spawnLine = since(t0).find((l) => c2 && l.includes(` spawn ${c2} claude `)) ?? '';
+    const pan = await js('__t.panel()');
+    await sleep(600);
+    await cut('reopen', '#panel');
+    const c2rec = (await terms()).find((t) => t.id === c2);
+    check(!!c2 && c2rec?.group === 'g1' && c2rec?.cwd === SANDBOX && spawnLine.endsWith(' resume') && since(t0).some((l) => l.endsWith(`reopen ${c2} resume`)) && !!resumed
+      && (await active()) === c2 && pan.open && !(stored().closed ?? []).length, 'reopen-resume', { c2, spawn: spawnLine.split(' ').slice(1).join(' '), sessionStart: resumed, active: await active(), panel: pan.open, left: (stored().closed ?? []).length });
+    if (!(await claudeReady(c2))) throw new Error(`${c2} never showed the prompt after the reopen`);
+
+    // dead-line-enter (d2): a shell that exits: the line says so and how to go on; Enter wakes it (a new spawn), the line goes
+    await goto(await pos(s1), s1);
+    await type('exit'); press('Enter');
+    await waitLog(new RegExp(`state ${s1} dormido`), Date.now() - 3000, 10000); await sleep(400);
+    const dl = await msgLine();
+    await cut('dead-ended', '#panel');
+    await cut('dead-ended-line', '#msg span');
+    t0 = Date.now();
+    press('Enter');
+    const woke = await waitLog(new RegExp(` spawn ${s1} shell `), t0, 8000);
+    await waitFor(`/PS /.test(__t.dump(${q(s1)}) || '') && document.getElementById('msg').hidden`, 8000);
+    const after = await msgText(), ms1 = await mainState(s1);
+    check(dl?.text === 'La sesión terminó · Enter la retoma · Ctrl+Shift+W cierra' && !dl.btns.length && !!woke && ms1.alive && after === null && (await focusOk()),
+      'dead-line-enter', { line: dl, woke: !!woke, alive: ms1.alive, after, focus: await focusOk() });
+
+    // dead-click-wakes (d2): exited again, a click on its strip mark (the panel open on it, focused) wakes it, never closes
+    await type('exit'); press('Enter');
+    await waitLog(new RegExp(`state ${s1} dormido`), Date.now() - 3000, 10000); await sleep(400);
+    await js('__t.fakeFocus(true)');
+    t0 = Date.now();
+    await click(`.mark[data-id="${s1}"]`);
+    const woke2 = await waitLog(new RegExp(` spawn ${s1} shell `), t0, 8000);
+    const pan2 = await js('__t.panel()');
+    await js('__t.fakeFocus(null)');
+    check(!!woke2 && pan2.open && (await active()) === s1, 'dead-click-wakes', { woke: !!woke2, panel: pan2.open, active: await active() });
+    await waitFor(`/PS /.test(__t.dump(${q(s1)}) || '')`, 8000);
+
+    // error-buttons (d3): an error line in words with its three buttons; Tab reaches them, the arrows walk them, Esc goes
+    // back; Reintentar wakes it. (The error record is the renderer's: a shell never errors; a crashed claude reads the same)
+    await type('exit'); press('Enter');
+    await waitLog(new RegExp(`state ${s1} dormido`), Date.now() - 3000, 10000); await sleep(300);
+    const fakeErr = (error) => js(`__t.fakeState(${q({ id: s1, kind: 'shell', state: 'error', tool: null, error, since: Date.now(), alive: false })})`);
+    await fakeErr('exit 1'); await sleep(300);
+    const e1 = await msgLine();
+    await cut('error-code', '#panel');
+    await cut('error-code-line', '#msg span');
+    await fakeErr('exit 3221225786'); await sleep(300);
+    const e2 = await msgLine();
+    await cut('error-ctrlc-line', '#msg span');
+    press('Tab'); await sleep(200);
+    const f1 = await js(`document.activeElement?.dataset?.k ?? null`);
+    press('Right'); await sleep(150);
+    const f2 = await js(`document.activeElement?.dataset?.k ?? null`);
+    await cut('error-focus-line', '#msg span');
+    press('Escape'); await sleep(200);
+    const backIn = await focusOk();
+    t0 = Date.now();
+    await click('#msg .line-btn[data-k="retry"]');
+    const woke3 = await waitLog(new RegExp(` spawn ${s1} shell `), t0, 8000);
+    await waitFor(`document.getElementById('msg').hidden`, 5000);
+    check(e1?.text === 'claude se cerró con un error (código 1)' && e1.error && q(e1.btns) === q(['Reintentar', 'Empezar de cero', 'Cerrar']) && e2?.text === 'claude se cerró con Ctrl+C'
+      && f1 === 'retry' && f2 === 'fresh' && backIn && !!woke3 && (await msgText()) === null, 'error-buttons', { e1, e2, focus: [f1, f2], backIn, woke: !!woke3 });
+
+    // sleep-wake (e1): Dormir on a working claude asks first; then it sleeps (no process, the record and its sessionId kept,
+    // the line says how to wake it); Ctrl+n wakes it with --resume; Dormir el grupo sleeps every live one in the group
+    await goto(await pos(c2), c2);
+    fakeState(c2, 'working');
+    await waitFor(`/s-working/.test(document.querySelector('.mark[data-id=${q(c2)}]')?.className ?? '')`, 3000);
+    t0 = Date.now();
+    confirmQueue.push(false);
+    menuQueue.push({ action: 'sleep' });
+    await js(`__t.menu('terminal', ${q(c2)})`); await sleep(500);
+    const stillAlive = (await mainState(c2)).alive, askedSleep = since(t0).some((l) => / confirm confirm\.sleep false$/.test(l));
+    fakeState(c2, 'idle'); await sleep(200);
+    t0 = Date.now();
+    menuQueue.push({ action: 'sleep' });
+    await js(`__t.menu('terminal', ${q(c2)})`); await sleep(800);
+    const slept = await mainState(c2), keptRec = (await terms()).find((t) => t.id === c2), sl = await msgLine();
+    await cut('asleep', '#panel');
+    await cut('asleep-line', '#msg span');
+    t0 = Date.now();
+    const n2 = await pos(c2);
+    press(String(n2), ['control']);
+    const resumed2 = await sessionStart(c2, 'resume', t0, 30000);
+    const sp2 = since(t0).find((l) => l.includes(` spawn ${c2} claude `)) ?? '';
+    if (!(await claudeReady(c2))) throw new Error(`${c2} never showed the prompt after the wake`);
+    t0 = Date.now();
+    menuQueue.push({ action: 'sleepGroup' });
+    await js(`__t.menu('group', 'g1')`); await sleep(1000);
+    const st = await fromMain(), asleep = st.terminals.map((t) => stateIn(st, t.id)).filter((x) => x && !x.alive && x.state === 'dormido').length;
+    check(stillAlive && askedSleep && !slept.alive && slept.state === 'dormido' && keptRec?.sessionId === sid && sl?.text === 'Dormida · Enter la despierta · Ctrl+Shift+W cierra'
+      && sp2.endsWith(' resume') && !!resumed2 && asleep === st.terminals.length && st.terminals.length === 2,
+      'sleep-wake', { askedFirst: askedSleep, stillAlive, slept: `${slept.state}${slept.alive ? '+' : ''}`, sessionId: keptRec?.sessionId, line: sl?.text, wake: sp2.split(' ').slice(1).join(' '), resumed: !!resumed2, groupAsleep: `${asleep}/${st.terminals.length}` });
+
+    // close-shows-next (d6): closing the active one with nothing else awake shows the next in order as it is (asleep, not
+    // woken), never an empty panel
+    await goto(await pos(s1), s1); // wakes s1
+    await waitFor(`/PS /.test(__t.dump(${q(s1)}) || '')`, 8000);
+    t0 = Date.now();
+    await js(`__t.close(${q(s1)})`); await sleep(800);
+    const nx = await mainState(c2), nl = await msgLine(), pan3 = await js('__t.panel()');
+    check((await active()) === c2 && !nx.alive && pan3.open && nl?.text === 'Dormida · Enter la despierta · Ctrl+Shift+W cierra' && !since(t0).some((l) => l.includes(` spawn ${c2} `)),
+      'close-shows-next', { active: await active(), alive: nx.alive, panel: pan3.open, line: nl?.text });
+
+    // empty-state (d6): once a tip was seen, closing the last terminal leaves one line (Nueva, Recientes), not the welcome
+    await js(`__t.setUi({ tipsSeen: ['first-terminal'] })`);
+    await js(`__t.close(${q(c2)})`); await sleep(800);
+    const el = await msgLine(), wcard = await js('__t.welcome()'), pan4 = await js('__t.panel()');
+    await cut('empty', '#panel');
+    await cut('empty-line', '#msg span');
+    t0 = Date.now();
+    menuQueue.push(null);
+    await click('#msg .line-btn[data-k="recent"]'); await sleep(300);
+    const recentMenu = since(t0).find((l) => / menu recent /.test(l));
+    check(el?.text === 'Sin terminales' && q(el.btns) === q(['Nueva (Ctrl+Shift+O)', 'Recientes']) && !wcard.shown && pan4.open && !!recentMenu,
+      'empty-state', { line: el, welcome: wcard.shown, panel: pan4.open, recentMenu: recentMenu?.split(' ').slice(1).join(' ') ?? null });
+
+    // the auto-sleep row (e2): Opciones > General, nunca by default
+    press(',', ['control', 'shift']); await sleep(400);
+    const row = await js(`(() => { const r = document.querySelector('[data-row="autoSleep"]'); return r ? { text: r.textContent, on: r.querySelector('[aria-checked="true"]')?.textContent ?? null } : null; })()`);
+    await cut('settings-general', '#panel');
+    press('Escape'); await sleep(200);
+    check(!!row && /Dormir las terminales sin uso/.test(row.text) && row.on === 'Nunca', 'auto-sleep-row', row);
+    completed = true;
+  }
+
   const watchdog = setTimeout(() => { check(false, 'watchdog', `still running after ${WATCHDOG_MS / 1000} s`); finish(); }, WATCHDOG_MS);
   let finished = false;
   // ---- motion phase (ALDEA_AUTO_PHASE=motion, the smoothness spec 2026-11-28; main boots on sceneSeed()). The frame
@@ -3905,7 +4188,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
