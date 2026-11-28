@@ -3272,6 +3272,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const open = (group) => change(async () => (await js(`__t.create({ group: ${q(group)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`))?.terminal?.id);
     // groups design 3.B: every group's hall stands from the start, empty; its first terminal moves in (no house is built,
     // nothing moves) and its villager comes out by the hall's door
+    // (stream w: the first layout waits for the box sized to the town, so the halls show a moment after boot)
+    await waitFor(`(__t.scene().houses ?? []).length >= 4 && !__t.scene().pop`, 8000);
     const halls0 = town(await info());
     check(Object.keys(halls0).length === 4 && (await Promise.all(['g1', 'g2', 'g3', 'g4'].map((g) => js(`!!__t.house(${q(g)})`)))).every(Boolean),
       'growth-halls-stand', { houses: halls0 });
