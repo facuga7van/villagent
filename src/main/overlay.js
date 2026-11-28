@@ -29,7 +29,8 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
   const r = reconcile(layout, displays, primaryId), d = r.display, a = d.workArea;
   // the isla mini (layout.collapsed, Task 26c): the strip alone, at the island's dock edge (placement.stripBox); the
   // panel goes beside it as beside an island
-  let island = layout.collapsed ? { ...stripBox(d, r.place), full: false } : islandBox(d, r.place, need, scale);
+  // the size frame shows the room it sizes (stream w: outside it the box is the town, placement's townBox)
+  let island = layout.collapsed ? { ...stripBox(d, r.place), full: false } : islandBox(d, r.place, need, scale, framing);
   if (nudge && !layout.collapsed && !island.full && nudge.place === placeKey(r)) {
     const c = (v, lo, n) => Math.round(Math.max(lo, Math.min(lo + n, v)));
     island = { ...island, x: c(island.x + nudge.x, a.x, a.width - island.width), y: c(island.y + nudge.y, a.y, a.height - island.height) };
@@ -45,12 +46,12 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
   const want = framing ? { x: a.x, y: a.y, width: a.width, height: a.height } : staged ? stageRect(d) : windowRect(d, island, max).rect;
   const rel = (q) => ({ x: q.x - want.x, y: q.y - want.y, width: q.width, height: q.height });
   const presets = Object.fromEntries(SIZES.map((preset) => {
-    const b = islandBox(d, { ...r.place, preset }, need, scale);
+    const b = islandBox(d, { ...r.place, preset }, need, scale, true);
     return [preset, { width: b.width, height: b.height }];
   }));
   return { r, want, island: rel(island), panel: rel(p.rect), panelMax: rel(max), panelFit: fit && rel(fit), panelAuto: !!fit && !!p.auto, side: p.side, over: p.over, dock: dock(d),
     full: island.full, scaleFactor: d.scaleFactor, vertical: a.height > a.width, area: rel(a), presets, docked: !!r.place.docked, framing,
-    window: !!island.full || windowMode, opaque: !!windowMode, stage: staged };
+    window: !!island.full || windowMode, opaque: !!windowMode, stage: staged, sized: need.fullW > 0 }; // sized: the box knows the town (townBox)
 }
 // the stage's rect: the work area; with an auto-hidden taskbar (work area = the monitor) 1 DIP short on the edge away from
 // the dock, so Windows never reads a focused stage as a fullscreen app (toasts held, the taskbar not showing)
@@ -92,6 +93,9 @@ export function dropPlace(layout, displays, primaryId, island) {
 // near the edge); measure the renderer's tooltip if a villager ever walks closer to the edge. Vertical only: a tooltip
 // that sticks out sideways past the island is cut (as before Task 26a)
 export const TIP = 48;
+// and sideways (stream w: the box is the town itself now, so a villager at its edge has its tooltip half past it).
+// ponytail: a fixed 160 DIP, about half the longest tooltip (group · label · state · Ctrl+n); measure it if one grows
+export const TIPX = 160;
 
 // the clip (gate G13), relative to the window: the island grown by TIP on the tooltip's side (clamped to the window),
 // plus the panel while it is open (it covers the gap to the island beside it). The same in the `over` case: with the
@@ -104,7 +108,8 @@ export function shapeOf(g, open = true, gripping = false) {
   if (g.full || g.window || g.framing) return [{ x: 0, y: 0, width: g.want.width, height: g.want.height }];
   const top = g.dock === 'top' ? i.y : Math.max(0, i.y - TIP);
   const end = g.dock === 'top' ? Math.min(g.want.height, i.y + i.height + TIP) : i.y + i.height;
-  const grown = { x: i.x, y: top, width: i.width, height: end - top };
+  const left = Math.max(0, i.x - TIPX), right = Math.min(g.want.width, i.x + i.width + TIPX);
+  const grown = { x: left, y: top, width: right - left, height: end - top };
   return open ? [grown, gripping && g.panelMax ? g.panelMax : p] : [grown];
 }
 

@@ -7,7 +7,7 @@ import * as scene from './scene/scene.js';
 import { t as tr } from '../shared/i18n.js';
 import { gripSize, toggleFrac, gripRect } from '../shared/grip.js';
 import { spring, bezier, SPRING, DUR, EASE, gridKeyframes } from '../shared/motion.js';
-import { place, IN, out } from './tips.js';
+import { place, IN, out, report } from './tips.js';
 import { sceneBox } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
 
@@ -161,7 +161,7 @@ export function plate(text, ms = 6000) {
   place(plateEl, i); // where a tip goes, in the tips' plate look (app.css)
   motion.pop('plate', plateEl, IN);
   clearTimeout(plateTimer);
-  plateTimer = setTimeout(() => out(plateEl, 'plate', () => { plateEl.hidden = true; }), ms);
+  plateTimer = setTimeout(() => out(plateEl, 'plate', () => { plateEl.hidden = true; report(); }), ms);
 }
 
 // a short notice for terminal `id`, at the right of the title bar: gone for good after `ms` or once another terminal is active

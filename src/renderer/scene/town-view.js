@@ -10,7 +10,7 @@ import { prepare, ladder, place } from '../../shared/village.js';
 
 // setSeason(name, spec): the season its fill grows (Task 52, manifest ambience.seasons; null: stage 5 crops)
 export function townView(measure, seed = 7) {
-  let sig = null, T = null, season = null;
+  let sig = null, T = null, season = null, align = 0;
   const town = (model) => {
     const gs = [...model.groups].sort((a, b) => a.order - b.order);
     const s = JSON.stringify([gs.map((g) => [g.id, g.name, g.color, g.building, g.site]), model.list.map((x) => [x.id, x.group, x.plot]), season?.name]);
@@ -20,13 +20,15 @@ export function townView(measure, seed = 7) {
   return {
     town,
     setSeason: (name, spec) => { if (season?.name === name) return false; season = name ? { name, spec } : null; return true; },
+    // stream w: where a whole town rests across its box (village.place's alignX: 1 right, -1 left, 0 centered)
+    setAlign: (a) => { align = a; },
     fit: (model, box) => { const t = town(model); return t && ladder(box, t); },
     layout: (model, f, w, h, full, offset, T0) => {
       const t = T0 ?? town(model);
       if (!t) return null;
       // full: never narrower or shorter than the view, the town centered across an axis it fits (nothing drawn around it)
       const box = !f.pan ? { w, h } : full ? { w: Math.max(w, f.need.w), h: Math.max(h, f.need.h) } : { w: f.need.w, h: f.need.h };
-      return { L: place(t, { ...f, ...box }, { measure, offset }), colorOf: new Map(model.groups.map((g) => [g.id, g.color])) };
+      return { L: place(t, { ...f, ...box }, { measure, offset, alignX: align }), colorOf: new Map(model.groups.map((g) => [g.id, g.color])) };
     },
   };
 }

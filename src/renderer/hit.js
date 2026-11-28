@@ -39,7 +39,9 @@ export function at(x, y) {
 export function redecide() {
   if (!last) return;
   const r = at(last.x, last.y);
-  if (!pressed && !moving && !panning) frame.track(last.x, last.y, r.zone); // the size grip of an edge band, after 150 ms of rest
+  // the size grip of an edge band, after 150 ms of rest; never over the town itself (stream w: the box is the town, its
+  // edge is ground a press drags)
+  if (!pressed && !moving && !panning) frame.track(last.x, last.y, r.sceneHit ? 'town' : r.zone);
   scene.hover(r.sceneHit); // the hover outline follows the same answer: one scene hit per move
   if (!through()) return; // ui.windowMode (opaque): always interactive, main isn't ignoring (a rearm on the way back resets hitOn)
   if (r.on !== hitOn) { hitOn = r.on; api.send('hit', r.on); }

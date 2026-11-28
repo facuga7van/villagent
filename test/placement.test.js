@@ -187,10 +187,10 @@ test('panelRect: beside the island when a free side has 320, else over it (each 
   assert.deepEqual(p(V, 'chica', { w: 1, h: 1, fit: false }), ['up', false, { x: 0, y: 0, width: 864, height: 1034 }]);
   // full: a top block over the island, up to 70 %
   assert.deepEqual(p(V, 'full'), ['up', true, { x: 0, y: 0, width: 864, height: 1042 }]);
-  // landscape 1920x1032, boxes in the right corner: chica (619 tall) leaves 413 above: beside, 960 wide, shifted inside
-  // the work area; normal (877) and grande (1032) leave < 320 above: beside on the left (the free side), up to 960 x 800,
-  // level with the island's bottom
-  assert.deepEqual(p(L, 'chica'), ['up', false, { x: 960, y: 0, width: 960, height: 405 }]);
+  // landscape 1920x1032, boxes in the right corner: chica (619 tall) leaves 413 above, but beside it on the left the panel
+  // is bigger (stream w: the terminal wins); normal (877) and grande (1032) leave < 320 above: beside on the left (the
+  // free side), up to 960 x 800, level with the island's bottom
+  assert.deepEqual(p(L, 'chica'), ['left', false, { x: 232, y: 232, width: 960, height: 800 }]);
   assert.deepEqual(p(L, 'normal'), ['left', false, { x: 88, y: 232, width: 960, height: 800 }]);
   assert.deepEqual(p(L, 'grande'), ['left', false, { x: 0, y: 232, width: 760, height: 800 }]);
   // full: a right column over the island, min(960, 50 %)
@@ -198,10 +198,10 @@ test('panelRect: beside the island when a free side has 320, else over it (each 
   // a big custom island leaves < 320 on both sides: over
   assert.deepEqual(p(L, null, undefined, { w: 1, h: 0.8 }), ['right', true, { x: 960, y: 206, width: 960, height: 826 }]);
   // top dock: the panel goes down
-  assert.deepEqual(p(D(9, 1920, 1080, 1, 'top'), 'chica'), ['down', false, { x: 960, y: 675, width: 960, height: 405 }]);
+  assert.deepEqual(p(D(9, 1920, 1080, 1, 'top'), 'chica'), ['left', false, { x: 232, y: 48, width: 960, height: 800 }]);
   assert.deepEqual(p(D(9, 1920, 1080, 1, 'top'), 'normal'), ['left', false, { x: 88, y: 48, width: 960, height: 800 }]); // level with the top
-  // a loose island near the top of a bottom-dock display: the side with room
-  assert.equal(p(L, 'chica', undefined, { docked: false, x: 0, y: 50 })[0], 'down');
+  // a loose wide island near the top of a bottom-dock display (no room beside it): the side with room
+  assert.deepEqual(p(L, null, undefined, { w: 0.9, h: 0.3, docked: false, x: 0, y: 50 }), ['down', false, { x: 0, y: 410, width: 1728, height: 622 }]);
   // over on a top-dock vertical display: mirrored, the block sits at the island's bottom
   const VT = D(12, 864, 1536, 1.25, 'top');
   assert.deepEqual(p(VT, 'full'), ['down', true, { x: 0, y: 48 + 1488 - 1042, width: 864, height: 1042 }]);
@@ -214,8 +214,8 @@ test('panelRect: beside the island when a free side has 320, else over it (each 
   const pv = panelRect(V, tallV, { w: 0.01, h: 1 });
   assert.ok(pv.over && pv.rect.width === 160 && pv.rect.x === 0, JSON.stringify(pv));
   // panel.w/h are fractions of the maximum, 160 at least, centered on the island
-  assert.deepEqual(p(L, 'chica', { w: 0.5, h: 0.5 })[2], { x: 1320, y: 202, width: 480, height: 203 });
-  assert.deepEqual(p(L, 'chica', { w: 0.01, h: 0.01 })[2], { x: 1480, y: 245, width: 160, height: 160 });
+  assert.deepEqual(p(L, 'chica', { w: 0.5, h: 0.5 })[2], { x: 712, y: 632, width: 480, height: 400 });
+  assert.deepEqual(p(L, 'chica', { w: 0.01, h: 0.01 })[2], { x: 1032, y: 872, width: 160, height: 160 });
 });
 
 test('panelRect, full + vertical (Facu, 2026-11-27): the panel lowers so the town fits whole below it, never under termMin', () => {
@@ -277,8 +277,8 @@ test('panelRect: the town-fit rule never touches landscape full or any non-full 
 test('windowRect: the island + the biggest panel, with both relative to it; full = the work area', () => {
   const island = at(L, 'chica'), panel = panelRect(L, island, { w: 1, h: 1 }).rect;
   assert.deepEqual(windowRect(L, island, panel), {
-    rect: { x: 960, y: 0, width: 960, height: 1032 },
-    island: { x: 240, y: 413, width: 720, height: 619 }, panel: { x: 0, y: 0, width: 960, height: 405 },
+    rect: { x: 232, y: 232, width: 1688, height: 800 },
+    island: { x: 968, y: 181, width: 720, height: 619 }, panel: { x: 0, y: 0, width: 960, height: 800 },
   });
   // the panel beside a corner box (landscape Normal): the window spans both
   const n = at(L, 'normal');
@@ -328,4 +328,49 @@ test('snapGuide: the nearest candidate within 12, else the value', () => {
   assert.equal(snapGuide(300, [100, 310, 500], 12), 310);
   assert.equal(snapGuide(300, [100, 313, 500], 12), 300);
   assert.equal(snapGuide(300, [], 12), 300);
+});
+
+// stream w (feedback items 1 and 5): a town that fits whole draws in a box its own size, so a drag moves what you see and
+// the panel sits against the town. need.fullW/H = the uncut island (the renderer's report)
+import { ladderFit } from '../src/shared/scale.js';
+const SMALLTOWN = { minW: 120, minH: 140, fullW: 150, fullH: 170 };
+test('townBox: a town that fits whole shrinks the box to what it draws, at the scale the scene picks there', () => {
+  for (const d of [V, L, QHD, UHD, SMALL, D(13, 1536, 864, 1.25)]) for (const preset of ['chica', 'normal', 'grande']) {
+    const pre = at(d, preset, { minW: SMALLTOWN.minW, minH: SMALLTOWN.minH }), b = at(d, preset, SMALLTOWN);
+    const box = (r) => ({ boxW: r.width, boxH: r.height, scaleFactor: d.scaleFactor, ...SC });
+    const f0 = ladderFit(box(pre), { w: 150, h: 170 }, () => ({ w: 120, h: 140 })), f1 = ladderFit(box(b), { w: 150, h: 170 }, () => ({ w: 120, h: 140 }));
+    const msg = JSON.stringify({ d: d.id, preset, pre: rect(pre), b: rect(b), f0, f1 });
+    assert.ok(b.width <= pre.width && b.height <= pre.height && b.width < pre.width, msg);
+    // the scene in the small box: the same scale and the same town, whole, in at most one extra logical px
+    assert.ok(f1.S === f0.S && !f1.crop && !f1.pan && f1.w - 150 <= 1 && f1.h - 170 <= 1 && f1.w >= 150 && f1.h >= 170, msg);
+    assert.ok(inside(b, d.workArea), msg);
+  }
+  // docked: on the dock edge; landscape x null = the right corner, vertical x null = centered
+  const v = at(V, 'normal', SMALLTOWN), l = at(L, 'normal', SMALLTOWN);
+  assert.equal(v.y + v.height, V.workArea.height); assert.equal(v.x, Math.round((V.workArea.width - v.width) / 2));
+  assert.equal(l.y + l.height, L.workArea.height); assert.equal(l.x + l.width, L.workArea.width);
+});
+
+test('townBox: a loose drop keeps its spot (feedback item 1); a town the preset cuts keeps the preset box', () => {
+  const b = at(V, 'normal', SMALLTOWN, { docked: false, x: 500, y: 300 });
+  assert.deepEqual([b.x, b.y], [500, 300]);
+  // a preset change keeps the top-left
+  const g = at(V, 'grande', SMALLTOWN, { docked: false, x: 500, y: 300 });
+  assert.deepEqual([g.x, g.y], [500, 300]);
+  // no uncut need reported yet: the preset box, as before
+  assert.deepEqual(rect(at(V, 'normal', { minW: 120, minH: 140 })), { x: 0, y: 774, width: 864, height: 714 });
+  // a town too big for the preset at the floor scale (it pans): the preset box, grown to the need, as before
+  const big = { minW: 800, minH: 700, fullW: 820, fullH: 720 }; // wider than the work area at the floor scale
+  assert.deepEqual(rect(at(V, 'normal', big)), rect(at(V, 'normal', { minW: 500, minH: 700 })));
+  // full stays the work area
+  assert.ok(at(V, 'full', SMALLTOWN).full);
+});
+
+test('panelRect, landscape: the bigger of above and beside (the terminal wins), tight against a small town', () => {
+  const l = at(L, 'normal', SMALLTOWN), p = panelRect(L, l, { w: 1, h: 1 });
+  assert.equal(p.side, 'left');
+  assert.deepEqual([p.rect.width, p.rect.height, p.rect.x + p.rect.width + 8, p.rect.y + p.rect.height], [960, 800, l.x, l.y + l.height]);
+  // vertical: the panel's auto height reaches the town (8 px apart)
+  const v = at(V, 'normal', SMALLTOWN), pv = panelRect(V, v, { w: 1, h: 1 });
+  assert.equal(pv.rect.y + pv.rect.height + 8, v.y);
 });

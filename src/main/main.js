@@ -188,9 +188,9 @@ function applyGeometry() {
   if (ov && was !== ov.mode()) sendReasons(); // window mode drops the fullscreen reason (overlay.setMode)
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   lastG = g;
-  const clip = shapeOf(g, shown(), gripping);
-  if (g.stage && prev?.stage && !moves && !reducedMotion() && JSON.stringify(shapeOf(prev, shown(), gripping)) !== JSON.stringify(clip)) {
-    union = [...(union ?? shapeOf(prev, shown(), gripping)), ...clip];
+  const clip = clipOf(g);
+  if (g.stage && prev?.stage && !moves && !reducedMotion() && JSON.stringify(clipOf(prev)) !== JSON.stringify(clip)) {
+    union = [...(union ?? clipOf(prev)), ...clip];
     ov?.shape(union, g.scaleFactor);
     clearTimeout(unionTimer);
     unionTimer = setTimeout(() => { union = null; reshape(); }, 420);
@@ -744,9 +744,12 @@ ipcMain.on('sizeStep', (_e, dir) => {
 // let it, keeping its far edge where it was
 ipcMain.on('need', (_e, n) => {
   const ok = (v) => Number.isFinite(v) && v >= 0 && v <= 10000;
-  if (!n || !ok(n.minW) || !ok(n.minH) || (n.minW === need.minW && n.minH === need.minH)) return;
+  if (!n || !ok(n.minW) || !ok(n.minH)) return;
+  // fullW/H (stream w): the uncut island, for the box the town draws whole in (placement's townBox); both or neither
+  const full = ok(n.fullW) && ok(n.fullH) ? { fullW: n.fullW, fullH: n.fullH } : {};
+  if (n.minW === need.minW && n.minH === need.minH && full.fullW === need.fullW && full.fullH === need.fullH) return;
   const was = lastG && { x: lastG.island.x + lastG.want.x, y: lastG.island.y + lastG.want.y, width: lastG.island.width, height: lastG.island.height };
-  need = { minW: n.minW, minH: n.minH };
+  need = { minW: n.minW, minH: n.minH, ...full };
   const l = n.lean, side = (v) => (v === 1 || v === -1 ? v : 0);
   if (was && l && (side(l.x) || side(l.y)) && !drag) {
     const g0 = computeGeometry(null), def = { x: g0.island.x + g0.want.x, y: g0.island.y + g0.want.y, width: g0.island.width, height: g0.island.height };
@@ -754,6 +757,7 @@ ipcMain.on('need', (_e, n) => {
     nudge = { place: key, ...nudgeFor(was, def, { x: side(l.x), y: side(l.y) }, nudge?.place === key ? nudge : undefined) };
     log(`nudge ${nudge.x},${nudge.y} lean ${side(l.x)},${side(l.y)}`);
   }
+  if (need.fullW) log(`needfull ${need.fullW}x${need.fullH}`); // before the need line: AUTO reads both (auto.js needOf)
   log(`need ${need.minW}x${need.minH}`);
   if (win && !win.isDestroyed()) applyGeometry();
 });
@@ -771,8 +775,18 @@ ipcMain.on('panelState', (_e, s) => {
 });
 // the panel draws: open, or retracting
 const shown = () => panelState.open || panelState.closing;
+// the clip: the island and the panel (overlay.shapeOf), plus the plates up (stream w: a first-time tip past the town's
+// box, tips.report; window-relative like the rest). A whole-window clip needs nothing more
+let plates = [];
+const clipOf = (g) => { const c = shapeOf(g, shown(), gripping); return g.full || g.window || g.framing ? c : [...c, ...plates]; };
+ipcMain.on('plates', (_e, rs) => {
+  const ok = (r) => r && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k]) && Math.abs(r[k]) <= 100000) && r.width > 0 && r.height > 0;
+  if (!Array.isArray(rs) || rs.length > 2 || !rs.every(ok)) return;
+  plates = rs.map(({ x, y, width, height }) => ({ x, y, width, height }));
+  reshape();
+});
 // the clip again from the last geometry (not during an island drag: there is no clip until its drop)
-function reshape() { if (lastG && !drag && !settling && !union) ov?.shape(shapeOf(lastG, shown(), gripping), lastG.scaleFactor); }
+function reshape() { if (lastG && !drag && !settling && !union) ov?.shape(clipOf(lastG), lastG.scaleFactor); }
 // the island's size frame shows / goes (Task 27b): the window spans the work area while it shows, so its guide can go
 // anywhere there (a corner box's window is barely bigger than the island)
 ipcMain.on('frame', (_e, on) => {
