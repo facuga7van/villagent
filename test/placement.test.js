@@ -177,10 +177,14 @@ test('reconcile: a saved partial panel is merged over the default panel (never a
 
 test('panelRect: beside the island when a free side has 320, else over it (each preset, both orientations)', () => {
   const p = (d, preset, panel = { w: 1, h: 1 }, extra) => { const r = panelRect(d, at(d, preset, NEED, extra), panel); return [r.side, r.over, rect(r.rect)]; };
-  // vertical 864x1488: chica 446 tall leaves 1042, normal 774, grande 670 (45 %): all beside
+  // vertical 864x1488: chica 446 tall leaves 1042 (the 70 %: beside); normal 774 and grande 670 (45 %) leave less, so
+  // their panel is anchored at the top and may grow over the island to the 70 % (stream v); auto, the room beside it
   assert.deepEqual(p(V, 'chica'), ['up', false, { x: 0, y: 0, width: 864, height: 1034 }]);
-  assert.deepEqual(p(V, 'normal'), ['up', false, { x: 0, y: 0, width: 864, height: 766 }]);
-  assert.deepEqual(p(V, 'grande'), ['up', false, { x: 0, y: 0, width: 864, height: 662 }]);
+  assert.deepEqual(p(V, 'normal'), ['up', true, { x: 0, y: 0, width: 864, height: 766 }]);
+  assert.deepEqual(p(V, 'grande'), ['up', true, { x: 0, y: 0, width: 864, height: 662 }]);
+  assert.deepEqual(p(V, 'normal', { w: 1, h: 1, fit: false }), ['up', true, { x: 0, y: 0, width: 864, height: 1042 }]);
+  assert.deepEqual(p(V, 'grande', { w: 1, h: 1, fit: false }), ['up', true, { x: 0, y: 0, width: 864, height: 1042 }]);
+  assert.deepEqual(p(V, 'chica', { w: 1, h: 1, fit: false }), ['up', false, { x: 0, y: 0, width: 864, height: 1034 }]);
   // full: a top block over the island, up to 70 %
   assert.deepEqual(p(V, 'full'), ['up', true, { x: 0, y: 0, width: 864, height: 1042 }]);
   // landscape 1920x1032, boxes in the right corner: chica (619 tall) leaves 413 above: beside, 960 wide, shifted inside
@@ -232,7 +236,7 @@ test('panelRect, full + vertical (Facu, 2026-11-27): the panel lowers so the tow
   assert.equal(panelRect(V, full, { w: 1, h: 0.5 }, town(432)).rect.height, panelRect(V, full, { w: 1, h: 0.5 }).rect.height);
   // top dock: mirrored, the lowered panel sits at the bottom and the town above it
   const VT = D(12, 864, 1536, 1.25, 'top'), vt = panelRect(VT, at(VT, 'full'), P, town(432));
-  assert.deepEqual(vt, { rect: { x: 0, y: 48 + 1488 - 796, width: 864, height: 796 }, side: 'down', over: true });
+  assert.deepEqual(vt, { rect: { x: 0, y: 48 + 1488 - 796, width: 864, height: 796 }, side: 'down', over: true, fit: vt.rect, auto: true });
 });
 
 test('termMin: 12 whole xterm rows at 100/125/150 % and fonts 12/14/18, Cascadia Mono or its Consolas fallback', () => {

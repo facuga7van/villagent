@@ -8,12 +8,13 @@ export function pick({ open, active, id, focused }) {
   return focused ? 'close' : 'focus';
 }
 
-// The scene's box (window px, as main's geometry): the island, except with the panel open over a FULL island (spec §6:
-// the panel goes over it) where it is the biggest rect the panel leaves free (left or right of it, above or below), so
-// the town fits and centers where it shows. A box beside the panel (any other preset) never changes. Pure.
+// The scene's box (window px, as main's geometry): the island, except with the panel open OVER it (a full island, spec
+// §6, or a vertical Normal or Grande panel grown past the room beside it, stream v) where it is the biggest rect the panel
+// leaves free (left or right of it, above or below), so the town fits (or is cut and pans) where it shows. A panel that
+// doesn't meet the island (beside it) never changes the box. Pure.
 export function sceneBox(g, open) {
   const i = g.island, p = g.panel;
-  if (!g.full || !open || !p) return i;
+  if (!open || !p || !(p.x < i.x + i.width && i.x < p.x + p.width && p.y < i.y + i.height && i.y < p.y + p.height)) return i;
   const ix = i.x + i.width, iy = i.y + i.height, px = p.x + p.width, py = p.y + p.height;
   const free = [
     { x: i.x, y: i.y, width: p.x - i.x, height: i.height }, { x: px, y: i.y, width: ix - px, height: i.height },

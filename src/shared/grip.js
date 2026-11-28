@@ -5,8 +5,11 @@
 //                  the right edge: the width
 //   'left' 'right' the side edges of a panel beside a landscape island: the width, symmetric (the panel stays centered)
 // -> { axis: 'h' | 'w', size, frac, line }: size in px (PANEL_MIN..max), frac = size / max for setPlace (3 decimals),
-// line = where the guide goes (the y of the moving edge for 'h', the x for 'w')
+// line = where the guide goes (the y of the moving edge for 'h', the x for 'w'). The height always reaches max (stream v:
+// the terminal wins, even over the town); within SNAP px of g.panelFit (the auto height that keeps the town whole, below
+// the max) it snaps there: fit true, frac 1 (placement.panelRect's auto). The caller writes fit false with any other height
 const PANEL_MIN = 160; // = placement.js
+const SNAP = 12; // = the size frame's guides (placement.snapGuide)
 
 export function gripSize(g, grip, x, y) {
   const p = g.panel, max = g.panelMax, top = p.y, bottom = p.y + p.height, right = p.x + p.width;
@@ -20,12 +23,15 @@ export function gripSize(g, grip, x, y) {
   if (g.side === 'right') { const size = fit(x - p.x, max.width); return out('w', size, p.x + size); }
   // the fixed edge: the island's side beside it; over it, the anchored edge (up = anchored at the top)
   const fixedTop = g.over ? g.side === 'up' : g.side === 'down';
-  const size = fit(fixedTop ? y - top : bottom - y, max.height);
-  return out('h', size, fixedTop ? top + size : bottom - size);
+  const at = (size) => (fixedTop ? top + size : bottom - size);
+  const size = fit(fixedTop ? y - top : bottom - y, max.height), auto = g.panelFit?.height;
+  if (auto && size < max.height && Math.abs(size - auto) <= SNAP) return { axis: 'h', size: auto, frac: 1, line: at(auto), fit: true };
+  return out('h', size, at(size));
 }
 
-// a double click on a grip: to the maximum, or back to the last size chosen below it (null = nothing to go back to)
-export function toggleFrac(cur, last) {
-  if (cur < 0.999) return { to: 1, last: cur };
-  return last && last < 0.999 ? { to: last, last } : { to: null, last };
+// a double click on a grip: to the maximum, or back to the last size chosen below it (null = nothing to go back to).
+// auto = the panel is at its auto height (geometry.panelAuto): back to it is 'fit' (the town whole again), not a fraction
+export function toggleFrac(cur, last, auto = false) {
+  if (cur < 0.999) return { to: 1, last: auto ? 'fit' : cur };
+  return last === 'fit' || (last && last < 0.999) ? { to: last, last } : { to: null, last };
 }

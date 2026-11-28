@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, dragTick, setRect, clampInto, nudgeFor, placeKey } from '../src/main/overlay.js';
+import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, dragTick, setRect, clampInto, nudgeFor, placeKey, MAX } from '../src/main/overlay.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox } from '../src/main/placement.js';
 import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
@@ -278,20 +278,26 @@ const lay = (o = {}) => ({ collapsed: false, display: null, places: {}, ...o });
 test('geometry: reconcile -> islandBox -> panelRect -> windowRect; rects relative to the window', () => {
   const ds = fakeDisplays(V2), g = geometry(lay(), ds, 1, NEED23, SC23);
   const r = reconcile(lay(), ds, 1), island = islandBox(r.display, r.place, NEED23, SC23);
-  const max = panelRect(r.display, island, { w: 1, h: 1 }), w = windowRect(r.display, island, max.rect);
+  const max = panelRect(r.display, island, MAX), w = windowRect(r.display, island, max.rect);
   assert.deepEqual(g.want, w.rect);
   assert.deepEqual(g.want, { x: 0, y: 0, width: 864, height: 1488 }); // vertical Normal: the island + the panel above it
   assert.deepEqual(g.island, w.island);
-  assert.deepEqual(g.panel, w.panel); // the default panel is the biggest one
+  assert.deepEqual(g.panelMax, w.panel); // the biggest one: the 70 %, over the island (stream v)
+  // the default panel is the room above the island (auto: the town whole), anchored at the top, the grip on its inner edge
+  assert.deepEqual(g.panel, { x: 0, y: 0, width: 864, height: 766 });
+  assert.deepEqual(g.panelFit, g.panel);
+  assert.equal(g.panelAuto, true);
   assert.deepEqual({ side: g.side, over: g.over, dock: g.dock, full: g.full, scaleFactor: g.scaleFactor, key: g.r.key },
-    { side: 'up', over: false, dock: 'bottom', full: false, scaleFactor: 1.25, key: '1' });
+    { side: 'up', over: true, dock: 'bottom', full: false, scaleFactor: 1.25, key: '1' });
 });
 
 test('geometry: panelMax = the biggest panel (what the grips size against), vertical = the work area orientation', () => {
   const ds = fakeDisplays(V2);
   const small = geometry(lay({ display: '1', places: { 1: { panel: { w: 0.5, h: 0.5 } } } }), ds, 1, NEED23, SC23);
-  const big = geometry(lay(), ds, 1, NEED23, SC23);
-  assert.deepEqual(small.panelMax, big.panel);
+  const big = geometry(lay({ display: '1', places: { 1: { panel: { w: 1, h: 1, fit: false } } } }), ds, 1, NEED23, SC23);
+  assert.deepEqual(small.panelMax, big.panel); // h 1 chosen (fit false): the biggest, the 70 % (stream v)
+  assert.deepEqual(big.panel, { x: 0, y: 0, width: 864, height: 1042 });
+  assert.equal(big.panelAuto, false);
   assert.ok(small.panel.height < small.panelMax.height);
   assert.equal(big.vertical, true);
   assert.equal(geometry(lay({ display: '2' }), ds, 1, NEED23, SC23).vertical, false);
@@ -302,7 +308,7 @@ test('geometry: the isla mini (layout.collapsed) is the strip at the island plac
   for (const display of ['1', '2']) {
     const l = lay({ display, collapsed: true }), g = geometry(l, ds, 1, NEED23, SC23);
     const r = reconcile(l, ds, 1), strip = stripBox(r.display, r.place);
-    const w = windowRect(r.display, strip, panelRect(r.display, strip, { w: 1, h: 1 }).rect);
+    const w = windowRect(r.display, strip, panelRect(r.display, strip, MAX).rect);
     assert.deepEqual(g.want, w.rect, display);
     assert.deepEqual(g.island, w.island, display);
     assert.equal(g.island.height, 28);
@@ -316,7 +322,8 @@ test('geometry: the chosen panel (a fraction of the max) is sent, the window sti
   const ds = fakeDisplays(V2), small = geometry(lay({ display: '1', places: { 1: { panel: { w: 0.5, h: 0.5 } } } }), ds, 1, NEED23, SC23);
   const big = geometry(lay(), ds, 1, NEED23, SC23);
   assert.deepEqual(small.want, big.want);
-  assert.ok(small.panel.height < big.panel.height && small.panel.y + small.panel.height === big.panel.y + big.panel.height, JSON.stringify(small.panel));
+  // vertical Normal is anchored at the work area's top (stream v): a smaller one keeps its top
+  assert.ok(small.panel.height < big.panel.height && small.panel.y === big.panel.y, JSON.stringify(small.panel));
   const inWin = (q, w) => q.x >= 0 && q.y >= 0 && q.x + q.width <= w.width && q.y + q.height <= w.height;
   for (const d of [1, 2]) for (const preset of ['chica', 'normal', 'grande', 'full']) for (const p of [{ w: 1, h: 1 }, { w: 0.3, h: 0.2 }]) {
     const g = geometry(lay({ display: String(d), places: { [d]: { preset, panel: p } } }), ds, 1, NEED23, SC23);
@@ -363,7 +370,9 @@ test('geometry: a bigger need grows the island and changes the window', () => {
   const a = geometry(v, ds, 1, NEED23, SC23), b = geometry(v, ds, 1, { minW: 360, minH: 800 }, SC23);
   assert.deepEqual(a.want, { x: 1920, y: 0, width: 864, height: 1488 });
   assert.deepEqual(b.want, { x: 1920, y: 208, width: 864, height: 1280 }); // minH 800 at the floor scale S 2 / 1.25 = 1280 DIP
-  assert.ok(b.over && !a.over);
+  // a: anchored at the top (stream v) but at its auto size beside the island; b: over the island itself
+  const meets = (g) => g.panel.y + g.panel.height > g.island.y;
+  assert.ok(b.over && a.over && meets(b) && !meets(a));
   // the landscape (1), Chica: a wider need widens it (720x619 in the right corner -> 1400 wide), the panel above it
   const wide = geometry(lay({ display: '1', places: { 1: { preset: 'chica' } } }), ds, 1, { minW: 700, minH: 176 }, SC23);
   assert.equal(wide.want.width, 1400);

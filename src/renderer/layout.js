@@ -156,7 +156,8 @@ function grips() {
     T.setDragging(false);
     if (!commit || !d.size) return;
     committing = true;
-    try { await A.setPanel({ [d.size.axis]: d.size.frac }); } // main re-applies the geometry
+    // a height is the person's (fit false: it holds even where the town is cut, stream v), or the snap back to the town's
+    try { await A.setPanel(d.size.axis === 'h' ? { h: d.size.frac, fit: !!d.size.fit } : { w: d.size.frac }); } // main re-applies the geometry
     catch (e) { console.error(e); }
     finally { committing = false; }
   };
@@ -190,9 +191,10 @@ function grips() {
       if (!g?.panelMax) return;
       const axis = el.dataset.grip === 'far' && g.side !== 'left' && g.side !== 'right' ? 'h' : 'w';
       const cur = axis === 'h' ? g.panel.height / g.panelMax.height : g.panel.width / g.panelMax.width;
-      const t = toggleFrac(cur, last[axis]);
+      const t = toggleFrac(cur, last[axis], axis === 'h' && !!g.panelAuto);
       last[axis] = t.last;
-      if (t.to !== null) A.setPanel({ [axis]: Math.round(t.to * 1000) / 1000 });
+      if (t.to === 'fit') A.setPanel({ h: 1, fit: true });
+      else if (t.to !== null) A.setPanel(axis === 'h' ? { h: Math.round(t.to * 1000) / 1000, fit: false } : { w: Math.round(t.to * 1000) / 1000 });
     });
   }
   addEventListener('blur', () => end(false));

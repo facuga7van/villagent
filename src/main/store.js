@@ -92,6 +92,7 @@ export function setPlace(data, key, place) {
     if (!place[slot] || typeof place[slot] !== 'object') continue;
     const panel = { ...out[slot] };
     for (const k of ['w', 'h']) if (frac(place[slot][k])) panel[k] = place[slot][k];
+    if (typeof place[slot].fit === 'boolean') panel.fit = place[slot].fit; // false: a height the person chose (placement.panelRect's auto)
     if (Object.keys(panel).length) out[slot] = panel;
   }
   places[key] = out;

@@ -110,9 +110,17 @@ export function reconcile(layout, displays, primaryId) {
 //   vertical -> a block up to 70 % tall on the side away from the dock (spec §1: a top dock mirrors everything):
 //   bottom dock -> side 'up' at the island's top (grip on its bottom edge); top dock -> side 'down' at its bottom
 //   (grip on its top edge).
-//   Full + vertical (Facu, 2026-11-27): a panel never resized (h 1) is lowered so the rect it leaves fits the town whole
-//   (town.h DIP: the need at the floor scale), never under town.min (a usable terminal: a town too tall for that pans,
-//   as before) and never over the 70 %. A size the person chose (h < 1, a fraction of the 70 %) stays theirs.
+//   Full + vertical (Facu, 2026-11-27): a panel never resized (auto, below) is lowered so the rect it leaves fits the town
+//   whole (town.h DIP: the need at the floor scale), never under town.min (a usable terminal: a town too tall for that
+//   pans, as before) and never over the 70 %.
+// - vertical with a side that has ROOM, where the 70 % would reach the island (Normal, Grande; stream v, the owner: the
+//   terminal always wins): anchored on the work area's far edge like over (over true, side 'up' at the top for a bottom
+//   dock, 'down' at the bottom for a top dock, the grip on its inner edge), up to the 70 % of the work area OVER the
+//   island (the town is cut there and pans). Auto, it is the room beside the island (today's size: the town whole).
+//   Chica (the 70 % is already beside it) stays beside.
+// auto = the place's panel.h is 1 and not chosen (panel.fit !== false): the grips write fit false with what they set, and
+// fit true when they snap back to the town's height. Then { fit: the auto rect, auto } come back too, wherever an auto
+// height exists (the grip snaps to it, the double click goes back to it).
 // panel.w/h are fractions of the maximum; never under PANEL_MIN and never outside the work area.
 export function panelRect(d, island, panel, town = null) {
   const a = d.workArea;
@@ -120,8 +128,15 @@ export function panelRect(d, island, panel, town = null) {
   const first = dock(d) === 'top' ? 'down' : 'up', other = first === 'up' ? 'down' : 'up';
   const side = [first, other].find((s) => (s === 'up' ? up : down) >= ROOM);
   const size = (max, f) => clamp(Math.round(max * f), PANEL_MIN, max);
+  const auto = panel.fit !== false && panel.h >= 1;
   if (side) {
-    const room = (side === 'up' ? up : down) - GAP;
+    const room = (side === 'up' ? up : down) - GAP, tall = Math.round(a.height * 0.7);
+    if (vertical(d) && tall > room + 2 * GAP) {
+      const width = size(a.width, panel.w), fitH = clamp(room, PANEL_MIN, tall), height = auto ? fitH : size(tall, panel.h);
+      const x = clamp(Math.round(island.x + (island.width - width) / 2), a.x, a.x + a.width - width);
+      const at = (h) => ({ x, y: side === 'up' ? a.y : bottom(a) - h, width, height: h });
+      return { rect: at(height), side, over: true, fit: at(fitH), auto };
+    }
     const maxW = vertical(d) ? a.width : Math.min(a.width, Math.max(island.width, 960));
     const maxH = vertical(d) ? room : Math.min(room, 800);
     const width = size(maxW, panel.w), height = size(maxH, panel.h);
@@ -142,12 +157,12 @@ export function panelRect(d, island, panel, town = null) {
     return { x: clamp(x, a.x, bottomX(a) - width), y: clamp(y, a.y, bottom(a) - height), width, height };
   };
   if (vertical(d)) {
-    const width = size(island.width, panel.w);
-    let height = size(Math.round(island.height * 0.7), panel.h);
-    if (island.full && town && panel.h >= 1) height = clamp(island.height - town.h, Math.min(town.min, height), height);
-    const s = dock(d) === 'top' ? 'down' : 'up';
-    const x = Math.round(island.x + (island.width - width) / 2), y = s === 'up' ? island.y : bottom(island) - height;
-    return { rect: inside(x, y, width, height), side: s, over: true };
+    const width = size(island.width, panel.w), tall = size(Math.round(island.height * 0.7), 1);
+    const fitH = island.full && town ? clamp(island.height - town.h, Math.min(town.min, tall), tall) : null;
+    const height = fitH !== null && auto ? fitH : size(tall, panel.h);
+    const s = dock(d) === 'top' ? 'down' : 'up', x = Math.round(island.x + (island.width - width) / 2);
+    const at = (h) => inside(x, s === 'up' ? island.y : bottom(island) - h, width, h);
+    return fitH === null ? { rect: at(height), side: s, over: true } : { rect: at(height), side: s, over: true, fit: at(fitH), auto };
   }
   const width = size(Math.min(960, Math.round(island.width / 2)), panel.w), height = Math.max(PANEL_MIN, island.height);
   return { rect: inside(bottomX(island) - width, island.y, width, height), side: 'right', over: true };

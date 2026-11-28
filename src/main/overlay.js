@@ -8,6 +8,8 @@ import { floorScale } from '../shared/scale.js';
 // ---- geometry (overlay spec §2, §4; Task 23a): pure, main only applies the rect ----
 // the renderer's need until it reports one (logical px): about the cut island of a 9-house town (village.js ladder)
 export const NEED0 = { minW: 384, minH: 416 };
+// the biggest panel (panelRect): the whole of each axis, never the auto height
+export const MAX = { w: 1, h: 1, fit: false };
 
 // everything for now: `want` = the window (absolute DIP: the island + the BIGGEST panel, spec §2), island, the CHOSEN
 // panel and the biggest one (panelMax: the grips size against it) relative to it, vertical = the work area's orientation
@@ -30,16 +32,19 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
     island = { ...island, x: c(island.x + nudge.x, a.x, a.width - island.width), y: c(island.y + nudge.y, a.y, a.height - island.height) };
   }
   // the town's height at the floor scale (DIP) and the smallest usable panel: a full vertical island's panel leaves it
-  // room (panelRect); panelMax stays the 70 % (the grips size against it)
+  // room (panelRect); panelMax stays the 70 % (the grips size against it, and reach it: stream v, the terminal wins even
+  // over the town). panelFit = the auto rect (the town whole) where one differs from the max, for the grip's snap and the
+  // double click; panelAuto = the panel is at it (never resized, or snapped back)
   const town = { h: Math.ceil(need.minH * floorScale(d.scaleFactor, scale.figureH, scale.size) / d.scaleFactor), min: termMin(scale.font, d.scaleFactor) };
-  const p = panelRect(d, island, island.full ? r.place.panelFull : r.place.panel, town), max = panelRect(d, island, { w: 1, h: 1 }).rect;
+  const p = panelRect(d, island, island.full ? r.place.panelFull : r.place.panel, town), max = panelRect(d, island, MAX).rect;
+  const fit = p.fit && p.fit.height !== max.height ? p.fit : null;
   const want = framing ? { x: a.x, y: a.y, width: a.width, height: a.height } : windowRect(d, island, max).rect;
   const rel = (q) => ({ x: q.x - want.x, y: q.y - want.y, width: q.width, height: q.height });
   const presets = Object.fromEntries(SIZES.map((preset) => {
     const b = islandBox(d, { ...r.place, preset }, need, scale);
     return [preset, { width: b.width, height: b.height }];
   }));
-  return { r, want, island: rel(island), panel: rel(p.rect), panelMax: rel(max), side: p.side, over: p.over, dock: dock(d),
+  return { r, want, island: rel(island), panel: rel(p.rect), panelMax: rel(max), panelFit: fit && rel(fit), panelAuto: !!fit && !!p.auto, side: p.side, over: p.over, dock: dock(d),
     full: island.full, scaleFactor: d.scaleFactor, vertical: a.height > a.width, area: rel(a), presets, docked: !!r.place.docked, framing,
     window: !!island.full || windowMode, opaque: !!windowMode };
 }
