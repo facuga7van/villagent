@@ -3645,7 +3645,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     t0 = Date.now();
     press('Enter');
     const woke = await waitLog(new RegExp(` spawn ${s1} shell `), t0, 8000);
-    await waitFor(`/PS /.test(__t.dump(${q(s1)}) || '') && document.getElementById('msg').hidden`, 8000);
+    await waitLog(new RegExp(` prompt ${s1}$`), t0, 10000); // its first prompt (the old screen's PS lines are still in the view)
+    await waitFor(`document.getElementById('msg').hidden`, 3000);
     const after = await msgText(), ms1 = await mainState(s1);
     check(dl?.text === 'La sesión terminó · Enter la retoma · Ctrl+Shift+W cierra' && !dl.btns.length && !!woke && ms1.alive && after === null && (await focusOk()),
       'dead-line-enter', { line: dl, woke: !!woke, alive: ms1.alive, after, focus: await focusOk() });
@@ -3659,7 +3660,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const pan2 = await js('__t.panel()');
     await js('__t.fakeFocus(null)');
     check(!!woke2 && pan2.open && (await active()) === s1, 'dead-click-wakes', { woke: !!woke2, panel: pan2.open, active: await active() });
-    await waitFor(`/PS /.test(__t.dump(${q(s1)}) || '')`, 8000);
+    await waitLog(new RegExp(` prompt ${s1}$`), t0, 10000);
 
     // error-buttons (d3): an error line in words with its three buttons; Tab reaches them, the arrows walk them, Esc goes
     // back; Reintentar wakes it. (The error record is the renderer's: a shell never errors; a crashed claude reads the same)
@@ -3719,8 +3720,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // close-shows-next (d6): closing the active one with nothing else awake shows the next in order as it is (asleep, not
     // woken), never an empty panel
+    t0 = Date.now();
     await goto(await pos(s1), s1); // wakes s1
-    await waitFor(`/PS /.test(__t.dump(${q(s1)}) || '')`, 8000);
+    await waitLog(new RegExp(` prompt ${s1}$`), t0, 10000);
     t0 = Date.now();
     await js(`__t.close(${q(s1)})`); await sleep(800);
     const nx = await mainState(c2), nl = await msgLine(), pan3 = await js('__t.panel()');

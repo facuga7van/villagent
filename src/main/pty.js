@@ -138,7 +138,7 @@ export function createPtyManager({ send, onExit, onInput, log }) {
       if (kind === 'shell') {
         const r = scanCwd(t.oscTail, d);
         t.oscTail = r.tail;
-        if (r.cwd !== null) { t.cwd = r.cwd; t.promptAt = t.last; }
+        if (r.cwd !== null) { t.cwd = r.cwd; t.promptAt = t.last; log(`prompt ${id}`); } // the log: AUTO / ALDEA_LOG only
       }
       t.pending += d;
       if (t.pending.length >= FLUSH_MAX) flush(id, t);
