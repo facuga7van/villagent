@@ -1,0 +1,9 @@
+{
+  // the landing: static assets only, deployed from this PC with `npm run deploy` (the art atlas is baked locally
+  // from the Sunnyside pack, which never goes in git)
+  "name": "villagent",
+  "compatibility_date": "2026-11-27",
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
+  "routes": [{ "pattern": "villagent.wampaland.com.ar", "custom_domain": true }],
+  "observability": { "enabled": false }
+}
