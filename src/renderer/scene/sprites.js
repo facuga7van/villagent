@@ -405,7 +405,7 @@ function art(sheets, layers, missing) {
     // centered on x: the recipe's tiles drawn once into its own canvas, then the roof swap of the group color and the
     // door ramp of door.color (inside the door rects only; 'kit' keeps the red). No pack: the Task 15 block in its color
     // lamp: its windows lit (#fee761) at night, someone of its group awake; memories (the aging feature): someone compacts
-    // inside, its windows lit at every moment (in a theme that lights them all, a step brighter)
+    // inside, its windows and its door's transom lit at every moment
     building(ctx, o, color, x, y, lamp = false, memories = false) {
       const key = `b:${o.name}:${o.wall ?? ''}:${o.cross ?? ''}:${color}:${o.door?.color}`;
       const base = memo(key, () => {
@@ -417,6 +417,8 @@ function art(sheets, layers, missing) {
         swap(b, p.roof);
         for (const r of bp.doors) swap(b, p.door, r);
         b.windows = bp.windows;
+        // the aging feature: a door's rect 2 px up takes its transom (a hut's only glass: 6 px of #262b44 over its door)
+        b.glass = [...bp.windows, ...bp.doors.map((r) => ({ x: r.x, y: Math.max(0, r.y - 2), w: r.w, h: r.h + 2 }))];
         return b;
       });
       let c = lit(base, key);
@@ -427,7 +429,7 @@ function art(sheets, layers, missing) {
         const glow = { '#181425': theme.lit['#feae34'], '#262b44': theme.lit['#feae34'], ...theme.lit };
         c = memo(`${key}@${moment}@lamp`, () => { const k = copy(c); for (const r of base.windows) lightUp(k, base, r, glow); return k; });
       } else if (lamp && moment === 'night' && base.windows?.length) c = memo(`${key}@night@lamp`, () => { const k = copy(c); for (const r of base.windows) swap(k, LAMP, r); return k; });
-      if (memories && base.windows?.length) c = memo(`${key}@${moment}@memories${theme.allLit ? '@all' : ''}${lamp ? '@lamp' : ''}`, () => { const k = copy(c); for (const r of base.windows) lightUp(k, base, r, MEMORIES); return k; });
+      if (memories && base.glass?.length) c = memo(`${key}@${moment}@memories${theme.allLit ? '@all' : ''}${lamp ? '@lamp' : ''}`, () => { const k = copy(c); for (const r of base.glass) lightUp(k, base, r, MEMORIES); return k; });
       ctx.drawImage(c, x - (c.width >> 1), y - c.height);
     },
     house(ctx, color, x, y) { ctx.drawImage(house(color), x, y); },

@@ -81,7 +81,7 @@ const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 const near = (a, b, d) => Math.abs(a[0] - b[0]) <= d && Math.abs(a[1] - b[1]) <= d && Math.abs(a[2] - b[2]) <= d;
 // the grey ramps of ENDESGA 32 (the pack's palette), dark to light, per stage
 const GREYS = [null, ['#3a4466', '#5a6988', '#8b9bb4'], ['#5a6988', '#8b9bb4', '#c0cbdc'], ['#8b9bb4', '#c0cbdc', '#ffffff']].map((r) => r && r.map(hex));
-const INK = hex('#181425'), CANE = hex('#733e39'), FEATHER = hex('#ffffff');
+const INK = hex('#181425'), CANE = hex('#733e39'), QUILL = hex('#0099db'), TIP = hex('#ffffff');
 
 // a hair layer greyed: its colors (the ink outline aside, the pack's off-by-one twins merged) ranked by lightness onto the
 // stage's 3 greys, darkest to darkest. A remap inside the palette, never a filter
@@ -138,8 +138,9 @@ export function cane(img, fw, ax, ay) {
   return img;
 }
 
-// n veteran feathers (one per compaction, MARKS at most), white in an ink outline, standing on the back of the head 2 px
-// apart and leaning back; found per frame from the figure's top row, so they ride every bob of the animation
+// n veteran feathers (one per compaction, MARKS at most): a blue quill with a white tip in an ink outline (blue: no hair is,
+// so it reads on white hair too; never the attention orange nor the error red), standing on the back of the head 2 px apart
+// and leaning back; found per frame from the figure's top row, so they ride every bob of the animation
 export function feathers(img, fw, n) {
   n = Math.min(MARKS, n | 0);
   if (n <= 0) return img;
@@ -150,8 +151,8 @@ export function feathers(img, fw, n) {
     if (top < 3) continue;
     for (let x = x0; x < x0 + fw; x++) if (solid(img, x, top + 1)) { left = x; break; }
     const pts = [];
-    for (let k = 0; k < n; k++) { const x = left + 2 + 2 * k; pts.push([x, top], [x, top - 1], [x - 1, top - 2]); }
-    for (const [x, y] of pts) put(img, x, y, FEATHER);
+    for (let k = 0; k < n; k++) { const x = left + 2 + 2 * k; pts.push([x, top, QUILL], [x, top - 1, QUILL], [x - 1, top - 2, TIP]); }
+    for (const [x, y, c] of pts) put(img, x, y, c);
     for (const [x, y] of pts) for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1]]) if (!solid(img, x + dx, y + dy)) put(img, x + dx, y + dy, INK);
   }
   return img;

@@ -3792,9 +3792,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const tip = await tipOf();
     check(/(contexto 97 %|context 97%)/.test(tip ?? '') && /(compactada 1 vez|compacted once)/.test(tip ?? ''), 'aging-tooltip', { tip });
     // 7. Opciones off: everyone young, the tooltip says nothing about it; on again
-    await js(`__t.ui({ aging: false })`); await sleep(800);
+    await js(`__t.setUi({ aging: false })`); await sleep(800);   // the Opciones row's path (setUi: the patch, then changed())
     const off = (await js('__t.villagers()')).map((v) => [v.age, v.marks]), tipOff = await tipOf();
-    await js(`__t.ui({ aging: true })`); await sleep(800);
+    await js(`__t.setUi({ aging: true })`); await sleep(800);
     const on = (await vil(A)).age;
     check(off.every(([a, m]) => a === 0 && m === 0) && tipOff !== null && !/contexto|context/.test(tipOff) && on === 3 && (await fromMain()).ui.aging === true, 'aging-off', { off, tipOff, on });
     ev({ type: 'mouseMove', x: 2, y: 2 });

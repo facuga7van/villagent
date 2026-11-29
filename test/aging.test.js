@@ -113,13 +113,13 @@ test('cane: one stick per frame on the feet line, ahead of the anchor', () => {
   for (const x0 of [0, 16]) { assert.deepEqual(get(m, x0 + 11, 10), [0x73, 0x3e, 0x39, 255]); assert.equal(get(m, x0 + 11, 11)[3], 0); }
 });
 
-test('feathers: n white feathers on the figure top, 3 at most, none on an empty frame', () => {
+test('feathers: n feathers (blue quill, white tip) on the figure top, 3 at most, none on an empty frame', () => {
   const m = img(16, 10);
   for (let x = 2; x < 8; x++) for (let y = 4; y < 9; y++) set(m, x, y, [0x3e, 0x27, 0x31]);
   const white = (q) => { let n = 0; for (let i = 0; i < q.data.length; i += 4) if (q.data[i] === 255 && q.data[i + 1] === 255 && q.data[i + 2] === 255) n++; return n; };
   const a = img(16, 10); a.data.set(m.data); feathers(a, 16, 1);
   const c = img(16, 10); c.data.set(m.data); feathers(c, 16, 7);
-  assert.equal(white(a), 3); assert.equal(white(c), 9);
-  assert.deepEqual(get(a, 4, 4), [255, 255, 255, 255]);
+  assert.equal(white(a), 1); assert.equal(white(c), 3);
+  assert.deepEqual(get(a, 4, 4), [0x00, 0x99, 0xdb, 255]); assert.deepEqual(get(a, 3, 2), [255, 255, 255, 255]);
   const e = img(16, 10); feathers(e, 16, 2); assert.equal(white(e), 0);
 });
