@@ -64,11 +64,12 @@ test('Isla: time of day and seasons, and the hemisphere its seasons follow', () 
 // stream x: the world theme (ui.theme), only the implemented ones; none stored = Clásico
 test('Isla: the town\'s theme, Clásico or Dark fantasy, applied live (a patch of ui.theme)', () => {
   const t = row('island', 'theme', { ...UI, theme: 'dark-fantasy' });
-  assert.deepEqual([t.kind, t.ui, t.value, t.label, t.options.map((o) => o.value), t.disabled], ['choice', 'theme', 'dark-fantasy', 'set.theme', ['classic', 'dark-fantasy'], false]);
-  assert.deepEqual(t.options.map((o) => o.label), ['set.theme.classic', 'set.theme.dark-fantasy']);
+  assert.deepEqual([t.kind, t.ui, t.value, t.label, t.options.map((o) => o.value), t.disabled], ['choice', 'theme', 'dark-fantasy', 'set.theme', ['classic', 'dark-fantasy', 'winter'], false]);
+  assert.deepEqual(t.options.map((o) => o.label), ['set.theme.classic', 'set.theme.dark-fantasy', 'set.theme.winter']);
   assert.equal(row('island', 'theme', UI).value, 'classic');
   assert.equal(row('island', 'theme', { ...UI, theme: 'cyberpunk' }).value, 'classic');
-  assert.equal(stepValue(t, 'ArrowRight'), 'classic');
+  assert.equal(stepValue(t, 'ArrowRight'), 'winter');
+  assert.equal(stepValue(row('island', 'theme', { ...UI, theme: 'winter' }), 'ArrowRight'), 'classic');   // the last wraps to the first
 });
 
 test('the hotkey row: recording, then what main answered (taken: which one stays; a refused combination: why)', () => {

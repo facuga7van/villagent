@@ -3,7 +3,7 @@
 // a bench looks; kind: 'sign' | 'bench' | 'cart', what the realism lint treats it as). A manifest sprite or strip has its rect; a building
 // recipe (bld.<recipe>.<roof>: hut, hut-door, mill = the hut's body, flat-NxR) its computed size; anything else is
 // unknown (the caller picks a fallback). A world theme's own props (src/shared/themes/*-props.js) measure from their pixel rows. pad: [top, right, bottom, left] clear px around the art in its frame. footprint: the sprite's own, else its kind's default, relative to the foot.
-import { propSize } from '../themes/dark-fantasy-props.js';
+import { propSize } from '../themes/props.js';
 
 export function sizer(M) {
   const B = M.buildings, F = M.footprints;

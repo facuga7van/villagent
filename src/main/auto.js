@@ -174,8 +174,12 @@
 //   and standing villagers), themes-props (dead trees, lanterns, spires, mushrooms on screen; no D1/D2 fault, no more faults
 //   than classic), themes-ui (theme.css roles swapped, --attn untouched), themes-bang-onscreen (the "!" box the same at every
 //   moment in both themes), themes-windows (ember inside the houses day and night; none in classic by day), themes-closeup,
-//   themes-back (classic again, live), themes-8halls (8 groups: every hall type, clean). Shots: themes-classic-<moment>,
-//   themes-dark-<season>-<moment> (January and July), themes-props-closeup, themes-dark-8halls-<day|night>.
+//   themes-back (classic again, live), themes-8halls (8 groups: every hall type, clean in every graded theme). Shots:
+//   themes-classic-<moment>, themes-dark-<season>-<moment> (January and July), themes-props-closeup, themes-dark-8halls-<day|night>.
+//   Stream b-themes: Invierno nevado (live from dark fantasy): themes-<id>-switch, -pixels, -nothing-moves,
+//   -props, -ui, -bang-onscreen, -windows (dark by day, lit at night), -snow-cpu (the falling snow: renderer < 5%, none with motion
+//   off), -closeup; shots themes-<id>-<moment> (+ .json: where the "!" is),
+//   themes-<id>-props-closeup-<day|night>, themes-<id>-8halls-<day|night>.
 //
 // (stream x: settings also walks the Isla tab's "Tema del pueblo" row: settings-theme)
 //
@@ -1296,14 +1300,19 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       && hemiRow === 'hemisphere' && south === 'south' && north.ui === 'north' && north.row === 'north' && north.focus === 'hemisphere', 'settings-ambience',
     { ambRow, off: ambOff, on: ambOn, hemiRow, south, north });
     // stream x: the town's theme by arrows, live (Clásico -> Dark fantasy -> Clásico), the scene's theme following
+    // (stream b-themes: on to Invierno nevado, the last wraps to Clásico, then back by Left)
     press('Down'); await sleep(100);
     const themeRow = await rowNow();
-    press('Right'); await sleep(900);
-    const dark = { ui: (await fromMain()).ui.theme, scene: (await js('__t.themeInfo()')).theme, row: (await isl()).find((x) => x.id === 'theme').value };
-    press('Left'); await sleep(900);
-    const light = { ui: (await fromMain()).ui.theme, scene: (await js('__t.themeInfo()')).theme, focus: await rowNow() };
-    check(themeRow === 'theme' && dark.ui === 'dark-fantasy' && dark.scene === 'dark-fantasy' && dark.row === 'dark-fantasy' && light.ui === 'classic' && light.scene === 'classic' && light.focus === 'theme',
-      'settings-theme', { themeRow, dark, light });
+    const walk = [];
+    for (const key of ['Right', 'Right', 'Right', 'Left']) {
+      press(key); await sleep(900);
+      walk.push({ ui: (await fromMain()).ui.theme, scene: (await js('__t.themeInfo()')).theme, row: (await isl()).find((x) => x.id === 'theme').value });
+    }
+    const light = { ...walk.at(-1), focus: await rowNow() };
+    press('Right'); await sleep(900);   // back on Clásico for the rest of the phase
+    const order = ['dark-fantasy', 'winter', 'classic', 'winter'];
+    check(themeRow === 'theme' && walk.every((w, i) => w.ui === order[i] && w.scene === order[i] && w.row === order[i]) && light.focus === 'theme' && (await fromMain()).ui.theme === 'classic',
+      'settings-theme', { themeRow, walk, focus: light.focus });
     press('Down'); await sleep(100); press(' '); await sleep(400); // hide on fullscreen: off
     const hf = (await fromMain()).ui.hideFullscreen;
     press('Down'); await sleep(100); press(' '); await sleep(400); // reduce motion: on
@@ -3650,14 +3659,13 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const lit = themeOf('dark-fantasy').lit['#feae34'];
     const ember = { day: inHouses(dark.day, lit), night: inHouses(dark.night, lit), classicDay: inHouses(classic.day, lit) };
     check(ember.day > 0 && ember.night > 0 && ember.classicDay === 0, 'themes-windows', ember);
-    // a close-up of the props at 400 %: the first graveyard, lantern, spire and crystal of the day shot
-    {
-      const r = dark.day, S = r.info.S, at = (n) => Object.entries(d1.pieces).find(([k]) => k.startsWith(n))?.[1][0];
-      const cs = [['prop.df.grave', 60, 44, 26, 14], ['prop.df.lantern', 28, 28, 26, 14], ['part.df.spire', 40, 72, 64, 20], ['tree.dead1', 34, 36, 34, 17], ['tree.dead2', 26, 42, 40, 13], ['prop.df.crystal', 24, 20, 16, 12], ['flat.df.mush', 24, 18, 12, 12]]
-        .map(([n, w, h, up, left]) => { const p = at(n); return p && [p.x - left, p.y - up, w, h]; }).filter(Boolean);
+    // a close-up of the props at 400 %: crops [name prefix (@house: the first house), w, h, up, left] around the first piece
+    // of each name in r (layout px); each crop at 1 art px = 4 device px, nearest neighbor (never a smoothed resize)
+    const closeup = (r, pieces, list, file) => {
+      const S = r.info.S, at = (n) => (n === '@house' ? r.info.houses[0] && { x: r.info.houses[0].rect.x, y: r.info.houses[0].rect.y } : Object.entries(pieces).find(([k]) => k.startsWith(n))?.[1][0]);
+      const cs = list.map(([n, w, h, up, left]) => { const p = at(n); return p && [p.x - left, p.y - up, w, h]; }).filter(Boolean);
       const src = nativeImage.createFromDataURL(r.url), k = 4, tiles = []; // the shot is at 3x: x2 more
       if (!cs.length) cs.push([0, 0, 8, 8]);
-      // each crop at 1 art px = k device px, nearest neighbor (never a smoothed resize)
       for (const [x, y, w, h] of cs) { const t = src.crop({ x: (x - r.info.scroll.x) * S, y: (y - r.info.scroll.y) * S, width: w * S, height: h * S }), z = t.getSize(); if (z.width && z.height) tiles.push({ b: t.toBitmap(), w: z.width, h: z.height, f: k >> 1 }); }
       const W = tiles.reduce((n, t) => n + t.w * t.f + 8, 8), H = Math.max(...tiles.map((t) => t.h * t.f)) + 16;
       const out = Buffer.alloc(W * H * 4);
@@ -3667,23 +3675,74 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         for (let y = 0; y < t.h * t.f; y++) for (let x = 0; x < t.w * t.f; x++) { const s0 = ((Math.floor(y / t.f) * t.w) + Math.floor(x / t.f)) * 4, d = ((y + 8) * W + x0 + x) * 4; if (t.b[s0 + 3]) t.b.copy(out, d, s0, s0 + 4); }
         x0 += t.w * t.f + 8;
       }
-      fs.writeFileSync(path.join(SCREENS ?? logDir, 'themes-props-closeup.png'), nativeImage.createFromBitmap(out, { width: W, height: H }).toPNG());
-      check(tiles.length >= 4, 'themes-closeup', { tiles: tiles.length });
+      fs.writeFileSync(path.join(SCREENS ?? logDir, `${file}.png`), nativeImage.createFromBitmap(out, { width: W, height: H }).toPNG());
+      return tiles.length;
+    };
+    const dfTiles = closeup(dark.day, d1.pieces, [['prop.df.grave', 60, 44, 26, 14], ['prop.df.lantern', 28, 28, 26, 14], ['part.df.spire', 40, 72, 64, 20], ['tree.dead1', 34, 36, 34, 17],
+      ['tree.dead2', 26, 42, 40, 13], ['prop.df.crystal', 24, 20, 16, 12], ['flat.df.mush', 24, 18, 12, 12]], 'themes-props-closeup');
+    check(dfTiles >= 4, 'themes-closeup', { tiles: dfTiles });
+    // 3b. stream b-themes: Invierno nevado, live from dark fantasy: the same checks (the exempt pixels, nothing
+    // moves, their props on screen and clean, the UI roles, the "!" box the same as classic's at every moment, the lit
+    // windows), their 4 moments and a close-up of their props by day and at night
+    const NEW = {
+      winter: { want: ['tree.wi.', 'prop.wi.lamp', 'prop.wi.snowman', 'flat.wi.'],
+        cs: [['@house', 40, 44, 2, 2], ['prop.wi.snowman', 34, 26, 22, 12], ['prop.wi.lamp', 22, 26, 24, 11], ['tree.wi.pine', 28, 32, 30, 14], ['tree.wi.fir', 32, 44, 42, 16],
+          ['tree.wi.birch', 26, 32, 30, 13], ['flat.wi.pond', 52, 16, 12, 16], ['prop.wi.drift', 22, 18, 13, 11]] },
+    };
+    for (const [id, T] of Object.entries(NEW)) {
+      await js(`__t.setUi({ theme: ${q(id)} })`); await sleep(1500);
+      const t1 = await js('__t.themeInfo()'), px = await js('__t.themePixels()'), names = Object.keys(t1.pieces);
+      check(t1.theme === id && t1.art === id && (await fromMain()).ui.theme === id, `themes-${id}-switch`, { theme: t1.theme, art: t1.art });
+      check(['bang', 'check', 'zee'].every((k) => px[k] === px0[k]) && !!px.char && px.char !== px0.char, `themes-${id}-pixels`,
+        { bang: px.bang === px0.bang, check: px.check === px0.check, zee: px.zee === px0.zee, charGraded: px.char !== px0.char });
+      check(houses0 === await housesNow() && spots0 === await spotsNow(), `themes-${id}-nothing-moves`, { houses: houses0 === await housesNow(), spots: spots0 === await spotsNow() });
+      const own = (t1.faults ?? []).filter((f) => /^D[12] /.test(f));
+      check(T.want.every((w) => names.some((n) => n.startsWith(w))) && t1.faults && !own.length && t1.faults.length <= (c0.faults?.length ?? 0), `themes-${id}-props`,
+        { pieces: Object.fromEntries(names.map((n) => [n, t1.pieces[n].length])), faults: t1.faults?.slice(0, 5), classicFaults: c0.faults?.length });
+      check(t1.vars['--bg'] !== c0.vars['--bg'] && ['--attn', '--attn-hi', '--attn-lo'].every((k) => t1.vars[k] === c0.vars[k] && !!t1.vars[k]), `themes-${id}-ui`, { vars: t1.vars });
+      const shots = {};
+      for (const [m, hm] of Object.entries(hours)) { shots[m] = await shoot(`2026-01-15T${hm}:00`); png(`themes-${id}-${m}`, shots[m].url, shots[m].info); }
+      const same = Object.keys(hours).map((m) => { const a = bangBox(classic[m]), b = bangBox(shots[m]); return !!a && !!b && q(region(classic[m], ...a)) === q(region(shots[m], ...b)); });
+      check(same.every(Boolean), `themes-${id}-bang-onscreen`, { moments: Object.keys(hours), same });
+      // windows: lit day and night, or (v2 litAt: dusk and night) dark by day, lit at night
+      const lamp = themeOf(id).lit['#feae34'], win = { day: inHouses(shots.day, lamp), night: inHouses(shots.night, lamp), litAt: themeOf(id).litAt ?? null };
+      check((win.litAt ? win.day === 0 : win.day > 0) && win.night > 0, `themes-${id}-windows`, win);
+      // v2: the falling snow inside the CPU budget (the renderer < 5% of a core over 15 s at night, the scene's own limit),
+      // drawing flakes; with motion off none
+      if (themeOf(id).snowfall) {
+        await js(`__t.clock('2026-01-15T22:30:00')`); await sleep(500);
+        const pid = wc.getOSProcessId(), cpu = async () => {
+          app.getAppMetrics(); const f0 = await js('__t.frames()'); await sleep(15000);
+          const r = app.getAppMetrics().find((m) => m.pid === pid)?.cpu.percentCPUUsage, f1 = await js('__t.frames()');
+          return { rendererPct: r === undefined ? null : +r.toFixed(2), drawsPerSec: +((f1 - f0) / 15).toFixed(1), flakes: (await js('__t.scene()')).snow };
+        };
+        const on = await cpu();
+        await js(`__t.setUi({ motion: false })`); await sleep(500);
+        const off = await cpu();
+        await js(`__t.setUi({ motion: true })`); await sleep(300);
+        check(on.rendererPct !== null && on.rendererPct < 5 && on.flakes > 0 && off.flakes === 0, `themes-${id}-snow-cpu`, { on, off });
+      }
+      const tiles = closeup(shots.day, t1.pieces, T.cs, `themes-${id}-props-closeup-day`) + closeup(shots.night, t1.pieces, T.cs, `themes-${id}-props-closeup-night`);
+      check(tiles >= 8, `themes-${id}-closeup`, { tiles });
     }
     // 4. back to classic, live
     await js(`__t.setUi({ theme: 'classic' })`); await sleep(800);
     const c1 = await js('__t.themeInfo()');
     check(c1.theme === 'classic' && !Object.keys(c1.pieces).length && c1.vars['--bg'] === c0.vars['--bg'] && houses0 === await housesNow() && q(await js('__t.themePixels()')) === q(px0), 'themes-back', { theme: c1.theme, pieces: Object.keys(c1.pieces).length, bg: c1.vars['--bg'] });
-    // 5. every hall type: the 8 groups, one terminal more each, dark fantasy at day and at night
+    // 5. every hall type: the 8 groups, one terminal more each, every graded theme at day and at night
     for (let i = 0; i < 4; i++) { await newGroupMenu(); await sleep(150); }
     let snap = await fromMain();
     for (const g of snap.groups) if (!snap.terminals.some((t) => t.group === g.id)) { await js(`__t.create({ group: ${q(g.id)}, cwd: ${q(SANDBOX)}, kind: 'shell' })`); await sleep(250); }
     snap = await fromMain();
     await waitFor(`__t.scene().villagers === ${snap.terminals.length}`, 15000);
-    await js(`__t.setUi({ theme: 'dark-fantasy' })`); await sleep(1500);
-    for (const m of ['day', 'night']) { const r = await shoot(`2026-01-15T${hours[m]}:00`); png(`themes-dark-8halls-${m}`, r.url); }
-    const e = await js('__t.themeInfo()');
-    check(snap.groups.length === 8 && e.faults && !e.faults.some((f) => /^D[12] /.test(f)), 'themes-8halls', { groups: snap.groups.length, faults: e.faults?.slice(0, 5), pieces: Object.keys(e.pieces).length });
+    const halls = {};
+    for (const id of ['dark-fantasy', 'winter']) {
+      await js(`__t.setUi({ theme: ${q(id)} })`); await sleep(1500);
+      for (const m of ['day', 'night']) { const r = await shoot(`2026-01-15T${hours[m]}:00`); png(`themes-${id === 'dark-fantasy' ? 'dark' : id}-8halls-${m}`, r.url); }
+      const e = await js('__t.themeInfo()');
+      halls[id] = { faults: e.faults?.slice(0, 5), own: e.faults?.filter((f) => /^D[12] /.test(f)).length ?? null, pieces: Object.keys(e.pieces).length };
+    }
+    check(snap.groups.length === 8 && Object.values(halls).every((h) => h.own === 0), 'themes-8halls', { groups: snap.groups.length, halls });
     await js(`__t.setUi({ theme: 'classic' })`);
     await js('__t.clock(null)');
     completed = true;

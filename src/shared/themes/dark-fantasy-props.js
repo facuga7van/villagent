@@ -354,10 +354,3 @@ export const PROPS = {
   ] },
 };
 
-// a prop's size as the generator measures it (sizes.js sizer): the foot is its bottom row (the shadow's)
-export const propSize = (name) => {
-  const p = PROPS[name];
-  if (!p) return undefined;
-  const rows = p.rows ?? p.frames[0];
-  return { w: rows[0].length, h: rows.length, foot: rows.length };
-};

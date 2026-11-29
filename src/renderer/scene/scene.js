@@ -617,9 +617,13 @@ let awakeSet = new Set();
 const awakeOf = () => awakeSet;
 // the moment and season now: a new moment re-bakes the layers in its light (the old one's copies dropped), a new season
 // lays the town out again (its crops and flowers); then a timer to the next change. first: at init (no layout yet)
+// the moment and season the clock says, the theme's own season over it (stream b-themes: winter keeps it all year)
+function lightNow() {
+  const ui = M().ui ?? {}, l = ambienceOf(clock(), ui), own = themeOf(ui.theme).season;
+  return own && l.season !== own ? { ...l, season: own } : l;
+}
 function ambience(first = false) {
-  const ui = M().ui ?? {};
-  light = ambienceOf(clock(), ui);
+  light = lightNow();
   const { list, states } = M(), on = new Set(list.filter((x) => states[x.id]?.state && states[x.id].state !== 'dormido').map((x) => x.group));
   const lamps = [...on].sort().join(), lampsChanged = lamps !== awake;
   awake = lamps; awakeSet = on;
@@ -648,6 +652,10 @@ function retheme(first = false) {
   themeId = t.id;
   art.theme(t.id);
   view.setTheme(t.id);
+  // the theme's season comes with it (stream b-themes), before the fit: one layout and decoration, ambience() finds none to do
+  light = lightNow();
+  view.setSeason(light.season, MANIFEST.ambience?.seasons?.[light.season]);
+  art.ambience(light.moment, light.season);
   for (const [k, v] of Object.entries(uiVars(t))) document.documentElement.style.setProperty(k, v);
   window.dispatchEvent(new CustomEvent('aldea-theme', { detail: t.id })); // the terminals' background (terminals.js)
   if (first || !W) return true;
@@ -847,6 +855,7 @@ function draw(t) {
     if (j >= items.length || (i < statics.length && statics[i].y <= items[j].y)) drawObject(bx, statics[i++].o, sx, t, sy);
     else items[j++].draw();
   }
+  snowAt(t, sx, sy);
   bx.drawImage(front, sx, sy, W, H, 0, 0, W, H);
   plusBubble(sx, sy);
   // overlays ALWAYS last (spec §4): numbers, the pointer, the z's, smoke, then the bubbles ("!" on top of everything)
@@ -872,6 +881,24 @@ function draw(t) {
   if (rec && stage && rec.stage !== stage) { rec.stage = stage; rec.push({ t: Math.round((t - (grow?.t0 ?? rec.t0 ?? t)) * 1000), url: cv.toDataURL('image/png') }); }
   if (rec && grow) rec.t0 = grow.t0;
   refreshTip();
+}
+
+// stream b-themes v2: a theme's falling snow (theme.snowfall: how many flakes): one px each at 35% alpha, slow (5-9 px/s),
+// drifting 2 px, only over the island (its click mask), under the labels and every bubble; none under reduced motion. It
+// asks for the next frame in 1/6 s at most (the scene's 8 fps animations cost the same)
+let snowDrawn = 0;   // AUTO: the flakes the last frame drew
+function snowAt(t, sx, sy) {
+  const n = themeOf(themeId).snowfall ?? 0;
+  snowDrawn = 0;
+  if (!n || frozenMotion() || !solidMask) return;
+  bx.globalAlpha = 0.35; bx.fillStyle = '#eaf1f6';
+  for (let k = 0; k < n; k++) {
+    const a = ((k * 2654435761) >>> 0) / 2 ** 32, b = (((k + 7) * 2246822519) >>> 0) / 2 ** 32;
+    const y = Math.floor((b * H + t * (5 + 4 * b)) % H), x = Math.floor(a * W + Math.sin(t * 0.6 + k) * 2);
+    if (mask.solid(solidMask, x + sx, y + sy)) { bx.fillRect(x, y, 1, 1); snowDrawn++; }
+  }
+  bx.globalAlpha = 1;
+  nextAt = Math.min(nextAt, t + 1 / 6);
 }
 
 // ---- the well's "+" (groups design 2.F): a 13x15 bubble over the well, always there and faint (the pack's ink box in
@@ -1017,7 +1044,7 @@ function bubble(o, name, t, still, loud, active, lift = 0) {
   // never over a group's name: then it goes under the number plate instead (no tail: it would point away)
   const over = !clearOfNames(x, y, w, h);
   if (over) y = o.Y + 15 + (POP[k] ?? 0) + bounce + lift;
-  if (loud) { art.bang(bx, x, y, hi ? 'attnHi' : 'attn'); return; }
+  if (loud) { art.bangShadow(bx, x, y); art.bang(bx, x, y, hi ? 'attnHi' : 'attn'); return; }
   art.box(bx, x, y, w, h);
   if (!over) art.tail(bx, x + (w >> 1) - 1, y + h - 1);
   art.icon(bx, name, x + ((w - ic.w) >> 1), y + ((h - ic.h) >> 1));
@@ -1228,7 +1255,7 @@ export function sceneAt(cw, ch, d) {
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking, still: !v.path,
   age: v.age ?? 0, marks: v.marks ?? 0, compact: !!v.compact, writing: !!v.writing, slow: v.slow ?? 1, house: B.homeBuilding(world, v)?.id ?? null }));   // aging: its age, marks, compaction, house
 const town = () => (view && M ? view.town(M()) : null);
-export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, scrollH, cut: cut(), held: !!manual, manual: manual?.active ?? null, panning: !!grab0, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), moving: pan?.kind ?? null, dissolve: !!dissolve, plates: platesDrawn,
+export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, scrollH, cut: cut(), held: !!manual, manual: manual?.active ?? null, panning: !!grab0, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), moving: pan?.kind ?? null, dissolve: !!dissolve, plates: platesDrawn, snow: snowDrawn,
   lanes: (L?.paths ?? []).filter((p) => p.id.startsWith('lane.')).length,   // the cross streets drawn (Facu's gate)
   // Task 68: every house in layout coordinates (offset = where the town's origin is: minus it, town coordinates), the
   // view's scroll, a change animating (its phases) or waiting for a villager to walk in, the strip's off-view marks
