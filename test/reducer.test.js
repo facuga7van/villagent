@@ -172,3 +172,38 @@ test('stream l: sleep (Dormir, auto-sleep) -> dormido from any state, its appren
   const d = T('dormido');
   assert.equal(reduce(d, { type: 'sleep' }, ctx), d);
 });
+
+// ---- the aging feature: compactions and the context %
+test('PreCompact -> compacting; PostCompact counts it once (SessionStart compact after it does nothing) and drops ctx', () => {
+  let r = reduce(T('working', { ctx: 91 }), hook('PreCompact', { trigger: 'auto' }), ctx);
+  assert.equal(r.compacting, true); assert.equal(r.state, 'working'); assert.equal(r.ctx, 91);
+  r = reduce(r, hook('PostCompact', { trigger: 'auto', compact_summary: 's' }), ctx);
+  assert.deepEqual([r.compacting, r.compactions, r.ctx], [false, 1, null]);
+  assert.equal(reduce(r, hook('SessionStart', { source: 'compact' }), ctx), r);
+  r = reduce(reduce(r, hook('PreCompact', { trigger: 'manual' }), ctx), hook('SessionStart', { source: 'compact' }), ctx); // the other order
+  assert.deepEqual([r.compacting, r.compactions], [false, 2]);
+  assert.equal(reduce(r, hook('PostCompact'), ctx), r);
+});
+test('a compaction that fails (Stop with no PostCompact) ends uncounted and keeps ctx; a late PostCompact still counts it', () => {
+  const a = reduce(reduce(T('working', { ctx: 97 }), hook('PreCompact'), ctx), hook('StopFailure', { error: 'invalid_request' }), ctx);
+  assert.deepEqual([a.compacting, a.compactions ?? 0, a.ctx, a.state], [false, 0, 97, 'error']);
+  const b = reduce(reduce(reduce(T('working'), hook('PreCompact'), ctx), hook('Stop'), ctx), hook('PostCompact'), ctx);
+  assert.equal(b.compactions, 1);
+});
+test('compactEnd (main timer), exit, sleep and a respawn end a compaction; startup and clear reset the count', () => {
+  const c = reduce(T('working'), hook('PreCompact'), ctx);
+  assert.equal(reduce(c, { type: 'compactEnd' }, ctx).compacting, false);
+  assert.equal(reduce(c, { type: 'exit', code: 0 }, ctx).compacting, false);
+  assert.equal(reduce(c, { type: 'sleep' }, ctx).compacting, false);
+  assert.equal(reduce(c, { type: 'despertar' }, ctx).compacting, false);
+  const old = T('idle', { ctx: 80, compactions: 3 });
+  for (const source of ['startup', 'clear']) { const r = reduce(old, hook('SessionStart', { source }), ctx); assert.deepEqual([r.ctx, r.compactions], [null, 0]); }
+  assert.equal(reduce(old, hook('SessionStart', { source: 'resume' }), ctx), old);
+});
+test('context: a new % is stored, the same one returns the same record; a subagent\'s PreCompact never moves the parent', () => {
+  const t = T('idle');
+  const a = reduce(t, { type: 'context', pct: 42 }, ctx);
+  assert.equal(a.ctx, 42); assert.equal(reduce(a, { type: 'context', pct: 42 }, ctx), a);
+  assert.equal(reduce(t, { type: 'context', pct: null }, ctx), t);
+  assert.equal(reduce(T('working'), hook('PreCompact', { agent_id: 'sub1' }), ctx).compacting, undefined);
+});

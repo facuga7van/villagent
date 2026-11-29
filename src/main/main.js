@@ -7,6 +7,8 @@ import { load, save, newId, setPlace, freeSite, freePlot, townFull } from './sto
 import { record as recordProject, hide as hideProject } from '../shared/projects.js';
 import { scan as scanProjects, dirsFor } from './projects.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
+import { readContext } from './context.js';
+import { tokensOf } from '../shared/aging.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE, detectShells } from './pty.js';
 import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
 import { applyPatch } from './patch.js';
@@ -38,7 +40,7 @@ const DEVTOOLS = process.env.ALDEA_DEVTOOLS === '1';
 // AUTO phase 2 boots on the aldea.json phase 1 left in the log dir (restore across boots, auto.js)
 const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
 // AUTO scene phase (the visual review gate) and perf phase (its cost alone): boot on a fixed village of 4 groups and 9 shells
-const SCENE = AUTO && ['scene', 'perf', 'life', 'motion', 'themes'].includes(process.env.ALDEA_AUTO_PHASE);
+const SCENE = AUTO && ['scene', 'perf', 'life', 'motion', 'themes', 'aging'].includes(process.env.ALDEA_AUTO_PHASE);
 // ALDEA_AUTO_REAL=1 (Task 30 Step 5): AUTO without its protections, a really topmost, transparent window over the desktop,
 // to measure its cost. It takes focus and covers the screen: only on the machine ALDEA_REAL_HOST names (the notebook),
 // refused when it's unset or names another host
@@ -398,7 +400,26 @@ function onEvent(id, name, p, nonce) {
   if (name === 'SessionStart') s.started = true;
   s.hooked = true; // stream l: hooks reach us (the "no hooks" notice's timer stands down)
   if (name === 'SessionStart' && t && typeof p.session_id === 'string' && p.session_id !== t.sessionId) { t.sessionId = p.session_id; scheduleSave(); }
+  if (name === 'SessionStart' && typeof p.model === 'string') s.model = p.model; // "[1m]" in it sizes the window (aging.js)
   apply(id, { type: 'hook', name, payload: p });
+  if (p.agent_id) return;
+  // the aging feature: a compaction that never says it ended (a crash, a missed hook) stops counting after 10 min
+  if (name === 'PreCompact') { clearTimeout(s.compactTimer); s.compactTimer = setTimeout(() => apply(id, { type: 'compactEnd' }), 10 * 60e3); }
+  if (CTX_EVENTS.has(name) && typeof p.transcript_path === 'string') contextSoon(id, s, p.transcript_path);
+}
+
+// the aging feature: the context % from the transcript's tail (main/context.js), at most once per 1.5 s per terminal, after
+// the burst (the transcript is written asynchronously: it lags the hook a little)
+const CTX_EVENTS = new Set(['Stop', 'PostToolUse', 'PostToolUseFailure', 'PostCompact', 'SessionStart', 'SubagentStop']);
+function contextSoon(id, s, file) {
+  s.transcript = file;
+  if (s.ctxTimer) return;
+  s.ctxTimer = setTimeout(async () => {
+    s.ctxTimer = null;
+    const args = parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? [], i = args.indexOf('--autocompact');
+    const r = await readContext(s.transcript, process.env, { hint: s.model, compactAt: i >= 0 ? tokensOf(args[i + 1], 'thousands') : null });
+    if (r && spawned.get(id) === s) apply(id, { type: 'context', pct: r.pct });
+  }, 1500);
 }
 
 // stream l (d5): a claude that got an Enter and no hook at all within 15 s: Villagent can't see its states (an old Claude,
@@ -425,6 +446,7 @@ function onInput(id, d) {
 function onExit(id, code) {
   const s = spawned.get(id);
   spawned.delete(id);
+  clearTimeout(s?.compactTimer);
   // spec §5 flow 2: a --resume that dies before any SessionStart means the session is gone
   if (s?.resumed && !s.started && code !== 0) apply(id, { type: 'spawnError', message: RESUME_FAILED });
   else apply(id, { type: 'exit', code });
