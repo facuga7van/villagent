@@ -3725,6 +3725,23 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const tiles = closeup(shots.day, t1.pieces, T.cs, `themes-${id}-props-closeup-day`) + closeup(shots.night, t1.pieces, T.cs, `themes-${id}-props-closeup-night`);
       check(tiles >= 8, `themes-${id}-closeup`, { tiles });
     }
+    // 3c. the aging feature under the graded themes: an aged villager (85 %: grey hair, hunched, a cane) is recolored by its
+    // age first, then takes the theme's character grade like anyone (classic: as it is); crops of it by day and at night
+    {
+      const id = ids[1], aged = [];
+      await js(`__t.fakeState(${q({ ...rec(id, 'idle'), ctx: 85 })})`); await sleep(800);
+      for (const th of ['classic', 'dark-fantasy', 'winter']) {
+        await js(`__t.setUi({ theme: ${q(th)} })`); await sleep(1200);
+        for (const m of ['day', 'night']) {
+          const r = await shoot(`2026-01-15T${hours[m]}:00`), v = r.info.villagers.find((x) => x.id === id), S = r.info.S;
+          const im = nativeImage.createFromDataURL(r.url).crop({ x: (v.x - 20 - r.info.scroll.x) * S, y: (v.y - 40 - r.info.scroll.y) * S, width: 40 * S, height: 48 * S });
+          fs.writeFileSync(path.join(SCREENS ?? logDir, `themes-aged-${th}-${m}.png`), im.toPNG());
+          aged.push({ th, m, age: (await js('__t.villagers()')).find((x) => x.id === id)?.age, png: im.toPNG().length });
+        }
+      }
+      await js(`__t.fakeState(${q(rec(id, 'idle'))})`); await sleep(400);
+      check(aged.every((a) => a.age === 4 && a.png > 0), 'themes-aged', { aged });
+    }
     // 4. back to classic, live
     await js(`__t.setUi({ theme: 'classic' })`); await sleep(800);
     const c1 = await js('__t.themeInfo()');
