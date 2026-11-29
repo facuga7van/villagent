@@ -3871,7 +3871,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js(`__t.watchHome(${q(id)})`);
     await type('/compact'); press('Enter');
     const pre = await waitLog(new RegExp(`hook ${id} PreCompact`), t0, 30000);
-    const ss = await waitLog(new RegExp(`hook ${id} SessionStart\s+compact`), t0, 180000);
+    const ss = await waitLog(new RegExp(`hook ${id} SessionStart\\s+compact`), t0, 180000);
     const post = await waitLog(new RegExp(`hook ${id} PostCompact`), t0, 30000);
     await waitFor(`__t.villagers().find((v) => v.id === ${q(id)}).home === null`, 20000); await sleep(2500);
     const seen = await js(`__t.homeSeen(${q(id)})`), r2 = await rec(), v2 = await vil();
@@ -3887,7 +3887,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const t1 = Date.now();
     await type('di ok'); press('Enter');
     await waitLog(new RegExp(`hook ${id} Stop`), t1, 120000); await sleep(1500);
-    const r3 = await rec(), v3 = await vil(), raced = !!line(new RegExp(`hook ${id} (PostCompact|SessionStart\s+compact)`), t0);
+    const r3 = await rec(), v3 = await vil(), raced = !!line(new RegExp(`hook ${id} (PostCompact|SessionStart\\s+compact)`), t0);
     check(!!pre2 && during === true && afterEsc.compacting === false && !r3.compacting && v3.home !== 'inside' && (raced ? 'KNOWN' : r3.compactions === 1),
       'aging-real-cancel', { pre2: !!pre2, during, afterEsc: afterEsc.compacting, compacting: r3.compacting, compactions: r3.compactions, home: v3.home, raced });
     completed = true;
