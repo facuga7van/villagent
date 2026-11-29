@@ -3867,6 +3867,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const r1 = await rec();
     check(!!cl && Number(frac?.split('/')[0]) === tokens && r1.ctx === Number(pct), 'aging-real-pct', { line: cl, transcriptTokens: tokens, model: lastReply?.message?.model, ctx: r1.ctx, file: tfile });
     // 2. /compact: the hooks in order, the villager goes in and comes out young with one feather
+    // the reply left it listo (AUTO's window is never focused, so nobody "saw" it): its bubble keeps it outside. A person
+    // typing /compact has it focused (idle): main's record set to idle, as that focus would
+    fakeState(id, 'idle'); await sleep(300);
     t0 = Date.now();
     await js(`__t.watchHome(${q(id)})`);
     await type('/compact'); press('Enter');
@@ -3878,10 +3881,13 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(!!pre && !!ss && !!post && pre <= ss && seen.includes('inside') && v2.home === null && r2.compactions === 1 && v2.marks === 1 && v2.age === 0 && !r2.compacting,
       'aging-real-compact', { pre: pre && pre - t0, sessionStartCompact: ss && ss - t0, post: post && post - t0, seen, compactions: r2.compactions, ctx: r2.ctx, villager: v2, context: since(t0).filter((l) => l.includes(`context ${id}`)) });
     // 3. /compact, then Esc at once: cancelled, it ends at once; a prompt after it leaves it out and uncounted
+    fakeState(id, 'idle'); await sleep(300);
     t0 = Date.now();
+    await js(`__t.watchHome(${q(id)})`);
     await type('/compact'); press('Enter');
     const pre2 = await waitLog(new RegExp(`hook ${id} PreCompact`), t0, 30000);
-    const during = (await rec()).compacting;
+    await sleep(1200);   // long enough to set off home
+    const during = (await rec()).compacting, going = (await vil()).home;
     press('Escape'); await sleep(1500);
     const afterEsc = await rec();
     const t1 = Date.now();
@@ -3889,7 +3895,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await waitLog(new RegExp(`hook ${id} Stop`), t1, 120000); await sleep(1500);
     const r3 = await rec(), v3 = await vil(), raced = !!line(new RegExp(`hook ${id} (PostCompact|SessionStart\\s+compact)`), t0);
     check(!!pre2 && during === true && afterEsc.compacting === false && !r3.compacting && v3.home !== 'inside' && (raced ? 'KNOWN' : r3.compactions === 1),
-      'aging-real-cancel', { pre2: !!pre2, during, afterEsc: afterEsc.compacting, compacting: r3.compacting, compactions: r3.compactions, home: v3.home, raced });
+      'aging-real-cancel', { pre2: !!pre2, during, going, afterEsc: afterEsc.compacting, compacting: r3.compacting, compactions: r3.compactions, home: v3.home, seen: await js(`__t.homeSeen(${q(id)})`), raced });
     completed = true;
   }
 
