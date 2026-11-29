@@ -2621,15 +2621,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       // after the moves, and the last move is sent again just before the release (the drag stores its last move)
       const dragGrip = async (edge, dx, dy, name) => {
         const p = await gripAt(edge), b0 = (await js('__t.scene()')).bakes;
-        const to = (k) => ev({ type: 'mouseMove', x: p.x + (dx * k) / 6, y: p.y + (dy * k) / 6, button: 'left', modifiers: ['leftButtonDown'] });
-        ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+        // screen coords too: the grip tells a real move from a still pointer by them (the window doesn't move while framing)
+        const cb = win.getContentBounds(), at = (x, y) => ({ x, y, globalX: Math.round(cb.x + x), globalY: Math.round(cb.y + y) });
+        const to = (k) => ev({ type: 'mouseMove', ...at(p.x + (dx * k) / 6, p.y + (dy * k) / 6), button: 'left', modifiers: ['leftButtonDown'] });
+        ev({ type: 'mouseDown', ...at(p.x, p.y), button: 'left', clickCount: 1 });
         for (let k = 1; k <= 6; k++) to(k);
         const read = () => js(`({ guide: getComputedStyle(document.getElementById('frame-guide')).display, plate: document.getElementById('frame-plate').textContent })`);
         let during = await read(), was = null;
         for (let i = 0; i < 25 && (during.guide !== 'block' || q(during) !== q(was)); i++) { await sleep(20); was = during; during = await read(); } // the moves land
         if (name) await shot(name, 'geo');
         to(6);
-        ev({ type: 'mouseUp', x: p.x + dx, y: p.y + dy, button: 'left', clickCount: 1 });
+        ev({ type: 'mouseUp', ...at(p.x + dx, p.y + dy), button: 'left', clickCount: 1 });
         await sleep(800);
         const sn = await fromMain();
         return { during, place: sn.layout.places[sn.layout.display], bakes: (await js('__t.scene()')).bakes - b0, frame: await js('__t.frame()') };
