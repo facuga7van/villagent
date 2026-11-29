@@ -189,6 +189,8 @@
 //   bang-young, bang-old, cycle-NNN (the compaction cycle, for the GIF), failed-out, hearth (aging-hearth: a house with a
 //   chimney smokes while its villager compacts, nobody of its group working).
 //   aging-house-tip: hovering the house of one compacting inside shows its tooltip ("compactando").
+//   aging-plaza-writes: a loose one (no house) compacting stays put on the plaza with its scroll, hovered and hit as ever
+//   (crop plaza-compacting).
 //
 // Aging-real phase (ALDEA_AUTO_PHASE=aging-real, opt-in, never in a sweep: a REAL Claude Code, two tiny prompts and two
 //   /compact; not ALDEA_AUTO_REAL, the window keeps AUTO's protections). aging-real-pct (the % main logged = the transcript's
@@ -3836,6 +3838,24 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js(`__t.setUi({ aging: true })`); await sleep(800);
     const on = (await vil(A)).age;
     check(off.every(([a, m]) => a === 0 && m === 0) && tipOff !== null && !/contexto|context/.test(tipOff) && on === 3 && (await fromMain()).ui.aging === true, 'aging-off', { off, tipOff, on });
+    // 8. a loose one (the plaza, no house of its own) never vanishes: it stays put writing its memories, hovered as ever
+    {
+      const cr = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`), L0 = cr?.terminal?.id;
+      if (!L0) throw new Error(`create loose: ${q(cr)}`);
+      await waitFor('__t.scene().villagers === 10', 15000); await sleep(6000);   // the plaza's new plot grows, it walks out
+      await fake(rec(L0, 'idle', { ctx: 88, compactions: 1, compacting: true })); await sleep(2500);
+      const a = await vil(L0), r = await shoot(), p = posIn(r, L0);
+      crop(r, 'plaza-compacting', p.x - 40, p.y - 44, 80, 56);
+      await sleep(1500);
+      const b = await vil(L0), c = await js(`__t.at(${a.x}, ${a.y - 8})`);
+      ev({ type: 'mouseMove', x: c.x, y: c.y }); await sleep(300);
+      const tip = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`), hit = await js(`__t.hitAt(${c.x}, ${c.y})`);
+      ev({ type: 'mouseMove', x: 2, y: 2 }); await sleep(150);
+      await fake(rec(L0, 'idle', { ctx: null, compactions: 2 })); await sleep(800);
+      const d = await vil(L0);
+      check(!a.house && a.compact && a.writing && a.home === null && a.x === b.x && a.y === b.y && /(compactando|compacting)/.test(tip ?? '') && hit?.kind === 'terminal' && hit?.id === L0
+        && !d.writing && !d.compact && d.marks === 2, 'aging-plaza-writes', { during: a, still: a.x === b.x && a.y === b.y, tip, hit, after: d });
+    }
     ev({ type: 'mouseMove', x: 2, y: 2 });
     await js('__t.clock(null)');
     completed = true;

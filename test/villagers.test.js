@@ -529,3 +529,21 @@ test('aging: "terminó" and an error keep their bubble outside too (a compacting
   }
 });
 function st0() { return st({}); }
+
+test('aging: with no house to go into (a loose one, an unmatched door) it never vanishes: it stays put, writing, until done', () => {
+  const { W } = setup();
+  B.sync(W, list, st0(), 0, env);
+  W.lots.get('g2').buildings = [];                                   // t6's door matches no building any more
+  const v = W.V.get('t6');
+  run(W, 0, 3);
+  B.sync(W, list, { ...st0(), t6: { state: 'idle', compacting: true } }, 3, env);
+  const at = { x: v.x, y: v.y };
+  run(W, 3, 40);
+  assert.deepEqual([v.home, v.writing, v.compact, !!v.path], [null, true, true, false]);
+  assert.deepEqual({ x: v.x, y: v.y }, at);                           // never strolled off
+  B.sync(W, list, { ...st0(), t6: { state: 'idle', compactions: 1 } }, 40, env);
+  assert.deepEqual([v.writing, v.compact, v.marks], [false, false, 1]);
+  let moved = false;
+  for (let t = 40; t < 80 && !moved; t += 0.05) { B.update(W, 0.05, 0.05, t, env); moved = v.x !== at.x || v.y !== at.y; }
+  assert.ok(moved, 'it strolls again');
+});

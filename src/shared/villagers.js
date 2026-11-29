@@ -380,11 +380,17 @@ function age(w, v, s, st, t, z, env) {
   v.age = on ? stageOf(s?.ctx) : 0; v.marks = on ? s?.compactions ?? 0 : 0; v.slow = SLOW[v.age];
   const c = on && !!s?.compacting && !talks(st) && st !== 'dormido' && !v.gone, was = !!v.compact;   // a bubble (attn, listo, error) stays out
   const door = homeOf(w, v), going = v.home === 'going' && v.kind === 'home';
+  // no house of its own to go into (a loose one on the plaza, a door we can't match to a building): it never vanishes. It
+  // stays where it stands, still, writing its memories on a scroll (scene.js draws it), seen, hovered and clicked as ever
+  const writes = c && !homeBuilding(w, v) && v.home !== 'inside' && !going;
+  if (writes && !v.writing) { stop(v); v.vari = null; }
+  if (!writes && v.writing) v.wait = 0;   // done: it strolls again
+  v.writing = writes;
   v.compact = c;
   if (c !== was) w.ev++;
   if (c) {
     // (again on every sync while it compacts: a state change on the way, transition(), may have sent it to its spot)
-    if (v.home === 'inside' || going || !door) return;
+    if (writes || v.home === 'inside' || going || !door) return;
     stop(v);
     if (env.frozen) Object.assign(v, { home: 'inside', insideUntil: t, x: door.x, y: door.y, tx: door.x, ty: door.y });
     else go(w, v, door, 'home');
@@ -593,7 +599,7 @@ export function update(w, dtMove, dtWait, t, env) {
       continue;
     }
     if (v.st === 'working' && !v.home && !v.want && v.bench === undefined) bench(w, v, z, t);
-    if (v.st !== 'idle' || v.home || v.want) continue;
+    if (v.st !== 'idle' || v.home || v.want || v.writing) continue;   // writing its memories (aging): it stays put
     avoid ??= avoidList(w);
     // reduced motion: an idle one never walks, so one someone now stands over (a sleeper lay down by it, a worker
     // stopped) is placed at once on the nearest free place
@@ -618,7 +624,7 @@ export function update(w, dtMove, dtWait, t, env) {
 export function nextWake(w, t, frozen) {
   let at = Infinity;
   for (const v of w.V.values()) {
-    if (v.st === 'idle' && !v.path && !v.home && !frozen) at = Math.min(at, t + Math.max(0, v.wait));
+    if (v.st === 'idle' && !v.path && !v.home && !v.writing && !frozen) at = Math.min(at, t + Math.max(0, v.wait));
     if (v.vari && v.vari.at > t) at = Math.min(at, v.vari.at);
     if (v.home === 'inside' && !v.compact) at = Math.min(at, v.insideUntil);
     if (v.benchAsk) at = Math.min(at, v.benchAsk.at + 2);

@@ -823,7 +823,7 @@ function draw(t) {
       if (k < art.frames(v.vari.anim)) { anim = v.vari.anim; f = k; } else v.vari = null;
     }
     const ring = x.id === hoverId ? HOVER : null; // hovered: a 1 px light outline (a palette color, never a glow)
-    items.push({ y: Y + sy, draw: () => art.char(bx, lookOf(v), anim, f, X, Y, flip, dimmed, ring) }); // sorted by their layout foot, as the statics
+    items.push({ y: Y + sy, draw: () => { art.char(bx, lookOf(v), anim, f, X, Y, flip, dimmed, ring); if (v.writing && anim === 'idle') scroll(X, Y, flip, still ? 0 : fr(t, 0, 2) % 2); } }); // sorted by their layout foot, as the statics
     if (!x.gone) overlays.push({ v, x, X, Y, flip });
   }
   if (F?.pan || offSig) offMarks(overlays);
@@ -1124,6 +1124,16 @@ function press(id) { if (id !== pressId) { pressId = id; redraw(); } }
 function redraw() { if (!raf && !paused()) draw(now()); }
 // the tooltip follows its villager and its state, every frame while it's shown. It goes on the panel's side (above the
 // head when the island docks at the bottom, under the feet when at the top), where the window has room, clamped to it
+// the aging feature: one compacting with no house to go into writes its memories where it stands: a scroll drawn from
+// scratch in its front hand (5x4: the pack's ink round a cream sheet), its line of writing stepping 1 px twice a second
+// (still with reduced motion). In the pack's palette, nowhere near the attention orange
+function scroll(X, Y, flip, k) {
+  const x = flip ? X - 8 : X + 4, y = Y - 7;
+  bx.fillStyle = INK; bx.fillRect(x, y, 5, 4);
+  bx.fillStyle = '#ead4aa'; bx.fillRect(x + 1, y + 1, 3, 2);
+  bx.fillStyle = '#8b9bb4'; bx.fillRect(x + 1 + k, y + 1, 2, 1);
+  bx.fillStyle = '#c28569'; bx.fillRect(x, y + 3, 1, 1); bx.fillRect(x + 4, y + 3, 1, 1);   // its rolled ends
+}
 // the aging feature: "· contexto 83 % · compactada 2 veces" (nothing with Opciones off or nothing known)
 function ageTip(r) {
   if (!r || M().ui?.aging === false) return '';
@@ -1216,7 +1226,7 @@ export function sceneAt(cw, ch, d) {
   } finally { snapping = false; }
 }
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking, still: !v.path,
-  age: v.age ?? 0, marks: v.marks ?? 0, compact: !!v.compact, slow: v.slow ?? 1, house: B.homeBuilding(world, v)?.id ?? null }));   // aging: its age, marks, compaction, house
+  age: v.age ?? 0, marks: v.marks ?? 0, compact: !!v.compact, writing: !!v.writing, slow: v.slow ?? 1, house: B.homeBuilding(world, v)?.id ?? null }));   // aging: its age, marks, compaction, house
 const town = () => (view && M ? view.town(M()) : null);
 export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, scrollH, cut: cut(), held: !!manual, manual: manual?.active ?? null, panning: !!grab0, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), moving: pan?.kind ?? null, dissolve: !!dissolve, plates: platesDrawn,
   lanes: (L?.paths ?? []).filter((p) => p.id.startsWith('lane.')).length,   // the cross streets drawn (Facu's gate)
