@@ -1,15 +1,19 @@
-// World themes (stream x): the table remap with its fallback, what is never recolored, the theme x moment composition
-// and the UI palette. Pure (src/shared/themes.js).
+// World themes (stream x): the graded theme (an OKLab step per color), what is never recolored, the theme x moment
+// composition and the UI palette. Pure (src/shared/themes.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { THEMES, THEME_IDS, themeOf, nearest32, anchor, base, sceneColor, recolors, uiVars, tableColor, EDG32 } from '../src/shared/themes.js';
+import { THEMES, THEME_IDS, themeOf, nearest32, sceneColor, graded, recolors, uiVars, EDG32 } from '../src/shared/themes.js';
 
 const DF = themeOf('dark-fantasy'), C = themeOf('classic');
 const M = JSON.parse(fs.readFileSync(new URL('../assets/manifest.json', import.meta.url), 'utf8'));
-const NIGHT = M.ambience.moments.night, DUSK = M.ambience.moments.dusk, MORNING = M.ambience.moments.morning;
+const NIGHT = M.ambience.moments.night;
 const ch = (h, i) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
 const lum = (h) => 0.2126 * ch(h, 0) + 0.7152 * ch(h, 1) + 0.0722 * ch(h, 2);
+const sat = (h) => { const c = [0, 1, 2].map((i) => ch(h, i)); return Math.max(...c) - Math.min(...c); };
+const hue = (h) => { const [r, g, b] = [0, 1, 2].map((i) => ch(h, i)); return Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b); };
+const MOMENTS = ['morning', 'day', 'dusk', 'night'];
+const GRASS = '#63c74d', WOOD = '#e4a672', ROOF = '#ef9734', INK = '#181425';
 
 test('only implemented themes are listed, classic first; an unknown id is classic', () => {
   assert.deepEqual(THEME_IDS, ['classic', 'dark-fantasy']);
@@ -24,25 +28,6 @@ test('nearest32: an ENDESGA 32 color is itself, a pack off-tone snaps to its nea
   assert.equal(nearest32('#e8ac7d'), '#e4a672');
 });
 
-test('table remap: an exact key takes its value; any other color the theme color of its nearest ENDESGA 32', () => {
-  const [k, v] = Object.entries(DF.table)[0];
-  assert.equal(base(DF, k), v);
-  const off = '#010203';   // in no table: nearest is the ink
-  assert.equal(DF.table[off], undefined);
-  assert.equal(base(DF, off), DF.map32['#181425']);
-  // the pack's shading survives: two greens with one anchor keep two different theme colors
-  const greens = Object.keys(DF.table).filter((h) => nearest32(h) === '#63c74d');
-  assert.ok(greens.length > 1 && new Set(greens.map((h) => base(DF, h))).size > 1, 'grass shades flattened');
-  // classic has no table: every color is itself
-  assert.equal(base(C, '#64c84e'), '#64c84e');
-});
-
-test('the committed table is the formula (the mockup\'s OKLab anchor + light offset) for every color it holds', () => {
-  const bad = Object.entries(DF.table).filter(([k, v]) => tableColor(DF.map32, k) !== v);
-  assert.deepEqual(bad.slice(0, 5), []);
-  assert.ok(Object.keys(DF.table).length > 400, 'the table covers the pack');
-});
-
 test('classic composition is today\'s remap: the season\'s crowns, then the moment, on the nearest ENDESGA 32', () => {
   assert.equal(sceneColor(C, '#63c74d', {}), '#63c74d');
   assert.equal(sceneColor(C, '#64c84e', {}), '#64c84e');                       // day: the pack untouched
@@ -52,48 +37,45 @@ test('classic composition is today\'s remap: the season\'s crowns, then the mome
   assert.equal(sceneColor(C, '#63c74d', { crowns: autumn, light: NIGHT }), NIGHT['#f77622']);
 });
 
-test('themed composition: the theme table first, then the moment as the same step inside the theme\'s 32', () => {
-  const s = Object.keys(DF.table).find((h) => anchor(h) === '#63c74d');
-  assert.equal(sceneColor(DF, s, {}), DF.table[s]);   // day = the table
-  // night moves #63c74d to #265c42: the theme color moves by map32[#265c42] - map32[#63c74d]
-  const d = [0, 1, 2].map((i) => ch(DF.map32['#265c42'], i) - ch(DF.map32['#63c74d'], i));
-  const want = '#' + [0, 1, 2].map((i) => Math.max(0, Math.min(255, ch(DF.table[s], i) + d[i])).toString(16).padStart(2, '0')).join('');
-  assert.equal(sceneColor(DF, s, { light: NIGHT }), want);
-  // shading survives the night too
-  const greens = Object.keys(DF.table).filter((h) => anchor(h) === '#63c74d');
-  assert.ok(new Set(greens.map((h) => sceneColor(DF, h, { light: NIGHT }))).size > 1);
-  // a color the moment leaves alone stays the table's
-  const kept = Object.keys(DF.table).find((h) => !(anchor(h) in DUSK));
-  assert.equal(sceneColor(DF, kept, { light: DUSK }), DF.table[kept]);
+test('dark fantasy: the world darker but with color (wood and roofs never grey), the pack\'s shading kept', () => {
+  for (const h of [GRASS, WOOD, ROOF]) assert.ok(lum(graded(DF, h)) < lum(h) * 0.7, `${h} darker: ${graded(DF, h)}`);
+  for (const h of [WOOD, ROOF]) assert.ok(sat(graded(DF, h)) >= 20, `${h} keeps its color: ${graded(DF, h)}`);
+  assert.ok(sat(graded(DF, ROOF)) / sat(ROOF) < sat(graded(DF, WOOD)) / sat(WOOD), 'the loud roof gives more than the wood');
+  assert.notEqual(graded(DF, '#58b044'), graded(DF, GRASS));   // two greens stay two shades
+  assert.equal(sceneColor(DF, GRASS, { moment: 'dusk' }), graded(DF, GRASS, 'dusk'));
+  const autumn = M.ambience.seasons.autumn.crowns;
+  assert.equal(sceneColor(DF, GRASS, { crowns: autumn, moment: 'night' }), graded(DF, '#f77622', 'night'));
 });
 
-test('the moment step comes from the row the table used: the roof orange #e5a74c stays a grey at night, never a teal', () => {
-  assert.equal(anchor('#e5a74c'), '#e4a672');           // OKLab: a path tone, though its RGB nearest is #feae34
-  const n = sceneColor(DF, '#e5a74c', { light: NIGHT }), [r, g, b] = [0, 1, 2].map((i) => ch(n, i));
-  assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 24, `${n} is no grey`);
-});
-
-test('dark fantasy stays readable at every moment: its night ground never falls to the ink', () => {
-  const ground = Object.keys(DF.table).filter((h) => ['#63c74d', '#3e8948', '#e4a672', '#c28569'].includes(nearest32(h)));
-  for (const [name, light] of [['morning', MORNING], ['day', {}], ['dusk', DUSK], ['night', NIGHT]]) {
-    const mean = ground.reduce((s, h) => s + lum(sceneColor(DF, h, { light, ...(DF.moments?.[name] && { light: DF.moments[name] }) })), 0) / ground.length;
-    assert.ok(mean - lum(DF.map32['#181425']) >= 24, `${name}: ground ${mean.toFixed(1)} against the ink`);
+test('dark fantasy at night: moonlit blue-violet, darker than day, the ground still above the ink', () => {
+  for (const h of [GRASS, WOOD]) {
+    const d = graded(DF, h), n = graded(DF, h, 'night');
+    assert.ok(lum(n) < lum(d), `${h} night darker`);
+    assert.ok(ch(n, 2) - ch(n, 1) > ch(d, 2) - ch(d, 1), `${h} night bluer: ${d} -> ${n}`);
   }
+  for (const m of MOMENTS) assert.ok(lum(graded(DF, GRASS, m)) - lum(graded(DF, INK, m)) >= 24, `${m}: the ground reads against the ink`);
 });
 
-test('never recolored: the "!" bubble and the attention orange in every theme; characters only with recolorCharacters', () => {
+test('characters and animals: the ambient light only, their hue kept; red hair stays red; glows toned down', () => {
+  for (const h of ['#e8b796', '#e43b44', '#0099db']) {
+    const c = graded(DF, h, 'day', 'char');
+    assert.ok(Math.abs(hue(c) - hue(h)) < 0.3, `${h} -> ${c}`);   // by day the hue is theirs; the moon tints them like the world
+    for (const m of MOMENTS) assert.ok(lum(graded(DF, h, m, 'char')) < lum(h), `${m} ${h} darker`);
+  }
+  const red = graded(DF, '#e43b44', 'day', 'char');
+  assert.ok(ch(red, 0) > 1.8 * ch(red, 1), `red hair reads red: ${red}`);
+  assert.ok(sat(graded(DF, '#fee761', 'day', 'animal')) < sat(graded(DF, '#fee761', 'day', 'char')), 'a duck a touch quieter');
+  assert.ok(sat(graded(DF, '#7fd8bc', 'night', 'glow')) < sat('#7fd8bc'), 'glow toned');
+});
+
+test('never recolored: the "!" bubble and the attention orange in every theme; scene and characters only when graded', () => {
   for (const id of THEME_IDS) {
     const t = themeOf(id);
     assert.equal(recolors(t, 'bang'), false);
     assert.equal(recolors(t, 'attn'), false);
     assert.equal(recolors(t, 'scene'), id !== 'classic');
-    assert.equal(recolors(t, 'character'), !!t.recolorCharacters);
+    assert.equal(recolors(t, 'character'), id !== 'classic');
   }
-  assert.equal(DF.recolorCharacters, false);
-  const sepia = { ...DF, recolorCharacters: true };
-  assert.equal(recolors(sepia, 'character'), true);
-  assert.equal(recolors(sepia, 'bang'), false);
-  assert.equal(recolors(sepia, 'attn'), false);
 });
 
 test('UI palette: the theme.css roles a theme swaps, never --attn; classic is theme.css itself', () => {

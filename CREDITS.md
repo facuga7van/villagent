@@ -24,7 +24,7 @@ The app icon is original pixel art made for Villagent in the pack's palette (END
 
 ## World themes
 
-The world themes' props (dead trees, graves, lanterns and the rest in `src/shared/themes/*-props.js`) are original pixel art drawn for Villagent in the pack's style, not derived from its sprites. A theme's color table (`src/shared/themes/*.json`) lists colors only; the pack's art is recolored at runtime from the local copy and never stored.
+The world themes' props (dead trees, graves, lanterns and the rest in `src/shared/themes/*-props.js`) are original pixel art drawn for Villagent in the pack's style, not derived from its sprites. A theme's data (`src/shared/themes/*.json`) holds color-grading numbers only; the pack's art is recolored at runtime from the local copy and never stored.
 
 ## Software
 

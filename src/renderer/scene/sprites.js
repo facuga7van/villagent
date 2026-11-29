@@ -7,7 +7,7 @@ import M from '../../../assets/manifest.json' with { type: 'json' };
 import { SPRITES as GLYPHS, BANG, BANG_BUBBLE } from '../glyphs.js';
 import { sizer, blueprint, paints } from '../../shared/village/sizes.js';
 import { filesOf } from '../../shared/sheets.js';
-import { themeOf, sceneColor, recolors, base as themeBase } from '../../shared/themes.js';
+import { themeOf, sceneColor, graded } from '../../shared/themes.js';
 import { PROPS as THEME_PROPS, PAL as THEME_PAL } from '../../shared/themes/dark-fantasy-props.js';
 
 const ASSETS = new URL('../../../assets/', import.meta.url);
@@ -183,10 +183,10 @@ function art(sheets, layers, missing) {
   // tree: the sprite's name when it is a tree (its crown takes the season's map; spec.trees: only those, the evergreens stay)
   const lit = (src, key, tree = null) => {
     const spec = tree && AMB.seasons[season], crowns = spec && (!spec.trees || spec.trees.includes(tree)) ? spec.crowns : null;
-    const light = theme.moments?.[moment] ?? AMB.moments[moment] ?? {};
-    if (!theme.map32 && !crowns && !Object.keys(light).length) return src;
-    // stream x: the theme's table, then the season and the moment inside its palette (shared/themes.js sceneColor)
-    return memo(`${key}@${moment}@${tree ? season : ''}`, () => paint(copy(src), (h) => sceneColor(theme, h, { light, crowns })));
+    const light = AMB.moments[moment] ?? {};
+    if (!theme.grade && !crowns && !Object.keys(light).length) return src;
+    // stream x: the season's crowns, then the theme's grade and its moment (shared/themes.js sceneColor)
+    return memo(`${key}@${moment}@${tree ? season : ''}`, () => paint(copy(src), (h) => sceneColor(theme, h, { light, crowns, moment })));
   };
 
   // a manifest sprite as its own canvas (so swaps and dims never touch the sheet)
@@ -207,7 +207,7 @@ function art(sheets, layers, missing) {
 
   // villager strips: base + hair + tools, the skin swap, optionally dimmed. variant = { hair, skin } indexes
   const H = M.human, F = H.frame, A = H.anchor;
-  const strip = (v, anim, dimmed = false) => memo(`c:${v.hair}:${v.skin}:${anim}:${dimmed}`, () => {
+  const strip = (v, anim, dimmed = false) => memo(`c:${v.hair}:${v.skin}:${anim}:${dimmed}${cm()}`, () => {
     const a = H.anims[anim];
     if (dimmed) return dim(copy(strip(v, anim)));
     const files = H.layers.filter((l) => !(a.noTools && l === 'tools')).map((l) => layers.get(a.path.replace('{layer}', l.replace('{hair}', H.hairs[v.hair]))));
@@ -219,26 +219,28 @@ function art(sheets, layers, missing) {
     return chars(swap(c, H.skins[v.skin] ?? {}));
   });
   const copy = (src) => { const c = canvas(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); return c; };
-  // villagers and what they carry, signs, fire: a theme with recolorCharacters gives them its table (no moment: they keep
-  // their colors at night); never the "!" bubble nor the attention orange (bang(), icon(), TONES never come through here)
-  const chars = (c) => (recolors(theme, 'character') ? paint(c, (h) => themeBase(theme, h)) : c);
+  // villagers and what they carry, animals (who 'animal'): a graded theme (shared/themes.js graded) gives them only its
+  // ambient light and part of the moment's, never its hue remap, so they stand in the same light; their copies are per
+  // moment (cm: the key's @moment@). Never the "!" bubble nor the attention orange (bang(), icon(), TONES never come here)
+  const chars = (c, who = 'char') => (theme.grade ? paint(c, (h) => graded(theme, h, moment, who)) : c);
+  const cm = () => (theme.grade ? `@${moment}@` : '');
   // a theme's own prop (shared/themes/*-props.js): its frames side by side, the ENDESGA layer (recolored like the pack)
   // and the glow layer (raw: embers, flames, crystals, mushrooms light the night)
-  const themeProp = (name) => memo(`tp:${name}`, () => {
+  const themeProp = (name) => memo(`tpp:${name}${cm()}`, () => {
     const P = THEME_PROPS[name], frames = P.frames ?? [P.rows], w = frames[0][0].length, h = frames[0].length;
     const base = canvas(w * frames.length, h), glow = canvas(w * frames.length, h), b = base.getContext('2d'), g = glow.getContext('2d');
     frames.forEach((rows, f) => rows.forEach((r, y) => [...r].forEach((ch, x) => {
       const c = THEME_PAL[ch];
       if (!c) return;
       const to = c[0] === '!' ? g : b;
-      to.fillStyle = c[0] === '!' ? c.slice(1) : c;
+      to.fillStyle = c[0] === '!' ? (theme.grade ? graded(theme, c.slice(1), moment, 'glow') : c.slice(1)) : c;
       to.fillRect(f * w + x, y, 1, 1);
     })));
     return { base, glow, w, h, frames: frames.length };
   });
   // a strip's 1 px outline in `color`: every clear pixel with a solid 4-neighbor in the same frame (drawn under the
   // strip itself, so only the ring shows)
-  const ring = (v, anim, dimmed, color) => memo(`r:${v.hair}:${v.skin}:${anim}:${dimmed}:${color}`, () => {
+  const ring = (v, anim, dimmed, color) => memo(`r:${v.hair}:${v.skin}:${anim}:${dimmed}:${color}${cm()}`, () => {
     const src = strip(v, anim, dimmed), w = src.width, h = src.height, c = copy(src), x = c.getContext('2d');
     const d = x.getImageData(0, 0, w, h), p = d.data, on = (X, Y) => p[(Y * w + X) * 4 + 3] > 0;
     const out = new Uint8Array(w * h), rgb = [hex(color) >> 16, (hex(color) >> 8) & 255, hex(color) & 255];
@@ -347,8 +349,8 @@ function art(sheets, layers, missing) {
     // out), in its full colors: dimmed it read as a dark block (stream Q). It stays behind the villagers by its size
     // (11 px to their 18) and having no plate or bubbles
     apprentice(ctx, i, x, y, flip, anim = 'doing') {
-      const g = M.goblin, a = g.anims[anim], src = layers.get(a.path);
-      if (!src) warn(a.path);
+      const g = M.goblin, a = g.anims[anim], raw = layers.get(a.path), src = raw && theme.grade ? memo(`ch:gob:${anim}${cm()}`, () => chars(copy(raw))) : raw;
+      if (!raw) warn(a.path);
       frameAt(ctx, src ?? memo(`gob-fb:${anim}`, () => goblinStrip(a.frames, g.frame, g.anchor)), i % a.frames, g.frame.w, g.frame.h, g.anchor.x, g.anchor.y, x, y, flip);
     },
     // a prop or decoration with its foot line at y, centered on x
@@ -363,9 +365,11 @@ function art(sheets, layers, missing) {
         frameAt(ctx, lit(t.base, `tp:${name}`, tree), f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
         return frameAt(ctx, t.glow, f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
       }
-      if (raw && recolors(theme, 'character')) {   // a bench, a tool, a fire in a theme that recolors them (never the moment)
-        if (st) { const src = memo(`ch:${st.sheet}`, () => chars(copy(whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff'))))); return frameAt(ctx, src, i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip); }
-        const c = memo(`ch:${name}`, () => chars(copy(sprite(name))));
+      // a graded theme: animals, birds and what a villager pulls out take the characters' light; fire, eyes, glints stay lit
+      if (theme.grade && (name.startsWith('animal.') || (raw && !/^(fire|eyes|glint|smoke)/.test(name)))) {
+        const who = name.startsWith('animal.') || name === 'bird' ? 'animal' : 'char';
+        if (st) { const src = memo(`ch:${st.sheet}${cm()}`, () => chars(copy(whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff'))), who)); return frameAt(ctx, src, i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip); }
+        const c = memo(`ch:${name}${cm()}`, () => chars(copy(sprite(name)), who));
         return frameAt(ctx, c, 0, c.width, c.height, c.width >> 1, M.sprites[name]?.foot ?? c.height, x, y, flip);
       }
       if (st) { const src = whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff')); return frameAt(ctx, raw ? src : lit(src, `w:${st.sheet}`, tree), i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip); }
@@ -418,9 +422,8 @@ function art(sheets, layers, missing) {
     theme(id) {
       const t = themeOf(id);
       if (t === theme) return false;
-      const re = recolors(theme, 'character') || recolors(t, 'character');
       theme = t;
-      for (const k of [...cache.keys()]) if (k.includes('@') || (re && /^(c|r|ch):/.test(k))) cache.delete(k);
+      for (const k of [...cache.keys()]) if (k.includes('@')) cache.delete(k);   // every graded copy is keyed @moment@
       return true;
     },
     themeId: () => theme.id,
@@ -432,8 +435,11 @@ function art(sheets, layers, missing) {
       return true;
     },
     // the pack's wooden label, w wide (left + middle tiled + right), 13 px tall
+    // (a graded theme: its wood in the scene's light, the characters' grade so the name on it still reads; the name and the
+    // group square are drawn over it by scene.js, never graded)
     plate(ctx, x, y, w) {
-      const l = sheets['plate.l'], m = sheets['plate.m'], r = sheets['plate.r'];
+      const P = (k) => (sheets[k] && theme.grade ? memo(`p:${k}${cm()}`, () => chars(copy(sheets[k]))) : sheets[k]);
+      const l = P('plate.l'), m = P('plate.m'), r = P('plate.r');
       if (!l || !m || !r) { warn('plate'); ctx.drawImage(block(w, 13, '#c28569'), x, y); return; }
       for (let i = 4; i < w - 4; i += 16) ctx.drawImage(m, 0, 0, Math.min(16, w - 4 - i), 13, x + i, y, Math.min(16, w - 4 - i), 13);
       ctx.drawImage(l, x, y); ctx.drawImage(r, x + w - 4, y);

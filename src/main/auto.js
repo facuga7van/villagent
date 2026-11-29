@@ -169,7 +169,7 @@
 //
 // Themes phase (ALDEA_AUTO_PHASE=themes, stream x; main boots on sceneSeed()): the author's town with every state, the clock
 //   pinned. themes-switch (Clásico -> Dark fantasy live, through ui.theme), themes-dissolve (the pixel dissolve; KNOWN under
-//   reduced motion), themes-pixels (the "!" bubble and a villager drawn alone: the same pixels), themes-nothing-moves (houses
+//   reduced motion), themes-pixels (the "!" bubble, the check bubble and the "z" drawn alone: the same pixels; a villager: graded, so not), themes-nothing-moves (houses
 //   and standing villagers), themes-props (dead trees, lanterns, spires, mushrooms on screen; no D1/D2 fault, no more faults
 //   than classic), themes-ui (theme.css roles swapped, --attn untouched), themes-bang-onscreen (the "!" box the same at every
 //   moment in both themes), themes-windows (ember inside the houses day and night; none in classic by day), themes-closeup,
@@ -286,6 +286,7 @@ import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, MAX, stageRect } f
 import { pickScale, floorScale, ladderFit } from '../shared/scale.js';
 import { boxAt, hit, FIGURE, MINI } from '../shared/village/geom.js';
 import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
+import { themeOf } from '../shared/themes.js';
 
 // the terminals' folder: ALDEA_SANDBOX, else villagent-sandbox in the temp folder (not aldea-auto-*: every AUTO start deletes those)
 const SANDBOX = process.env.ALDEA_SANDBOX || path.join(os.tmpdir(), 'villagent-sandbox');
@@ -3512,7 +3513,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const A = [['working', 'Bash'], ['idle'], ['idle'], ['attn'], ['idle'], ['listo'], ['working', 'Edit'], ['idle'], ['dormido']];
     for (const [i, [st, tl]] of A.entries()) await js(`__t.fakeState(${q(rec(ids[i], st, tl))})`);
     await sleep(2500);
-    const png = (name, url) => { if (url) fs.writeFileSync(path.join(SCREENS ?? logDir, `${name}.png`), Buffer.from(url.split(',')[1], 'base64')); return !!url; };
+    const png = (name, url, info) => {
+      if (url) fs.writeFileSync(path.join(SCREENS ?? logDir, `${name}.png`), Buffer.from(url.split(',')[1], 'base64'));
+      if (url && info) fs.writeFileSync(path.join(SCREENS ?? logDir, `${name}.json`), JSON.stringify({ attn: ids[3], ...info }));   // where the "!" is
+      return !!url;
+    };
     const hours = { morning: '07:30', day: '12:00', dusk: '19:00', night: '22:30' };
     const shoot = async (iso) => { const l = await js(`__t.clock(${q(iso)})`); await sleep(400); const n = (await js('__t.scene()')).need; const url = await js(`__t.sceneAt(${3 * n.w}, ${3 * n.h}, 1)`); return { l, url, info: await js('__t.shotInfo()') }; };
     const bmp = (u) => { const im = nativeImage.createFromDataURL(u); return { b: im.toBitmap(), w: im.getSize().width, h: im.getSize().height }; };
@@ -3534,7 +3539,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const c0 = await js('__t.themeInfo()'), px0 = await js('__t.themePixels()'), houses0 = await housesNow(), spots0 = await spotsNow();
     const classic = {};
     await shoot('2026-01-15T07:30:00');   // a first shot settles everyone on their places
-    for (const [m, hm] of Object.entries(hours)) { classic[m] = await shoot(`2026-01-15T${hm}:00`); png(`themes-classic-${m}`, classic[m].url); }
+    for (const [m, hm] of Object.entries(hours)) { classic[m] = await shoot(`2026-01-15T${hm}:00`); png(`themes-classic-${m}`, classic[m].url, classic[m].info); }
     await js(`__t.clock('2026-01-15T12:00:00')`); await sleep(300);
     // 2. dark fantasy, live: a dissolve in place (none under reduced motion), nothing moves
     const still = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('still')`);
@@ -3544,7 +3549,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const d1 = await js('__t.themeInfo()'), px1 = await js('__t.themePixels()');
     check(c0.theme === 'classic' && d1.theme === 'dark-fantasy' && d1.art === 'dark-fantasy' && (await fromMain()).ui.theme === 'dark-fantasy', 'themes-switch', { from: c0.theme, to: d1.theme, art: d1.art });
     check(still ? (d0.dissolve ? false : 'KNOWN') : d0.dissolve, 'themes-dissolve', { dissolve: d0.dissolve, still });
-    check(px1.bang === px0.bang && !!px0.char && px1.char === px0.char, 'themes-pixels', { bang: px1.bang === px0.bang, char: px1.char === px0.char });
+    check(['bang', 'check', 'zee'].every((k) => !!px0[k] && px1[k] === px0[k]) && !!px0.char && px1.char !== px0.char, 'themes-pixels',
+      { bang: px1.bang === px0.bang, check: px1.check === px0.check, zee: px1.zee === px0.zee, charGraded: px1.char !== px0.char });
     check(houses0 === await housesNow() && spots0 === await spotsNow(), 'themes-nothing-moves', { houses: houses0 === await housesNow(), spots: spots0 === await spotsNow() });
     const want = ['tree.dead', 'prop.df.lantern', 'part.df.spire', 'flat.df.mush'], names = Object.keys(d1.pieces);
     const own = (d1.faults ?? []).filter((f) => /^D[12] /.test(f));
@@ -3555,12 +3561,13 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const dark = {};
     for (const month of ['01', '07']) for (const [m, hm] of Object.entries(hours)) {
       const r = await shoot(`2026-${month}-15T${hm}:00`);
-      png(`themes-dark-${r.l.season}-${m}`, r.url);
+      png(`themes-dark-${r.l.season}-${m}`, r.url, r.info);
       if (month === '01') dark[m] = r;
     }
     const sameBang = Object.keys(hours).map((m) => { const a = bangBox(classic[m]), b = bangBox(dark[m]); return !!a && !!b && q(region(classic[m], ...a)) === q(region(dark[m], ...b)); });
     check(sameBang.every(Boolean), 'themes-bang-onscreen', { moments: Object.keys(hours), same: sameBang });
-    const ember = { day: inHouses(dark.day, '#e8803a'), night: inHouses(dark.night, '#e8803a'), classicDay: inHouses(classic.day, '#e8803a') };
+    const lit = themeOf('dark-fantasy').lit['#feae34'];
+    const ember = { day: inHouses(dark.day, lit), night: inHouses(dark.night, lit), classicDay: inHouses(classic.day, lit) };
     check(ember.day > 0 && ember.night > 0 && ember.classicDay === 0, 'themes-windows', ember);
     // a close-up of the props at 400 %: the first graveyard, lantern, spire and crystal of the day shot
     {

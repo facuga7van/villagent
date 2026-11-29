@@ -1249,14 +1249,16 @@ export async function themeInfo() {
   const spots = [...Object.values(L?.walkAreas ?? {}).map((a) => a.spots), ...(L?.lots ?? []).map((l) => [l.sleep, l.homes])];
   return { theme: themeId, art: art.themeId(), pieces, vars, spots, dissolve: !!dissolve, faults: G ? [...check(G, measure).map((f) => f.msg), ...lint(G, measure).map((f) => `${f.id} ${f.msg}`)] : null };
 }
-// AUTO (stream x): what the art draws for the "!" bubble and one villager's idle frame, alone on a clear canvas (PNG data
-// URLs): a theme must leave both exactly as they are
+// AUTO (stream x): what the art draws alone on a clear canvas (PNG data URLs): the "!" bubble, the check bubble, the "z"
+// (exempt: a theme leaves them exactly as they are) and one villager's idle frame (a graded theme grades it on purpose)
 export function themePixels() {
   const v = [...world.V.values()][0], c = document.createElement('canvas'), g = c.getContext('2d');
   c.width = 64; c.height = 64;
-  art.bang(g, 2, 2, 'attn');
-  const bang = c.toDataURL('image/png');
-  g.clearRect(0, 0, 64, 64);
-  if (v) art.char(g, v.look, 'idle', 0, 32, 48, false, false, null);
-  return { bang, char: v ? c.toDataURL('image/png') : null };
+  const one = (draw) => { g.clearRect(0, 0, 64, 64); draw(); return c.toDataURL('image/png'); };
+  return {
+    bang: one(() => art.bang(g, 2, 2, 'attn')),
+    check: one(() => { art.box(g, 2, 2, 16, 16); art.tail(g, 9, 17); art.icon(g, 'listo', 5, 5); }),
+    zee: one(() => { art.zee(g, 0, 2, 2, 0); art.zee(g, 1, 10, 2, 1); art.zee(g, 2, 18, 2, 2); }),
+    char: v ? one(() => art.char(g, v.look, 'idle', 0, 32, 48, false, false, null)) : null,
+  };
 }
