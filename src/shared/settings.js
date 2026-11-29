@@ -93,6 +93,8 @@ export function rows(tab, ui, info = {}) {
     // the fullscreen watcher stopped (no koffi, a Win32 call failed): the row can't do anything (Task 29)
     toggle('hideFullscreen', 'set.hideFullscreen', ui.hideFullscreen, info.fullscreen === false ? { disabled: true, note: 'set.hideFullscreen.off' } : {}),
     toggle('motion', 'set.motion', ui.motion === false, { invert: true }),
+    // the aging feature: villagers age with their session's context % (shared/aging.js)
+    toggle('aging', 'set.aging', ui.aging !== false, { note: 'set.aging.help' }),
   ];
   // audit power item 18 (Windows Terminal's basics): the xterm rows apply live; the shell and claude's arguments are for the
   // terminals made from now on. info.fonts / info.shells: what main found on this PC. The arguments box carries no value

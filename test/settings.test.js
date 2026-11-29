@@ -29,8 +29,10 @@ test('six tabs; General and Sonido have their rows, with the values from ui and 
 });
 
 // ---- Task 33b ----
-test('Isla: island size (the preset main reads, none chosen when custom), villager size, hide on fullscreen, world theme, reduce motion', () => {
-  assert.deepEqual(ids('island'), ['islandSize', 'villagerSize', 'ambience', 'hemisphere', 'theme', 'hideFullscreen', 'motion']);
+test('Isla: island size (the preset main reads, none chosen when custom), villager size, hide on fullscreen, world theme, reduce motion, aging', () => {
+  assert.deepEqual(ids('island'), ['islandSize', 'villagerSize', 'ambience', 'hemisphere', 'theme', 'hideFullscreen', 'motion', 'aging']);
+  // the aging feature: on by default (a missing key too), a plain ui toggle
+  assert.deepEqual([row('island', 'aging').value, row('island', 'aging', { ...UI, aging: false }).value, row('island', 'aging').ui], [true, false, 'aging']);
   const size = row('island', 'islandSize');
   assert.deepEqual([size.value, size.op, size.options.map((o) => o.value)], ['normal', 'preset', ['chica', 'normal', 'grande', 'full']]);
   assert.equal(row('island', 'islandSize', UI, { ...INFO_B, preset: null }).value, null);

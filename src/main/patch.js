@@ -19,7 +19,7 @@ const RULES = {
   layout: { collapsed: bool }, // never display / places: only main's store.setPlace writes those
   // ui.hotkey has no rule: main writes it only once Windows gave it the combination (the 'hotkey' IPC, Task 33b)
   ui: {
-    muted: bool, motion: bool, ambience: bool, hemisphere: oneOf('auto', 'south', 'north'), fontSize: (v) => Number.isInteger(v) && v >= 8 && v <= 32, active: (v, d) => v === null || d.terminals.some((t) => t.id === v),
+    muted: bool, motion: bool, ambience: bool, aging: bool, hemisphere: oneOf('auto', 'south', 'north'), fontSize: (v) => Number.isInteger(v) && v >= 8 && v <= 32, active: (v, d) => v === null || d.terminals.some((t) => t.id === v),
     language: oneOf('auto', 'es', 'en'), volume: (v) => Number.isInteger(v) && v >= 0 && v <= 100, villagerSize: oneOf('chico', 'normal', 'grande'),
     autoSleep: oneOf(...AUTO_SLEEP), // stream l: minutes, 0 = nunca
     summonTo: oneOf('attn', 'last'), // r1: what the summon hotkey may prefer over the last active terminal
