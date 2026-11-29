@@ -1125,10 +1125,10 @@ function redraw() { if (!raf && !paused()) draw(now()); }
 // the tooltip follows its villager and its state, every frame while it's shown. It goes on the panel's side (above the
 // head when the island docks at the bottom, under the feet when at the top), where the window has room, clamped to it
 // the aging feature: one compacting with no house to go into writes its memories where it stands: a scroll drawn from
-// scratch in its front hand (5x4: the pack's ink round a cream sheet), its line of writing stepping 1 px twice a second
-// (still with reduced motion). In the pack's palette, nowhere near the attention orange
+// scratch in its back hand (the front one holds an old one's cane) (5x4: the pack's ink round a cream sheet), its line of
+// writing stepping 1 px twice a second (still with reduced motion). In the pack's palette, nowhere near the attention orange
 function scroll(X, Y, flip, k) {
-  const x = flip ? X - 8 : X + 4, y = Y - 7;
+  const x = flip ? X + 5 : X - 9, y = Y - 7;
   bx.fillStyle = INK; bx.fillRect(x, y, 5, 4);
   bx.fillStyle = '#ead4aa'; bx.fillRect(x + 1, y + 1, 3, 2);
   bx.fillStyle = '#8b9bb4'; bx.fillRect(x + 1 + k, y + 1, 2, 1);
