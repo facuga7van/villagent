@@ -96,7 +96,7 @@
 // became focusable or topmost), hidden-shown (tray + fullscreen reasons: hidden while any, one hidden and one shown
 // event in the renderer, on top again and rearmed; G12: never hide(), opacity 0 while hidden), confirm-async (closing a "working" terminal asks main: a canned
 // no keeps it, a canned yes closes it). Task 25: drag-moves-place (three title-bar drags with the driver's fake cursor:
-// docked on 2's top edge, loose in 2's middle, docked on 1's bottom with 1's own size; the window never moved for real,
+// docked on 2's top edge, loose in 2's middle, docked on 1's bottom with 1's own size; the window never moved for real (the stage: a carry out of the monitor re-rects it once),
 // the magnet guide showed the right edge, no clip while moving and island + panel after, the
 // docked drops settled unless reduced motion), move-to-menu ("Mover a" 2 brings back 2's place; "Volver al lugar por
 // defecto" = the default on the primary). Task 26a: over-island-anchor (a full landscape place: the panel is the island's
@@ -2269,12 +2269,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       ev({ type: 'mouseDown', x: bar.x, y: bar.y, button: 'left', clickCount: 1 });
       ev({ type: 'mouseMove', x: bar.x + 10, y: bar.y, button: 'left' });
       await waitLog(/ drag start /, s1, 3000);
-      const b0 = win.getBounds();
-      drag.to({ x: islandAt.x - g.island.x + bar.x, y: islandAt.y - g.island.y + bar.y }); // the island's top-left at islandAt
+      const b0 = win.getBounds(), at = { x: islandAt.x - g.island.x + bar.x, y: islandAt.y - g.island.y + bar.y };
+      drag.to(at); // the island's top-left at islandAt
       // the smoothness spec §5.1: main moves on the renderer's per-frame tick, so a real pointer move paces it
       ev({ type: 'mouseMove', x: bar.x + 12, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] });
       await sleep(250);
-      const mid = { magnet: await js('document.body.dataset.magnet ?? null'), windowStill: q(win.getBounds()) === q(b0), main: drag.active() };
+      // the ticks never move the real window (AUTO: move() only logs). The stage: a cursor out of the monitor carries it,
+      // a real re-rect once by design (main's carry(), through target(): where it lands depends on the real screen), so
+      // still = no change over two more ticks (1 px out and back: the drop stays put), and none at all without a carry
+      const b1 = win.getBounds();
+      for (const [dx, mx] of [[1, 13], [0, 12]]) {
+        drag.to({ x: at.x + dx, y: at.y }); ev({ type: 'mouseMove', x: bar.x + mx, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(60);
+      }
+      const carried = STG && lines(s1).includes('drag carry');
+      const mid = { magnet: await js('document.body.dataset.magnet ?? null'), windowStill: q(win.getBounds()) === q(b1) && (carried || q(b1) === q(b0)), carried, main: drag.active() };
       ev({ type: 'mouseUp', x: bar.x + 10, y: bar.y, button: 'left', clickCount: 1 });
       await waitLog(/ drag end /, s1, 3000); await sleep(400);
       const sn = await fromMain(), gx = geometry(sn.layout, ds, ds[0].id, need0, { figureH, size: sn.ui.villagerSize }, false, null, false, STG);
@@ -2297,7 +2305,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const settles = await js('window.__settles');
     const ok = (r) => r.mid.windowStill && r.mid.main && r.moves && r.shapes.every(Boolean) && q(r.want) === q(r.expected) && r.magnetAfter === null;
     check(ok(up) && ok(loose) && ok(down)
-      && up.mid.magnet === 'top' && up.display === '2' && up.place.docked === true && up.place.x === 300 && q(up.place.bounds) === q(ds[1].bounds) && up.end === 'drag end 2 docked top'
+      && up.mid.magnet === 'top' && up.mid.carried === STG && !loose.mid.carried && up.display === '2' && up.place.docked === true && up.place.x === 300 && q(up.place.bounds) === q(ds[1].bounds) && up.end === 'drag end 2 docked top'
       && loose.mid.magnet === null && loose.display === '2' && loose.place.docked === false && loose.place.x === 400 && loose.place.y === 100
       && down.mid.magnet === 'bottom' && down.display === '1' && down.place.docked === true && down.place.x === 0 && down.place.preset === 'normal' && down.place.panel.h === 0.5
       && q(settles) === q(still ? [] : ['top', 'bottom']),
