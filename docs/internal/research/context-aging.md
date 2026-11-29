@@ -30,21 +30,23 @@ Fecha: 2026-11-29. Claude Code 2.1.322 (el de la PC). Idea del autor: `docs/feed
 
 ## Huecos conocidos
 
-- `autoCompactWindow` / `/autocompact` guardados en `~/.claude/settings.json` no se leen (se podría leer en solo lectura; no lo hice para no acoplar Villagent a ese archivo). Con eso puesto, el aldeano envejece contra la ventana completa, no contra el umbral.
 - Una sesión de Opus/Sonnet 4.6 `[1m]` sin `model` en SessionStart lee 200K hasta pasar los 200K tokens: envejece de más.
 - Gateways con IDs desconocidos: 200K por defecto.
-- El conteo de compactaciones vive en el registro en memoria: si Villagent se reinicia y la sesión se retoma, arranca en 0 (contarlas exigiría leer el transcript entero).
 - `transcript_path` atrasado: el % puede ir una respuesta atrás.
 
 ## Diseño elegido (valores por defecto, para revisar)
 
-| % | Etapa | Qué cambia |
+| % de la ventana | Etapa | Qué cambia |
 |---|---|---|
-| < 50 | 0 joven | nada |
-| 50-70 | 1 | el pelo se agrisa (rampa gris de ENDESGA 32, por luminancia) |
-| 70-85 | 2 | pelo gris claro, pasea a 0,8x |
-| ≥ 85 | 3 | pelo blanco, encorvado (la cabeza 1 px abajo y 1 adelante), bastón dibujado a mano, pasea a 0,65x |
+| < 25 | 0 joven | nada |
+| 25-50 | 1 | se agrisan las luces del pelo (las primeras canas) |
+| 50-75 | 2 | pelo gris (rampa gris oscura de ENDESGA 32), pasea a 0,9x |
+| 75-85 | 3 | pelo gris claro, pasea a 0,8x |
+| ≥ 85 | 4 viejo | pelo blanco, encorvado (la cabeza 1 px abajo y 1 adelante), bastón dibujado a mano, pasea a 0,6x: la etapa final se distingue a simple vista de la anterior |
 
+- **La sombra del flequillo no es pelo (revisión del autor):** la capa de pelo también pinta, en tonos de piel, la sombra que el pelo proyecta sobre la frente (la fila sobre los ojos; bowlhair y mophair). Antes se agrisaba como pelo y en bowlhair quedaba una línea blanca. Ahora `shadowOf` la encuentra por posición (un tono de piel con la cara visible justo debajo, más lo que se le une) y la deja intacta; el swap de piel la sigue alcanzando. La corona de bowlhair, también #bb6d53, sí se agrisa. Verificado en los 6 peinados y las 5 animaciones (`aging/v2/shadow-fix-*`).
+- **Ventana de auto-compact de los settings (solo lectura):** `autoCompactWindow` y `modelSettings[modelo].autoCompactWindow` (gana sobre el de arriba en el mismo archivo), en `<cwd>/.claude/settings.local.json`, `<cwd>/.claude/settings.json` y `~/.claude/settings.json`, en ese orden de precedencia; `"auto"` = ninguna. Por encima: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, luego `--autocompact`. Los managed settings no se leen. Nunca se escriben.
+- **El conteo de compactaciones se guarda en la terminal** (`aldea.json`): sobrevive a reiniciar Villagent; una sesión nueva (`startup`/`clear`) arranca en 0.
 - Más lento solo el paseo (`wander`/`move`): nunca la caminata a su lugar cuando cambia de estado (lo que el usuario espera ver).
 - Encorvado y bastón solo en `idle`/`walk`/`look`: las herramientas necesitan las dos manos.
 - Al compactar: camina a su casa y se queda adentro; los vidrios de esa casa se encienden (#fee761, a cualquier hora: ventanas, el montante sobre la puerta, la ventana propia de una choza y la del ala de un salón) y su chimenea humea si la tiene (muchas casas no tienen: entonces solo la luz). Al terminar sale joven, con una pluma más en la cabeza (cañón azul, punta blanca: se lee también sobre pelo blanco; hasta 3, el tooltip dice el número real).

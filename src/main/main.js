@@ -7,7 +7,7 @@ import { load, save, newId, setPlace, freeSite, freePlot, townFull } from './sto
 import { record as recordProject, hide as hideProject } from '../shared/projects.js';
 import { scan as scanProjects, dirsFor } from './projects.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
-import { readContext, burst } from './context.js';
+import { readContext, burst, settingsCompactAt } from './context.js';
 import { autocompactOf } from '../shared/aging.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE, detectShells } from './pty.js';
 import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
@@ -149,7 +149,8 @@ let hooksWarned = false;
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
 const term = (id) => data.terminals.find((t) => t.id === id);
-const record = (t) => ({ id: t.id, kind: t.kind, state: 'dormido', tool: null, error: null, since: Date.now() });
+// compactions: the aging feature's count, kept on the terminal record (it survives a restart; a new session id resets it)
+const record = (t) => ({ id: t.id, kind: t.kind, state: 'dormido', tool: null, error: null, since: Date.now(), ...(t.compactions ? { compactions: t.compactions } : {}) });
 const withAlive = (s) => ({ ...s, alive: ptys.has(s.id) });
 
 function saveNow(retry = true) {
@@ -384,6 +385,9 @@ function apply(id, ev) {
 function commit(id, next) {
   const prev = live.get(id);
   live.set(id, next);
+  // the aging feature: the compaction count goes to the terminal record (saved): resumed sessions keep it
+  const tr0 = term(id);
+  if (tr0 && (next.compactions ?? 0) !== (tr0.compactions ?? 0)) { if (next.compactions) tr0.compactions = next.compactions; else delete tr0.compactions; scheduleSave(); }
   if (next.state === 'attn' && prev?.state !== 'attn') notifyAttn();
   log(`state ${id} ${next.state}`);
   send('state', withAlive(next));
@@ -416,7 +420,9 @@ const CTX_EVENTS = new Set(['Stop', 'PostToolUse', 'PostToolUseFailure', 'PostCo
 function contextSoon(id, s, file) {
   s.transcript = file;
   s.ctxKick ??= burst(async () => {
-    const f = s.transcript, compactAt = autocompactOf(parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? []);
+    // the 100 %: --autocompact in the claude arguments, else the user's settings (read only, every read: a change applies)
+    const f = s.transcript, flag = autocompactOf(parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? []), set = settingsCompactAt(term(id)?.cwd, os.homedir());
+    const compactAt = flag ?? set;
     const r = await readContext(f, process.env, { hint: s.model, model: s.ctxModel, compactAt, size: s.ctxFile === f ? s.ctxSize : undefined });
     if (!r || spawned.get(id) !== s) return;
     s.ctxFile = f; s.ctxSize = r.size;

@@ -66,9 +66,29 @@ export function contextOf(r, env = {}, o = {}) {
   if (!r || r.tokens === null || r.tokens === undefined) return { pct: null, tokens: null, window: null, compacted: !!r?.compacted };
   // the model: the tail's newest reply, else the last one this terminal saw (o.model: right after a compaction the tail may
   // hold only the boundary and its summary), else SessionStart's (o.hint); "[1m]" in the hint always wins
-  const w = windowOf(o.hint && /\[1m\]/i.test(o.hint) ? o.hint : r.model ?? o.model ?? o.hint, r.tokens, env);
-  const at = Math.min(w, tokensOf(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) ?? o.compactAt ?? w);
+  const model = o.hint && /\[1m\]/i.test(o.hint) ? o.hint : r.model ?? o.model ?? o.hint, w = windowOf(model, r.tokens, env);
+  // the window's own 100 %, or the auto-compact window: the env var, then --autocompact, then the settings (o.compactAt: a
+  // number, or model -> number, since a settings file can set one per model)
+  const ca = typeof o.compactAt === 'function' ? o.compactAt(model) : o.compactAt;
+  const at = Math.min(w, tokensOf(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) ?? ca ?? w);
   return { pct: Math.min(100, Math.round((100 * r.tokens) / at)), tokens: r.tokens, window: at, compacted: !!r.compacted };
+}
+
+// the auto-compact window the user's settings set for this model (code.claude.com/docs/en/settings-reference
+// "autoCompactWindow", "modelSettings"): files = the parsed settings, highest precedence first (local project, project,
+// user). The first file that sets one decides; in it, modelSettings[model].autoCompactWindow beats the top-level key. A
+// model's entry matches its alias forms: "[1m]" and a date suffix dropped. "auto" or nothing = none (null)
+const canon = (m) => String(m ?? '').toLowerCase().replace(/\[1m\]/g, '').replace(/-\d{8}$/, '');
+export function settingsWindow(files, model) {
+  for (const f of files) {
+    if (!f || typeof f !== 'object') continue;
+    const ms = f.modelSettings && typeof f.modelSettings === 'object' ? Object.entries(f.modelSettings).find(([k]) => model && canon(k) === canon(model))?.[1] : null;
+    const v = ms?.autoCompactWindow ?? f.autoCompactWindow;
+    if (v === undefined || v === null) continue;
+    if (v === 'auto') return null;
+    return typeof v === 'number' ? (v >= 100_000 ? Math.round(v) : null) : tokensOf(v);
+  }
+  return null;
 }
 
 // --autocompact in claude's arguments ("--autocompact 200", "--autocompact=500k") -> tokens, or null
@@ -78,30 +98,61 @@ export function autocompactOf(args = []) {
   return tokensOf(args[i].includes('=') ? args[i].slice(args[i].indexOf('=') + 1) : args[i + 1], 'thousands');
 }
 
-// ---- the age: <50 young, 50-70 greying, 70-85 grey and slower, 85+ white, hunched, with a cane (and slower still)
-export const STAGES = [50, 70, 85];
+// ---- the age, on the window's % (the status line's number): <25 young; 25 its highlights grey; 50 grey; 75 light grey,
+// slower; 85 the old one: white, hunched, with a cane and slowest (85 must read as a different, last stage, not one more
+// shade: it's the "compact or restart soon" warning)
+export const STAGES = [25, 50, 75, 85];
+export const OLD = STAGES.length; // the last stage: hunched, the cane
 export const stageOf = (pct) => (typeof pct === 'number' ? STAGES.filter((s) => pct >= s).length : 0);
-export const SLOW = [1, 1, 0.8, 0.65]; // the idle wander's pace per stage (never a walk the user is waiting on)
+export const SLOW = [1, 1, 0.9, 0.8, 0.6]; // the idle stroll's pace per stage (never a walk the user is waiting on)
 export const MARKS = 3; // feathers drawn at most; the tooltip says the real count
 
 // ---- the pixel ops. img = { data: RGBA array, width, height }; a strip is frames of fw side by side, feet at (ax, ay)
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 const near = (a, b, d) => Math.abs(a[0] - b[0]) <= d && Math.abs(a[1] - b[1]) <= d && Math.abs(a[2] - b[2]) <= d;
-// the grey ramps of ENDESGA 32 (the pack's palette), dark to light, per stage
-const GREYS = [null, ['#3a4466', '#5a6988', '#8b9bb4'], ['#5a6988', '#8b9bb4', '#c0cbdc'], ['#8b9bb4', '#c0cbdc', '#ffffff']].map((r) => r && r.map(hex));
+// the grey ramps of ENDESGA 32 (the pack's palette), dark to light, per stage; stage 1 greys only the lightest tone (the
+// highlights: the first grey hairs), the rest keep their color
+const GREYS = [null, [null, null, '#8b9bb4'], ['#3a4466', '#5a6988', '#8b9bb4'], ['#5a6988', '#8b9bb4', '#c0cbdc'], ['#8b9bb4', '#c0cbdc', '#ffffff']].map((r) => r && r.map((c) => c && hex(c)));
+// the skin tones of the pack's figure (manifest human.skins keys), within the skin swap's own 3 per channel
+export const SKIN = ['#e8ad7d', '#c87f5b', '#bb6d53'];
 const INK = hex('#181425'), CANE = hex('#733e39'), QUILL = hex('#0099db'), TIP = hex('#ffffff');
+const skins = (keys) => keys.map(hex);
+const skinAt = (d, k, sk) => d[k + 3] > 0 && sk.some((s) => near(s, [d[k], d[k + 1], d[k + 2]], 3));
 
-// the hair colors of some layers (the ink outline aside): one style's every strip together is its palette, so a color
-// greys the same in every anim (a walk strip missing the idle's highlight must not rank its colors differently)
-export function hairColors(...imgs) {
+// the shadow the hair casts on the forehead (the row of pixels over the eyes, and a wedge of it on some styles): a hair
+// layer paints it in skin tones (#c87f5b, #bb6d53, their twins, mophair's #c58158). It's skin, never hair: it must not grey,
+// and the skin swap must still reach it. Found by position, not color alone (bowlhair's crown highlight is #bb6d53 too):
+// a skin-toned hair pixel with the face showing right under it (no hair there, the base layer's skin), and every
+// skin-toned hair pixel joined to one of those (4-neighbors). hair, base: the same anim's layers, same size -> a mask (1 = keep)
+export function shadowOf(hair, base, skin = SKIN) {
+  const sk = skins(skin), w = hair.width, h = hair.height, H = hair.data, Bd = base.data, keep = new Uint8Array(w * h), todo = [];
+  const tone = (i) => skinAt(H, i * 4, sk);
+  for (let y = 0; y < h - 1; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, j = i + w;
+    if (tone(i) && !H[j * 4 + 3] && skinAt(Bd, j * 4, sk)) { keep[i] = 1; todo.push(i); }
+  }
+  while (todo.length) {
+    const i = todo.pop(), x = i % w;
+    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && !keep[j] && tone(j)) { keep[j] = 1; todo.push(j); }
+  }
+  return keep;
+}
+// the hair colors of some layers ([{ img, keep }] or images): one style's every strip together is its palette, so a color
+// greys the same in every anim (a walk strip missing the idle's highlight must not rank its colors differently). The ink
+// outline and the kept shadow never count
+export function hairColors(list) {
   const seen = new Map();
-  for (const img of imgs) { const p = img.data; for (let i = 0; i < p.length; i += 4) if (p[i + 3] && lum(p[i], p[i + 1], p[i + 2]) >= 32) seen.set((p[i] << 16) | (p[i + 1] << 8) | p[i + 2], [p[i], p[i + 1], p[i + 2]]); }
+  for (const it of [].concat(list)) {
+    const img = it.img ?? it, keep = it.keep, p = img.data;
+    for (let i = 0; i < p.length; i += 4) if (p[i + 3] && !keep?.[i >> 2] && lum(p[i], p[i + 1], p[i + 2]) >= 32) seen.set((p[i] << 16) | (p[i + 1] << 8) | p[i + 2], [p[i], p[i + 1], p[i + 2]]);
+  }
   return [...seen.values()];
 }
 // a hair layer greyed: the palette's colors (the pack's off-by-one twins merged) ranked by lightness onto the stage's 3
-// greys, darkest to darkest. A remap inside the palette, never a filter. palette: hairColors() of the style's strips
-export function greyHair(img, stage, palette = hairColors(img)) {
+// greys, darkest to darkest; the ink and the forehead shadow (keep: shadowOf()) untouched. A remap inside the palette,
+// never a filter. palette: hairColors() of the style's strips
+export function greyHair(img, stage, palette = hairColors({ img, keep: null }), keep = null) {
   const ramp = GREYS[stage];
   if (!ramp) return img;
   const p = img.data, groups = [];
@@ -110,8 +161,9 @@ export function greyHair(img, stage, palette = hairColors(img)) {
     if (g) g.push(c); else groups.push([c]);
   }
   const to = new Map();
-  groups.forEach((g, k) => { const j = groups.length === 1 ? 1 : Math.round((k * 2) / (groups.length - 1)); for (const c of g) to.set((c[0] << 16) | (c[1] << 8) | c[2], ramp[j]); });
+  groups.forEach((g, k) => { const j = groups.length === 1 ? 1 : Math.round((k * 2) / (groups.length - 1)); if (ramp[j]) for (const c of g) to.set((c[0] << 16) | (c[1] << 8) | c[2], ramp[j]); });
   for (let i = 0; i < p.length; i += 4) {
+    if (keep?.[i >> 2]) continue;
     const c = p[i + 3] && to.get((p[i] << 16) | (p[i + 1] << 8) | p[i + 2]);
     if (c) { p[i] = c[0]; p[i + 1] = c[1]; p[i + 2] = c[2]; }
   }

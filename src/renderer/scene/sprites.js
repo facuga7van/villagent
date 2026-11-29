@@ -9,7 +9,7 @@ import { sizer, blueprint, paints } from '../../shared/village/sizes.js';
 import { filesOf } from '../../shared/sheets.js';
 import { themeOf, sceneColor, graded } from '../../shared/themes.js';
 import { PROPS as THEME_PROPS, PAL as THEME_PAL } from '../../shared/themes/dark-fantasy-props.js';
-import { greyHair, hairColors, stoop, cane, feathers, STOOPS, MARKS } from '../../shared/aging.js';
+import { greyHair, hairColors, shadowOf, stoop, cane, feathers, STOOPS, MARKS, OLD } from '../../shared/aging.js';
 
 const ASSETS = new URL('../../../assets/', import.meta.url);
 const INK = '#181425'; // the pack's outline color
@@ -220,16 +220,24 @@ function art(sheets, layers, missing) {
     const c = canvas(F.w * a.frames, F.h), x = c.getContext('2d');
     // a.erase: colors only the effects use in the base layer (MINING's swoosh and sparks), dropped before the rest
     x.drawImage(a.erase ? erase(copy(files[0]), a.erase) : files[0], 0, 0);
-    for (const [l, f] of named.slice(1)) if (f) x.drawImage(l === '{hair}' && v.age ? pixels(copy(f), (d) => greyHair(d, v.age, hairPalette(v.hair))) : f, 0, 0);
-    if ((v.age === 3 && STOOPS.has(anim)) || v.marks) pixels(c, (d) => {
-      if (v.age === 3 && STOOPS.has(anim)) { stoop(d, F.w, A.y); cane(d, F.w, A.x, A.y); }
+    for (const [l, f] of named.slice(1)) if (f) x.drawImage(l === '{hair}' && v.age ? pixels(copy(f), (d) => greyHair(d, v.age, hairPalette(v.hair), hairLayer(v.hair, anim)?.keep)) : f, 0, 0);
+    if ((v.age === OLD && STOOPS.has(anim)) || v.marks) pixels(c, (d) => {
+      if (v.age === OLD && STOOPS.has(anim)) { stoop(d, F.w, A.y); cane(d, F.w, A.x, A.y); }
       feathers(d, F.w, v.marks ?? 0);
     });
     return chars(swap(c, H.skins[v.skin] ?? {}));
   });
   // a hair style's palette: the colors of its every anim's strip together, so each greys the same in all of them
-  const hairPalette = (h) => memo(`hp:${h}`, () => hairColors(...Object.values(H.anims).map((a) => layers.get(a.path.replace('{layer}', H.hairs[h]))).filter(Boolean)
-    .map((f) => { const c = copy(f); return c.getContext('2d').getImageData(0, 0, c.width, c.height); })));
+  // and each anim's forehead shadow (aging.js shadowOf: the skin the hair layer paints over the eyes, never greyed)
+  const SKINS = [...new Set(H.skins.flatMap((s) => Object.keys(s)))];
+  const dataOf = (f) => { const c = copy(f); return c.getContext('2d').getImageData(0, 0, c.width, c.height); };
+  const hairLayer = (h, anim) => memo(`hl:${h}:${anim}`, () => {
+    const a = H.anims[anim], hf = layers.get(a.path.replace('{layer}', H.hairs[h])), bf = layers.get(a.path.replace('{layer}', 'base'));
+    if (!hf || !bf) return null;
+    const img = dataOf(hf);
+    return { img, keep: shadowOf(img, dataOf(bf), SKINS) };
+  });
+  const hairPalette = (h) => memo(`hp:${h}`, () => hairColors(Object.keys(H.anims).map((a) => hairLayer(h, a)).filter(Boolean)));
   // a shared/aging.js pixel op on a canvas: its ImageData in, back out
   const pixels = (c, fn) => { const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height); fn(d); x.putImageData(d, 0, 0); return c; };
   const copy = (src) => { const c = canvas(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); return c; };

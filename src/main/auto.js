@@ -180,7 +180,7 @@
 // (stream x: settings also walks the Isla tab's "Tema del pueblo" row: settings-theme)
 //
 // Aging phase (ALDEA_AUTO_PHASE=aging, the aging feature; main boots on sceneSeed()): fake records with a context % and
-//   compactions, the clock at noon. aging-stages (20/60/80/95 % -> ages 0..3 and the stroll's pace), aging-marks (1..3
+//   compactions, the clock at noon. aging-stages (0/25/50/75/85/95 % -> ages 0..4 and the stroll's pace), aging-marks (1..3
 //   feathers, 7 compactions draw 3), aging-bang-same (the "!" box of a 95 % veteran = a young one's), aging-bang-wins (attn
 //   while compacting: it stays out), aging-compact-home (compacting: it walks into its own house and stays; its glass lit,
 //   its chimney smoking), aging-compact-out (done: out again, young, one feather; the glass dark), aging-compact-failed
@@ -195,7 +195,7 @@
 // Aging-real phase (ALDEA_AUTO_PHASE=aging-real, opt-in, never in a sweep: a REAL Claude Code, two tiny prompts and two
 //   /compact; not ALDEA_AUTO_REAL, the window keeps AUTO's protections). aging-real-pct (the % main logged = the transcript's
 //   last reply counted here), aging-real-compact (PreCompact, SessionStart compact, PostCompact; the villager went in and came
-//   out young with one feather), aging-real-cancel (/compact then Esc: compacting ends at once, a prompt after it leaves the
+//   out young with one feather; the count saved on the terminal record), aging-real-cancel (/compact then Esc: compacting ends at once, a prompt after it leaves the
 //   villager out and the count at 1; KNOWN if the compaction finished before the Esc landed).
 // Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
 // settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
@@ -3723,13 +3723,13 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     };
     // 1. the stages, on the same villager
     const stages = [];
-    for (const pct of [20, 60, 80, 95]) {
+    for (const pct of [0, 25, 50, 75, 85, 95]) {
       await fake(rec(A, 'idle', { ctx: pct })); await sleep(700);
       const v = await vil(A), r = await shoot(), p = posIn(r, A);
       crop(r, `stage-${pct}`, p.x - 20, p.y - 40, 40, 48);
       stages.push([pct, v.age, v.slow]);
     }
-    check(q(stages.map((x) => x[1])) === q([0, 1, 2, 3]) && q(stages.map((x) => x[2])) === q([1, 1, 0.8, 0.65]), 'aging-stages', { stages });
+    check(q(stages.map((x) => x[1])) === q([0, 1, 2, 3, 4, 4]) && q(stages.map((x) => x[2])) === q([1, 1, 0.9, 0.8, 0.6, 0.6]), 'aging-stages', { stages });
     // 2. the veteran's marks
     const marks = [];
     for (const n of [1, 2, 3, 7]) {
@@ -3746,7 +3746,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       crop(r, 'bang-old', a.x - 20, a.y - 52, 40, 60); crop(r, 'bang-young', y.x - 20, y.y - 52, 40, 60);
       check(q(region(r, ...box(a))) === q(region(r, ...box(y))), 'aging-bang-same', { old: a, young: y });
       const v = await vil(A);
-      check(v.home !== 'inside' && !v.compact && v.age === 3, 'aging-bang-wins', v);
+      check(v.home !== 'inside' && !v.compact && v.age === 4, 'aging-bang-wins', v);
     }
     await fake(rec(Y, 'idle'));
     // 4. a compaction cycle (an idle one: nobody of its group works, so the smoke is the hearth's), frames for the GIF
@@ -3798,7 +3798,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await waitFor(`__t.villagers().find((v) => v.id === ${q(A)}).home !== 'inside'`, 10000); await sleep(1200);
     { const r = await shoot(), p = posIn(r, A); crop(r, 'failed-out', p.x - 20, p.y - 40, 40, 48); }
     const vf = await vil(A);
-    check(vf.home !== 'inside' && vf.age === 3 && vf.marks === 1, 'aging-compact-failed', vf);
+    check(vf.home !== 'inside' && vf.age === 4 && vf.marks === 1, 'aging-compact-failed', vf);
     // 5b. the hearth: a villager whose house has a chimney (Colmena's has none): compacting, its chimney smokes though
     // nobody of its group works
     {
@@ -3838,7 +3838,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const off = (await js('__t.villagers()')).map((v) => [v.age, v.marks]), tipOff = await tipOf();
     await js(`__t.setUi({ aging: true })`); await sleep(800);
     const on = (await vil(A)).age;
-    check(off.every(([a, m]) => a === 0 && m === 0) && tipOff !== null && !/contexto|context/.test(tipOff) && on === 3 && (await fromMain()).ui.aging === true, 'aging-off', { off, tipOff, on });
+    check(off.every(([a, m]) => a === 0 && m === 0) && tipOff !== null && !/contexto|context/.test(tipOff) && on === 4 && (await fromMain()).ui.aging === true, 'aging-off', { off, tipOff, on });
     // 8. a loose one (the plaza, no house of its own) never vanishes: it stays put writing its memories, hovered as ever
     {
       const cr = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`), L0 = cr?.terminal?.id;
@@ -3898,9 +3898,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const ss = await waitLog(new RegExp(`hook ${id} SessionStart\\s+compact`), t0, 180000);
     const post = await waitLog(new RegExp(`hook ${id} PostCompact`), t0, 30000);
     await waitFor(`__t.villagers().find((v) => v.id === ${q(id)}).home === null`, 20000); await sleep(2500);
-    const seen = await js(`__t.homeSeen(${q(id)})`), r2 = await rec(), v2 = await vil();
-    check(!!pre && !!ss && !!post && pre <= ss && seen.includes('inside') && v2.home === null && r2.compactions === 1 && v2.marks === 1 && v2.age === 0 && !r2.compacting,
-      'aging-real-compact', { pre: pre && pre - t0, sessionStartCompact: ss && ss - t0, post: post && post - t0, seen, compactions: r2.compactions, ctx: r2.ctx, villager: v2, context: since(t0).filter((l) => l.includes(`context ${id}`)) });
+    const seen = await js(`__t.homeSeen(${q(id)})`), r2 = await rec(), v2 = await vil(), saved = (await fromMain()).terminals.find((t) => t.id === id)?.compactions;
+    check(!!pre && !!ss && !!post && pre <= ss && seen.includes('inside') && v2.home === null && r2.compactions === 1 && saved === 1 && v2.marks === 1 && v2.age === 0 && !r2.compacting,
+      'aging-real-compact', { saved, pre: pre && pre - t0, sessionStartCompact: ss && ss - t0, post: post && post - t0, seen, compactions: r2.compactions, ctx: r2.ctx, villager: v2, context: since(t0).filter((l) => l.includes(`context ${id}`)) });
     // 3. /compact, then Esc at once: cancelled, it ends at once; a prompt after it leaves it out and uncounted
     fakeState(id, 'idle'); await sleep(300);
     t0 = Date.now();

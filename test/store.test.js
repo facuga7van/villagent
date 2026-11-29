@@ -240,3 +240,10 @@ test('stream l: the closed list and the auto-sleep setting have defaults (nothin
   assert.deepEqual(d.closed, []);
   assert.equal(d.ui.autoSleep, 0);
 });
+test('the aging feature: a terminal keeps its compaction count across a save and a load (a restart)', () => {
+  const f = tmp(); const d = load(f);
+  d.groups.push({ id: 'g1', name: 'P', color: '#E69F00', building: 'granja', order: 0, site: 0 });
+  d.terminals.push({ id: 'a1', group: 'g1', order: 0, plot: 0, kind: 'claude', cwd: 'D:/x', label: null, sessionId: 's1', compactions: 3 });
+  save(f, d);
+  assert.equal(load(f).terminals[0].compactions, 3);
+});

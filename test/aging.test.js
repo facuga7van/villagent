@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { windowOf, tokensOf, parseTail, contextOf, stageOf, greyHair, hairColors, autocompactOf, stoop, cane, feathers, W200, W1M } from '../src/shared/aging.js';
-import { readContext, burst } from '../src/main/context.js';
+import { windowOf, tokensOf, parseTail, contextOf, stageOf, greyHair, hairColors, shadowOf, autocompactOf, settingsWindow, stoop, cane, feathers, W200, W1M, OLD, SLOW } from '../src/shared/aging.js';
+import { readContext, burst, settingsCompactAt } from '../src/main/context.js';
 
 const FIX = new URL('./fixtures/', import.meta.url);
 const fixture = (n) => fs.readFileSync(new URL(n, FIX), 'utf8');
@@ -32,7 +32,7 @@ test('parseTail 1M fixture: the last main-conversation reply (sidechain, synthet
   assert.deepEqual(r, { tokens: 2 + 351 + 639483, model: 'claude-opus-5-5', compacted: false });
   const c = contextOf(r);
   assert.equal(c.window, W1M); assert.equal(c.pct, 64);
-  assert.equal(stageOf(c.pct), 1);
+  assert.equal(stageOf(c.pct), 2);
 });
 
 test('parseTail: a boundary after the last reply = just compacted (postTokens, or nothing to say yet)', () => {
@@ -49,7 +49,7 @@ test('parseTail: a boundary after the last reply = just compacted (postTokens, o
 test('parseTail 200K: the same tokens are 4x older on a 200K window; a cut first line is skipped', () => {
   const lines = fixture('transcript-200k.jsonl').split('\n').slice(0, 4).join('\n');
   const c = contextOf(parseTail(lines));
-  assert.equal(c.window, W200); assert.equal(c.pct, 82); assert.equal(stageOf(c.pct), 2);
+  assert.equal(c.window, W200); assert.equal(c.pct, 82); assert.equal(stageOf(c.pct), 3);
   const broken = '{"type":"assist' + fixture('transcript-200k.jsonl').split('\n').slice(1, 4).join('\n').slice(0); // a partial line first
   assert.equal(parseTail(broken, true).tokens, 3 + 1000 + 163000);
 });
@@ -63,8 +63,10 @@ test('contextOf: the auto-compact window, from the env or the claude arguments, 
   assert.equal(contextOf({ tokens: 400_000, model: 'claude-opus-4-6', compacted: false }, {}, { compactAt: 300_000 }).pct, 100); // capped
 });
 
-test('stageOf: <50 young, 50 greying, 70 slower, 85 cane; null young', () => {
-  assert.deepEqual([null, 0, 49, 50, 69, 70, 84, 85, 100].map(stageOf), [0, 0, 0, 1, 1, 2, 2, 3, 3]);
+test('stageOf: <25 young, 25 highlights, 50 grey, 75 light grey, 85 the old one (cane); null young; slower as it goes', () => {
+  assert.deepEqual([null, 0, 24, 25, 49, 50, 74, 75, 84, 85, 100].map(stageOf), [0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+  assert.equal(OLD, 4);
+  assert.ok(SLOW.every((x, i) => i === 0 || x <= SLOW[i - 1]) && SLOW[OLD] < SLOW[3]);
 });
 
 test('readContext: the tail of a real-size file, and null for a missing one', async () => {
@@ -90,7 +92,7 @@ test('greyHair: the hair colors ranked onto the stage greys, the ink kept, stage
   const before = [...m.data];
   greyHair(m, 0);
   assert.deepEqual([...m.data], before);
-  greyHair(m, 3);
+  greyHair(m, OLD);
   assert.deepEqual(get(m, 0, 0), [0x18, 0x14, 0x25, 255]);           // ink
   assert.deepEqual(get(m, 1, 0), get(m, 2, 0));                       // the off-by-one twins: one grey
   assert.deepEqual(get(m, 1, 0), [0x8b, 0x9b, 0xb4, 255]);           // darkest -> darkest of the white ramp
@@ -171,10 +173,64 @@ test('burst: one run per window; a kick while pending or running runs once more 
 
 test('greyHair with the style palette: a strip missing a color greys the rest as the full strip does', () => {
   const strip = (cols) => { const m = img(cols.length, 1); cols.forEach((c, i) => set(m, i, 0, c)); return m; };
-  const dark = [0x3e, 0x27, 0x31], mid = [0x75, 0x3d, 0x3a], light = [0xbb, 0x6d, 0x53];
-  const idle = strip([dark, mid, light]), walk = strip([dark, mid]), pal = hairColors(idle, walk);
+  const dark = [0x3e, 0x27, 0x31], mid = [0x5d, 0x3b, 0x4a], light = [0x94, 0x55, 0x42];
+  const idle = strip([dark, mid, light]), walk = strip([dark, mid]), pal = hairColors([idle, walk]);
   greyHair(idle, 2, pal); greyHair(walk, 2, pal);
   assert.deepEqual(get(walk, 1, 0), get(idle, 1, 0));                             // mid greys the same in both
   const alone = strip([dark, mid]); greyHair(alone, 2);
   assert.notDeepEqual(get(alone, 1, 0), get(idle, 1, 0));                         // ranked alone it wouldn't
+});
+
+// ---- v2 (the owner's review)
+test('shadowOf: the skin the hair paints right over the face is kept (and what joins it); a skin-toned crown highlight greys', () => {
+  // a 6x5 head: hair rows 0-2, the shadow row 2 over the face rows 3-4 (base skin); a skin-toned highlight at the crown (row 0)
+  const W = 6, hair = img(W, 5), base = img(W, 5), HAIR = [0x75, 0x3d, 0x3a], SH = [0xc8, 0x7f, 0x5b], SH2 = [0xc5, 0x81, 0x58], CROWN = [0xbb, 0x6d, 0x53], FACE = [0xe8, 0xad, 0x7d];
+  for (let x = 0; x < W; x++) { set(hair, x, 0, HAIR); set(hair, x, 1, HAIR); set(hair, x, 2, HAIR); set(base, x, 3, FACE); set(base, x, 4, FACE); }
+  set(hair, 4, 0, CROWN);                          // crown highlight: hair below it, not joined to the shadow
+  set(hair, 1, 2, SH); set(hair, 2, 2, SH); set(hair, 3, 2, SH2);   // the row over the eyes
+  set(hair, 2, 1, SH2);                            // a wedge joined to it
+  const keep = shadowOf(hair, base);
+  assert.deepEqual([keep[2 * W + 1], keep[2 * W + 2], keep[2 * W + 3], keep[1 * W + 2], keep[4]], [1, 1, 1, 1, 0]);
+  const pal = hairColors({ img: hair, keep });
+  assert.ok(pal.every((c) => !(c[0] === 0xc8 && c[1] === 0x7f)), 'the shadow never enters the palette');
+  greyHair(hair, OLD, pal, keep);
+  assert.deepEqual([get(hair, 1, 2).slice(0, 3), get(hair, 3, 2).slice(0, 3), get(hair, 2, 1).slice(0, 3)], [SH, SH2, SH2]);   // kept: skin
+  assert.notDeepEqual(get(hair, 4, 0).slice(0, 3), CROWN);                                                                    // the crown greys
+  assert.notDeepEqual(get(hair, 0, 0).slice(0, 3), HAIR);
+});
+
+test('greyHair stage 1 greys only the highlights; stage 2 all of it', () => {
+  const m1 = img(3, 1), m2 = img(3, 1), cols = [[0x3e, 0x27, 0x31], [0x5d, 0x3b, 0x4a], [0x94, 0x55, 0x42]];
+  cols.forEach((c, i) => { set(m1, i, 0, c); set(m2, i, 0, c); });
+  greyHair(m1, 1); greyHair(m2, 2);
+  assert.deepEqual([get(m1, 0, 0).slice(0, 3), get(m1, 1, 0).slice(0, 3), get(m1, 2, 0).slice(0, 3)], [cols[0], cols[1], [0x8b, 0x9b, 0xb4]]);
+  assert.deepEqual(get(m2, 0, 0).slice(0, 3), [0x3a, 0x44, 0x66]);
+});
+
+test('settingsWindow: the first file that sets it decides; a model entry beats the top level in its file; "auto" is none', () => {
+  const user = { autoCompactWindow: 500000, modelSettings: { 'claude-opus-5-5': { effortLevel: 'high', autoCompactWindow: 300000 } } };
+  assert.equal(settingsWindow([null, {}, user], 'claude-opus-5-5'), 300000);
+  assert.equal(settingsWindow([null, {}, user], 'claude-opus-5-5[1m]'), 300000);
+  assert.equal(settingsWindow([user], 'claude-sonnet-5-5'), 500000);
+  assert.equal(settingsWindow([{ autoCompactWindow: 'auto' }, user], 'claude-opus-5-5'), null);       // the project says auto
+  assert.equal(settingsWindow([{ autoCompactWindow: 200000 }, user], 'claude-opus-5-5'), 200000);     // the project wins
+  assert.equal(settingsWindow([{ modelSettings: { 'claude-haiku-4-5': { autoCompactWindow: '400k' } } }], 'claude-haiku-4-5-20251001'), 400000);
+  assert.equal(settingsWindow([{ autoCompactWindow: 50 }], 'x'), null);
+  assert.equal(settingsWindow([{ modelSettings: { 'claude-opus-5-5': { effortLevel: 'high' } } }], 'claude-opus-5-5'), null); // the author's own file
+});
+
+test('settingsCompactAt: reads the fixture files READ ONLY (local, project, user), broken ones count as unset', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-home-')), cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-proj-'));
+  fs.mkdirSync(path.join(home, '.claude')); fs.mkdirSync(path.join(cwd, '.claude'));
+  const userFile = path.join(home, '.claude', 'settings.json');
+  fs.writeFileSync(userFile, JSON.stringify({ autoCompactWindow: 500000 }));
+  fs.writeFileSync(path.join(cwd, '.claude', 'settings.json'), '{ not json');
+  const before = fs.statSync(userFile).mtimeMs;
+  assert.equal(settingsCompactAt(cwd, home)('claude-opus-5-5'), 500000);
+  fs.writeFileSync(path.join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 250000 } } }));
+  assert.equal(settingsCompactAt(cwd, home)('claude-opus-5-5'), 250000);
+  assert.equal(settingsCompactAt(null, home)('claude-opus-5-5'), 500000);
+  assert.equal(fs.statSync(userFile).mtimeMs, before);   // never written
+  // and the % counts against it: 150K of a 1M window with a 250K compaction point = 60 %
+  assert.equal(contextOf({ tokens: 150000, model: 'claude-opus-5-5', compacted: false }, {}, { compactAt: settingsCompactAt(cwd, home) }).pct, 60);
 });

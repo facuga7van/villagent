@@ -460,8 +460,8 @@ test('aging: the context % sets the age stage and the stroll pace; Opciones off 
   s.t1 = { state: 'idle', ctx: 92, compactions: 2 }; s.t2 = { state: 'idle', ctx: 60 }; s.t3 = { state: 'idle', ctx: 75 };
   B.sync(W, list, s, 0, env);
   const v = (id) => W.V.get(id);
-  assert.deepEqual([v('t1').age, v('t2').age, v('t3').age, v('t4').age], [3, 1, 2, 0]);
-  assert.deepEqual([v('t1').slow, v('t3').slow, v('t4').slow], [0.65, 0.8, 1]);
+  assert.deepEqual([v('t1').age, v('t2').age, v('t3').age, v('t4').age], [4, 2, 3, 0]);
+  assert.deepEqual([v('t1').slow, v('t3').slow, v('t4').slow], [0.6, 0.8, 1]);
   assert.equal(v('t1').marks, 2);
   B.sync(W, list, s, 1, { ...env, aging: false });
   assert.deepEqual([v('t1').age, v('t1').marks, v('t1').slow], [0, 0, 1]);

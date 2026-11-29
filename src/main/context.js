@@ -1,6 +1,7 @@
 // A Claude session's context % from its transcript's tail (shared/aging.js parses it). No Electron imports.
 import fs from 'node:fs';
-import { parseTail, contextOf } from '../shared/aging.js';
+import path from 'node:path';
+import { parseTail, contextOf, settingsWindow } from '../shared/aging.js';
 
 const FIRST = 256 * 1024, MAX = 4 * 1024 * 1024;
 
@@ -22,6 +23,15 @@ export async function readContext(file, env = process.env, o = {}) {
       if (r.tokens !== null || r.compacted || len === size || n >= MAX) return { ...contextOf(r, env, o), size, model: r.model ?? o.model ?? null };
     }
   } catch { return null; } finally { await fh.close(); }
+}
+
+// the settings files that can set an auto-compact window, highest precedence first: the project's local and shared ones
+// (cwd = the terminal's folder), then the user's. READ ONLY, never written; a missing or broken file counts as unset.
+// Managed settings aren't read (they rarely set it). -> model -> tokens | null (aging.js settingsWindow)
+export function settingsCompactAt(cwd, home) {
+  const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+  const files = [...(cwd ? [path.join(cwd, '.claude', 'settings.local.json'), path.join(cwd, '.claude', 'settings.json')] : []), path.join(home, '.claude', 'settings.json')].map(read);
+  return (model) => settingsWindow(files, model);
 }
 
 // a debounce that never drops the last event: kick() runs run() ms after the first kick; a kick while it is pending or
