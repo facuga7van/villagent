@@ -268,11 +268,11 @@ body.still .mark.s-attn .px { animation: none; }
 /* ---- rename: an input laid over the label (menu.js). HUD look: flat surface, one --px line, square, chrome font.
    13 rows like the title bar: the frame on rows 0 and 12, the caps on rows 3..9 over the label's own caps, the
    descenders 1 px off the frame. An input's text can't be trimmed to its caps: menu.js measures where this font puts
-   them in a 9 px line and sets padding-top (a fraction of a pixel) and padding-bottom so they land on row 3 ---- */
+   them in the 7 px cap band and sets padding-top (a fraction of a pixel) and padding-bottom so they land on row 3 ---- */
 .rename {
   --rename-inset: calc(3 * var(--px)); /* padding + border: the text starts where the label's did */
   position: fixed; z-index: 30; height: calc(13 * var(--px)); box-sizing: border-box; margin: 0; padding: 0 calc(2 * var(--px));
-  font: inherit; line-height: calc(9 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
+  font: inherit; line-height: calc(7 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
   background: var(--surface); border: var(--px) solid var(--muted); border-radius: 0; outline: none; box-shadow: none;
   user-select: text; cursor: text;
 }
@@ -309,7 +309,7 @@ body.still .mark.s-attn .px { animation: none; }
 #find { display: flex; align-items: flex-start; gap: calc(4 * var(--px)); margin-top: calc(-3 * var(--px)); }
 #find[hidden] { display: none; }
 .find-input { width: calc(90 * var(--px)); height: calc(13 * var(--px)); box-sizing: border-box; margin: 0; padding: 0 calc(2 * var(--px));
-  font: inherit; line-height: calc(9 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
+  font: inherit; line-height: calc(7 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
   background: var(--surface); border: var(--px) solid var(--muted); border-radius: 0; outline: none; box-shadow: none; user-select: text; cursor: text;
   will-change: transform; } /* its own layer: grayscale text, never Windows' colored subpixel fringes on the opaque box */
 .find-input::placeholder { color: var(--muted); opacity: 1; }

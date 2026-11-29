@@ -67,9 +67,11 @@ export const focus = () => input.focus();
 export const viewOf = () => v;
 export const state = () => ({ open: !el.hidden, query: input.value, count: count.textContent, focused: document.activeElement === input });
 
-// the box is the rename box's twin: 13 rows over the title bar, its caps on the bar's (menu.js measures where m5x7 puts them)
+// the box is the rename box's twin: 13 rows over the title bar, its caps on the bar's (menu.js measures where the letter
+// puts them in the 7 art px band; the bar's caps sit --cap-in into it: theme.css's formula, a custom property reads unresolved)
 function fit() {
-  const px = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')), lh = 9 * px, pt = Math.max(0, 2 * px - capsTop(lh));
+  const px = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')), lh = 7 * px, dpx = 1 / devicePixelRatio;
+  const capIn = Math.floor((7 * px - 9 * dpx) / 2 / dpx + 1e-6) * dpx, pt = Math.max(0, 2 * px + capIn - capsTop(lh));
   input.style.paddingTop = `${pt}px`;
   input.style.paddingBottom = `${11 * px - lh - pt}px`;
 }
