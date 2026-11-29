@@ -785,6 +785,9 @@ function fr(t, t0, fps) {
 
 // ---- drawing ----
 function draw(t) {
+  // nothing laid out yet: the first layout waits for a box sized to the town (layout(): unsized), and resize() at the
+  // end of init() gets here before it lands (the layers would be null: drawImage throws, init() rejects)
+  if (!L) return;
   frames++;
   nextAt = Infinity;
   const { list, active } = M();
