@@ -1,0 +1,63 @@
+# El aldeano envejece con la ventana de contexto
+
+Fecha: 2026-11-29. Claude Code 2.1.322 (el de la PC). Idea del autor: `docs/feedback.md`, "## Ideas", 2026-11-28. Rama `night/aging`.
+
+## De dónde sale el dato (verificado contra la doc oficial)
+
+| Pregunta | Respuesta | Fuente |
+|---|---|---|
+| ¿Algún hook trae el % de contexto? | **No.** Los campos comunes son `session_id`, `transcript_path`, `cwd`, `permission_mode`, `effort`, `hook_event_name` (+ `prompt_id`, `scratchpad_dir`). Ninguno trae tokens ni %. | [hooks: Common input fields](https://code.claude.com/docs/en/hooks#common-input-fields) |
+| ¿Y `context_tokens`? | Existe, pero solo en `SessionStart` con `source` `resume`/`fork` (y en `PreModelSwitch`). No sirve para seguir la sesión en vivo. | [hooks: SessionStart input](https://code.claude.com/docs/en/hooks#sessionstart-input) |
+| Inicio de compactación | `PreCompact`, matcher/`trigger` `manual` (`/compact`) o `auto` (ventana de auto-compact **y** compactación por inactividad). Trae `custom_instructions`. Acepta hooks `http`. Un 2xx vacío no bloquea ni agrega instrucciones al resumen. | [hooks: PreCompact](https://code.claude.com/docs/en/hooks#precompact) |
+| Fin de compactación | `PostCompact` existe: `trigger` + `compact_summary`. Acepta `http`. Además `SessionStart` corre con `source: "compact"` (solo `command`/`mcp_tool`; Villagent ya lo recibe por su curl). | [hooks: PostCompact](https://code.claude.com/docs/en/hooks#postcompact), [hooks: SessionStart](https://code.claude.com/docs/en/hooks#sessionstart) |
+| Qué eventos aceptan `http` | PreCompact y PostCompact están en la lista "command, http y mcp_tool". SessionStart solo command/mcp_tool. | [hooks: hook types per event](https://code.claude.com/docs/en/hooks#prompt-based-hooks) (lista justo antes) |
+| `transcript_path` | Se escribe en forma asíncrona y puede ir atrasado respecto del hook. | [hooks: Common input fields](https://code.claude.com/docs/en/hooks#common-input-fields) |
+| Status line | Tiene `context_window.used_percentage` = `input + cache_creation + cache_read` sobre `context_window_size`. Villagent **no** lo usa: para recibirlo habría que poner un `statusLine` en el `--settings` de la terminal, y eso pisa el del usuario. | [statusline: context window fields](https://code.claude.com/docs/en/statusline#context-window-fields) |
+| 200K vs 1M | 1M nativo: Fable, Sonnet 5+, Haiku 5.5, Opus 4.7+. Opus/Sonnet 4.6: 200K salvo la variante `[1m]`. `CLAUDE_CODE_DISABLE_1M_CONTEXT=1` vuelve todo a 200K. | [model-config: Extended context](https://code.claude.com/docs/en/model-config#extended-context) |
+| Umbral de auto-compact | Por defecto compacta al llegar al límite del modelo; los de 1M nativo, cerca de **967K**. Se puede fijar con `/autocompact`, `autoCompactWindow`, `--autocompact` o `CLAUDE_CODE_AUTO_COMPACT_WINDOW` (este gana). La doc aclara que con la variable puesta, `used_percentage` ya no dice cuándo compacta. | [model-config: auto-compact window](https://code.claude.com/docs/en/model-config#set-the-auto-compact-window), [default thresholds](https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds) |
+| Compactación por inactividad | `idleCompaction` (default on): compacta una conversación de 200K+ tokens tras ~1 h sin actividad. Llega como `PreCompact` `auto`. | [settings: idleCompaction](https://code.claude.com/docs/en/settings-reference#idlecompaction) |
+
+**Lo que se ve en transcripts reales (los del autor, solo lectura):** cada respuesta del asistente es una línea `"type":"assistant"` con `message.model` y `message.usage`. Las compactaciones dejan una línea `{"type":"system","subtype":"compact_boundary","compactMetadata":{"trigger","preTokens","postTokens"?,...}}`; `postTokens` aparece en las versiones nuevas. Una misma sesión de Opus 5.5 compactó a 223K, 311K, 640K (inactividad) y 967K (ventana). El `model` del transcript nunca lleva `[1m]`; hay un `requestedModel` (no documentado) que podría llevarlo. Existen respuestas `"model":"<synthetic>"` (errores de API) con usage en cero: se saltean. Transcript más grande visto: 70 MB.
+
+## Decisión: cómo se calcula el %
+
+- **Fuente:** la cola de `transcript_path` (el de cualquier hook). `main/context.js` lee 256 KB desde el final (4x más si no encuentra nada, tope 16 MB, nunca el archivo entero). Medido sobre el transcript de 70 MB: 2 ms.
+- **Fórmula:** la de la status line, `input + cache_creation + cache_read` de la última respuesta de la conversación principal (sin `isSidechain`, sin `<synthetic>`), sobre la ventana. Así el número coincide con el que el usuario ve en su status line / en Warp.
+- **Ventana:** por el `model` de esa respuesta (tabla de arriba); `[1m]` en el `model` de SessionStart o en `requestedModel` fuerza 1M; pasar los 200K implica 1M.
+- **Si hay ventana de auto-compact explícita** (`CLAUDE_CODE_AUTO_COMPACT_WINDOW` en el entorno de Villagent, o `--autocompact` en los argumentos de claude de Opciones), el 100 % es esa ventana: es cuando de verdad compacta.
+- **Cuándo se lee:** tras `Stop`, `PostToolUse(Failure)`, `PostCompact`, `SessionStart`, `SubagentStop`, con debounce de 1,5 s por terminal (el transcript va atrasado).
+- **Compactación:** `PreCompact` (ahora registrado como `http`, igual que los demás) abre; `PostCompact` o `SessionStart compact`, el primero que llegue, la cuenta y borra el %. Un `Stop`/`StopFailure` en el medio la cierra sin contar (falló: el % queda, el aldeano sale viejo). Un timer de 10 min cierra una que nunca avisó. `SessionStart` `startup`/`clear` pone todo en cero.
+
+## Huecos conocidos
+
+- `autoCompactWindow` / `/autocompact` guardados en `~/.claude/settings.json` no se leen (se podría leer en solo lectura; no lo hice para no acoplar Villagent a ese archivo). Con eso puesto, el aldeano envejece contra la ventana completa, no contra el umbral.
+- Una sesión de Opus/Sonnet 4.6 `[1m]` sin `model` en SessionStart lee 200K hasta pasar los 200K tokens: envejece de más.
+- Gateways con IDs desconocidos: 200K por defecto.
+- El conteo de compactaciones vive en el registro en memoria: si Villagent se reinicia y la sesión se retoma, arranca en 0 (contarlas exigiría leer el transcript entero).
+- `transcript_path` atrasado: el % puede ir una respuesta atrás.
+
+## Diseño elegido (valores por defecto, para revisar)
+
+| % | Etapa | Qué cambia |
+|---|---|---|
+| < 50 | 0 joven | nada |
+| 50-70 | 1 | el pelo se agrisa (rampa gris de ENDESGA 32, por luminancia) |
+| 70-85 | 2 | pelo gris claro, pasea a 0,8x |
+| ≥ 85 | 3 | pelo blanco, encorvado (la cabeza 1 px abajo y 1 adelante), bastón dibujado a mano, pasea a 0,65x |
+
+- Más lento solo el paseo (`wander`/`move`): nunca la caminata a su lugar cuando cambia de estado (lo que el usuario espera ver).
+- Encorvado y bastón solo en `idle`/`walk`/`look`: las herramientas necesitan las dos manos.
+- Al compactar: camina a su casa y se queda adentro; la ventana de esa casa se enciende (#fee761, a cualquier hora) y su chimenea humea. Al terminar sale joven, con una pluma blanca más en la cabeza (hasta 3; el tooltip dice el número real).
+- El "!" siempre gana: con `attn` el aldeano no entra (o sale) aunque compacte, y la caja del "!" es idéntica sobre un viejo (check `aging-bang-same`).
+- Tooltip: `... · contexto 83 % · compactada 2 veces` (`compactando` mientras dura).
+- Opciones > Isla > "Envejecer con el contexto", encendido por defecto. Apagado: todos jóvenes, nada en el tooltip.
+- Movimiento reducido: entra y sale de la casa sin caminar.
+
+### Alternativas descartadas
+
+- **Statusline propia** (dato exacto y en vivo): pisa la del usuario. Descartada por regla.
+- **Denominador = umbral de auto-compact por defecto (967K en 1M):** no coincide con lo que muestra la status line y depende de detalles no documentados con precisión ("about 967K").
+- **Leer el transcript entero para contar compactaciones:** 70 MB en el SSD lento.
+- **Plumas en abanico / cinta:** a 3 px no se cuentan 1/2/3. Las plumas separadas 2 px sí.
+- **La biblioteca (ir al salón a dejar libros):** más camino y más ocupación del pueblo; la casa ya existe y es suya.
+- **Marca de atención al fallar:** el naranja es del "!"; una compactación fallida ya deja un aldeano viejo (y si Claude falla, el estado `error`).
