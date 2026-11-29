@@ -1,10 +1,10 @@
-/* Opciones (settings.js, Task 33a): a pixel HUD in the terminal's place. m5x7 at 16 sprite px, so one font pixel is one
-   --px (the same grid as the glyphs and the scene). Colors only from theme.css. Square, flat (it fades in and out:
+/* Opciones (settings.js, Task 33a): a pixel HUD in the terminal's place. The chrome letter (theme.css: one font pixel = one
+   device px; the frame and gaps on the art's --px). Colors only from theme.css. Square, flat (it fades in and out:
    settings.js), no system
    control showing: every control is a button or a div drawn here */
 
 #settings { position: absolute; inset: 0; z-index: 11; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
-  font: calc(16 * var(--px)) / calc(9 * var(--px)) var(--chrome-font); }
+  font: var(--ui-font); }
 #settings[hidden] { display: none; }
 #settings.leaving { pointer-events: none; } /* fading out (settings.js): clicks reach the terminal under it */
 #settings button { font: inherit; color: inherit; margin: 0; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; }
@@ -15,7 +15,7 @@
    15 rows, the caps trimmed and centered on rows 4..10, the line on row 12 */
 .st-tabs { flex: none; display: flex; align-items: stretch; gap: calc(2 * var(--px)); height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px));
   border-bottom: var(--px) solid var(--border); }
-#settings .st-tab { position: relative; padding: 0 calc(4 * var(--px)); color: var(--muted); text-box: trim-both cap alphabetic; }
+#settings .st-tab { position: relative; padding: var(--cap-in) calc(4 * var(--px)) var(--cap-out); color: var(--muted); text-box: trim-both cap alphabetic; }
 #settings .st-tab:hover { color: var(--text-strong); background: var(--surface); }
 #settings .st-tab[aria-selected='true'] { color: var(--text-strong); }
 .st-tab[aria-selected='true']::after { content: ''; position: absolute; left: calc(2 * var(--px)); right: calc(2 * var(--px)); bottom: calc(2 * var(--px));
@@ -35,7 +35,7 @@
    over and under the label (15 tall with one line, the controls' height): every row keeps the same 12 px from its last
    baseline to the next row's caps, a note or not */
 .st-label { display: flex; flex-direction: column; gap: calc(3 * var(--px)); min-width: 0; padding: calc(4 * var(--px)) 0; }
-.st-name, .st-note, .st-num, .st-esc { text-box: trim-both cap alphabetic; }
+.st-name, .st-note, .st-num, .st-esc { text-box: trim-both cap alphabetic; padding-top: var(--cap-in); padding-bottom: var(--cap-out); }
 .st-note { color: var(--muted); }
 .st-note.warn { color: var(--error); }
 .st-note.ok { color: var(--listo); } /* a send that worked (the feedback page) */

@@ -1,6 +1,6 @@
 # Credits
 
-Villagent's code is MIT licensed (see LICENSE). That license covers the code only: the art and the font below keep their own licenses.
+Villagent's code is MIT licensed (see LICENSE). That license covers the code only: the art and the fonts below keep their own licenses.
 
 ## Art: Sunnyside World
 
@@ -14,9 +14,12 @@ The pack's license, as published on its itch.io page:
 > You may not use these assets to train AI.
 > You can redistribute the assets as part of tutorials or educational courses as long as a link to the Sunnyside World itch.io page is included.
 
-## Font: m5x7
+## Fonts
 
-By **Daniel Linssen** ([managore](https://managore.itch.io/m5x7)), CC0. It ships in `assets/fonts/`.
+- **Pixel Operator** and **Pixel Operator Mono** (the interface) by **Jayvee Enaguas** (HarvettFox96), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Downloaded from the author's upload at [dafont.com/pixel-operator.font](https://www.dafont.com/pixel-operator.font), whose notes record the change to CC0 1.0; the package's `LICENSE.txt` (the CC0 1.0 legal code) ships next to the fonts as `assets/fonts/PixelOperator-LICENSE.txt`.
+- **m5x7** (the village's signs and numbers) by **Daniel Linssen** ([managore](https://managore.itch.io/m5x7)), CC0.
+
+All three ship in `assets/fonts/`.
 
 ## Icon
 

@@ -34,6 +34,7 @@ export function init({ model, onChange, actions, T: t, closePanel: close }) {
 function snapPx() {
   const d = devicePixelRatio || 1;
   document.documentElement.style.setProperty('--px', `${Math.max(1, Math.round(2 * d)) / d}px`);
+  document.documentElement.style.setProperty('--dpx', `${1 / d}px`); // one device px: the chrome letter's pixel (theme.css)
   matchMedia(`(resolution: ${d}dppx)`).addEventListener('change', snapPx, { once: true });
 }
 

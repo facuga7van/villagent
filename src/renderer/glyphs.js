@@ -56,8 +56,12 @@ export function svg(name) {
   s.setAttribute('shape-rendering', 'crispEdges');
   s.setAttribute('aria-hidden', 'true');
   s.classList.add('px', `g-${name}`);
-  s.style.width = `calc(${w} * var(--px))`;
-  s.style.height = `calc(${h} * var(--px))`;
+  s.style.width = `calc(${w} * var(--ipx))`;
+  s.style.height = `calc(${h} * var(--ipx))`;
+  // a finer glyph (--ipx under --px: theme.css) keeps the art rows it stood on, centered in them on whole device px
+  const band = `calc(${h} * (var(--px) - var(--ipx)))`, over = `round(down, calc(${band} / 2), var(--dpx))`;
+  s.style.marginTop = over;
+  s.style.marginBottom = `calc(${band} - ${over})`;
   const p = document.createElementNS(NS, 'path');
   p.setAttribute('d', pathOf(rows));
   p.setAttribute('fill', 'currentColor');
