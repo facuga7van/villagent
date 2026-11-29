@@ -79,12 +79,16 @@ function down(e) {
   // the grip is 6 px wide: the edge keeps its distance to the pointer (never a jump on the first move). Client coords may
   // shift when the window grows (expand), but the pointer and the edge shift together
   const off = { top: i.y - e.clientY, bottom: i.y + i.height - e.clientY, left: i.x - e.clientX, right: i.x + i.width - e.clientX }[edge];
-  drag = { edge, el, id: e.pointerId, off, last: null };
+  drag = { edge, el, id: e.pointerId, off, last: null, sx: e.screenX, sy: e.screenY, moved: false };
   expand(true);
   render();
 }
 function move(e) {
   if (!drag) return;
+  // a still click stores nothing: expand() regrows the window and Chromium sends a pointermove with shifted client
+  // coords before the new geometry lands, which read as a resize to a bogus rect. Screen coords don't shift with the window
+  if (!drag.moved && Math.abs(e.screenX - drag.sx) < 3 && Math.abs(e.screenY - drag.sy) < 3) return;
+  drag.moved = true;
   const g = geo();
   // the island never moves on screen while the window grows: its rect and the pointer are read in the same window
   const r = frameRect(g.island, drag.edge, { x: e.clientX + drag.off, y: e.clientY + drag.off }, g.area, g.presets);
