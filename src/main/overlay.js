@@ -218,6 +218,10 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     apply('focusable', true);
     apply('skipTaskbar', true); // SetFocusable(true) just brought the taskbar button back
     focus();
+    // every caller is a person's explicit act (a press in the panel or on a villager, a menu, a question). When the
+    // foreground lock refused it (notebook, real input: the click never activated a window that wasn't focusable yet, so
+    // typing went nowhere and the island's menu over Explorer could not be clicked or dismissed), force it once
+    if (!auto && !ours() && w32.forceForeground) log(`focus forced ${w32.forceForeground(w32.handle(win)) ? 'ok' : 'refused'}`);
   }
 
   function releaseFocus({ restore }) {

@@ -558,6 +558,25 @@ test('withFocus: takes the focus, runs, rearms, hands the foreground back; keeps
   assert.ok(!k.win.calls.some((c) => c[0] === 'setForeground' || (c[0] === 'setFocusable' && c[1] === false)), JSON.stringify(k.win.calls));
 });
 
+test('takeFocus: a focus the foreground lock refused is forced once (a panel press, a menu over Explorer); a granted one never is', async () => {
+  const run = async (granted, auto = false, how = 'menu') => {
+    const win = fake(), lines = [], forced = [];
+    let now = { hwnd: 42, pid: 1 };
+    const focus = win.focus;
+    win.focus = (...a) => { focus(...a); if (granted) now = OURS; };
+    const w32 = { foreground: () => now, setForeground: () => true, handle: () => 99, forceForeground: (h) => { forced.push(h); now = OURS; return true; } };
+    const ov = control(win, { auto, log: (s) => lines.push(s), w32, later: () => {} });
+    if (how === 'menu') await ov.withFocus(async () => {}); else ov.takeFocus();
+    return { forced, lines };
+  };
+  const refused = await run(false);
+  assert.deepEqual(refused.forced, [99]);
+  assert.deepEqual((await run(false, false, 'press')).forced, [99]);
+  assert.ok(refused.lines.includes('focus forced ok'), refused.lines.join(' | '));
+  assert.deepEqual((await run(true)).forced, []);
+  assert.deepEqual((await run(false, true)).forced, []); // AUTO never takes the foreground
+});
+
 test('withFocus: a throwing fn still rearms and releases', async () => {
   const { win, ov, flush } = fakeVis(false);
   await assert.rejects(ov.withFocus(async () => { throw new Error('x'); }), /x/);

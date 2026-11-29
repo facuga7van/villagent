@@ -23,6 +23,9 @@ export async function load() {
       SetWindowPos: lib.func('int __stdcall SetWindowPos(intptr hwnd, intptr after, int x, int y, int cx, int cy, uint32 flags)'),
       GetAsyncKeyState: lib.func('int16 __stdcall GetAsyncKeyState(int key)'),
       GetSystemMetrics: lib.func('int __stdcall GetSystemMetrics(int index)'),
+      AttachThreadInput: lib.func('int __stdcall AttachThreadInput(uint32 from, uint32 to, int attach)'),
+      BringWindowToTop: lib.func('int __stdcall BringWindowToTop(intptr hwnd)'),
+      GetCurrentThreadId: koffi.load('kernel32.dll').func('uint32 __stdcall GetCurrentThreadId()'),
     };
     available = true;
     // the fullscreen probe's reads (Task 29): their own try, a failure here must not cost the focus calls above
@@ -96,6 +99,17 @@ export function foreground() {
 export const leftButtonDown = () => !available || (u.GetAsyncKeyState(u.GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) !== 0;
 
 export const setForeground = (hwnd) => available && !!hwnd && !!u.SetForegroundWindow(hwnd);
+// Windows' foreground lock refused SetForegroundWindow (a click on a window that wasn't focusable yet never activates it):
+// for the one call, this thread joins the foreground window's input queue, which lets it through. Only for what a person
+// explicitly asked for (a menu, a question: withFocus)
+export function forceForeground(hwnd) {
+  if (!available || !hwnd) return false;
+  const fg = u.GetForegroundWindow();
+  if (Number(fg) === hwnd) return true;
+  const me = u.GetCurrentThreadId(), them = fg ? u.GetWindowThreadProcessId(fg, [0]) : 0;
+  const joined = !!them && them !== me && !!u.AttachThreadInput(me, them, 1);
+  try { u.BringWindowToTop(hwnd); return !!u.SetForegroundWindow(hwnd); } finally { if (joined) u.AttachThreadInput(me, them, 0); }
+}
 export const exStyle = (hwnd) => (available ? u.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) : null);
 
 // TOOLWINDOW keeps a window out of Alt+Tab; APPWINDOW would force it back in (the reference game's EnforceStyle)
