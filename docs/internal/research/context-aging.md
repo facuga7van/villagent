@@ -61,3 +61,12 @@ Fecha: 2026-11-29. Claude Code 2.1.322 (el de la PC). Idea del autor: `docs/feed
 - **Plumas en abanico / cinta:** a 3 px no se cuentan 1/2/3. Las plumas separadas 2 px sí.
 - **La biblioteca (ir al salón a dejar libros):** más camino y más ocupación del pueblo; la casa ya existe y es suya.
 - **Marca de atención al fallar:** el naranja es del "!"; una compactación fallida ya deja un aldeano viejo (y si Claude falla, el estado `error`).
+
+## Verificado con un Claude Code real (notebook, 2.1.326, 2026-11-29)
+
+- **El archivo de settings que genera Villagent valida:** `claude -p --debug --settings <archivo> "di hola en una palabra"` no tira ningún error de settings ni de hooks. El log de debug muestra los POST `http` a `/PreCompact` y `/PostCompact`.
+- **Orden real de un `/compact` manual:** `PreCompact` (manual), `SubagentStop` (el resumen corre como subagente), `SessionStart` `compact` (trae `model`) y `PostCompact` (~2,3 KB de `compact_summary`). La compactación la cuenta el `SessionStart compact`. En el transcript queda `compact_boundary` con `postTokens` (44.306 → 12.476): el % sale de ahí (1 %).
+- **El % coincide con la cuenta propia:** 40.955 tokens de la última respuesta (Opus 5.5, 1M) = 4 %, tanto en el log de main como contado aparte en la fase AUTO `aging-real`.
+- **Versión mínima:** `PostCompact` existe desde 2.1.76, los hooks `http` desde 2.1.63 y `PreCompact` desde mucho antes (CHANGELOG de anthropics/claude-code). El piso de Villagent es 2.1.78, así que no hace falta condicionar los dos hooks nuevos a la versión.
+- **`/compact` y después Esc:** no llega ni `PostCompact` ni `Stop`. El reducer la cierra con el Esc (`interrupt`) o con el próximo prompt o herramienta (fase `aging-real-cancel`).
+- **Un aldeano con "terminó" (listo) o con error se queda afuera aunque compacte.** Una compactación manual desde la terminal enfocada arranca en idle, así que ahí sí entra.
