@@ -15,8 +15,8 @@
    thresholds its own text (sprites.js) and xterm has its own renderer: neither is touched */
 #crisp-defs { position: absolute; width: 0; height: 0; }
 body :not(:has(> *)):not(canvas, svg, svg *, .xterm, .xterm *), .pk-nm { filter: url(#crisp); } /* .pk-nm: words and <u> hits, no background */
-/* paths and shortcuts in Pixel Operator Mono: a column of keys and a cut path line up (the ids: over the HUDs' `font: inherit`) */
-:is(#titlebar .tb-cwd, .ask-line.path, .picker .pk-pa, .picker .pk-k, #settings .st-key, #settings .st-keys) { font-family: var(--mono-font); }
+/* paths in columns and shortcuts in Pixel Operator Mono (the title bar's path stays proportional): a column of keys and a cut path line up (the ids: over the HUDs' `font: inherit`) */
+:is(.ask-line.path, .picker .pk-pa, .picker .pk-k, #settings .st-key, #settings .st-keys) { font-family: var(--mono-font); }
 :root {
   --bg:          #181425;  /* terminal, title bar, strip */
   --surface:     #262b44;  /* hover, tooltip, rename input */
@@ -39,13 +39,15 @@ body :not(:has(> *)):not(canvas, svg, svg *, .xterm, .xterm *), .pk-nm { filter:
   --px: 2px;
   --dpx: 1px;
   --lpx: 1px;
-  --ipx: 1px;
+  --ipx: 2px;
   --ui-size: 16px;         /* Pixel Operator's em: 16 letter px */
   --ui-line: 16px;
   --cap-in: 2px;
   --cap-out: 3px;
-  --glyph-top: 3px;
-  --glyph-bottom: 4px;
+  --capt-in: 0px;          /* the tight band: the caps rounded up to whole art px (Opciones' names and notes) */
+  --capt-out: 1px;
+  --glyph-top: 0px;
+  --glyph-bottom: 0px;
   --chrome-font: 'Pixel Operator', 'm5x7', monospace;
   --mono-font: 'Pixel Operator Mono', 'Pixel Operator', 'm5x7', monospace;
   --ui-font: var(--ui-size) / var(--ui-line) var(--chrome-font);

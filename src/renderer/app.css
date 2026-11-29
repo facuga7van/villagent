@@ -68,11 +68,11 @@ body.hside:not(.over)[data-side='right'] #grip { left: auto; right: 0; }
 #titlebar > .tb-wait:hover { color: var(--text-strong); background: var(--surface); }
 .tb-mute[hidden], .tb-note[hidden], .tb-wait[hidden], .tb-none { display: none; }
 #titlebar.empty > :not(.tb-none, .tb-fill, .tb-mute, .tb-btn) { display: none; }
-/* ≡ and ×: pixel glyphs on the 7x7 grid, flat hover (no focus ring: they never take the keyboard); 11 px squares on
-   rows 1..11, so the glyph sits on rows 3..9 like the text */
+/* ≡ and ×: pixel glyphs on the 7x7 grid, flat hover (no focus ring: they never take the keyboard); the bar's full 13
+   rows and 24 CSS px wide at least (a hit target), the glyph centered on rows 3..9 like the text */
 #titlebar { padding-right: var(--px); }
-.tb-btn { display: flex; align-items: center; justify-content: center; width: calc(11 * var(--px)); height: calc(11 * var(--px));
-  margin: calc(-2 * var(--px)) 0 0; padding: 0; border: 0;
+.tb-btn { display: flex; align-items: center; justify-content: center; width: max(24px, calc(11 * var(--px))); height: calc(13 * var(--px));
+  margin: calc(-3 * var(--px)) 0 0; padding: 0; border: 0;
   border-radius: 0; background: none; color: var(--muted); cursor: pointer; outline: none; }
 .tb-btn:hover { color: var(--text-strong); background: var(--surface); }
 #titlebar.empty .tb-none { display: block; color: var(--muted); }
@@ -198,7 +198,7 @@ body.collapsed #strip { --strip-top: calc(2 * var(--px)); }
 /* Task 68: a villager outside a panned island's view: a 1 px bar over its mark (the palette's muted grey) */
 .mark.off::before { content: ''; position: absolute; left: var(--px); right: var(--px); top: var(--px); height: var(--px); background: var(--muted); }
 /* the "+" (groups design 2.F): a new terminal from the strip (the isla mini has no well), muted, lit on hover */
-#strip .plus { flex: none; display: flex; align-items: flex-start; padding: var(--strip-top) calc(3 * var(--px)) 0; color: var(--muted); cursor: pointer; }
+#strip .plus { flex: none; display: flex; align-items: flex-start; justify-content: center; min-width: 24px; padding: var(--strip-top) calc(3 * var(--px)) 0; color: var(--muted); cursor: pointer; }
 #strip .plus:hover { color: var(--text-strong); background: var(--surface); }
 .pend { flex: none; display: flex; align-items: flex-start; gap: calc(3 * var(--px)); padding: var(--strip-top) calc(4 * var(--px)) 0; color: var(--muted); }
 .pend.some { cursor: pointer; }

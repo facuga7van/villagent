@@ -33,11 +33,11 @@ export function init({ model, onChange, actions, T: t, closePanel: close }) {
 // the scale's pixels as literal lengths (shared/chrome-scale.js: integer device px maths): one sprite pixel = 2 CSS px on whole
 // device px (125 %: 3, never 2.5), the letter's pixel, a glyph's, the caps' band, the line pitch. Re-arms on every DPI
 // change (moving to another monitor may not fire resize), and then lays the boxes out again on the new device grid
-const GLYPH_LETTERS = 1; // a 7x7 glyph pixel = this many letter pixels
+const GLYPH_LETTERS = 2; // a 7x7 glyph pixel = two letter pixels (125 %: 14 device px; 100 %: the art pixel itself)
 function snapPx() {
   const d = devicePixelRatio || 1, m = scaleMetrics(d, GLYPH_LETTERS), st = document.documentElement.style, len = (n) => `${n / d}px`;
   for (const [k, v] of [['--px', m.art], ['--dpx', 1], ['--lpx', m.letter], ['--ipx', m.glyph], ['--ui-size', 16 * m.letter], ['--ui-line', m.line],
-    ['--cap-in', m.capIn], ['--cap-out', m.capOut], ['--glyph-top', m.glyphTop], ['--glyph-bottom', m.glyphBottom]]) st.setProperty(k, len(v));
+    ['--cap-in', m.capIn], ['--cap-out', m.capOut], ['--capt-in', m.capTightIn], ['--capt-out', m.capTightOut], ['--glyph-top', m.glyphTop], ['--glyph-bottom', m.glyphBottom]]) st.setProperty(k, len(v));
   matchMedia(`(resolution: ${d}dppx)`).addEventListener('change', () => { snapPx(); applyLayout(); }, { once: true });
 }
 

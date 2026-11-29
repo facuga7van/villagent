@@ -29,3 +29,12 @@ test('scale metrics: every band sums back to the 7 art rows it replaces', () => 
     assert.ok(m.capIn >= 0 && m.glyphTop >= 0, `non-negative at ${d}`);
   }
 });
+
+test('scale metrics: the tight band rounds the caps up to whole art px (Opciones names and notes)', () => {
+  const tight = (d) => { const m = scaleMetrics(d); return [m.capTightIn, m.capTightOut, (9 * m.letter + m.capTightIn + m.capTightOut) / m.art]; };
+  assert.deepEqual(tight(1), [0, 1, 5]);     // 10 px: 5 art px
+  assert.deepEqual(tight(1.25), [0, 0, 3]);  // exactly the 9 px caps
+  assert.deepEqual(tight(1.5), [0, 0, 3]);
+  assert.deepEqual(tight(2), [1, 1, 5]);     // 18 px caps in 20
+  assert.deepEqual(tight(3), [1, 2, 5]);     // 27 px caps in 30 (the art px is 6)
+});
