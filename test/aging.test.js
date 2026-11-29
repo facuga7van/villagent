@@ -203,7 +203,7 @@ test('greyHair stage 1 greys only the highlights; stage 2 all of it', () => {
   const m1 = img(3, 1), m2 = img(3, 1), cols = [[0x3e, 0x27, 0x31], [0x5d, 0x3b, 0x4a], [0x94, 0x55, 0x42]];
   cols.forEach((c, i) => { set(m1, i, 0, c); set(m2, i, 0, c); });
   greyHair(m1, 1); greyHair(m2, 2);
-  assert.deepEqual([get(m1, 0, 0).slice(0, 3), get(m1, 1, 0).slice(0, 3), get(m1, 2, 0).slice(0, 3)], [cols[0], cols[1], [0x8b, 0x9b, 0xb4]]);
+  assert.deepEqual([get(m1, 0, 0).slice(0, 3), get(m1, 1, 0).slice(0, 3), get(m1, 2, 0).slice(0, 3)], [cols[0], cols[1], [0xc0, 0xcb, 0xdc]]);
   assert.deepEqual(get(m2, 0, 0).slice(0, 3), [0x3a, 0x44, 0x66]);
 });
 

@@ -113,7 +113,7 @@ const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 const near = (a, b, d) => Math.abs(a[0] - b[0]) <= d && Math.abs(a[1] - b[1]) <= d && Math.abs(a[2] - b[2]) <= d;
 // the grey ramps of ENDESGA 32 (the pack's palette), dark to light, per stage; stage 1 greys only the lightest tone (the
 // highlights: the first grey hairs), the rest keep their color
-const GREYS = [null, [null, null, '#8b9bb4'], ['#3a4466', '#5a6988', '#8b9bb4'], ['#5a6988', '#8b9bb4', '#c0cbdc'], ['#8b9bb4', '#c0cbdc', '#ffffff']].map((r) => r && r.map((c) => c && hex(c)));
+const GREYS = [null, [null, null, '#c0cbdc'], ['#3a4466', '#5a6988', '#8b9bb4'], ['#5a6988', '#8b9bb4', '#c0cbdc'], ['#8b9bb4', '#c0cbdc', '#ffffff']].map((r) => r && r.map((c) => c && hex(c)));
 // the skin tones of the pack's figure (manifest human.skins keys), within the skin swap's own 3 per channel
 export const SKIN = ['#e8ad7d', '#c87f5b', '#bb6d53'];
 const INK = hex('#181425'), CANE = hex('#733e39'), QUILL = hex('#0099db'), TIP = hex('#ffffff');
