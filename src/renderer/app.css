@@ -257,7 +257,7 @@ body.still .mark.s-attn .px { animation: none; }
    tall with the caps centered. The line becomes a row so the text's caps and the buttons' share one center */
 #msg > span.btns { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(4 * var(--px)); } /* a narrow panel wraps whole buttons, never their words */
 #msg > span.btns .px { margin-right: calc(-1 * var(--px)); }
-.line-btn { flex: none; white-space: nowrap; font: inherit; margin: 0; height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border);
+.line-btn { flex: none; white-space: nowrap; font: inherit; margin: 0; height: calc(15 * var(--px)); padding: var(--cap-in) calc(4 * var(--px)) var(--cap-out); border: var(--px) solid var(--border);
   border-radius: 0; background: none; color: var(--text-strong); cursor: pointer; outline: none; pointer-events: auto; text-box: trim-both cap alphabetic; }
 .line-btn:hover, .line-btn:focus-visible { background: var(--surface); border-color: var(--text-strong); }
 #plate.act { pointer-events: auto; display: flex; align-items: center; flex-wrap: wrap; gap: calc(4 * var(--px)); }
@@ -293,7 +293,7 @@ body.still .mark.s-attn .px { animation: none; }
 .ask-line.path { direction: rtl; text-align: left; } /* a long folder loses its start, never its end (the title bar's cwd) */
 .ask-btns { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)); margin-top: calc(3 * var(--px)); }
 .ask-btn, .ask-check { font: inherit; margin: 0; border-radius: 0; outline: none; cursor: pointer; }
-.ask-btn { height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); background: var(--bg); color: var(--text-strong);
+.ask-btn { height: calc(15 * var(--px)); padding: var(--cap-in) calc(4 * var(--px)) var(--cap-out); border: var(--px) solid var(--border); background: var(--bg); color: var(--text-strong);
   text-box: trim-both cap alphabetic; }
 .ask-btn:hover { background: var(--border); }
 .ask-btn.cur { border-color: var(--text-strong); }

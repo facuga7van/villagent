@@ -13,5 +13,5 @@ export const askPaste = ({ kind, text, bracketed, warn }) => kind !== 'claude' &
 // the confirm's preview: how many lines, the first 3 (60 characters each at most)
 export function preview(text) {
   const lines = text.split(/\r\n|\r|\n/);
-  return { count: lines.length, first: lines.slice(0, 3).map((l) => (l.length > 60 ? `${l.slice(0, 57)}...` : l)) };
+  return { count: lines.length, first: lines.slice(0, 3).map((l) => (l.length > 60 ? `${l.slice(0, 59)}…` : l)) };
 }

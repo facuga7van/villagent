@@ -46,10 +46,10 @@ export function moveTo(terminals, id, group) {
 }
 
 // a3 (audit power item 1): what a group squeezed in the strip shows instead of "Grup..." repeated. "Grupo 6" -> "G6",
-// "Mi Proyecto Web" -> "MPW", "colmena-api" beside "colmena-web" -> "...api"; a short or unique-start name as it is (the
+// "Mi Proyecto Web" -> "MPW", "colmena-api" beside "colmena-web" -> "…api"; a short or unique-start name as it is (the
 // strip's CSS cuts that one). Two that would read the same: the shortest end (3+ characters) only that name has.
-// m5x7 has no "…": "..." as Chromium's own cut draws it
-const DOTS = '...';
+// the chrome's letter has the real "…" (Chromium's own cut draws it too)
+const DOTS = '…';
 const common = (a, b) => { let i = 0; while (i < a.length && a[i].toLowerCase() === b[i]?.toLowerCase()) i++; return i; };
 function rawShort(name, others) {
   if (name.length <= 5) return name;

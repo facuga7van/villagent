@@ -58,10 +58,10 @@ export function svg(name) {
   s.classList.add('px', `g-${name}`);
   s.style.width = `calc(${w} * var(--ipx))`;
   s.style.height = `calc(${h} * var(--ipx))`;
-  // a finer glyph (--ipx under --px: theme.css) keeps the art rows it stood on, centered in them on whole device px
-  const band = `calc(${h} * (var(--px) - var(--ipx)))`, over = `round(down, calc(${band} / 2), var(--dpx))`;
-  s.style.marginTop = over;
-  s.style.marginBottom = `calc(${band} - ${over})`;
+  // a finer glyph (--ipx under --px) keeps the 7 art rows it stood on, centered in them on whole device px (layout.js
+  // sets the two offsets as literals; every glyph is 7 rows)
+  s.style.marginTop = 'var(--glyph-top)';
+  s.style.marginBottom = 'var(--glyph-bottom)';
   const p = document.createElementNS(NS, 'path');
   p.setAttribute('d', pathOf(rows));
   p.setAttribute('fill', 'currentColor');

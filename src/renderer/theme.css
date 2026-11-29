@@ -1,12 +1,12 @@
 /* Every chrome color, from ENDESGA 32 (docs/internal/research/visual-direction.md §4.1-4.2). Components use only these.
    Group colors are data (Okabe-Ito, src/shared/palette.js), set inline from the group record. */
 /* the chrome's letter (the owner's call, 2026-11-29): Pixel Operator (Jayvee Enaguas, CC0) at 16 SCREEN px, its own em,
-   so one font pixel is one device pixel at every scale (--dpx, layout.js): finer than the art, the UI as its own world.
+   so one font pixel is one device pixel (--lpx, layout.js; two from 200 %): finer than the art, the UI as its own world.
    The frame, the lines, the gaps and the row heights stay on the art pixel (--px); only the letter changes. Pixel
    Operator Mono for paths and shortcuts. m5x7 stays the town's letter (sprites.js loads its own) and the fallback here:
    its em is 16 too, so a glyph Pixel Operator lacks still lands on the same 1 px grid */
-@font-face { font-family: 'Pixel Operator'; src: url('../../assets/fonts/PixelOperator.ttf') format('truetype'); ascent-override: 75%; descent-override: 18.75%; line-gap-override: 0%; }
-@font-face { font-family: 'Pixel Operator Mono'; src: url('../../assets/fonts/PixelOperatorMono.ttf') format('truetype'); ascent-override: 75%; descent-override: 18.75%; line-gap-override: 0%; }
+@font-face { font-family: 'Pixel Operator'; src: url('../../assets/fonts/PixelOperator.ttf') format('truetype'); font-display: block; ascent-override: 75%; descent-override: 18.75%; line-gap-override: 0%; }
+@font-face { font-family: 'Pixel Operator Mono'; src: url('../../assets/fonts/PixelOperatorMono.ttf') format('truetype'); font-display: block; ascent-override: 75%; descent-override: 18.75%; line-gap-override: 0%; }
 @font-face { font-family: 'm5x7'; src: url('../../assets/fonts/m5x7.ttf') format('truetype'); }
 /* crisp pixel text: Chromium on Windows draws DOM text with ClearType (colored fringes) and even its grayscale bleeds a
    pixel each side, so no font setting keeps a font pixel whole. A leaf element (no element child: where the text is)
@@ -31,18 +31,22 @@ body :not(:has(> *)):not(canvas, svg, svg *, .xterm, .xterm *), .pk-nm { filter:
   --listo:       #63c74d;
   --error:       #e43b44;
 
-  --px: 2px;               /* one sprite pixel; layout.js snaps it to whole device pixels */
-  --dpx: 1px;              /* one device pixel (layout.js: 1 / devicePixelRatio) */
+  /* the scale's pixels: layout.js sets each as a literal length from shared/chrome-scale.js (integer device px maths); these
+     are 100 %'s, until it runs. --px one sprite pixel, --dpx one device pixel, --lpx one letter pixel (Pixel Operator:
+     1 device px up to 199 %, the scale's whole part from 200 %), --ipx one 7x7 glyph pixel; the rows were laid out on
+     m5x7's 7 art px caps: a cap-trimmed box keeps that band, the 9 letter px caps centered in it (--cap-in over,
+     --cap-out under), a glyph too (--glyph-top / --glyph-bottom); --ui-line = 15 letter px up to a whole art px */
+  --px: 2px;
+  --dpx: 1px;
+  --lpx: 1px;
+  --ipx: 1px;
+  --ui-size: 16px;         /* Pixel Operator's em: 16 letter px */
+  --ui-line: 16px;
+  --cap-in: 2px;
+  --cap-out: 3px;
+  --glyph-top: 3px;
+  --glyph-bottom: 4px;
   --chrome-font: 'Pixel Operator', 'm5x7', monospace;
   --mono-font: 'Pixel Operator Mono', 'Pixel Operator', 'm5x7', monospace;
-  --ui-size: calc(16 * var(--dpx));  /* Pixel Operator's em: 16 font px = 16 device px */
-  /* the line pitch of wrapped text: 15 device px (9 px caps, 3 px descenders, room for an accent over a capital), up
-     to the next whole art pixel so a block of lines still ends on the grid (100 %: 16, 125 % and 150 %: 15) */
-  --ui-line: round(up, calc(15 * var(--dpx)), var(--px));
   --ui-font: var(--ui-size) / var(--ui-line) var(--chrome-font);
-  --ipx: var(--dpx);       /* one pixel of a 7x7 glyph (glyphs.js): the letter's pixel, as the owner's pick (var(--px) = the art's) */
-  /* the rows were laid out for m5x7's 7 art px caps: a cap-trimmed box keeps that band, Pixel Operator's 9 px caps
-     centered in it (whole device px, the odd one under at 100 %): --cap-in over the caps, --cap-out under them */
-  --cap-in: round(down, calc((7 * var(--px) - 9 * var(--dpx)) / 2), var(--dpx));
-  --cap-out: calc(7 * var(--px) - 9 * var(--dpx) - var(--cap-in));
 }

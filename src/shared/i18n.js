@@ -6,7 +6,7 @@ export const TABLE = {
     // first run, hints and notices (app.js)
     'hint.pick': 'Ctrl+Shift+P: buscar una terminal · Ctrl+1..9: ir a una · Ctrl+Shift+O: nueva terminal',
     'notice.notResumed': 'no se pudo retomar la conversación · sesión nueva',
-    // the welcome card and the first-time tips (Task 34: welcome.js, tips.js). m5x7 too: no '…', no curly quotes
+    // the welcome card and the first-time tips (Task 34: welcome.js, tips.js)
     'wc.sub': 'Cada terminal de Claude Code es un aldeano de esta isla.',
     'wc.where': '¿Dónde va la isla?',
     'wc.where.note': 'Clic en un monitor para llevarla ahí.',
@@ -89,7 +89,7 @@ export const TABLE = {
     'menu.hide': 'Ocultar',
     'menu.quit': 'Salir',
     'hotkey.busy': 'El atajo {0} está en uso por otro programa',
-    // the project picker (picker.js, groups design 2.A-2.E) and the well's "+" (scene.js, 2.F). m5x7: no '…', no arrows
+    // the project picker (picker.js, groups design 2.A-2.E) and the well's "+" (scene.js, 2.F). No arrows: the chrome draws its own glyphs
     'pk.title': 'Nueva terminal',
     'pk.esc': 'Esc vuelve',
     'pk.search': 'Buscar proyecto o pegar una ruta',
@@ -97,7 +97,7 @@ export const TABLE = {
     'pk.of': '{0} de {1}',
     'pk.open': ['{0} abierta', '{0} abiertas'],
     'pk.openPath': 'Abrir {0}',
-    'pk.folder': 'Abrir carpeta...',
+    'pk.folder': 'Abrir carpeta…',
     'pk.none': 'Ningún proyecto coincide',
     'pk.group': 'Grupo',
     'pk.type': 'Tipo',
@@ -128,7 +128,7 @@ export const TABLE = {
     'size.chica': 'Chica', 'size.normal': 'Normal', 'size.grande': 'Grande', 'size.full': 'Pantalla completa',
     'menu.restart': 'Reiniciar',
     'menu.close': 'Cerrar',
-    // Opciones (settings.js, Task 33a). m5x7 has no ellipsis glyph: never '…' in these
+    // Opciones (settings.js, Task 33a)
     'set.title': 'Opciones',
     'set.esc': 'Esc cierra',
     'set.tab.general': 'General', 'set.tab.island': 'Isla', 'set.tab.sound': 'Sonido', 'set.tab.about': 'Acerca de',
@@ -193,7 +193,7 @@ export const TABLE = {
     'set.credit.art': 'Arte: Sunnyside World, de Daniel Diggle',
     'set.credit.font': 'Letra: Pixel Operator, de Jayvee Enaguas; en la aldea, m5x7, de Daniel Linssen (ambas CC0)',
     'set.affiliation': 'Proyecto independiente. No está afiliado, respaldado ni patrocinado por Anthropic. Claude y Claude Code son marcas de Anthropic.',
-    // the feedback page (settings.js; shared/feedback.js): m5x7, so no '…' here
+    // the feedback page (settings.js; shared/feedback.js)
     'fb.about': '¿Un error o una idea?',
     'fb.open': 'Enviar comentarios',
     'fb.title': 'Enviar comentarios',
@@ -262,7 +262,7 @@ export const TABLE = {
     'set.autoSleep': 'Dormir las terminales sin uso después de',
     'set.autoSleep.help': 'Nunca las que trabajan, esperan o están abiertas',
     'set.sleep.0': 'Nunca', 'set.sleep.30': '30 min', 'set.sleep.60': '1 h', 'set.sleep.120': '2 h',
-    // the terminal (terminals.js, links.js, ask.js, find.js). m5x7: no '…', no curly quotes
+    // the terminal (terminals.js, links.js, ask.js, find.js). No curly quotes
     'link.tip': 'Ctrl+clic para abrir',
     'link.how': 'Abrir con el programa predeterminado',
     'link.howDir': 'Abrir en el Explorador de archivos',
@@ -446,7 +446,7 @@ export const TABLE = {
     'pk.of': '{0} of {1}',
     'pk.open': ['{0} open', '{0} open'],
     'pk.openPath': 'Open {0}',
-    'pk.folder': 'Open folder...',
+    'pk.folder': 'Open folder…',
     'pk.none': 'No project matches',
     'pk.group': 'Group',
     'pk.type': 'Type',

@@ -11,6 +11,7 @@ import { spring, bezier, SPRING, DUR, EASE, gridKeyframes } from '../shared/moti
 import { place, IN, out, report } from './tips.js';
 import { sceneBox } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
+import { scaleMetrics } from '../shared/chrome-scale.js';
 
 const body = document.body;
 const bar = document.getElementById('titlebar');
@@ -29,13 +30,15 @@ export function init({ model, onChange, actions, T: t, closePanel: close }) {
   applyLayout(); renderBar();
 }
 
-// one sprite pixel = 2 CSS px, rounded to whole device pixels (125% scaling: 3 device px, never 2.5).
-// Re-arms on every DPI change (moving to another monitor may not fire resize)
+// the scale's pixels as literal lengths (shared/chrome-scale.js: integer device px maths): one sprite pixel = 2 CSS px on whole
+// device px (125 %: 3, never 2.5), the letter's pixel, a glyph's, the caps' band, the line pitch. Re-arms on every DPI
+// change (moving to another monitor may not fire resize), and then lays the boxes out again on the new device grid
+const GLYPH_LETTERS = 1; // a 7x7 glyph pixel = this many letter pixels
 function snapPx() {
-  const d = devicePixelRatio || 1;
-  document.documentElement.style.setProperty('--px', `${Math.max(1, Math.round(2 * d)) / d}px`);
-  document.documentElement.style.setProperty('--dpx', `${1 / d}px`); // one device px: the chrome letter's pixel (theme.css)
-  matchMedia(`(resolution: ${d}dppx)`).addEventListener('change', snapPx, { once: true });
+  const d = devicePixelRatio || 1, m = scaleMetrics(d, GLYPH_LETTERS), st = document.documentElement.style, len = (n) => `${n / d}px`;
+  for (const [k, v] of [['--px', m.art], ['--dpx', 1], ['--lpx', m.letter], ['--ipx', m.glyph], ['--ui-size', 16 * m.letter], ['--ui-line', m.line],
+    ['--cap-in', m.capIn], ['--cap-out', m.capOut], ['--glyph-top', m.glyphTop], ['--glyph-bottom', m.glyphBottom]]) st.setProperty(k, len(v));
+  matchMedia(`(resolution: ${d}dppx)`).addEventListener('change', () => { snapPx(); applyLayout(); }, { once: true });
 }
 
 // instant: classes and variables, no transitions (spec §4.1). The rects are main's geometry, relative to the window

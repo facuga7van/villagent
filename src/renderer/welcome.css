@@ -27,7 +27,7 @@
 
 /* buttons: Opciones' .st-btn (a --px frame, strong text); the step's main one filled */
 .wc-btns { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)); }
-#welcome .wc-btn { height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); color: var(--text-strong);
+#welcome .wc-btn { height: calc(15 * var(--px)); padding: var(--cap-in) calc(4 * var(--px)) var(--cap-out); border: var(--px) solid var(--border); color: var(--text-strong);
   text-box: trim-both cap alphabetic; } /* 15 px: the caps centered and the descenders 1 px off the frame, as Opciones' .st-btn */
 #welcome .wc-btn:hover:not(:disabled) { background: var(--surface); }
 #welcome .wc-btn.main { background: var(--border); }
@@ -44,7 +44,7 @@
    (1 px of left padding evens out the digit's 1 px of advance on its right) */
 .wc-mapwrap { display: flex; flex-direction: column; gap: calc(3 * var(--px)); }
 .wc-map { position: relative; }
-#welcome .wc-screen { position: absolute; box-sizing: border-box; display: block; text-align: center; padding: 0 0 0 var(--px);
+#welcome .wc-screen { position: absolute; box-sizing: border-box; display: block; text-align: center; padding: var(--cap-in) 0 var(--cap-out) var(--px);
   text-box: trim-both cap alphabetic; border: var(--px) solid var(--border); color: var(--muted); }
 #welcome .wc-screen:hover { background: var(--surface); color: var(--text-strong); }
 #welcome .wc-screen.on { background: var(--border); box-shadow: inset 0 0 0 var(--px) var(--bg); color: var(--text-strong); }

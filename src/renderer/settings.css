@@ -49,7 +49,7 @@
 
 /* a choice: segments in one --px frame, the chosen one filled */
 .st-choice { display: flex; border: var(--px) solid var(--border); }
-#settings .st-opt { padding: 0 calc(4 * var(--px)); height: calc(13 * var(--px)); color: var(--muted); text-box: trim-both cap alphabetic; }
+#settings .st-opt { padding: var(--cap-in) calc(4 * var(--px)) var(--cap-out); height: calc(13 * var(--px)); color: var(--muted); text-box: trim-both cap alphabetic; }
 #settings .st-opt + .st-opt { border-left: var(--px) solid var(--border); }
 #settings .st-opt:hover { background: var(--surface); color: var(--text-strong); }
 #settings .st-opt[aria-checked='true'] { background: var(--border); color: var(--text-strong); }
@@ -69,7 +69,7 @@
 /* the hotkey (Task 33b): the combination in a --px frame; listening = the frame and the word strong */
 /* 15 px with its frame (a choice: 13 inside its own): the text box trimmed to the caps (7 px), so the button centers
    them, 3 px clear over and under at every DPR, and the descenders (2 px) keep 1 px off the frame */
-#settings .st-key, #settings .st-btn { height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); color: var(--text-strong);
+#settings .st-key, #settings .st-btn { height: calc(15 * var(--px)); padding: var(--cap-in) calc(4 * var(--px)) var(--cap-out); border: var(--px) solid var(--border); color: var(--text-strong);
   text-box: trim-both cap alphabetic; }
 #settings .st-key:hover, #settings .st-btn:hover:not(:disabled) { background: var(--surface); }
 #settings .st-key.rec { border-color: var(--text-strong); background: var(--surface); }
@@ -107,5 +107,5 @@
 /* Atajos (b1): one compact row per key, the keys in the hotkey's --px frame (read-only: never lit on hover) */
 .st-row.k-key { min-height: 0; padding: 0; }
 .st-row.k-key .st-label { padding: calc(3 * var(--px)) 0; }
-.st-keys { height: calc(11 * var(--px)); padding: 0 calc(3 * var(--px)); border: var(--px) solid var(--border); color: var(--text-strong); box-sizing: border-box;
+.st-keys { height: calc(11 * var(--px)); padding: var(--cap-in) calc(3 * var(--px)) var(--cap-out); border: var(--px) solid var(--border); color: var(--text-strong); box-sizing: border-box;
   display: flex; align-items: center; white-space: nowrap; text-box: trim-both cap alphabetic; }
