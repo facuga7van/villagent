@@ -1144,7 +1144,7 @@ async function createWindow() {
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: (pt) => { autoCursor = pt; }, active: () => !!drag, settling: () => !!settling }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: (pt) => { autoCursor = pt; }, active: () => !!drag, settling: () => !!settling, at: () => drag?.at ?? null, real: (want) => target({ want }) }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
     tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; }, newKey: () => newKey('hotkey'), keys: () => ({ ...keys }),
     // stream s: the welcome card's login row without the registry, a person's click on the last toast, a fake updater
     fakeLogin: (v) => { fakeLogin = v; }, toastClick: () => lastToastClick?.(), fakeUpdater,

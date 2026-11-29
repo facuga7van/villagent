@@ -479,14 +479,15 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     catch (e) { log(`auto shot-error ${name} ${e.message}`); }
   };
 
-  // a device-px rect cut from a fresh capture, kept to what the capture holds. With a fake display bigger than the real
+  // a device-px rect cut from a fresh capture, kept to what the capture holds. E.g. with a fake display bigger than the real
   // screen the window is cut to the screen (main's target(): the notebook's 912 DIP), and a rect past it would crop to
-  // nothing, a 0-byte PNG: then no file, a shot-cut line says why (a part past it: the part that shows, also said)
+  // nothing, a 0-byte PNG: then no file (one left by an earlier run goes too), a shot-cut line says so (a part past it:
+  // the part that shows, also said)
   const cutShot = async (file, r) => {
     const img = nativeImage.createFromBuffer((await wc.capturePage()).toPNG()), { width, height } = img.getSize();
     const x = Math.max(0, r.x), y = Math.max(0, r.y), w = Math.min(width, r.x + r.width) - x, h = Math.min(height, r.y + r.height) - y;
-    const why = `${path.basename(file)} ${r.x},${r.y},${r.width}x${r.height} past the ${width}x${height} capture (the fake display is cut to this screen)`;
-    if (w <= 0 || h <= 0) { log(`auto shot-cut ${why}: none written`); return; }
+    const why = `${path.basename(file)} ${r.x},${r.y},${r.width}x${r.height} past the ${width}x${height} capture`;
+    if (w <= 0 || h <= 0) { fs.rmSync(file, { force: true }); log(`auto shot-cut ${why}: none written`); return; }
     if (w < r.width || h < r.height) log(`auto shot-cut ${why}: ${w}x${h} written`);
     fs.writeFileSync(file, img.crop({ x, y, width: w, height: h }).toPNG());
   };
@@ -2275,8 +2276,19 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       .observe(document.body, { attributes: true, attributeFilter: ['class'] }); })()`);
     const still = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('still')`);
     const fmtR = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
+    // main's drag tick landed: its drag.at moved off `from` (every dragTo sets it, carried or in the stage). false = lost
+    const ticked = async (from, ms = 2000) => {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(10)) if (q(drag.at()) !== q(from)) return true;
+      return false;
+    };
     const dragOnce = async (islandAt) => {
-      const g = await js('__t.geometry()'), bar = await rect('#titlebar'), s1 = Date.now();
+      // pressed on the title bar right over the island's left edge (not its middle): the cursor then lands where the
+      // island does, so a drop on another monitor is always a carry, whatever the panel's width
+      const g = await js('__t.geometry()'), s1 = Date.now(), s0 = await fromMain();
+      const tb = await js(`(() => { const r = document.querySelector('#titlebar').getBoundingClientRect(); return { l: r.left, r: r.right, y: Math.round(r.y + r.height / 2) }; })()`);
+      const bar = { x: Math.round(Math.min(tb.r - 24, Math.max(tb.l + 4, g.island.x + 10))), y: tb.y };
+      // the carry's rect: the tight island + panel of the place it leaves (no stage), as the real screen holds it
+      const tight = geometry(s0.layout, ds, ds[0].id, need0, { figureH, size: s0.ui.villagerSize, font: s0.ui.fontSize }, false, null, false, false).want;
       ev({ type: 'mouseDown', x: bar.x, y: bar.y, button: 'left', clickCount: 1 });
       ev({ type: 'mouseMove', x: bar.x + 10, y: bar.y, button: 'left' });
       await waitLog(/ drag start /, s1, 3000);
@@ -2289,11 +2301,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       // a real re-rect once by design (main's carry(), through target(): where it lands depends on the real screen), so
       // still = no change over two more ticks (1 px out and back: the drop stays put), and none at all without a carry
       const b1 = win.getBounds();
+      let ticks = 0;
       for (const [dx, mx] of [[1, 13], [0, 12]]) {
-        drag.to({ x: at.x + dx, y: at.y }); ev({ type: 'mouseMove', x: bar.x + mx, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(60);
+        const from = drag.at();
+        drag.to({ x: at.x + dx, y: at.y }); ev({ type: 'mouseMove', x: bar.x + mx, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] });
+        if (await ticked(from)) ticks++;
       }
-      const carried = STG && lines(s1).includes('drag carry');
-      const mid = { magnet: await js('document.body.dataset.magnet ?? null'), windowStill: q(win.getBounds()) === q(b1) && (carried || q(b1) === q(b0)), carried, main: drag.active() };
+      const carried = STG && lines(s1).includes('drag carry'), real = drag.real(tight);
+      const mid = { magnet: await js('document.body.dataset.magnet ?? null'), windowStill: ticks === 2 && q(win.getBounds()) === q(b1) && (carried || q(b1) === q(b0)), ticks, carried,
+        // carried: the window became the tight rect (its size, 1 px apart the same as main's sameRect: 125 % rounds through
+        // physical px; where it sits is the real screen's clamp)
+        carriedRect: carried ? { got: fmtR(b1), want: `${real.width}x${real.height}`, ok: Math.abs(b1.width - real.width) <= 1 && Math.abs(b1.height - real.height) <= 1 } : null, main: drag.active() };
       ev({ type: 'mouseUp', x: bar.x + 10, y: bar.y, button: 'left', clickCount: 1 });
       await waitLog(/ drag end /, s1, 3000); await sleep(400);
       const sn = await fromMain(), gx = geometry(sn.layout, ds, ds[0].id, need0, { figureH, size: sn.ui.villagerSize }, false, null, false, STG);
@@ -2314,11 +2332,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const isl1 = (await js('__t.geometry()')).island;
     const down = await dragOnce({ x: 0, y: D1.y + D1.height - isl1.height + 5 }); // 5 past 1's bottom edge
     const settles = await js('window.__settles');
-    const ok = (r) => r.mid.windowStill && r.mid.main && r.moves && r.shapes.every(Boolean) && q(r.want) === q(r.expected) && r.magnetAfter === null;
+    const ok = (r) => r.mid.windowStill && (!r.mid.carried || r.mid.carriedRect.ok) && r.mid.main && r.moves && r.shapes.every(Boolean) && q(r.want) === q(r.expected) && r.magnetAfter === null;
     check(ok(up) && ok(loose) && ok(down)
       && up.mid.magnet === 'top' && up.mid.carried === STG && !loose.mid.carried && up.display === '2' && up.place.docked === true && up.place.x === 300 && q(up.place.bounds) === q(ds[1].bounds) && up.end === 'drag end 2 docked top'
       && loose.mid.magnet === null && loose.display === '2' && loose.place.docked === false && loose.place.x === 400 && loose.place.y === 100
-      && down.mid.magnet === 'bottom' && down.display === '1' && down.place.docked === true && down.place.x === 0 && down.place.preset === 'normal' && down.place.panel.h === 0.5
+      && down.mid.magnet === 'bottom' && down.mid.carried === STG && down.display === '1' && down.place.docked === true && down.place.x === 0 && down.place.preset === 'normal' && down.place.panel.h === 0.5
       && q(settles) === q(still ? [] : ['top', 'bottom']),
       'drag-moves-place', { up, loose, down, settles, reducedMotion: still });
     // the docked drops slid into the dock: >= 6 moves converging monotonically (each axis never back), then the landing;
