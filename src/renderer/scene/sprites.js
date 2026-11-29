@@ -282,11 +282,28 @@ function art(sheets, layers, missing) {
       let c = P.pal[ch];
       if (!c) return;
       if (c[0] === '~') { const [night, day] = c.slice(1).split('|'); c = dark ? `!${night}` : day; }
+      if (!c) return;   // '~night|': nothing by day (a lantern's glow on the ground)
       const to = c[0] === '!' ? g : b;
       to.fillStyle = c[0] === '!' ? (theme.grade ? graded(theme, c.slice(1), moment, 'glow') : c.slice(1)) : c;
       to.fillRect(f * w + x, y, 1, 1);
     })));
     return { base, glow, w, h, frames: frames.length };
+  });
+  // stream b-themes v3: a theme's rim light (theme.rim[moment] = { color, on: a name regex }: embrujado's low dusk sun on
+  // trunks and crowns): every solid px whose west neighbor in its frame is clear and east one solid (a 1 px twig stays a
+  // silhouette) takes the color, raw (it is the light).
+  // Mirrored (flip), the east edge of the source (it lands west)
+  const rimmed = (name) => { const R = theme.rim?.[moment]; return !!R && memo(`rimre:${R.on}`, () => new RegExp(R.on)).test(name); };
+  const rimOf = (src, key, fw, flip) => memo(`rim:${key}:${flip ? 'e' : 'w'}${cm()}`, () => {
+    const c = canvas(src.width, src.height), x = c.getContext('2d'), d = src.getContext('2d').getImageData(0, 0, src.width, src.height).data;
+    const o = x.createImageData(src.width, src.height), p = o.data, W = src.width, rgb = hex(theme.rim[moment].color), dx = flip ? 1 : -1;
+    for (let Y = 0; Y < src.height; Y++) for (let X = 0; X < W; X++) {
+      const k = (Y * W + X) * 4, n = X + dx, edge = n < 0 || n >= W || Math.floor(n / fw) !== Math.floor(X / fw) || !d[(Y * W + n) * 4 + 3];
+      const m = X - dx, back = m >= 0 && m < W && Math.floor(m / fw) === Math.floor(X / fw) && d[(Y * W + m) * 4 + 3];   // 1 px twigs stay dark
+      if (d[k + 3] && edge && back) { p[k] = rgb >> 16; p[k + 1] = (rgb >> 8) & 255; p[k + 2] = rgb & 255; p[k + 3] = 255; }
+    }
+    x.putImageData(o, 0, 0);
+    return c;
   });
   // a strip's 1 px outline in `color`: every clear pixel with a solid 4-neighbor in the same frame (drawn under the
   // strip itself, so only the ring shows)
@@ -409,10 +426,12 @@ function art(sheets, layers, missing) {
     prewarm(looks) { for (const v of looks) { for (const a of Object.keys(H.anims)) strip(v, a); strip(v, 'idle', true); } },
     // raw: never remapped (a bench or tool a villager pulls out, a fire: they keep their colors at night)
     prop(ctx, name, x, y, flip, i = 0, raw = false) {
+      if (name === 'eyes' && theme.eyes) name = theme.eyes;   // v2: a theme's own eyes in the dark (dim, small, blinking)
       const st = M.strips[name], tree = name.startsWith('tree.') ? name : null;
       if (THEME_PROPS[name]) {   // a theme's own tree takes the season's crowns like the pack's (none in a crowns: false theme)
         const t = themeProp(name), f = i % t.frames;
         frameAt(ctx, lit(t.base, `tp:${name}`, tree), f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
+        if (rimmed(name)) frameAt(ctx, rimOf(t.base, `tp:${name}`, t.w, flip), f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
         return frameAt(ctx, t.glow, f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
       }
       // a graded theme: animals, birds and what a villager pulls out take the characters' light; fire, eyes, glints stay lit
@@ -422,9 +441,15 @@ function art(sheets, layers, missing) {
         const c = memo(`ch:${name}${cm()}`, () => chars(copy(sprite(name)), who));
         return frameAt(ctx, c, 0, c.width, c.height, c.width >> 1, M.sprites[name]?.foot ?? c.height, x, y, flip);
       }
-      if (st) { const src = whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff')); return frameAt(ctx, raw ? src : lit(src, `w:${st.sheet}`, tree), i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip); }
+      if (st) {
+        const src = whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff'));
+        frameAt(ctx, raw ? src : lit(src, `w:${st.sheet}`, tree), i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip);
+        if (!raw && rimmed(name)) frameAt(ctx, rimOf(src, `w:${st.sheet}`, st.w, flip), i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip);
+        return;
+      }
       const s = M.sprites[name], c = raw ? sprite(name) : lit(sprite(name), `s:${name}`, tree);
       frameAt(ctx, c, 0, c.width, c.height, c.width >> 1, s?.foot ?? c.height, x, y, flip);
+      if (!raw && rimmed(name)) frameAt(ctx, rimOf(sprite(name), `s:${name}`, c.width, flip), 0, c.width, c.height, c.width >> 1, s?.foot ?? c.height, x, y, flip);
     },
     // ground tiles and decorations, top-left; w/h/sx/sy = only that part of the tile (a path's grass fringe strip)
     tile(ctx, name, x, y, w, h, sx = 0, sy = 0) {

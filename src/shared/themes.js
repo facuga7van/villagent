@@ -8,6 +8,7 @@
 // (the season's crowns on the nearest ENDESGA 32, then the moment's map). Pure: no DOM; sprites.js memoizes per color.
 import DF from './themes/dark-fantasy.json' with { type: 'json' };
 import WI from './themes/winter.json' with { type: 'json' };
+import HW from './themes/halloween.json' with { type: 'json' };
 
 export const EDG32 = ['#ffffff', '#c0cbdc', '#8b9bb4', '#5a6988', '#3a4466', '#262b44', '#181425', '#e8b796', '#e4a672', '#c28569', '#b86f50', '#733e39',
   '#3e2731', '#ead4aa', '#d77643', '#be4a2f', '#fee761', '#feae34', '#f77622', '#f6757a', '#e43b44', '#a22633', '#ff0044', '#b55088', '#68386c',
@@ -19,6 +20,7 @@ export const THEMES = {
   classic: { id: 'classic', name: 'Clásico', ui: CLASSIC_UI },
   'dark-fantasy': { id: 'dark-fantasy', ...DF },
   winter: { id: 'winter', ...WI },
+  halloween: { id: 'halloween', ...HW },
 };
 export const THEME_IDS = Object.keys(THEMES);
 export const themeOf = (id) => THEMES[id] ?? THEMES.classic;
@@ -68,10 +70,11 @@ function unlab([L, a, b]) {
 // step g = { l: [mul, add], lcap, c, cap, hue, cast: [a, b], band }: L*mul + add, softly capped at lcap (tanh: bright paths
 // and roofs compress, the darks stay); chroma *c, softly capped at cap (the loudest colors, the roofs, give the most, so
 // nothing pops); the hue turned `hue` degrees; then the cast added (it tints the neutrals: wood, wool, stone never go grey).
-// band [hue, width, lmul, cmul]: the colors within width degrees of hue (the grass) take lmul and cmul more, so the ground
-// sits under what stands on it. castOut: the share of the cast the colors outside the band take (the band and the neutrals
-// take it whole): the moon turns the ground and the stone violet, the wood stays a dark warm brown. shade [a, b]: a cast
-// that grows toward the darks (x (1 - L)²): blue shadows, the lights clean.
+// band [hue, width, lmul, cmul, turn]: the colors within width degrees of hue (the grass) take lmul and cmul more and turn
+// `turn` degrees more (embrujado), so the ground sits under what stands on it. castOut: the share of the cast the colors
+// outside the band take (the band and the neutrals take it whole): the moon turns the ground and the stone violet, the wood
+// stays a dark warm brown. shade [a, b, top]: a cast that grows toward the darks (x (1 - L/top)², top 1 by default): blue or
+// violet shadows, the lights clean.
 // snow { at, top, l: [lo, hi], c, cast }: a band color at least `at` light is snow, lo..hi over at..top (the grass, a
 // crown's lit side); its chroma *c and the cast, whole in the shadows, a third of it in the light (snow shadows are blue).
 // grade = { world, moments: { <moment>: step }, ambient, animal, charMoment, glow }:
@@ -83,7 +86,7 @@ function unlab([L, a, b]) {
 //   glow     a theme prop's raw glow pixels (mushrooms, crystals, embers), toned down; no moment (they light the night)
 function step(p, g) {
   if (!g) return p;
-  const C = Math.hypot(p[1], p[2]), h = (Math.atan2(p[2], p[1]) * 180) / Math.PI, [bh, bw, bl, bc] = g.band ?? [0, -1, 1, 1];
+  const C = Math.hypot(p[1], p[2]), h = (Math.atan2(p[2], p[1]) * 180) / Math.PI, [bh, bw, bl, bc, bt] = g.band ?? [0, -1, 1, 1, 0];
   const inBand = C > 0.03 && Math.abs(((h - bh + 540) % 360) - 180) <= bw, [m, add] = g.l ?? [1, 0];
   const S = g.snow;
   if (S && inBand && p[0] >= S.at) {
@@ -91,9 +94,9 @@ function step(p, g) {
     return [S.l[0] + t * (S.l[1] - S.l[0]), p[1] * S.c + S.cast[0] * f, p[2] * S.c + S.cast[1] * f];
   }
   const c = C * (g.c ?? 1) * (inBand ? bc : 1), k = C ? (g.cap ? g.cap * Math.tanh(c / g.cap) : c) / C : 0;
-  const r = ((g.hue ?? 0) * Math.PI) / 180, a = (p[1] * Math.cos(r) - p[2] * Math.sin(r)) * k, b = (p[1] * Math.sin(r) + p[2] * Math.cos(r)) * k;
+  const r = (((g.hue ?? 0) + (inBand ? bt ?? 0 : 0)) * Math.PI) / 180, a = (p[1] * Math.cos(r) - p[2] * Math.sin(r)) * k, b = (p[1] * Math.sin(r) + p[2] * Math.cos(r)) * k;
   const L0 = (p[0] * m + add) * (inBand ? bl : 1), L = g.lcap ? g.lcap * Math.tanh(L0 / g.lcap) : L0;
-  const w = inBand || C <= 0.03 ? 1 : g.castOut ?? 1, d = Math.max(0, 1 - L) ** 2;
+  const w = inBand || C <= 0.03 ? 1 : g.castOut ?? 1, d = Math.max(0, 1 - L / (g.shade?.[2] ?? 1)) ** 2;
   return [L, a + (g.cast?.[0] ?? 0) * w + (g.shade?.[0] ?? 0) * d, b + (g.cast?.[1] ?? 0) * w + (g.shade?.[1] ?? 0) * d];
 }
 // anchors (stream b-themes v2): grade.anchors[moment] = [{ hue, width, cmin, cmax, lmin, lmax | colors, who, ref, at: [lo, mid, hi],

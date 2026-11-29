@@ -176,7 +176,7 @@
 //   moment in both themes), themes-windows (ember inside the houses day and night; none in classic by day), themes-closeup,
 //   themes-back (classic again, live), themes-8halls (8 groups: every hall type, clean in every graded theme). Shots:
 //   themes-classic-<moment>, themes-dark-<season>-<moment> (January and July), themes-props-closeup, themes-dark-8halls-<day|night>.
-//   Stream b-themes: Invierno nevado (live from dark fantasy): themes-<id>-switch, -pixels, -nothing-moves,
+//   Stream b-themes: Invierno nevado and Embrujado (live from dark fantasy), each themes-<id>-switch, -pixels, -nothing-moves,
 //   -props, -ui, -bang-onscreen, -windows (dark by day, lit at night), -snow-cpu (the falling snow: renderer < 5%, none with motion
 //   off), -closeup; shots themes-<id>-<moment> (+ .json: where the "!" is),
 //   themes-<id>-props-closeup-<day|night>, themes-<id>-8halls-<day|night>.
@@ -1300,17 +1300,17 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       && hemiRow === 'hemisphere' && south === 'south' && north.ui === 'north' && north.row === 'north' && north.focus === 'hemisphere', 'settings-ambience',
     { ambRow, off: ambOff, on: ambOn, hemiRow, south, north });
     // stream x: the town's theme by arrows, live (Clásico -> Dark fantasy -> Clásico), the scene's theme following
-    // (stream b-themes: on to Invierno nevado, the last wraps to Clásico, then back by Left)
+    // (stream b-themes: on to Invierno nevado and Embrujado, the last wraps to Clásico, then back by Left)
     press('Down'); await sleep(100);
     const themeRow = await rowNow();
     const walk = [];
-    for (const key of ['Right', 'Right', 'Right', 'Left']) {
+    for (const key of ['Right', 'Right', 'Right', 'Right', 'Left']) {
       press(key); await sleep(900);
       walk.push({ ui: (await fromMain()).ui.theme, scene: (await js('__t.themeInfo()')).theme, row: (await isl()).find((x) => x.id === 'theme').value });
     }
     const light = { ...walk.at(-1), focus: await rowNow() };
     press('Right'); await sleep(900);   // back on Clásico for the rest of the phase
-    const order = ['dark-fantasy', 'winter', 'classic', 'winter'];
+    const order = ['dark-fantasy', 'winter', 'halloween', 'classic', 'halloween'];
     check(themeRow === 'theme' && walk.every((w, i) => w.ui === order[i] && w.scene === order[i] && w.row === order[i]) && light.focus === 'theme' && (await fromMain()).ui.theme === 'classic',
       'settings-theme', { themeRow, walk, focus: light.focus });
     press('Down'); await sleep(100); press(' '); await sleep(400); // hide on fullscreen: off
@@ -3681,13 +3681,16 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const dfTiles = closeup(dark.day, d1.pieces, [['prop.df.grave', 60, 44, 26, 14], ['prop.df.lantern', 28, 28, 26, 14], ['part.df.spire', 40, 72, 64, 20], ['tree.dead1', 34, 36, 34, 17],
       ['tree.dead2', 26, 42, 40, 13], ['prop.df.crystal', 24, 20, 16, 12], ['flat.df.mush', 24, 18, 12, 12]], 'themes-props-closeup');
     check(dfTiles >= 4, 'themes-closeup', { tiles: dfTiles });
-    // 3b. stream b-themes: Invierno nevado, live from dark fantasy: the same checks (the exempt pixels, nothing
+    // 3b. stream b-themes: Invierno nevado and Embrujado, live from dark fantasy: the same checks (the exempt pixels, nothing
     // moves, their props on screen and clean, the UI roles, the "!" box the same as classic's at every moment, the lit
     // windows), their 4 moments and a close-up of their props by day and at night
     const NEW = {
       winter: { want: ['tree.wi.', 'prop.wi.lamp', 'prop.wi.snowman', 'flat.wi.'],
         cs: [['@house', 40, 44, 2, 2], ['prop.wi.snowman', 34, 26, 22, 12], ['prop.wi.lamp', 22, 26, 24, 11], ['tree.wi.pine', 28, 32, 30, 14], ['tree.wi.fir', 32, 44, 42, 16],
           ['tree.wi.birch', 26, 32, 30, 13], ['flat.wi.pond', 52, 16, 12, 16], ['prop.wi.drift', 22, 18, 13, 11]] },
+      halloween: { want: ['tree.hw.', 'prop.hw.jack', 'prop.hw.tomb', 'part.hw.'],
+        cs: [['prop.hw.tomb', 56, 34, 24, 20], ['prop.hw.cauldron', 44, 24, 18, 22], ['prop.hw.scarecrow', 44, 30, 26, 22], ['tree.hw.gnarled', 36, 46, 44, 18],
+          ['tree.hw.twisted', 26, 44, 42, 13], ['tree.hw.orange', 30, 30, 28, 15], ['tree.hw.dead', 18, 30, 28, 9], ['prop.hw.jack', 16, 12, 10, 8], ['prop.hw.patch', 22, 14, 11, 11]] },
     };
     for (const [id, T] of Object.entries(NEW)) {
       await js(`__t.setUi({ theme: ${q(id)} })`); await sleep(1500);
@@ -3753,7 +3756,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     snap = await fromMain();
     await waitFor(`__t.scene().villagers === ${snap.terminals.length}`, 15000);
     const halls = {};
-    for (const id of ['dark-fantasy', 'winter']) {
+    for (const id of ['dark-fantasy', 'winter', 'halloween']) {
       await js(`__t.setUi({ theme: ${q(id)} })`); await sleep(1500);
       for (const m of ['day', 'night']) { const r = await shoot(`2026-01-15T${hours[m]}:00`); png(`themes-${id === 'dark-fantasy' ? 'dark' : id}-8halls-${m}`, r.url); }
       const e = await js('__t.themeInfo()');

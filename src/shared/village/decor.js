@@ -12,19 +12,20 @@
 //           bushes and flats where it stands. A piece's kind by its name: flat.* lies on the ground (walked over), part.*
 //           has no footprint (a rabbit); an animated one (frames) plays at its fps
 //   perch   a bird on a yard's stone (`on` its names)
-// Every piece but the swaps is optional (stream b-themes: winter has no spire nor perch). The walk regions are then cut
-// around the lanterns and yards (villagers walk past them)
+//   edge    bats over the void at the island's top edge (stream b-themes: embrujado), kind sky
+// Every piece but the swaps is optional (stream b-themes: winter has no spire, perch nor edge bats). The walk regions are then
+// cut around the lanterns and yards (villagers walk past them)
 // decorate(T, themeId, seed, measure) -> T with objects (each added or swapped one has `theme`) and, with lanterns, the walk
 // regions cut again. If that ever moved a spot, the lanterns are dropped (the spots are the rule).
 import { hit, grow, boxAt, rngFor, BUBBLE, BODY, BENCH, FEET } from './geom.js';
-import { inside } from './island.js';
+import { inside, topAt } from './island.js';
 import { walkRegions } from './generate.js';
 import { PROPS } from '../themes/props.js';
 
 const sprite = (o, measure) => { const s = measure.size(o.name); return { x: o.x - (s.w >> 1), y: o.y - s.foot - (o.lift ?? 0), w: s.w, h: s.h }; };
 const within = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 const fpOf = (name, x, y, measure) => { const f = measure.size(name).footprint; return f ? { x: x + f.dx, y: y + f.dy, w: f.w, h: f.h } : null; };
-const kindOf = (name) => (name.startsWith('flat.') ? 'flat' : name.startsWith('part.') ? 'part' : 'prop');
+const kindOf = (name) => (name.startsWith('flat.') ? 'flat' : name.startsWith('part.') ? 'part' : name.startsWith('tree.') ? 'tree' : 'prop');
 const animOf = (name) => (PROPS[name]?.frames ? { anim: { fps: PROPS[name].fps } } : {});
 
 const DF = {
@@ -73,7 +74,45 @@ const WI = {
   ],
   yardCell: { w: 48, h: 40, p: 0.75, max: 4, room: 7, clear: 12 },
 };
-export const DECOR = { 'dark-fantasy': DF, winter: WI };
+// stream b-themes v2 ("teal and pumpkin"): most trees dead, twisted, gnarled or orange (the pack's oaks turn orange in its
+// autumn), the fields all pumpkins (a few carved, lit at dusk and night), jack-o-lanterns by the roads with a glow on the
+// ground at night, no loose flowers; props clustered into vignettes, each once: a graveyard (fence, 4-5 stones, a dead
+// tree, a ghost), a witch's corner (cauldron, crow, toadstools), a scarecrow's; crows on the stones, at most 2 ghosts, a few
+// bats over the void at the island's top edge
+const HW = {
+  swaps: [
+    { from: /^tree\.oak$/, p: 0.65, flip: true, to: ['tree.hw.gnarled', 'tree.hw.orange', 'tree.hw.gnarled', 'tree.hw.orange'] },
+    { from: /^tree\.fir$/, p: 0.7, flip: true, to: ['tree.hw.twisted', 'tree.hw.orange', 'tree.hw.twisted', 'tree.hw.dead'] },
+    { from: /^tree\.pine/, p: 0.68, flip: true, to: ['tree.hw.dead', 'tree.hw.sapling', 'tree.hw.dead'] },
+    { from: /^prop\.bushS$/, p: 0.5, to: ['prop.hw.patch'] },
+    { from: /^prop\.rockA$/, p: 0.6, to: ['prop.hw.tomb3'] },
+    { from: /^crop\./, p: 1, to: ['crop.hw.pumpkin', 'crop.hw.pumpkin', 'crop.hw.jack'] },
+    { from: /^flat\.(blue|red|white|daisy)/, p: 1, drop: true, to: [] },
+    { from: /^flat\.(tuft|grass|clover|sprout)/, p: 0.3, to: ['flat.hw.leaves'] },
+  ],
+  lantern: { names: ['prop.hw.jack', 'prop.hw.pumpkin', 'prop.hw.jack'], every: 64, max: 8, room: 8, pool: { name: 'flat.hw.glow', on: /jack/ } },
+  vignettes: [
+    [
+      [['tree.hw.dead', -17, 2], ['prop.hw.tomb1', 0, 0], ['prop.hw.tomb2', 13, 1], ['prop.hw.tomb1', 26, 0], ['prop.hw.tomb2', 39, 1], ['prop.hw.tomb3', 7, 13], ['prop.hw.tomb3', 30, 13],
+        ['prop.hw.fence', 3, 25], ['prop.hw.fence', 21, 25], ['prop.hw.fence', 39, 25], ['part.hw.ghost', 52, -1]],
+      [['tree.hw.dead', -17, 2], ['prop.hw.tomb1', 0, 0], ['prop.hw.tomb2', 13, 1], ['prop.hw.tomb1', 26, 0], ['prop.hw.tomb3', 7, 13], ['prop.hw.fence', 3, 25], ['prop.hw.fence', 21, 25], ['part.hw.ghost', 39, -1]],
+      // v3: the compact one (5 stones in two rows, the fence, the dead tree) before the small fallback
+      [['tree.hw.dead', -15, 1], ['prop.hw.tomb1', 0, 0], ['prop.hw.tomb2', 12, 1], ['prop.hw.tomb1', 24, 0], ['prop.hw.tomb3', 6, 12], ['prop.hw.tomb3', 20, 12], ['prop.hw.fence', 2, 23], ['prop.hw.fence', 20, 23]],
+      [['prop.hw.tomb1', 0, 0], ['prop.hw.tomb2', 13, 1], ['prop.hw.tomb3', 7, 13], ['prop.hw.tomb1', 26, 0], ['part.hw.ghost', 39, -1]],
+    ],
+    [[['prop.hw.cauldron', 0, 0], ['part.hw.crow', 13, 1], ['flat.hw.toad', -12, 1], ['flat.hw.toad', 23, 3], ['prop.hw.jack', 0, 13]], [['prop.hw.cauldron', 0, 0], ['part.hw.crow', 13, 1], ['flat.hw.toad', -12, 1]]],
+    [[['prop.hw.scarecrow', 0, 0], ['prop.hw.pumpkin', 14, 1], ['prop.hw.jack', -14, 1]], [['prop.hw.scarecrow', 0, 0], ['prop.hw.pumpkin', 14, 1]]],
+  ],
+  yards: [
+    [['prop.hw.tomb2', 0, 0], ['prop.hw.tomb1', 13, 0]],
+    [['prop.hw.pumpkin', 0, 0], ['prop.hw.jack', 13, 1]],
+  ],
+  yardCell: { w: 48, h: 40, p: 0.5, max: 5, room: 7, vroom: 5, clear: 18 },
+  perch: { name: 'part.hw.crow', p: 0.4, on: /tomb[12]/ },
+  edgeFlyer: { name: 'part.hw.bat', max: 3, every: 18, gap: 40, p: 0.6 },
+  limits: { 'part.hw.ghost': 2 },
+};
+export const DECOR = { 'dark-fantasy': DF, winter: WI, halloween: HW };
 
 // everything a villager uses: what an added piece's sprite must keep off
 function keepOut(T) {
@@ -101,6 +140,7 @@ export function decorate(T, themeId, seed, measure) {
     if (!rule) return o;
     const rng = rngFor(seed, 'theme', themeId, o.slot);
     if (rng() >= rule.p) return o;
+    if (rule.drop && o.kind === 'flat') return null;   // v2: a speck the theme does without (it has no footprint)
     const was = sprite(o, measure), fp = o.footprint, start = Math.floor(rng() * rule.to.length), flip = rule.flip && rng() < 0.5;
     for (let k = 0; k < rule.to.length; k++) {
       const name = rule.to[(start + k) % rule.to.length], n = { ...o, name, theme: themeId, ...(rule.flip && { flip }) };
@@ -108,7 +148,7 @@ export function decorate(T, themeId, seed, measure) {
       if (within(sprite(n, measure), was) && (!fp || (f && within(f, fp)))) return { ...n, footprint: fp ? f : null };
     }
     return o;
-  });
+  }).filter(Boolean);
   const out = keepOut(T), added = [];
   let live = objects;   // what stands now: a graveyard clears the grove pieces and flats where it goes
   // a flower or a tuft under an added piece goes (it never stands over one): free() looks past the flats, but a yard's
@@ -136,18 +176,18 @@ export function decorate(T, themeId, seed, measure) {
   // the place a piece needs that what stands never changes (the island, the bounds, the ways and spots, the roads)
   const ground = (r, f) => inside(sil, r) && within(r, B) && !out.some((q) => hit(q, r)) && !T.paths.some((p) => hit(p, f ? grow(f, 2) : r));
   // one yard's pieces with their feet from (ox, oy) in cell (i, j): placed (true) when they fit, the grove pieces under it cleared
-  const tryYard = (tpl, i, j, ox, oy) => {
+  const tryYard = (tpl, i, j, ox, oy, rn = C.room) => {
     const pcs = tpl.map(([name, dx, dy], k) => ({ name, kind: kindOf(name), x: ox + dx, y: oy + dy, footprint: fpOf(name, ox + dx, oy + dy, measure), theme: themeId, id: `theme.yard.${i}.${j}.${k}`, ...animOf(name) }));
     const rs = pcs.map(rectOf);
     if (rs.some((r, a) => rs.some((q, b) => a < b && hit(r, q))) || !rs.every((r, k) => ground(r, pcs[k].footprint))) return false;
     const box = rs.reduce((a, r) => ({ x: Math.min(a.x, r.x), y: Math.min(a.y, r.y), w: Math.max(a.x + a.w, r.x + r.w) - Math.min(a.x, r.x), h: Math.max(a.y + a.h, r.y + r.h) - Math.min(a.y, r.y) }));
-    const room = grow(box, C.room), gone = live.filter((o) => clearable(o) && (hit(sprite(o, measure), box) || (o.footprint && hit(o.footprint, room))));
+    const room = grow(box, rn), gone = live.filter((o) => clearable(o) && (hit(sprite(o, measure), box) || (o.footprint && hit(o.footprint, room))));
     if (gone.length > C.clear) return false;
     const off = new Set(gone.map(rectOf)), t2 = gone.length ? taken.filter((r) => !off.has(r)) : taken;
     if (rs.some((r) => t2.some((q) => hit(q, r)))) return false;
     const was = live;
     live = live.filter((o) => !gone.includes(o));
-    if (!roomy(box, C.room)) { live = was; return false; }
+    if (!roomy(box, rn)) { live = was; return false; }
     taken = [...t2, ...rs];
     added.push(...pcs);
     for (const [k, g] of D.perch ? pcs.entries() : []) {
@@ -169,7 +209,7 @@ export function decorate(T, themeId, seed, measure) {
     const order = cells.map((c) => [rngFor(seed, 'theme', themeId, 'order', ...c)(), c]).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
     const offs = [];
     for (let dy = 8; dy < C.h + 8; dy += 8) for (let dx = 8; dx < C.w + 8; dx += 8) offs.push([dx, dy]);
-    for (const alts of D.vignettes ?? []) alts.some((tpl) => order.some(([i, j]) => offs.some(([dx, dy]) => tryYard(tpl, i, j, i * C.w + dx, j * C.h + dy))));
+    for (const alts of D.vignettes ?? []) alts.some((tpl) => order.some(([i, j]) => offs.some(([dx, dy]) => tryYard(tpl, i, j, i * C.w + dx, j * C.h + dy, C.vroom ?? C.room))));
     for (const [i, j] of D.yards ? cells : []) {
       if (yards >= C.max) break;
       const [p, ox, oy, r] = spot(i, j);
@@ -183,9 +223,12 @@ export function decorate(T, themeId, seed, measure) {
   const L = D.lantern, lamps = [];
   const lamp = (x, y, id) => {
     if (lamps.length >= L.max || lamps.some((q) => Math.hypot(q.x - x, q.y - y) < L.every)) return;
-    const o = { name: L.name, kind: 'prop', x, y, footprint: fpOf(L.name, x, y, measure), theme: themeId, id: `theme.lamp.${id}` };
+    const name = L.names ? L.names[Math.floor(rngFor(seed, 'theme', themeId, 'lamp', id)() * L.names.length)] : L.name;
+    const o = { name, kind: 'prop', x, y, footprint: fpOf(name, x, y, measure), theme: themeId, id: `theme.lamp.${id}` };
     if (!free(rectOf(o), o.footprint) || !roomy(o.footprint, L.room)) return;
     lamps.push(o); added.push(o); taken.push(rectOf(o));
+    const pool = L.pool && L.pool.on.test(name) && { name: L.pool.name, kind: 'flat', x, y: y + 3, footprint: null, theme: themeId };
+    if (pool && inside(sil, sprite(pool, measure))) { added.push(pool); taken.push(rectOf(pool)); }
   };
   // v2 junctions: the grass corners where a horizontal road meets a vertical one (lamps light the crossings)
   if (L?.junctions) for (const h of T.paths.filter((p) => p.w > p.h)) for (const v of T.paths.filter((p) => p.h >= p.w)) {
@@ -199,6 +242,16 @@ export function decorate(T, themeId, seed, measure) {
       lamp(x, y, `${p.id}.${a}.${side}`);
     }
   }
+  // v2: bats over the void just above the island's top edge (on the grass they read as dirt): a few, inside the bounds,
+  // clear of the island, every label and bubble
+  const E = D.edgeFlyer;
+  for (let x = B.x + 10, n = 0; E && x < B.x + B.w - 10 && n < E.max; x += E.every) {
+    const o = { name: E.name, kind: 'sky', x, y: topAt(sil, x) - 3, footprint: null, theme: themeId, z: B.y, ...animOf(E.name) };
+    const r = sprite(o, measure), clear = (q) => !inside(sil, { x: q.x, y: q.y, w: 1, h: 1 });
+    if (r.y < B.y || !within(r, B) || ![[r.x, r.y + r.h - 1], [r.x + r.w - 1, r.y + r.h - 1]].every(([X, Y]) => clear({ x: X, y: Y })) || T.labels.some((l) => hit(l, r)) || bubbles.some((q) => hit(q, r))) continue;
+    if (rngFor(seed, 'theme', themeId, 'edge', x)() < E.p) { added.push(o); n++; x += E.gap; }
+  }
+  for (const [name, max] of Object.entries(D.limits ?? {})) { let n = 0; for (let k = 0; k < added.length; k++) if (added[k].name === name && ++n > max && !added[k].footprint) added.splice(k--, 1); }
   const under = (o) => o.kind === 'flat' && added.some((a) => hit(sprite(a, measure), sprite(o, measure)));
   const D2 = { ...T, objects: [...live.filter((o) => !under(o)), ...added] };
   if (!added.some((o) => o.footprint)) return D2;

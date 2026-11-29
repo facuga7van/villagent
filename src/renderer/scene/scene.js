@@ -812,6 +812,7 @@ function draw(t) {
   ambientAt(t);
   bx.clearRect(0, 0, W, H); // the ground may go transparent (the desktop overlay): never leave last frame's pixels
   bx.drawImage(back, sx, sy, W, H, 0, 0, W, H);
+  mistAt(sy);
   const items = [], overlays = [];
   // Task 68: a closed terminal's villager on its way in is drawn too (no plate, no pointer, no bubble)
   const gone = [...world.V.values()].filter((v) => v.gone).map((v) => ({ id: v.id, group: v.gid, gone: true }));
@@ -883,6 +884,17 @@ function draw(t) {
   refreshTip();
 }
 
+// stream b-themes v3: a theme's mist (theme.mist[moment] = { color, alpha: [per band, from the top], band: rows }): stepped
+// translucent bands over the ground only (on the island's baked ground, before anything stands on it: source-atop keeps it
+// off the void), thickest at the top of the island (the distance), none below the last band. Whole art px, no gradient
+function mistAt(sy) {
+  const m = themeOf(themeId).mist?.[light.moment], sil = L?.island;
+  if (!m || !sil) return;
+  const top = sil.yb - 16 * sil.rows - sy;
+  bx.save(); bx.globalCompositeOperation = 'source-atop'; bx.fillStyle = m.color;
+  m.alpha.forEach((a, i) => { bx.globalAlpha = a; bx.fillRect(0, top + i * m.band, W, m.band); });
+  bx.restore();
+}
 // stream b-themes v2: a theme's falling snow (theme.snowfall: how many flakes): one px each at 35% alpha, slow (5-9 px/s),
 // drifting 2 px, only over the island (its click mask), under the labels and every bubble; none under reduced motion. It
 // asks for the next frame in 1/6 s at most (the scene's 8 fps animations cost the same)

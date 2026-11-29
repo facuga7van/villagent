@@ -1,4 +1,4 @@
-// World themes (stream x; winter: stream b-themes): the graded theme (an OKLab step per color), what is never recolored, the theme x moment
+// World themes (stream x; winter and halloween: stream b-themes): the graded theme (an OKLab step per color), what is never recolored, the theme x moment
 // composition and the UI palette. Pure (src/shared/themes.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { THEMES, THEME_IDS, themeOf, nearest32, sceneColor, graded, recolors, uiVars, EDG32 } from '../src/shared/themes.js';
 
-const DF = themeOf('dark-fantasy'), C = themeOf('classic'), WI = themeOf('winter');
+const DF = themeOf('dark-fantasy'), C = themeOf('classic'), WI = themeOf('winter'), HW = themeOf('halloween');
 const M = JSON.parse(fs.readFileSync(new URL('../assets/manifest.json', import.meta.url), 'utf8'));
 const NIGHT = M.ambience.moments.night;
 const ch = (h, i) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);
@@ -17,7 +17,7 @@ const MOMENTS = ['morning', 'day', 'dusk', 'night'];
 const GRASS = '#63c74d', WOOD = '#e4a672', ROOF = '#ef9734', INK = '#181425';
 
 test('only implemented themes are listed, classic first; an unknown id is classic', () => {
-  assert.deepEqual(THEME_IDS, ['classic', 'dark-fantasy', 'winter']);
+  assert.deepEqual(THEME_IDS, ['classic', 'dark-fantasy', 'winter', 'halloween']);
   assert.equal(themeOf('cyberpunk'), THEMES.classic);
   assert.equal(themeOf(undefined), THEMES.classic);
 });
@@ -129,14 +129,27 @@ test('winter at night: moonlit blue snow, darker than day, still the lightest gr
   assert.ok(ch(dusk, 0) > ch(dusk, 2) - 6, `dusk snow takes the warm light: ${dusk}`);
 });
 
-test('every graded theme: lit windows (dark fantasy always; v2 winter at dusk and night only), its UI roles set', () => {
-  for (const t of [DF, WI]) {
+test('halloween: a sickly green ground, orange that reads orange, violet darks, a darker night', () => {
+  const g = graded(HW, GRASS);
+  assert.ok(ch(g, 1) > ch(g, 0) && ch(g, 1) > ch(g, 2) && lum(g) < 110, `sickly green ground: ${g}`);
+  const p = graded(HW, PUMPKIN);
+  assert.ok(ch(p, 0) > ch(p, 1) * 1.4 && ch(p, 1) > ch(p, 2) * 1.2, `a pumpkin orange, not brick: ${p}`);
+  const ink = graded(HW, INK);
+  assert.ok(ch(ink, 2) > ch(ink, 1) + 20, `violet darks: ${ink}`);
+  const n = graded(HW, GRASS, 'night');
+  assert.ok(lum(n) < lum(g), `the night ground darker: ${n}`);
+  assert.ok(chroma(graded(HW, ROOF, 'day', 'building')) < chroma(graded(HW, PUMPKIN)), 'a roof quieter than a pumpkin');
+  assert.equal(HW.season, 'autumn');
+});
+
+test('every graded theme: lit windows (dark fantasy always; v2 winter and halloween at dusk and night only), its UI roles set', () => {
+  for (const t of [DF, WI, HW]) {
     assert.equal(t.allLit, true);
     assert.deepEqual(Object.keys(t.lit), ['#fee761', '#feae34', '#f77622']);
     assert.deepEqual(Object.keys(uiVars(t)), Object.keys(uiVars(C)));
   }
   assert.equal(DF.litAt, undefined);
-  assert.deepEqual(WI.litAt, ['dusk', 'night']);
+  for (const t of [WI, HW]) assert.deepEqual(t.litAt, ['dusk', 'night']);
 });
 
 // ---- v2: the art director's colors (grade.anchors) ----
@@ -148,6 +161,9 @@ test('v2 anchors: the art director colors land exactly; a moment without anchors
   assert.equal(graded(WI, WOOD, 'day'), '#b8a692');
   assert.equal(graded(WI, '#fbfdff', 'night', 'building'), '#8fa6c4');   // the roof snow catches the moon
   assert.notEqual(graded(WI, '#fbfdff', 'night'), '#8fa6c4');             // only on a roof
+  for (const [m, g] of [['morning', '#5f7468'], ['day', '#3f5a48'], ['dusk', '#4a3038'], ['night', '#1c3440']]) assert.equal(graded(HW, GRASS, m), g, m);
+  assert.equal(graded(HW, '#ac674d', 'dusk'), '#5a3a38');
+  assert.equal(graded(HW, '#ac674d', 'night'), '#2a2a35');
   const bare = { ...WI, grade: { ...WI.grade, anchors: {} } };            // the same theme with no anchors at all
   assert.equal(graded(WI, GRASS, 'night'), graded(bare, GRASS, 'night'));  // the night's ground has none: the steps
   assert.notEqual(graded(bare, GRASS, 'day'), '#e6eef4');                  // the day's has: they decide
@@ -177,3 +193,19 @@ test('v2 winter: the snow is never a neutral grey and its shadows are blue (morn
   assert.equal(graded(WI, GRASS, 'night'), '#42586f');
 });
 
+test('v2 halloween: nothing warm in the world brighter than the pumpkin; at night slate-cyan (not violet, not emerald); roofs plum-umber', () => {
+  for (const m of MOMENTS) {
+    const P = lum(graded(HW, PUMPKIN, m));
+    for (const h of ['#f77622', '#feae34', '#d77643', '#be4a2f', '#e4a672', '#c28569', '#b86f50', '#ef9734']) {
+      const c = graded(HW, h, m);   // a saturated warm (red well over blue): never brighter than that moment's pumpkin
+      if (ch(c, 0) > ch(c, 2) + 60) assert.ok(lum(c) <= P + 2, `${h} ${m}: ${c} brighter than the pumpkin`);
+    }
+  }
+  const n = graded(HW, GRASS, 'night'), d = graded(DF, GRASS, 'night'), c = sceneColor(C, GRASS, { light: NIGHT });
+  assert.ok(ch(n, 1) > ch(n, 0) + 20 && ch(d, 0) > ch(d, 1), `teal ${n} vs dark fantasy violet ${d}`);
+  assert.ok(ch(n, 2) >= ch(n, 1) && ch(c, 1) > ch(c, 2) + 15, `v3 slate-cyan ${n} vs classic's emerald ${c}`);
+  for (const m of MOMENTS) for (const h of ['#df6a28', '#be4a2f', '#e23a43', '#c58a63']) {
+    const r = graded(HW, h, m, 'building');   // v3: plum-umber, never pink or magenta
+    assert.ok(ch(r, 0) >= ch(r, 2) - 6 && ch(r, 1) >= ch(r, 2) - 14, `${h} ${m}: ${r}`);
+  }
+});

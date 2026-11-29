@@ -1,0 +1,600 @@
+{
+ "about": "Embrujado / Halloween v2 (stream b-themes, art-director pass): 'teal and pumpkin'. Ground, foliage, cliffs, paths and the oranges land on the director's colors per moment (grade.anchors): misty teal morning, teal-green day with pumpkin-orange foliage, plum-umber dusk, deep teal night. Nothing warm brighter than the pumpkin #c8641e (the '!' amber wins); windows lit at dusk and night only. Its season is autumn (orange crowns, pumpkin fields).",
+ "name": "Embrujado",
+ "allLit": true,
+ "litAt": [
+  "dusk",
+  "night"
+ ],
+ "season": "autumn",
+ "eyes": "part.hw.eyes",
+ "mist": {
+  "morning": {
+   "color": "#9fb0a6",
+   "alpha": [
+    0.3,
+    0.22,
+    0.15,
+    0.08
+   ],
+   "band": 14
+  }
+ },
+ "rim": {
+  "dusk": {
+   "color": "#c2642e",
+   "on": "^tree\\."
+  }
+ },
+ "ui": {
+  "bg": "#130e17",
+  "surface": "#231a2b",
+  "border": "#3d2d4a",
+  "dim": "#5c4870",
+  "muted": "#9886a8",
+  "text": "#d6cade",
+  "strong": "#f6eefa"
+ },
+ "lit": {
+  "#fee761": "#d88a3a",
+  "#feae34": "#b0602a",
+  "#f77622": "#7a3a1e"
+ },
+ "grade": {
+  "world": {
+   "l": [
+    0.86,
+    -0.02
+   ],
+   "lcap": 0.85,
+   "c": 0.75,
+   "cap": 0.12,
+   "hue": 0,
+   "cast": [
+    0.002,
+    -0.004
+   ],
+   "band": [
+    140,
+    45,
+    0.8,
+    0.8,
+    -10
+   ],
+   "castOut": 0.5,
+   "shade": [
+    0.04,
+    -0.09,
+    0.6
+   ]
+  },
+  "building": {
+   "l": [
+    0.78,
+    -0.03
+   ],
+   "c": 0.62,
+   "cap": 0.075,
+   "hue": -8
+  },
+  "moments": {
+   "morning": {
+    "l": [
+     1.0,
+     0.03
+    ],
+    "c": 0.6,
+    "cast": [
+     0.004,
+     -0.01
+    ]
+   },
+   "dusk": {
+    "l": [
+     0.82,
+     -0.01
+    ],
+    "c": 0.95,
+    "cast": [
+     0.026,
+     -0.004
+    ],
+    "band": [
+     125,
+     45,
+     0.95,
+     0.5
+    ],
+    "castOut": 0.6,
+    "shade": [
+     0.04,
+     -0.07,
+     0.6
+    ]
+   },
+   "night": {
+    "l": [
+     0.66,
+     0.01
+    ],
+    "c": 0.6,
+    "cast": [
+     0.024,
+     -0.05
+    ],
+    "band": [
+     125,
+     45,
+     0.95,
+     0.6
+    ],
+    "castOut": 0.7,
+    "shade": [
+     0.035,
+     -0.09,
+     0.6
+    ]
+   }
+  },
+  "ambient": {
+   "l": [
+    0.88,
+    0.01
+   ],
+   "c": 0.9,
+   "cap": 0.2,
+   "cast": [
+    0.004,
+    -0.002
+   ]
+  },
+  "animal": {
+   "l": [
+    0.85,
+    0.02
+   ],
+   "c": 0.8,
+   "cap": 0.09,
+   "cast": [
+    0.004,
+    -0.002
+   ]
+  },
+  "charMoment": 0.75,
+  "glow": {
+   "l": [
+    0.9,
+    0.03
+   ],
+   "c": 0.85
+  },
+  "anchors": {
+   "morning": [
+    {
+     "hue": 140,
+     "width": 45,
+     "lmin": 0.6,
+     "ref": "#63c74d",
+     "span": [
+      0.09,
+      0.05
+     ],
+     "at": [
+      "#465a55",
+      "#5f7468",
+      "#6c8174"
+     ]
+    },
+    {
+     "hue": 140,
+     "width": 60,
+     "lmax": 0.6,
+     "ref": "#3e8948",
+     "span": [
+      0.24,
+      0.03
+     ],
+     "at": [
+      "#2a3c3a",
+      "#3e5450",
+      "#48605a"
+     ]
+    },
+    {
+     "hue": 40,
+     "width": 14,
+     "cmin": 0.06,
+     "cmax": 0.135,
+     "lmin": 0.4,
+     "lmax": 0.7,
+     "ref": "#ac674d",
+     "span": [
+      0.13,
+      0.1
+     ],
+     "at": [
+      "#4f4a4c",
+      "#625c5c",
+      "#706a68"
+     ]
+    },
+    {
+     "hue": 45,
+     "width": 20,
+     "cmin": 0.135,
+     "lmin": 0.45,
+     "ref": "#d77643",
+     "span": [
+      0.08,
+      0.04
+     ],
+     "at": [
+      "#7a4a32",
+      "#a8643a",
+      "#b46a36"
+     ]
+    },
+    {
+     "hue": 61,
+     "width": 10,
+     "cmin": 0.06,
+     "lmin": 0.7,
+     "ref": "#e4a672",
+     "span": [
+      0.06,
+      0.06
+     ],
+     "at": [
+      "#6a6c64",
+      "#7c7e74",
+      "#888a80"
+     ]
+    },
+    {
+     "who": "building",
+     "hue": 35,
+     "width": 30,
+     "cmin": 0.11,
+     "ref": "#df6a28",
+     "span": [
+      0.2,
+      0.12
+     ],
+     "at": [
+      "#4a3a36",
+      "#6e5a50",
+      "#7e685c"
+     ]
+    }
+   ],
+   "day": [
+    {
+     "hue": 140,
+     "width": 45,
+     "lmin": 0.6,
+     "ref": "#63c74d",
+     "span": [
+      0.09,
+      0.05
+     ],
+     "at": [
+      "#2c4238",
+      "#3f5a48",
+      "#4a6652"
+     ]
+    },
+    {
+     "hue": 140,
+     "width": 60,
+     "lmax": 0.6,
+     "ref": "#3e8948",
+     "span": [
+      0.24,
+      0.03
+     ],
+     "at": [
+      "#16241f",
+      "#2a4436",
+      "#33503f"
+     ]
+    },
+    {
+     "hue": 40,
+     "width": 14,
+     "cmin": 0.06,
+     "cmax": 0.135,
+     "lmin": 0.4,
+     "lmax": 0.7,
+     "ref": "#ac674d",
+     "span": [
+      0.13,
+      0.1
+     ],
+     "at": [
+      "#4a3a38",
+      "#5e4a44",
+      "#6c5650"
+     ]
+    },
+    {
+     "hue": 45,
+     "width": 20,
+     "cmin": 0.135,
+     "lmin": 0.45,
+     "ref": "#d77643",
+     "span": [
+      0.08,
+      0.04
+     ],
+     "at": [
+      "#7a3a20",
+      "#b5652a",
+      "#c8641e"
+     ]
+    },
+    {
+     "hue": 61,
+     "width": 10,
+     "cmin": 0.06,
+     "lmin": 0.7,
+     "ref": "#e4a672",
+     "span": [
+      0.06,
+      0.06
+     ],
+     "at": [
+      "#74684f",
+      "#8a7e66",
+      "#968a70"
+     ]
+    },
+    {
+     "who": "building",
+     "hue": 35,
+     "width": 30,
+     "cmin": 0.11,
+     "ref": "#df6a28",
+     "span": [
+      0.2,
+      0.12
+     ],
+     "at": [
+      "#4a3028",
+      "#6b4a3a",
+      "#7a5a46"
+     ]
+    }
+   ],
+   "dusk": [
+    {
+     "hue": 140,
+     "width": 45,
+     "lmin": 0.6,
+     "ref": "#63c74d",
+     "span": [
+      0.09,
+      0.05
+     ],
+     "at": [
+      "#2e2030",
+      "#4a3038",
+      "#563a40"
+     ]
+    },
+    {
+     "hue": 140,
+     "width": 60,
+     "lmax": 0.6,
+     "ref": "#3e8948",
+     "span": [
+      0.24,
+      0.03
+     ],
+     "at": [
+      "#1e1424",
+      "#2e2030",
+      "#3a2a36"
+     ]
+    },
+    {
+     "hue": 40,
+     "width": 14,
+     "cmin": 0.06,
+     "cmax": 0.135,
+     "lmin": 0.4,
+     "lmax": 0.7,
+     "ref": "#ac674d",
+     "span": [
+      0.13,
+      0.1
+     ],
+     "at": [
+      "#42292b",
+      "#5a3a38",
+      "#684540"
+     ]
+    },
+    {
+     "hue": 45,
+     "width": 20,
+     "cmin": 0.135,
+     "lmin": 0.45,
+     "ref": "#d77643",
+     "span": [
+      0.08,
+      0.04
+     ],
+     "at": [
+      "#7a3022",
+      "#a8542a",
+      "#c2642e"
+     ]
+    },
+    {
+     "hue": 61,
+     "width": 10,
+     "cmin": 0.06,
+     "lmin": 0.7,
+     "ref": "#e4a672",
+     "span": [
+      0.06,
+      0.06
+     ],
+     "at": [
+      "#5e4648",
+      "#6e5250",
+      "#7a5c58"
+     ]
+    },
+    {
+     "who": "building",
+     "hue": 35,
+     "width": 30,
+     "cmin": 0.11,
+     "ref": "#df6a28",
+     "span": [
+      0.2,
+      0.12
+     ],
+     "at": [
+      "#3a2424",
+      "#55362e",
+      "#634238"
+     ]
+    },
+    {
+     "who": "building",
+     "hue": 45,
+     "width": 30,
+     "cmin": 0.04,
+     "cmax": 0.11,
+     "ref": "#c58a63",
+     "span": [
+      0.3,
+      0.12
+     ],
+     "at": [
+      "#3e2a2a",
+      "#4e3632",
+      "#5a403a"
+     ]
+    }
+   ],
+   "night": [
+    {
+     "hue": 140,
+     "width": 45,
+     "lmin": 0.6,
+     "ref": "#63c74d",
+     "span": [
+      0.09,
+      0.05
+     ],
+     "at": [
+      "#121c2a",
+      "#1c3440",
+      "#22404c"
+     ]
+    },
+    {
+     "hue": 140,
+     "width": 60,
+     "lmax": 0.6,
+     "ref": "#3e8948",
+     "span": [
+      0.24,
+      0.03
+     ],
+     "at": [
+      "#0e1824",
+      "#142a34",
+      "#18323c"
+     ]
+    },
+    {
+     "hue": 40,
+     "width": 14,
+     "cmin": 0.06,
+     "cmax": 0.135,
+     "lmin": 0.4,
+     "lmax": 0.7,
+     "ref": "#ac674d",
+     "span": [
+      0.13,
+      0.1
+     ],
+     "at": [
+      "#1f1f29",
+      "#2a2a35",
+      "#33333f"
+     ]
+    },
+    {
+     "hue": 45,
+     "width": 20,
+     "cmin": 0.135,
+     "lmin": 0.45,
+     "ref": "#d77643",
+     "span": [
+      0.08,
+      0.04
+     ],
+     "at": [
+      "#4a2a20",
+      "#5e3424",
+      "#6e3c26"
+     ]
+    },
+    {
+     "hue": 61,
+     "width": 10,
+     "cmin": 0.06,
+     "lmin": 0.7,
+     "ref": "#e4a672",
+     "span": [
+      0.06,
+      0.06
+     ],
+     "at": [
+      "#26303a",
+      "#2e3a42",
+      "#36424a"
+     ]
+    },
+    {
+     "who": "building",
+     "hue": 35,
+     "width": 30,
+     "cmin": 0.11,
+     "ref": "#df6a28",
+     "span": [
+      0.2,
+      0.12
+     ],
+     "at": [
+      "#1e1a22",
+      "#2c2630",
+      "#36303a"
+     ]
+    },
+    {
+     "who": "building",
+     "hue": 45,
+     "width": 30,
+     "cmin": 0.04,
+     "cmax": 0.11,
+     "ref": "#c58a63",
+     "span": [
+      0.3,
+      0.12
+     ],
+     "at": [
+      "#22202a",
+      "#2e2a34",
+      "#38343e"
+     ]
+    }
+   ]
+  }
+ }
+}

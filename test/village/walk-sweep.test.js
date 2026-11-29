@@ -46,8 +46,8 @@ test(`walk sweep (V3) with loose villagers on the plaza: clean ${FULL ? 'for see
 });
 
 // stream x: the dark fantasy decoration (lanterns, graveyards cut out of the walk regions): the same walk rules
-// (stream b-themes: winter's lamps, snowmen and pond too)
-for (const theme of ['dark-fantasy', 'winter']) test(`walk sweep (V3) on ${theme}: clean ${FULL ? 'for seeds 1-10 x 5 stages x 5000 steps' : 'for 1 seed x 2 stages x 1000 steps'}`, () => {
+// (stream b-themes: winter's lamps and snowmen, halloween's pumpkins, graves and cauldrons too)
+for (const theme of ['dark-fantasy', 'winter', 'halloween']) test(`walk sweep (V3) on ${theme}: clean ${FULL ? 'for seeds 1-10 x 5 stages x 5000 steps' : 'for 1 seed x 2 stages x 1000 steps'}`, () => {
   const bad = [];
   for (const [i, counts] of STAGES.entries()) {
     if (!FULL && i !== 0 && i !== 3) continue;

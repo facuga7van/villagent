@@ -5,7 +5,7 @@
 //   ground.island  { x0, yb, cols, rows, top: [n], bottom: [n], cliffRows } (island.js silhouette): per 16 px column, the cells missing at the top / bottom
 //   objects   [{ id?, name, kind, x, y, z?, lift?, grp?, pen?, footprint: rect | null, door? }]
 //             x, y = the foot; z = draw order (default y); grp = composition group (same grp may overlap);
-//             kind: building | part | prop | tree | forest | crop | fence | animal | flat | blades;
+//             kind: building | part | prop | tree | forest | crop | fence | animal | flat | blades | sky;
 //             building.door = { side: 'front' | 'back', rect, apron }; animal.pen = its pen id; fence.grp = its pen id
 //   paths     [{ id, x, y, w, h, far, end: { kind: 'door' | 'gate' | 'edge' | 'path' | 'lane', ref } }], the root's id 'plaza' (or 'street')
 //   pens      [{ id, rect, inner, gate, front }]
@@ -123,7 +123,8 @@ export function animals(L) {
   return out;
 }
 
-// 6 + 8: only the forest may hang over the island's edge (it keeps its footprint on); mill blades are checked as a disc
+// 6 + 8: only the forest may hang over the island's edge (it keeps its footprint on), and what flies (kind sky) past it;
+// mill blades are checked as a disc
 export function edges(L, measure) {
   const out = [], sil = L.ground.island, off = (what, r, inset) => { if (!inside(sil, r, inset)) out.push(v('edges', `off the island: ${what}`, what)); };
   for (const o of L.objects) {
@@ -132,7 +133,7 @@ export function edges(L, measure) {
       const ok = inside(sil, { x: hx - 34, y: hy - 34, w: 68, h: 68 }) && [[-47, 0], [47, 0], [0, -47], [0, 47]].every(([dx, dy]) => inside(sil, { x: hx + dx - 1, y: hy + dy - 1, w: 3, h: 3 }));
       if (!ok) out.push(v('edges', `mill blades leave the island: ${key(o)}`, key(o)));
     } else if (o.kind === 'forest') off(key(o), o.footprint);
-    else off(key(o), sprite(o, measure));
+    else if (o.kind !== 'sky') off(key(o), sprite(o, measure));   // sky: a theme's bat over the void (stream b-themes), no footprint
   }
   for (const l of L.labels) off(`label ${l.name}`, l);
   for (const b of buildings(L)) if (b.door) off(`apron of ${key(b)}`, b.door.apron);

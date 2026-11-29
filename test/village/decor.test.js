@@ -1,4 +1,4 @@
-// A world theme's decoration (stream x, village/decor.js; winter: stream b-themes) over random towns: clean of the invariants, the realism lint
+// A world theme's decoration (stream x, village/decor.js; winter and halloween: stream b-themes) over random towns: clean of the invariants, the realism lint
 // (D1/D2 included) and reach; houses, spots, sleep spots, homes and bounds exactly where the plain town has them, the cut
 // too; deterministic; the props really there. `SWEEP=full` runs 300 towns.
 import { test } from 'node:test';
@@ -7,6 +7,7 @@ import { generate, cropped } from '../../src/shared/village/generate.js';
 import { decorate, DECOR } from '../../src/shared/village/decor.js';
 import { createHash } from 'node:crypto';
 import { rngFor, hit, grow } from '../../src/shared/village/geom.js';
+import { inside } from '../../src/shared/village/island.js';
 import { measure } from './measure.js';
 import { catalog, input, faults } from './village.js';
 
@@ -26,6 +27,7 @@ const towns = (n = N) => Array.from({ length: n }, (_, i) => {
 const MUST = {
   'dark-fantasy': ['tree.dead1', 'tree.dead2', 'tree.dead3', 'prop.df.grave1', 'prop.df.cross', 'prop.df.lantern', 'part.df.spire', 'part.df.raven', 'flat.df.mush1', 'prop.df.crystal1'],
   winter: ['tree.wi.pine1', 'tree.wi.pine2', 'tree.wi.pine3', 'tree.wi.pineN', 'tree.wi.pineS1', 'tree.wi.pineSN', 'tree.wi.fir1', 'tree.wi.birch', 'prop.wi.drift', 'prop.wi.rock', 'prop.wi.snowman', 'flat.wi.pond', 'part.wi.rabbit', 'prop.wi.lamp', 'flat.wi.prints'],
+  halloween: ['tree.hw.gnarled', 'tree.hw.twisted', 'tree.hw.orange', 'tree.hw.dead', 'tree.hw.sapling', 'prop.hw.tomb1', 'prop.hw.cauldron', 'prop.hw.scarecrow', 'prop.hw.jack', 'prop.hw.pumpkin', 'prop.hw.patch', 'part.hw.ghost', 'part.hw.bat', 'part.hw.crow', 'flat.hw.leaves', 'crop.hw.jack', 'flat.hw.glow'],
 };
 
 for (const theme of Object.keys(MUST)) test(`${theme} over ${N} random towns: clean, nothing moved, the cut too`, () => {
@@ -50,6 +52,23 @@ test('a swap fits inside the piece it replaces (sprite and footprint), at the sa
       assert.ok(w && w.x === o.x && w.y === o.y && within(sprite(o), sprite(w)), `${theme} ${o.name} over ${w?.name}`);
       if (w.footprint) assert.ok(o.footprint && within(o.footprint, w.footprint), `${theme} ${o.name} footprint`);
     }
+  }
+});
+
+test('halloween: animated pieces carry their fps; a few bats over the void at the top edge; at most 2 ghosts; no loose flowers', () => {
+  for (const { seed, T } of towns(8)) {
+    const D = decorate(T, 'halloween', seed, measure);
+    for (const o of D.objects.filter((q) => /^part\.(hw|wi)\./.test(q.name))) assert.ok(o.anim?.fps > 0, `${o.name} animated`);
+    const bats = D.objects.filter((q) => q.name === 'part.hw.bat');
+    assert.ok(bats.length <= 3);
+    for (const b of bats) {
+      const r = sprite(b);
+      assert.equal(b.kind, 'sky');
+      assert.ok(within(r, D.bounds) && !inside(D.ground.island, { x: r.x, y: r.y + r.h - 1, w: 1, h: 1 }), 'over the void');
+      assert.ok(!D.labels.some((l) => hit(l, r)), 'clear of the labels');
+    }
+    assert.ok(D.objects.filter((q) => q.name === 'part.hw.ghost').length <= 2, 'at most 2 ghosts');
+    assert.ok(!D.objects.some((q) => /^flat\.(blue|red|white|daisy)/.test(q.name)), 'no flowers');
   }
 });
 
@@ -82,5 +101,5 @@ test('deterministic per seed; classic and an unknown theme decorate nothing', ()
   for (const theme of Object.keys(MUST)) assert.deepEqual(decorate(T, theme, seed, measure), decorate(T, theme, seed, measure));
   assert.equal(decorate(T, 'classic', seed, measure), T);
   assert.equal(decorate(T, 'nope', seed, measure), T);
-  assert.deepEqual(Object.keys(DECOR), ['dark-fantasy', 'winter']);
+  assert.deepEqual(Object.keys(DECOR), ['dark-fantasy', 'winter', 'halloween']);
 });
