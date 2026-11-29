@@ -188,6 +188,13 @@
 //   (Opciones off: everyone young, no context in the tooltip). Crops in <logDir>/aging/: stage-<pct>, veteran-<n>,
 //   bang-young, bang-old, cycle-NNN (the compaction cycle, for the GIF), failed-out, hearth (aging-hearth: a house with a
 //   chimney smokes while its villager compacts, nobody of its group working).
+//   aging-house-tip: hovering the house of one compacting inside shows its tooltip ("compactando").
+//
+// Aging-real phase (ALDEA_AUTO_PHASE=aging-real, opt-in, never in a sweep: a REAL Claude Code, two tiny prompts and two
+//   /compact; not ALDEA_AUTO_REAL, the window keeps AUTO's protections). aging-real-pct (the % main logged = the transcript's
+//   last reply counted here), aging-real-compact (PreCompact, SessionStart compact, PostCompact; the villager went in and came
+//   out young with one feather), aging-real-cancel (/compact then Esc: compacting ends at once, a prompt after it leaves the
+//   villager out and the count at 1; KNOWN if the compaction finished before the Esc landed).
 // Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
 // settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
 // settings-from-tray, settings-from-menu; Task 33b: hotkey-capture, settings-island, settings-ambience, settings-about (each one described
@@ -334,6 +341,7 @@ const LIFE2 = process.env.ALDEA_AUTO_PHASE === 'life2'; // stream l: "no perder 
 const TERMINAL = process.env.ALDEA_AUTO_PHASE === 'terminal'; // terminal basics: links, right click, drop, paste confirm, search
 const THEMES = process.env.ALDEA_AUTO_PHASE === 'themes'; // stream x: the world themes
 const AGING = process.env.ALDEA_AUTO_PHASE === 'aging'; // the aging feature: context %, compactions
+const AGING_REAL = process.env.ALDEA_AUTO_PHASE === 'aging-real'; // the same with a real Claude Code (opt-in: spends tokens)
 const GROUPS = process.env.ALDEA_AUTO_PHASE === 'groups'; // the groups design: sin grupo, the picker, the well, the cap, the new-terminal hotkey
 const NAV = process.env.ALDEA_AUTO_PHASE === 'nav'; // stream n: the switcher, Ctrl+Tab, Ctrl+Shift+A, the summon rule, Atajos, the strip
 const NOTIFY = process.env.ALDEA_AUTO_PHASE === 'notify'; // stream s: sound, toasts, Opciones > Terminal, the welcome card, updates
@@ -3776,6 +3784,14 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // 5. a compaction that ends with the context still high: out, still old
     await fake(rec(A, 'idle', { ctx: 97, compactions: 1, compacting: true }));
     await waitFor(`__t.villagers().find((v) => v.id === ${q(A)}).home === 'inside'`, 25000);
+    {
+      // its house answers for it while it's in: hovering the house shows its tooltip, "compactando"
+      const r = await shoot(), h = r.info.houses.find((x) => x.id === house).rect, c = await js(`__t.at(${h.x + (h.w >> 1)}, ${h.y + (h.h >> 1)})`);
+      ev({ type: 'mouseMove', x: c.x, y: c.y }); await sleep(300);
+      const t = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`);
+      check(/(compactando|compacting)/.test(t ?? ''), 'aging-house-tip', { tip: t, at: c });
+      ev({ type: 'mouseMove', x: 2, y: 2 }); await sleep(150);
+    }
     await fake(rec(A, 'idle', { ctx: 97, compactions: 1, compacting: false }));
     await waitFor(`__t.villagers().find((v) => v.id === ${q(A)}).home !== 'inside'`, 10000); await sleep(1200);
     { const r = await shoot(), p = posIn(r, A); crop(r, 'failed-out', p.x - 20, p.y - 40, 40, 48); }
@@ -3822,6 +3838,58 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(off.every(([a, m]) => a === 0 && m === 0) && tipOff !== null && !/contexto|context/.test(tipOff) && on === 3 && (await fromMain()).ui.aging === true, 'aging-off', { off, tipOff, on });
     ev({ type: 'mouseMove', x: 2, y: 2 });
     await js('__t.clock(null)');
+    completed = true;
+  }
+
+  // ---- the aging feature with a REAL Claude Code (ALDEA_AUTO_PHASE=aging-real, opt-in: it spends a few tokens): see the header ----
+  async function phaseAgingReal() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(500);
+    const cr = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'claude' })`), id = cr?.terminal?.id;
+    if (!id) throw new Error(`create claude: ${q(cr)}`);
+    if (!(await claudeReady(id))) throw new Error(`${id} never showed the prompt`);
+    await goto(1, id);
+    const rec = async () => stateIn(await fromMain(), id);
+    const vil = async () => (await js('__t.villagers()')).find((v) => v.id === id);
+    const line = (re, t0) => since(t0).find((l) => re.test(l)) ?? null;
+    // 1. one tiny prompt: the % main read against the transcript's last reply, counted here on its own
+    let t0 = Date.now();
+    await type('di hola en una palabra'); press('Enter');
+    await waitLog(new RegExp(`hook ${id} Stop`), t0, 120000);
+    await waitLog(new RegExp(`context ${id} \\d+`), t0, 15000);
+    const sid = (await fromMain()).terminals.find((t) => t.id === id)?.sessionId;
+    const root = path.join(os.homedir(), '.claude', 'projects');
+    const tfile = sid && fs.existsSync(root) ? fs.readdirSync(root).map((d) => path.join(root, d, `${sid}.jsonl`)).find((f) => fs.existsSync(f)) : null;
+    const lastReply = tfile ? fs.readFileSync(tfile, 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((o) => o?.type === 'assistant' && o.message?.usage && o.message.model !== '<synthetic>' && !o.isSidechain).at(-1) : null;
+    const u = lastReply?.message?.usage, tokens = u ? u.input_tokens + u.cache_creation_input_tokens + u.cache_read_input_tokens : null;
+    const cl = line(new RegExp(`context ${id} \\d+`), t0), [pct, frac] = cl ? cl.split(' ').slice(-2) : [];
+    const r1 = await rec();
+    check(!!cl && Number(frac?.split('/')[0]) === tokens && r1.ctx === Number(pct), 'aging-real-pct', { line: cl, transcriptTokens: tokens, model: lastReply?.message?.model, ctx: r1.ctx, file: tfile });
+    // 2. /compact: the hooks in order, the villager goes in and comes out young with one feather
+    t0 = Date.now();
+    await js(`__t.watchHome(${q(id)})`);
+    await type('/compact'); press('Enter');
+    const pre = await waitLog(new RegExp(`hook ${id} PreCompact`), t0, 30000);
+    const ss = await waitLog(new RegExp(`hook ${id} SessionStart\s+compact`), t0, 180000);
+    const post = await waitLog(new RegExp(`hook ${id} PostCompact`), t0, 30000);
+    await waitFor(`__t.villagers().find((v) => v.id === ${q(id)}).home === null`, 20000); await sleep(2500);
+    const seen = await js(`__t.homeSeen(${q(id)})`), r2 = await rec(), v2 = await vil();
+    check(!!pre && !!ss && !!post && pre <= ss && seen.includes('inside') && v2.home === null && r2.compactions === 1 && v2.marks === 1 && v2.age === 0 && !r2.compacting,
+      'aging-real-compact', { pre: pre && pre - t0, sessionStartCompact: ss && ss - t0, post: post && post - t0, seen, compactions: r2.compactions, ctx: r2.ctx, villager: v2, context: since(t0).filter((l) => l.includes(`context ${id}`)) });
+    // 3. /compact, then Esc at once: cancelled, it ends at once; a prompt after it leaves it out and uncounted
+    t0 = Date.now();
+    await type('/compact'); press('Enter');
+    const pre2 = await waitLog(new RegExp(`hook ${id} PreCompact`), t0, 30000);
+    const during = (await rec()).compacting;
+    press('Escape'); await sleep(1500);
+    const afterEsc = await rec();
+    const t1 = Date.now();
+    await type('di ok'); press('Enter');
+    await waitLog(new RegExp(`hook ${id} Stop`), t1, 120000); await sleep(1500);
+    const r3 = await rec(), v3 = await vil(), raced = !!line(new RegExp(`hook ${id} (PostCompact|SessionStart\s+compact)`), t0);
+    check(!!pre2 && during === true && afterEsc.compacting === false && !r3.compacting && v3.home !== 'inside' && (raced ? 'KNOWN' : r3.compactions === 1),
+      'aging-real-cancel', { pre2: !!pre2, during, afterEsc: afterEsc.compacting, compacting: r3.compacting, compactions: r3.compactions, home: v3.home, raced });
     completed = true;
   }
 
@@ -5629,7 +5697,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (AGING_REAL ? phaseAgingReal : AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

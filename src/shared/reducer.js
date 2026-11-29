@@ -62,7 +62,8 @@ function compaction(t, name, p) {
   if (name === 'PostCompact' || (name === 'SessionStart' && p.source === 'compact')) {
     return t.pending ? { ...t, compacting: false, pending: false, compactions: (t.compactions ?? 0) + 1, ctx: null } : t.compacting ? { ...t, compacting: false } : t;
   }
-  if ((name === 'Stop' || name === 'StopFailure') && t.compacting) return { ...t, compacting: false };
+  // a /compact cancelled with Esc says nothing: the next prompt or tool of the main session ends it (Esc itself: 'interrupt')
+  if ((name === 'Stop' || name === 'StopFailure' || name === 'UserPromptSubmit' || name === 'PreToolUse') && t.compacting) return { ...t, compacting: false };
   if (name === 'SessionStart' && (p.source === 'startup' || p.source === 'clear') && (t.ctx != null || t.compactions || t.compacting || t.pending)) return { ...t, ctx: null, compactions: 0, compacting: false, pending: false };
   return t;
 }
@@ -97,7 +98,7 @@ export function reduce(t, ev, ctx) {
     case 'compactEnd': return t.compacting ? { ...t, compacting: false } : t;
     case 'focus': return t.state === 'listo' ? to(t, 'idle', ctx, null) : t;
     case 'input': return t.state === 'attn' ? to(t, 'working', ctx) : t;
-    case 'interrupt': return t.state === 'working' ? to(t, 'idle', ctx, null) : t;
+    case 'interrupt': { const n = t.compacting ? { ...t, compacting: false } : t; return n.state === 'working' ? to(n, 'idle', ctx, null) : n; } // Esc also cancels a compaction
     case 'exit': return t.kind === 'shell' || ev.code === 0 ? to(rest(t), 'dormido', ctx, null) : to(rest(t), 'error', ctx, null, `exit ${ev.code}`);
     case 'spawnError': return to(rest(t), 'error', ctx, null, ev.message);
     case 'sleep': return to(rest(t), 'dormido', ctx, null); // Dormir / auto-sleep (stream l): main killed the PTY, the record stays

@@ -7,8 +7,8 @@ import { load, save, newId, setPlace, freeSite, freePlot, townFull } from './sto
 import { record as recordProject, hide as hideProject } from '../shared/projects.js';
 import { scan as scanProjects, dirsFor } from './projects.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
-import { readContext } from './context.js';
-import { tokensOf } from '../shared/aging.js';
+import { readContext, burst } from './context.js';
+import { autocompactOf } from '../shared/aging.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE, detectShells } from './pty.js';
 import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
 import { applyPatch } from './patch.js';
@@ -409,17 +409,23 @@ function onEvent(id, name, p, nonce) {
 }
 
 // the aging feature: the context % from the transcript's tail (main/context.js), at most once per 1.5 s per terminal, after
-// the burst (the transcript is written asynchronously: it lags the hook a little)
-const CTX_EVENTS = new Set(['Stop', 'PostToolUse', 'PostToolUseFailure', 'PostCompact', 'SessionStart', 'SubagentStop']);
+// the burst (the transcript is written asynchronously: it lags the hook a little). An event while one is pending (or being
+// read) reads once more after it: the last reply of a burst, a PostCompact right after SessionStart compact. A file that
+// hasn't grown is never read again. Not SubagentStop: a subagent's end never changes the main conversation's context
+const CTX_EVENTS = new Set(['Stop', 'PostToolUse', 'PostToolUseFailure', 'PostCompact', 'SessionStart']);
 function contextSoon(id, s, file) {
   s.transcript = file;
-  if (s.ctxTimer) return;
-  s.ctxTimer = setTimeout(async () => {
-    s.ctxTimer = null;
-    const args = parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? [], i = args.indexOf('--autocompact');
-    const r = await readContext(s.transcript, process.env, { hint: s.model, compactAt: i >= 0 ? tokensOf(args[i + 1], 'thousands') : null });
-    if (r && spawned.get(id) === s) apply(id, { type: 'context', pct: r.pct });
+  s.ctxKick ??= burst(async () => {
+    const f = s.transcript, compactAt = autocompactOf(parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? []);
+    const r = await readContext(f, process.env, { hint: s.model, model: s.ctxModel, compactAt, size: s.ctxFile === f ? s.ctxSize : undefined });
+    if (!r || spawned.get(id) !== s) return;
+    s.ctxFile = f; s.ctxSize = r.size;
+    if (r.same) return;
+    if (r.model) s.ctxModel = r.model;
+    log(`context ${id} ${r.pct ?? '-'} ${r.tokens ?? '-'}/${r.window ?? '-'}`);
+    apply(id, { type: 'context', pct: r.pct });
   }, 1500);
+  s.ctxKick();
 }
 
 // stream l (d5): a claude that got an Enter and no hook at all within 15 s: Villagent can't see its states (an old Claude,

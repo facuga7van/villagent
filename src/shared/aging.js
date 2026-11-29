@@ -64,9 +64,18 @@ export function parseTail(text, cut = false) {
 // since that's when the compaction really runs. pct null = nothing to say yet (no response, or just compacted)
 export function contextOf(r, env = {}, o = {}) {
   if (!r || r.tokens === null || r.tokens === undefined) return { pct: null, tokens: null, window: null, compacted: !!r?.compacted };
-  const w = windowOf(o.hint && /\[1m\]/i.test(o.hint) ? o.hint : r.model, r.tokens, env);
+  // the model: the tail's newest reply, else the last one this terminal saw (o.model: right after a compaction the tail may
+  // hold only the boundary and its summary), else SessionStart's (o.hint); "[1m]" in the hint always wins
+  const w = windowOf(o.hint && /\[1m\]/i.test(o.hint) ? o.hint : r.model ?? o.model ?? o.hint, r.tokens, env);
   const at = Math.min(w, tokensOf(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) ?? o.compactAt ?? w);
   return { pct: Math.min(100, Math.round((100 * r.tokens) / at)), tokens: r.tokens, window: at, compacted: !!r.compacted };
+}
+
+// --autocompact in claude's arguments ("--autocompact 200", "--autocompact=500k") -> tokens, or null
+export function autocompactOf(args = []) {
+  const i = args.findIndex((a) => a === '--autocompact' || a.startsWith('--autocompact='));
+  if (i < 0) return null;
+  return tokensOf(args[i].includes('=') ? args[i].slice(args[i].indexOf('=') + 1) : args[i + 1], 'thousands');
 }
 
 // ---- the age: <50 young, 50-70 greying, 70-85 grey and slower, 85+ white, hunched, with a cane (and slower still)
@@ -83,15 +92,20 @@ const near = (a, b, d) => Math.abs(a[0] - b[0]) <= d && Math.abs(a[1] - b[1]) <=
 const GREYS = [null, ['#3a4466', '#5a6988', '#8b9bb4'], ['#5a6988', '#8b9bb4', '#c0cbdc'], ['#8b9bb4', '#c0cbdc', '#ffffff']].map((r) => r && r.map(hex));
 const INK = hex('#181425'), CANE = hex('#733e39'), QUILL = hex('#0099db'), TIP = hex('#ffffff');
 
-// a hair layer greyed: its colors (the ink outline aside, the pack's off-by-one twins merged) ranked by lightness onto the
-// stage's 3 greys, darkest to darkest. A remap inside the palette, never a filter
-export function greyHair(img, stage) {
+// the hair colors of some layers (the ink outline aside): one style's every strip together is its palette, so a color
+// greys the same in every anim (a walk strip missing the idle's highlight must not rank its colors differently)
+export function hairColors(...imgs) {
+  const seen = new Map();
+  for (const img of imgs) { const p = img.data; for (let i = 0; i < p.length; i += 4) if (p[i + 3] && lum(p[i], p[i + 1], p[i + 2]) >= 32) seen.set((p[i] << 16) | (p[i + 1] << 8) | p[i + 2], [p[i], p[i + 1], p[i + 2]]); }
+  return [...seen.values()];
+}
+// a hair layer greyed: the palette's colors (the pack's off-by-one twins merged) ranked by lightness onto the stage's 3
+// greys, darkest to darkest. A remap inside the palette, never a filter. palette: hairColors() of the style's strips
+export function greyHair(img, stage, palette = hairColors(img)) {
   const ramp = GREYS[stage];
   if (!ramp) return img;
-  const p = img.data, seen = new Map();
-  for (let i = 0; i < p.length; i += 4) if (p[i + 3] && lum(p[i], p[i + 1], p[i + 2]) >= 32) seen.set((p[i] << 16) | (p[i + 1] << 8) | p[i + 2], [p[i], p[i + 1], p[i + 2]]);
-  const groups = [];
-  for (const c of [...seen.values()].sort((a, b) => lum(...a) - lum(...b))) {
+  const p = img.data, groups = [];
+  for (const c of [...palette].sort((a, b) => lum(...a) - lum(...b))) {
     const g = groups.find((x) => near(x[0], c, 8));
     if (g) g.push(c); else groups.push([c]);
   }

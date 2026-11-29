@@ -514,3 +514,18 @@ test('aging: a state change on the way home (working -> attn -> working) still e
   run(W, 1.5, 40);
   assert.equal(v.home, 'inside');
 });
+
+test('aging: "terminó" and an error keep their bubble outside too (a compacting villager with listo or error stays out)', () => {
+  for (const st of ['listo', 'error']) {
+    const { W } = setup();
+    B.sync(W, list, st0(), 0, env);
+    const v = W.V.get('t6');
+    B.sync(W, list, { ...st0(), t6: { state: 'idle', compacting: true } }, 1, env);
+    run(W, 1, 30);
+    assert.equal(v.home, 'inside');
+    B.sync(W, list, { ...st0(), t6: { state: st, compacting: true } }, 30, env);
+    run(W, 30, 31);
+    assert.notEqual(v.home, 'inside', st); assert.equal(v.compact, false);
+  }
+});
+function st0() { return st({}); }

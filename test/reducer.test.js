@@ -207,3 +207,13 @@ test('context: a new % is stored, the same one returns the same record; a subage
   assert.equal(reduce(t, { type: 'context', pct: null }, ctx), t);
   assert.equal(reduce(T('working'), hook('PreCompact', { agent_id: 'sub1' }), ctx).compacting, undefined);
 });
+test('a /compact cancelled with Esc ends: Esc (interrupt), or the next prompt or tool of the main session; uncounted', () => {
+  const c = reduce(T('idle', { ctx: 90 }), hook('PreCompact', { trigger: 'manual' }), ctx);
+  const esc = reduce(c, { type: 'interrupt' }, ctx);
+  assert.deepEqual([esc.compacting, esc.compactions ?? 0, esc.ctx, esc.state], [false, 0, 90, 'idle']);
+  assert.equal(reduce(c, hook('UserPromptSubmit', { prompt: 'hola' }), ctx).compacting, false);
+  assert.equal(reduce(c, hook('PreToolUse', { tool_name: 'Bash' }), ctx).compacting, false);
+  assert.equal(reduce(c, hook('PreToolUse', { tool_name: 'Bash', agent_id: 'a1' }), ctx).compacting, true); // a subagent's tool: not the main session
+  const w = reduce(reduce(T('working'), hook('PreCompact', { trigger: 'auto' }), ctx), { type: 'interrupt' }, ctx);
+  assert.deepEqual([w.compacting, w.state], [false, 'idle']);
+});

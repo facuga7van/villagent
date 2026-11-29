@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { windowOf, tokensOf, parseTail, contextOf, stageOf, greyHair, stoop, cane, feathers, W200, W1M } from '../src/shared/aging.js';
-import { readContext } from '../src/main/context.js';
+import { windowOf, tokensOf, parseTail, contextOf, stageOf, greyHair, hairColors, autocompactOf, stoop, cane, feathers, W200, W1M } from '../src/shared/aging.js';
+import { readContext, burst } from '../src/main/context.js';
 
 const FIX = new URL('./fixtures/', import.meta.url);
 const fixture = (n) => fs.readFileSync(new URL(n, FIX), 'utf8');
@@ -122,4 +122,59 @@ test('feathers: n feathers (blue quill, white tip) on the figure top, 3 at most,
   assert.equal(white(a), 1); assert.equal(white(c), 3);
   assert.deepEqual(get(a, 4, 4), [0x00, 0x99, 0xdb, 255]); assert.deepEqual(get(a, 3, 2), [255, 255, 255, 255]);
   const e = img(16, 10); feathers(e, 16, 2); assert.equal(white(e), 0);
+});
+
+// ---- review fixes
+test('autocompactOf: "--autocompact 200", "--autocompact=500k", absent', () => {
+  assert.equal(autocompactOf(['--model', 'opus', '--autocompact', '200']), 200_000);
+  assert.equal(autocompactOf(['--autocompact=500k']), 500_000);
+  assert.equal(autocompactOf(['--autocompact=300']), 300_000);
+  assert.equal(autocompactOf(['--verbose']), null);
+});
+
+test('contextOf: with no model in the tail (just compacted, only the boundary), the last known model sizes the window', () => {
+  const r = { tokens: 12476, model: null, compacted: true };
+  assert.equal(contextOf(r).window, W200);                                        // the bug: a 1M session read against 200K
+  assert.deepEqual([contextOf(r, {}, { model: 'claude-opus-5-5' }).window, contextOf(r, {}, { model: 'claude-opus-5-5' }).pct], [W1M, 1]);
+  assert.equal(contextOf(r, {}, { hint: 'claude-opus-5-5' }).window, W1M);       // SessionStart compact carries the model too
+  assert.equal(contextOf({ tokens: 10, model: 'claude-sonnet-4-6', compacted: false }, {}, { model: 'claude-opus-5-5' }).window, W200); // the tail's own wins
+});
+
+test('readContext: an unchanged file is not read again; the size and the model come back; 4 MB at most', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-ctx2-')), f = path.join(d, 's.jsonl');
+  fs.writeFileSync(f, fixture('transcript-1m.jsonl'));
+  const a = await readContext(f, {});
+  assert.equal(a.size, fs.statSync(f).size); assert.equal(a.model, 'claude-opus-5-5');
+  assert.deepEqual(await readContext(f, {}, { size: a.size }), { same: true, size: a.size });
+  // a boundary-only tail behind 5 MB of other lines: no reply in the 4 MB read, the last known model sizes it
+  const pad = Array.from({ length: 26000 }, (_, i) => JSON.stringify({ type: 'user', message: { content: 'y'.repeat(180) }, uuid: `q${i}` })).join('\n');
+  fs.writeFileSync(f, fixture('transcript-1m.jsonl').split('\n').slice(0, 2).join('\n') + '\n' + pad + '\n');
+  const b = await readContext(f, {}, { model: 'claude-opus-5-5' });
+  assert.equal(b.pct, null); assert.equal(b.model, 'claude-opus-5-5');            // gave up at 4 MB, kept the known model
+});
+
+test('burst: one run per window; a kick while pending or running runs once more after it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let runs = 0, release;
+  const k = burst(() => { runs++; return new Promise((r) => { release = r; }); }, 1500);
+  k(); k(); k();
+  t.mock.timers.tick(1500); await Promise.resolve();
+  assert.equal(runs, 1);                                                          // three kicks, one run
+  k();                                                                            // while running
+  release(); await new Promise((r) => setImmediate(r));
+  t.mock.timers.tick(1500); await Promise.resolve();
+  assert.equal(runs, 2);                                                          // the late one is not lost
+  release(); await new Promise((r) => setImmediate(r));
+  t.mock.timers.tick(5000); await Promise.resolve();
+  assert.equal(runs, 2);                                                          // and nothing more
+});
+
+test('greyHair with the style palette: a strip missing a color greys the rest as the full strip does', () => {
+  const strip = (cols) => { const m = img(cols.length, 1); cols.forEach((c, i) => set(m, i, 0, c)); return m; };
+  const dark = [0x3e, 0x27, 0x31], mid = [0x75, 0x3d, 0x3a], light = [0xbb, 0x6d, 0x53];
+  const idle = strip([dark, mid, light]), walk = strip([dark, mid]), pal = hairColors(idle, walk);
+  greyHair(idle, 2, pal); greyHair(walk, 2, pal);
+  assert.deepEqual(get(walk, 1, 0), get(idle, 1, 0));                             // mid greys the same in both
+  const alone = strip([dark, mid]); greyHair(alone, 2);
+  assert.notDeepEqual(get(alone, 1, 0), get(idle, 1, 0));                         // ranked alone it wouldn't
 });

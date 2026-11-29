@@ -373,11 +373,12 @@ const WORDS = { attn: 1, listo: 1, working: 1, idle: 1, dormido: 1, error: 1 };
 
 // the aging feature (shared/aging.js): v.age (0..3) from the record's context %, v.marks (its compactions), v.slow (the
 // stroll's pace); while its session compacts (s.compacting) it walks home and stays in ("writing its memories"), out again
-// when it ends. Never while it waits for you (attn: the "!" always shows), asleep, or with env.aging false (Opciones)
+// when it ends. Never while it has a bubble (the "!", "terminó", the error: they always show), asleep, or with env.aging
+// false (Opciones)
 function age(w, v, s, st, t, z, env) {
   const on = env.aging !== false;
   v.age = on ? stageOf(s?.ctx) : 0; v.marks = on ? s?.compactions ?? 0 : 0; v.slow = SLOW[v.age];
-  const c = on && !!s?.compacting && st !== 'attn' && st !== 'dormido' && !v.gone, was = !!v.compact;
+  const c = on && !!s?.compacting && !talks(st) && st !== 'dormido' && !v.gone, was = !!v.compact;   // a bubble (attn, listo, error) stays out
   const door = homeOf(w, v), going = v.home === 'going' && v.kind === 'home';
   v.compact = c;
   if (c !== was) w.ev++;

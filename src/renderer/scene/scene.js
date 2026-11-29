@@ -1061,6 +1061,8 @@ export function hit(cx, cy) {
     // the well and its "+" bubble (groups design 2.F): the bubble is an overlay, in front of everything but the labels
     ...(wellRect() ? [{ y: wellOf().y, k: 0, rect: wellRect(), out: { kind: 'well', id: null } }, { y: Infinity, k: 0, rect: plusRect(), out: { kind: 'well', id: null } }] : []),
     ...vs.map((v) => ({ y: Math.round(v.sy), k: 1, rect: box(v, 0.5), out: { kind: 'terminal', id: v.id } })),
+    // the aging feature: the house of one compacting inside answers for it (its tooltip says "compactando"; a click opens it)
+    ...[...world.V.values()].filter((v) => v.compact && v.home === 'inside').flatMap((v) => { const b = B.homeBuilding(world, v); return b?.rect ? [{ y: b.y, k: 0.5, rect: b.rect, out: { kind: 'terminal', id: v.id } }] : []; }),
     // Task 70: an apprentice is never its own target: it answers with its parent (app = which one, for the tooltip)
     ...[...crew.values()].filter((m) => !m.leaving).map((m) => ({ y: Math.round(m.y), k: 1, rect: { x: m.x + crewOf.SPRITE.dx, y: m.y + crewOf.SPRITE.dy, w: crewOf.SPRITE.w, h: crewOf.SPRITE.h }, out: { kind: 'terminal', id: m.parent, app: m.id } })),
   ].sort((p, q) => q.y - p.y || q.k - p.k);
@@ -1131,7 +1133,7 @@ function ageTip(r) {
 function refreshTip() {
   const v = hoverId && world.V.get(hoverId), { groups, list, states } = M(), t = v && list.find((x) => x.id === hoverId);
   if (!v && wellHover && !tiny && wellOf()) return wellTip();
-  if (!v || !t || v.home === 'inside' || tiny) { tip.hidden = true; return; }
+  if (!v || !t || (v.home === 'inside' && !v.compact) || tiny) { tip.hidden = true; return; }   // compacting: its house's tooltip
   const n = numberOf(list, hoverId), m = hoverApp && crew.get(hoverApp); // Task 71: the shortcut (the plate needs Ctrl)
   // Task 70: over an apprentice, its own words, at it (a click still goes to its parent)
   tip.replaceChildren(bare(m ? tr('apprentice.tip', m.desc || '?') : markTitle(groups.find((g) => g.id === t.group)?.name ?? tr('group.none'), label(t, list), states[hoverId]) + ageTip(states[hoverId]) + (n ? ` · Ctrl+${n}` : '')));
