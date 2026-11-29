@@ -178,6 +178,15 @@
 //   themes-dark-<season>-<moment> (January and July), themes-props-closeup, themes-dark-8halls-<day|night>.
 //
 // (stream x: settings also walks the Isla tab's "Tema del pueblo" row: settings-theme)
+//
+// Aging phase (ALDEA_AUTO_PHASE=aging, the aging feature; main boots on sceneSeed()): fake records with a context % and
+//   compactions, the clock at noon. aging-stages (20/60/80/95 % -> ages 0..3 and the stroll's pace), aging-marks (1..3
+//   feathers, 7 compactions draw 3), aging-bang-same (the "!" box of a 95 % veteran = a young one's), aging-bang-wins (attn
+//   while compacting: it stays out), aging-compact-home (compacting: it walks into its own house and stays; its glass lit,
+//   its chimney smoking), aging-compact-out (done: out again, young, one feather; the glass dark), aging-compact-failed
+//   (ended with the context still high: out, still old), aging-tooltip ("contexto 97 % · compactada 1 vez"), aging-off
+//   (Opciones off: everyone young, no context in the tooltip). Crops in <logDir>/aging/: stage-<pct>, veteran-<n>,
+//   bang-young, bang-old, cycle-NNN (the compaction cycle, for the GIF), failed-out.
 // Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
 // settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
 // settings-from-tray, settings-from-menu; Task 33b: hotkey-capture, settings-island, settings-ambience, settings-about (each one described
@@ -323,6 +332,7 @@ const MOTION = process.env.ALDEA_AUTO_PHASE === 'motion'; // the smoothness spec
 const LIFE2 = process.env.ALDEA_AUTO_PHASE === 'life2'; // stream l: "no perder trabajo"
 const TERMINAL = process.env.ALDEA_AUTO_PHASE === 'terminal'; // terminal basics: links, right click, drop, paste confirm, search
 const THEMES = process.env.ALDEA_AUTO_PHASE === 'themes'; // stream x: the world themes
+const AGING = process.env.ALDEA_AUTO_PHASE === 'aging'; // the aging feature: context %, compactions
 const GROUPS = process.env.ALDEA_AUTO_PHASE === 'groups'; // the groups design: sin grupo, the picker, the well, the cap, the new-terminal hotkey
 const NAV = process.env.ALDEA_AUTO_PHASE === 'nav'; // stream n: the switcher, Ctrl+Tab, Ctrl+Shift+A, the summon rule, Atajos, the strip
 const NOTIFY = process.env.ALDEA_AUTO_PHASE === 'notify'; // stream s: sound, toasts, Opciones > Terminal, the welcome card, updates
@@ -3668,6 +3678,130 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- the aging feature (ALDEA_AUTO_PHASE=aging): see the header ----
+  async function phaseAging() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
+    const ids = (await fromMain()).terminals.map((t) => t.id), A = ids[5], Y = ids[6], dir = path.join(logDir, 'aging');
+    fs.mkdirSync(dir, { recursive: true });
+    const rec = (id, state, o = {}) => ({ id, kind: 'shell', state, tool: state === 'working' ? 'Bash' : null, error: null, since: Date.now(), alive: true, ...o });
+    const fake = (r) => js(`__t.fakeState(${q(r)})`);
+    const vil = async (id) => (await js('__t.villagers()')).find((v) => v.id === id);
+    await js(`__t.clock('2026-01-15T12:00:00')`); await sleep(400);
+    const shoot = async () => { const n = (await js('__t.scene()')).need; const url = await js(`__t.sceneAt(${3 * n.w}, ${3 * n.h}, 1)`); return { url, info: await js('__t.shotInfo()') }; };
+    // a crop of a shot in layout px (each = S device px), saved as aging/<name>.png
+    const crop = (r, name, x, y, w, h) => {
+      const S = r.info.S, im = nativeImage.createFromDataURL(r.url).crop({ x: (x - r.info.scroll.x) * S, y: (y - r.info.scroll.y) * S, width: w * S, height: h * S });
+      fs.writeFileSync(path.join(dir, `${name}.png`), im.toPNG());
+      return im;
+    };
+    const posIn = (r, id) => r.info.villagers.find((v) => v.id === id);
+    const region = (r, x, y, w, h) => { const im = nativeImage.createFromDataURL(r.url), b = im.toBitmap(), W = im.getSize().width, S = r.info.S, out = []; for (let j = 0; j < h * S; j++) for (let i = 0; i < w * S; i++) { const k = (((y - r.info.scroll.y) * S + j) * W + (x - r.info.scroll.x) * S + i) * 4; out.push(b[k], b[k + 1], b[k + 2], b[k + 3]); } return out; };
+    // #fee761 pixels inside a house's rect (the bitmap is BGRA): its glass lit
+    const litIn = (r, house) => {
+      const h = r.info.houses.find((x) => x.id === house);
+      if (!h) return -1;
+      const im = nativeImage.createFromDataURL(r.url), b = im.toBitmap(), W = im.getSize().width, S = r.info.S;
+      let n = 0;
+      for (let y = (h.rect.y - r.info.scroll.y) * S; y < (h.rect.y + h.rect.h - r.info.scroll.y) * S; y++) for (let x = (h.rect.x - r.info.scroll.x) * S; x < (h.rect.x + h.rect.w - r.info.scroll.x) * S; x++) {
+        const k = (y * W + x) * 4;
+        if (b[k] === 0x61 && b[k + 1] === 0xe7 && b[k + 2] === 0xfe) n++;
+      }
+      return n;
+    };
+    // 1. the stages, on the same villager
+    const stages = [];
+    for (const pct of [20, 60, 80, 95]) {
+      await fake(rec(A, 'idle', { ctx: pct })); await sleep(700);
+      const v = await vil(A), r = await shoot(), p = posIn(r, A);
+      crop(r, `stage-${pct}`, p.x - 20, p.y - 40, 40, 48);
+      stages.push([pct, v.age, v.slow]);
+    }
+    check(q(stages.map((x) => x[1])) === q([0, 1, 2, 3]) && q(stages.map((x) => x[2])) === q([1, 1, 0.8, 0.65]), 'aging-stages', { stages });
+    // 2. the veteran's marks
+    const marks = [];
+    for (const n of [1, 2, 3, 7]) {
+      await fake(rec(A, 'idle', { ctx: 20, compactions: n })); await sleep(600);
+      const v = await vil(A), r = await shoot(), p = posIn(r, A);
+      if (n <= 3) crop(r, `veteran-${n}`, p.x - 20, p.y - 40, 40, 48);
+      marks.push(v.marks);
+    }
+    check(q(marks) === q([1, 2, 3, 7]), 'aging-marks', { marks });
+    // 3. the "!" over an old veteran: the same box as over a young one, and it wins over a compaction
+    await fake(rec(Y, 'attn')); await fake(rec(A, 'attn', { ctx: 95, compactions: 2, compacting: true })); await sleep(1500);
+    {
+      const r = await shoot(), a = posIn(r, A), y = posIn(r, Y), box = (p) => [p.x - 9 + 3, p.y - 21 - 24 + 3 + 3, 12, 16];
+      crop(r, 'bang-old', a.x - 20, a.y - 52, 40, 60); crop(r, 'bang-young', y.x - 20, y.y - 52, 40, 60);
+      check(q(region(r, ...box(a))) === q(region(r, ...box(y))), 'aging-bang-same', { old: a, young: y });
+      const v = await vil(A);
+      check(v.home !== 'inside' && !v.compact && v.age === 3, 'aging-bang-wins', v);
+    }
+    await fake(rec(Y, 'idle'));
+    // 4. a compaction cycle (an idle one: nobody of its group works, so the smoke is the hearth's), frames for the GIF
+    await fake(rec(A, 'idle', { ctx: 93, compactions: 0 })); await sleep(1500);
+    const house = (await vil(A)).house;
+    const base = await shoot(), hRect = base.info.houses.find((h) => h.id === house)?.rect, a0 = posIn(base, A);
+    if (!hRect) throw new Error(`no house for ${A}: ${q(await vil(A))}`);
+    const lit0 = litIn(base, house);
+    // the frame: the villager where it stands and its house, padded, the same rect every frame
+    const fx = Math.min(a0.x - 24, hRect.x - 8), fy = Math.min(a0.y - 44, hRect.y - 40), fw = Math.max(a0.x + 24, hRect.x + hRect.w + 8) - fx, fh = Math.max(a0.y + 12, hRect.y + hRect.h + 12) - fy;
+    let k = 0;
+    const frame = async () => { const r = await shoot(); crop(r, `cycle-${String(k++).padStart(3, '0')}`, fx, fy, fw, fh); return r; };
+    await frame(); await frame();
+    await fake(rec(A, 'idle', { ctx: 93, compactions: 0, compacting: true }));
+    let inAt = 0, rIn = null;
+    for (const end = Date.now() + 25000; Date.now() < end;) {
+      const r = await frame(), v = await vil(A);
+      if (v.home === 'inside' && !inAt) inAt = Date.now();
+      if (inAt && Date.now() - inAt > 2500) { rIn = r; break; }
+      await sleep(250);
+    }
+    const amb = await js('__t.ambient()'), smokes = amb.actors.filter((x) => x.kind === 'smoke' && x.building === house);
+    const vIn = await vil(A);
+    check(!!rIn && vIn.home === 'inside' && amb.memories.includes(house) && litIn(rIn, house) > 0 && lit0 === 0 && (smokes.length ? smokes.every((x) => x.on) : 'KNOWN'),
+      'aging-compact-home', { inside: vIn.home, memories: amb.memories, house, lit0, lit: rIn && litIn(rIn, house), smokes });
+    await fake(rec(A, 'idle', { ctx: null, compactions: 1, compacting: false }));
+    let outAt = 0, rOut = null;
+    for (const end = Date.now() + 10000; Date.now() < end;) {
+      const r = await frame(), v = await vil(A);
+      if (v.home !== 'inside' && !outAt) outAt = Date.now();
+      if (outAt && Date.now() - outAt > 2000) { rOut = r; break; }
+      await sleep(250);
+    }
+    const vOut = await vil(A), amb2 = await js('__t.ambient()');
+    check(!!rOut && vOut.home !== 'inside' && vOut.age === 0 && vOut.marks === 1 && !amb2.memories.length && litIn(rOut, house) === 0 && amb2.actors.filter((x) => x.kind === 'smoke' && x.building === house).every((x) => !x.on),
+      'aging-compact-out', { v: vOut, memories: amb2.memories, lit: rOut && litIn(rOut, house), frames: k });
+    // 5. a compaction that ends with the context still high: out, still old
+    await fake(rec(A, 'idle', { ctx: 97, compactions: 1, compacting: true }));
+    await waitFor(`__t.villagers().find((v) => v.id === ${q(A)}).home === 'inside'`, 25000);
+    await fake(rec(A, 'idle', { ctx: 97, compactions: 1, compacting: false }));
+    await waitFor(`__t.villagers().find((v) => v.id === ${q(A)}).home !== 'inside'`, 10000); await sleep(1200);
+    { const r = await shoot(), p = posIn(r, A); crop(r, 'failed-out', p.x - 20, p.y - 40, 40, 48); }
+    const vf = await vil(A);
+    check(vf.home !== 'inside' && vf.age === 3 && vf.marks === 1, 'aging-compact-failed', vf);
+    // 6. the tooltip, by a real hover
+    const tipOf = async () => {
+      for (let n = 0; n < 20; n++) {
+        const p = await js('__t.villager(5)');
+        if (p) { ev({ type: 'mouseMove', x: p.x, y: p.y }); await sleep(150); const t = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`); if (t) return t; }
+        await sleep(100);
+      }
+      return null;
+    };
+    const tip = await tipOf();
+    check(/(contexto 97 %|context 97%)/.test(tip ?? '') && /(compactada 1 vez|compacted once)/.test(tip ?? ''), 'aging-tooltip', { tip });
+    // 7. Opciones off: everyone young, the tooltip says nothing about it; on again
+    await js(`__t.ui({ aging: false })`); await sleep(800);
+    const off = (await js('__t.villagers()')).map((v) => [v.age, v.marks]), tipOff = await tipOf();
+    await js(`__t.ui({ aging: true })`); await sleep(800);
+    const on = (await vil(A)).age;
+    check(off.every(([a, m]) => a === 0 && m === 0) && tipOff !== null && !/contexto|context/.test(tipOff) && on === 3 && (await fromMain()).ui.aging === true, 'aging-off', { off, tipOff, on });
+    ev({ type: 'mouseMove', x: 2, y: 2 });
+    await js('__t.clock(null)');
+    completed = true;
+  }
+
   // ---- the first run for someone who isn't the author (ALDEA_AUTO_PHASE=first, Task 34): see the header ----
   async function phaseFirst() {
     await waitFor('!!window.__t', 20000);
@@ -5472,7 +5606,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
