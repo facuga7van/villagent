@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { windowOf, tokensOf, parseTail, contextOf, stageOf, greyHair, hairColors, shadowOf, autocompactOf, settingsWindow, stoop, cane, feathers, W200, W1M, OLD, SLOW } from '../src/shared/aging.js';
-import { readContext, burst, settingsCompactAt } from '../src/main/context.js';
+import { readContext, burst, settingsCompactAt, clearSettingsCache } from '../src/main/context.js';
 
 const FIX = new URL('./fixtures/', import.meta.url);
 const fixture = (n) => fs.readFileSync(new URL(n, FIX), 'utf8');
@@ -223,18 +223,48 @@ test('settingsWindow: the first file that sets it decides; a model entry beats t
   assert.equal(settingsWindow([{ modelSettings: { 'claude-opus-5-5': { effortLevel: 'high' } } }], 'claude-opus-5-5'), null); // the author's own file
 });
 
-test('settingsCompactAt: reads the fixture files READ ONLY (local, project, user), broken ones count as unset', () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-home-')), cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-proj-'));
-  fs.mkdirSync(path.join(home, '.claude')); fs.mkdirSync(path.join(cwd, '.claude'));
-  const userFile = path.join(home, '.claude', 'settings.json');
-  fs.writeFileSync(userFile, JSON.stringify({ autoCompactWindow: 500000 }));
+test('settingsCompactAt: the fixture files READ ONLY and asynchronously (local, project, the config dir), broken = unset, a BOM is fine', async () => {
+  clearSettingsCache();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-cfg-')), cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-proj-'));
+  fs.mkdirSync(path.join(cwd, '.claude'));
+  const userFile = path.join(dir, 'settings.json');   // CLAUDE_CONFIG_DIR's settings.json (e.g. ~/.claude-max), not ~/.claude
+  fs.writeFileSync(userFile, '\uFEFF' + JSON.stringify({ autoCompactWindow: 500000 }));   // saved by Notepad: a BOM
   fs.writeFileSync(path.join(cwd, '.claude', 'settings.json'), '{ not json');
   const before = fs.statSync(userFile).mtimeMs;
-  assert.equal(settingsCompactAt(cwd, home)('claude-opus-5-5'), 500000);
+  assert.equal((await settingsCompactAt(cwd, dir))('claude-opus-5-5'), 500000);
   fs.writeFileSync(path.join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ modelSettings: { 'claude-opus-5-5': { autoCompactWindow: 250000 } } }));
-  assert.equal(settingsCompactAt(cwd, home)('claude-opus-5-5'), 250000);
-  assert.equal(settingsCompactAt(null, home)('claude-opus-5-5'), 500000);
+  assert.equal((await settingsCompactAt(cwd, dir))('claude-opus-5-5'), 500000);   // cached 30 s: the new file isn't read yet
+  clearSettingsCache();
+  assert.equal((await settingsCompactAt(cwd, dir))('claude-opus-5-5'), 250000);
+  assert.equal((await settingsCompactAt(null, dir))('claude-opus-5-5'), 500000);
   assert.equal(fs.statSync(userFile).mtimeMs, before);   // never written
-  // and the % counts against it: 150K of a 1M window with a 250K compaction point = 60 %
-  assert.equal(contextOf({ tokens: 150000, model: 'claude-opus-5-5', compacted: false }, {}, { compactAt: settingsCompactAt(cwd, home) }).pct, 60);
+  // readContext reads them only when neither the env var nor the flag decides
+  const f = path.join(cwd, 's.jsonl');
+  fs.writeFileSync(f, JSON.stringify({ type: 'assistant', message: { model: 'claude-opus-5-5', usage: { input_tokens: 150000, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } } }) + '\n');
+  assert.equal((await readContext(f, {}, { settings: { cwd, dir } })).pct, 60);                              // 150K of a 250K point
+  assert.equal((await readContext(f, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000' }, { settings: { cwd, dir } })).pct, 50);   // the env wins
+  assert.equal((await readContext(f, {}, { settings: { cwd, dir }, compactAt: 200000 })).pct, 75);         // the flag wins
+});
+
+test('burst: kicks while the timer waits join that run; only a kick during the run runs it again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let runs = 0;
+  const k = burst(async () => { runs++; }, 1500);
+  k(); t.mock.timers.tick(500); k(); t.mock.timers.tick(1000); await new Promise((r) => setImmediate(r));
+  t.mock.timers.tick(5000); await new Promise((r) => setImmediate(r));
+  assert.equal(runs, 1);   // the second kick came while it waited: no double run
+});
+
+test('contextOf: a stale "[1m]" hint gives way when the tail shows another model (a /model mid-session)', () => {
+  const r = (model) => ({ tokens: 150000, model, compacted: false });
+  assert.equal(contextOf(r('claude-opus-4-6'), {}, { hint: 'claude-opus-4-6[1m]' }).window, W1M);   // still that model: 1M
+  assert.equal(contextOf(r('claude-opus-4-6'), {}, { hint: 'opus[1m]' }).window, W1M);              // the alias form
+  assert.equal(contextOf(r('claude-sonnet-4-6'), {}, { hint: 'claude-opus-4-6[1m]' }).window, W200); // switched: its own 200K
+  assert.equal(contextOf({ tokens: 10, model: null, compacted: true }, {}, { hint: 'claude-opus-4-6[1m]' }).window, W1M);
+});
+
+test('settingsWindow: under the 100K minimum is unusable for a number and a string alike', () => {
+  assert.equal(settingsWindow([{ autoCompactWindow: 50000 }], 'x'), null);
+  assert.equal(settingsWindow([{ autoCompactWindow: '50k' }], 'x'), null);
+  assert.equal(settingsWindow([{ autoCompactWindow: '150k' }], 'x'), 150000);
 });

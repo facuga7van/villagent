@@ -23,12 +23,13 @@ export function windowOf(model, tokens = 0, env = {}) {
 }
 // "200000", "200k", "1M" -> tokens; bare = 'thousands' reads 100..1000 as thousands (the --autocompact flag), the env var
 // reads it as tokens. Under 100K is raised to the 100K minimum; null when it isn't a size
-export function tokensOf(s, bare = 'tokens') {
+export function tokensOf(s, bare = 'tokens', floor = true) {
   const m = /^\s*(\d+(?:\.\d+)?)\s*([kKmM]?)\s*$/.exec(String(s ?? ''));
   if (!m) return null;
   let n = Number(m[1]) * (m[2] ? (m[2].toLowerCase() === 'k' ? 1e3 : 1e6) : 1);
   if (!m[2] && bare === 'thousands' && n >= 100 && n <= 1000) n *= 1e3;
-  return n > 0 ? Math.max(100_000, Math.round(n)) : null;
+  if (!(n > 0)) return null;
+  return floor ? Math.max(100_000, Math.round(n)) : Math.round(n);
 }
 
 // the transcript's tail (JSONL; cut = it doesn't start at the file's start, so its first line is partial) -> what the last
@@ -65,8 +66,10 @@ export function parseTail(text, cut = false) {
 export function contextOf(r, env = {}, o = {}) {
   if (!r || r.tokens === null || r.tokens === undefined) return { pct: null, tokens: null, window: null, compacted: !!r?.compacted };
   // the model: the tail's newest reply, else the last one this terminal saw (o.model: right after a compaction the tail may
-  // hold only the boundary and its summary), else SessionStart's (o.hint); "[1m]" in the hint always wins
-  const model = o.hint && /\[1m\]/i.test(o.hint) ? o.hint : r.model ?? o.model ?? o.hint, w = windowOf(model, r.tokens, env);
+  // hold only the boundary and its summary), else SessionStart's (o.hint). "[1m]" in the hint wins only while the tail's
+  // model is still that model (the transcript never writes "[1m]"): a /model to another one mid-session takes over
+  const one = o.hint && /\[1m\]/i.test(o.hint) && sameModel(o.hint, r.model ?? o.model);
+  const model = one ? o.hint : r.model ?? o.model ?? o.hint, w = windowOf(model, r.tokens, env);
   // the window's own 100 %, or the auto-compact window: the env var, then --autocompact, then the settings (o.compactAt: a
   // number, or model -> number, since a settings file can set one per model)
   const ca = typeof o.compactAt === 'function' ? o.compactAt(model) : o.compactAt;
@@ -79,6 +82,13 @@ export function contextOf(r, env = {}, o = {}) {
 // user). The first file that sets one decides; in it, modelSettings[model].autoCompactWindow beats the top-level key. A
 // model's entry matches its alias forms: "[1m]" and a date suffix dropped. "auto" or nothing = none (null)
 const canon = (m) => String(m ?? '').toLowerCase().replace(/\[1m\]/g, '').replace(/-\d{8}$/, '');
+// a hint ("claude-opus-4-6[1m]", "opus[1m]") and a tail model ("claude-opus-4-6") are the same model: no tail model yet,
+// the same canonical id, or the alias inside it
+export function sameModel(hint, model) {
+  if (!model) return true;
+  const h = canon(hint).replace(/^claude-/, ''), m = canon(model);
+  return m === canon(hint) || m.includes(h);
+}
 export function settingsWindow(files, model) {
   for (const f of files) {
     if (!f || typeof f !== 'object') continue;
@@ -86,7 +96,9 @@ export function settingsWindow(files, model) {
     const v = ms?.autoCompactWindow ?? f.autoCompactWindow;
     if (v === undefined || v === null) continue;
     if (v === 'auto') return null;
-    return typeof v === 'number' ? (v >= 100_000 ? Math.round(v) : null) : tokensOf(v);
+    // under the 100K minimum: not a usable window, the same for a number and a string (the docs: "at least 100000")
+    const n = typeof v === 'number' ? v : tokensOf(v, 'tokens', false);
+    return n >= 100_000 ? Math.round(n) : null;
   }
   return null;
 }

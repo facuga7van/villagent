@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closeAsk, pushClosed, CLOSED_MAX, sleepDue, AUTO_SLEEP, errorText, deadKind } from '../src/shared/life.js';
+import { closeAsk, pushClosed, CLOSED_MAX, sleepDue, AUTO_SLEEP, errorText, deadKind, validCount } from '../src/shared/life.js';
 import { setLang } from '../src/shared/i18n.js';
 
 test('closeAsk: working and attn ask, a busy shell asks, the rest closes straight', () => {
@@ -72,4 +72,11 @@ test('quitAsk: Salir asks when a terminal works or waits on you (attn), else qui
   assert.equal(quitAsk(r('idle', 'attn', 'listo')), 'close.busyAttn');
   assert.equal(quitAsk(r('idle', 'listo', 'dormido', 'error')), null);
   assert.equal(quitAsk([]), null);
+});
+
+test('the aging feature: a closed terminal keeps its compaction count for Ctrl+Shift+T; validCount takes only positive integers', () => {
+  const [c] = pushClosed([], { cwd: 'D:/x', group: null, label: null, kind: 'claude', sessionId: 's', compactions: 2 });
+  assert.equal(c.compactions, 2);
+  assert.equal(pushClosed([], { cwd: 'D:/x', kind: 'shell' })[0].compactions, undefined);
+  assert.deepEqual([validCount(3), validCount(0), validCount(-2), validCount(1.5), validCount('2')], [3, undefined, undefined, undefined, undefined]);
 });

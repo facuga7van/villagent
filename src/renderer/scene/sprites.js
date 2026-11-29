@@ -209,7 +209,7 @@ function art(sheets, layers, missing) {
   });
 
   // villager strips: base + hair + tools, the skin swap, optionally dimmed. variant = { hair, skin } indexes, and the aging
-  // feature's age (0..3: the hair greyed, at 3 hunched with a cane) and marks (its compactions: feathers, MARKS at most)
+  // feature's age (0..4: the hair greyed by stage, at 4 hunched with a cane) and marks (its compactions: feathers, MARKS at most)
   const H = M.human, F = H.frame, A = H.anchor;
   const strip = (v, anim, dimmed = false) => memo(`c:${v.hair}:${v.skin}:${anim}:${dimmed}:${v.age ?? 0}:${Math.min(MARKS, v.marks ?? 0)}${cm()}`, () => {
     const a = H.anims[anim];

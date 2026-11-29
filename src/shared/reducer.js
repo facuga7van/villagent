@@ -64,7 +64,17 @@ function compaction(t, name, p) {
   }
   // a /compact cancelled with Esc says nothing: the next prompt or tool of the main session ends it (Esc itself: 'interrupt')
   if ((name === 'Stop' || name === 'StopFailure' || name === 'UserPromptSubmit' || name === 'PreToolUse') && t.compacting) return { ...t, compacting: false };
-  if (name === 'SessionStart' && (p.source === 'startup' || p.source === 'clear') && (t.ctx != null || t.compactions || t.compacting || t.pending)) return { ...t, ctx: null, compactions: 0, compacting: false, pending: false };
+  if (name === 'SessionStart') {
+    // a new conversation starts young with no feathers: startup, /clear, or a /resume to ANOTHER conversation (its session
+    // id differs from the one this terminal had). A --resume of the same one keeps its id (seen with a real Claude Code
+    // 2.1.326: startup and resume carry the same session_id), as does a compaction; a fork copies the history, it keeps
+    // the count. sid = the conversation's id (main seeds it from the terminal's saved sessionId)
+    const sid = typeof p.session_id === 'string' ? p.session_id : t.sid;
+    const other = p.source === 'resume' && t.sid && sid && sid !== t.sid;
+    const n = sid !== t.sid ? { ...t, sid } : t;
+    if ((p.source === 'startup' || p.source === 'clear' || other) && (n.ctx != null || n.compactions || n.compacting || n.pending)) return { ...n, ctx: null, compactions: 0, compacting: false, pending: false };
+    return n;
+  }
   return t;
 }
 

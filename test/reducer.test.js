@@ -217,3 +217,14 @@ test('a /compact cancelled with Esc ends: Esc (interrupt), or the next prompt or
   const w = reduce(reduce(T('working'), hook('PreCompact', { trigger: 'auto' }), ctx), { type: 'interrupt' }, ctx);
   assert.deepEqual([w.compacting, w.state], [false, 'idle']);
 });
+test('a /resume to another conversation starts its count at zero; a resume of the same one, a compaction or a fork keep it', () => {
+  const t = T('idle', { ctx: 70, compactions: 2, sid: 'aaa' });
+  const same = reduce(t, hook('SessionStart', { source: 'resume', session_id: 'aaa' }), ctx);
+  assert.deepEqual([same.compactions, same.ctx], [2, 70]);
+  const other = reduce(t, hook('SessionStart', { source: 'resume', session_id: 'bbb' }), ctx);
+  assert.deepEqual([other.compactions, other.ctx, other.sid], [0, null, 'bbb']);
+  assert.equal(reduce(t, hook('SessionStart', { source: 'fork', session_id: 'ccc' }), ctx).compactions, 2);
+  assert.equal(reduce(t, hook('SessionStart', { source: 'compact', session_id: 'aaa' }), ctx).compactions, 2);
+  const first = reduce(T('idle', { compactions: 3 }), hook('SessionStart', { source: 'resume', session_id: 'zzz' }), ctx);   // no sid known yet
+  assert.deepEqual([first.compactions, first.sid], [3, 'zzz']);
+});

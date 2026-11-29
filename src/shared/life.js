@@ -13,7 +13,10 @@ export function closeAsk({ state, kind, busy }) {
 
 // the last closed terminals, newest first: what "Reabrir la última cerrada" (Ctrl+Shift+T) recreates
 export const CLOSED_MAX = 10;
-export const pushClosed = (list, t) => [{ cwd: t.cwd, group: t.group, label: t.label ?? null, kind: t.kind, sessionId: t.sessionId ?? null }, ...(list ?? [])].slice(0, CLOSED_MAX);
+// compactions (the aging feature): its feathers come back with it
+export const pushClosed = (list, t) => [{ cwd: t.cwd, group: t.group, label: t.label ?? null, kind: t.kind, sessionId: t.sessionId ?? null, ...(t.compactions ? { compactions: t.compactions } : {}) }, ...(list ?? [])].slice(0, CLOSED_MAX);
+// a saved compaction count as it may be used: a positive integer, else none (a hand-edited file)
+export const validCount = (v) => (Number.isInteger(v) && v > 0 ? v : undefined);
 
 // Opciones > General "Dormir las terminales sin uso después de": minutes, 0 = nunca (the default)
 export const AUTO_SLEEP = [0, 30, 60, 120];

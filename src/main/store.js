@@ -40,6 +40,8 @@ export function load(file, info = {}) {
     // places go through setPlace's validators: a hand-edited file never reaches setBounds as NaN
     if (places && typeof places === 'object' && !Array.isArray(places)) for (const [k, v] of Object.entries(places)) setPlace(out, k, v);
     if (!Array.isArray(out.closed)) out.closed = []; // a hand-edited file: the reopen list is checked again on use
+    // the aging feature's saved compaction count: a positive integer or nothing
+    for (const t of Array.isArray(out.terminals) ? out.terminals : []) if (t && typeof t === 'object' && 'compactions' in t && !(Number.isInteger(t.compactions) && t.compactions > 0)) delete t.compactions;
     out.layout.display = typeof display === 'string' && Object.hasOwn(out.layout.places, display) ? display : null;
     return town(out);
   } catch {

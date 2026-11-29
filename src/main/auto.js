@@ -3864,6 +3864,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   // ---- the aging feature with a REAL Claude Code (ALDEA_AUTO_PHASE=aging-real, opt-in: it spends a few tokens): see the header ----
   async function phaseAgingReal() {
+    // the % must not depend on the developer's own Claude settings (an autoCompactWindow there): main reads an empty folder
+    process.env.ALDEA_CLAUDE_SETTINGS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-cfg-'));
     await waitFor('!!window.__t', 20000);
     await js('__t.ready');
     await sleep(500);

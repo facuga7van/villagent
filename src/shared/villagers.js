@@ -371,7 +371,7 @@ export function sync(w, list, states, t, env) {
 }
 const WORDS = { attn: 1, listo: 1, working: 1, idle: 1, dormido: 1, error: 1 };
 
-// the aging feature (shared/aging.js): v.age (0..3) from the record's context %, v.marks (its compactions), v.slow (the
+// the aging feature (shared/aging.js): v.age (0..4) from the record's context %, v.marks (its compactions), v.slow (the
 // stroll's pace); while its session compacts (s.compacting) it walks home and stays in ("writing its memories"), out again
 // when it ends. Never while it has a bubble (the "!", "terminó", the error: they always show), asleep, or with env.aging
 // false (Opciones)
