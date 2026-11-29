@@ -14,6 +14,7 @@ import { boxAt, hit, BUBBLE, BODY, FEET, BENCH, FIGURE, MINI } from './village/g
 import { contains } from './village/regions.js';
 import { inside as onIsland } from './village/island.js';
 import * as nav from './village/nav.js';
+import { stageOf, SLOW } from './aging.js';
 
 export const SPEED = 24; // logical px/s (spec §4.5)
 const MAX_STEP = 0.1;   // a movement never integrates more than 100 ms: after a quiet spell nobody teleports
@@ -364,10 +365,47 @@ export function sync(w, list, states, t, env) {
     if (st !== v.st) transition(w, v, v.st, st, t, z, env);
     if (st === 'working' && tool !== v.tool) { v.propAt = t; v.bench = undefined; v.benchAsk = null; w.ev++; } // a new tool: its bench is asked for again
     v.tool = tool;
+    age(w, v, s, st, t, z, env);
   }
   place(w, env);
 }
 const WORDS = { attn: 1, listo: 1, working: 1, idle: 1, dormido: 1, error: 1 };
+
+// the aging feature (shared/aging.js): v.age (0..4) from the record's context %, v.marks (its compactions), v.slow (the
+// stroll's pace); while its session compacts (s.compacting) it walks home and stays in ("writing its memories"), out again
+// when it ends. Never while it has a bubble (the "!", "terminó", the error: they always show), asleep, or with env.aging
+// false (Opciones)
+function age(w, v, s, st, t, z, env) {
+  const on = env.aging !== false;
+  v.age = on ? stageOf(s?.ctx) : 0; v.marks = on ? s?.compactions ?? 0 : 0; v.slow = SLOW[v.age];
+  const c = on && !!s?.compacting && !talks(st) && st !== 'dormido' && !v.gone, was = !!v.compact;   // a bubble (attn, listo, error) stays out
+  const door = homeOf(w, v), going = v.home === 'going' && v.kind === 'home';
+  // no house of its own to go into (a loose one on the plaza, a door we can't match to a building): it never vanishes. It
+  // stays where it stands, still, writing its memories on a scroll (scene.js draws it), seen, hovered and clicked as ever
+  const writes = c && !homeBuilding(w, v) && v.home !== 'inside' && !going;
+  if (writes && !v.writing) { stop(v); v.vari = null; }
+  if (!writes && v.writing) v.wait = 0;   // done: it strolls again
+  v.writing = writes;
+  v.compact = c;
+  if (c !== was) w.ev++;
+  if (c) {
+    // (again on every sync while it compacts: a state change on the way, transition(), may have sent it to its spot)
+    if (writes || v.home === 'inside' || going || !door) return;
+    stop(v);
+    if (env.frozen) Object.assign(v, { home: 'inside', insideUntil: t, x: door.x, y: door.y, tx: door.x, ty: door.y });
+    else go(w, v, door, 'home');
+    return;
+  }
+  if (!was) return;
+  if (v.home === 'inside') v.insideUntil = t;   // out of its door as soon as it is clear (update: comeOut)
+  else if (going) { stop(v); v.home = null; if (st === 'idle') v.wait = 0; else settle(w, v, z, env); }   // not in yet: turns round
+}
+// the building villager v lives in (its home door is that building's): its windows light and its chimney smokes while it
+// compacts inside (scene.js)
+export function homeBuilding(w, v) {
+  const l = w.lots.get(v.gid), h = l?.homes?.[v.k] ?? l?.home;
+  return h && l.buildings?.find((b) => b.door && b.door.x === h.x && homeDoor({ buildings: [b] }).y === h.y);
+}
 
 // after a layout change (spec §5.9): nobody jumps. Each villager's target becomes the same point of its lot's new core
 // (its spot if it is a stopped one), and it walks there on the new grid from where it stands; only one left off the new
@@ -550,10 +588,10 @@ export function update(w, dtMove, dtWait, t, env) {
     const z = w.zones.get(v.gid);
     if (!z || !z.rects.length) continue;
     if (v.gone && t - v.goneAt > GONE_S) { w.V.delete(v.id); w.ev++; continue; }
-    if (v.home === 'inside') { if (t >= v.insideUntil) comeOut(w, v, t, z, env); continue; }
+    if (v.home === 'inside') { if (t >= v.insideUntil && !v.compact) comeOut(w, v, t, z, env); continue; }   // compacting: it stays in
     if (v.want && v.wantEv !== w.ev) go(w, v, { x: v.tx, y: v.ty }, v.want);   // no route last time: something changed since
     if (v.path) {
-      const o = advance(w, v, SPEED * PACE[v.kind] * mv);
+      const o = advance(w, v, SPEED * PACE[v.kind] * (v.kind === 'wander' || v.kind === 'move' ? v.slow ?? 1 : 1) * mv);   // aging: an old one strolls slower
       if (v.leg >= v.path.length) arrive(w, v, t);
       else if (o) blocked(w, v, o, mv);
       else v.stuck = 0;
@@ -561,7 +599,7 @@ export function update(w, dtMove, dtWait, t, env) {
       continue;
     }
     if (v.st === 'working' && !v.home && !v.want && v.bench === undefined) bench(w, v, z, t);
-    if (v.st !== 'idle' || v.home || v.want) continue;
+    if (v.st !== 'idle' || v.home || v.want || v.writing) continue;   // writing its memories (aging): it stays put
     avoid ??= avoidList(w);
     // reduced motion: an idle one never walks, so one someone now stands over (a sleeper lay down by it, a worker
     // stopped) is placed at once on the nearest free place
@@ -586,9 +624,9 @@ export function update(w, dtMove, dtWait, t, env) {
 export function nextWake(w, t, frozen) {
   let at = Infinity;
   for (const v of w.V.values()) {
-    if (v.st === 'idle' && !v.path && !v.home && !frozen) at = Math.min(at, t + Math.max(0, v.wait));
+    if (v.st === 'idle' && !v.path && !v.home && !v.writing && !frozen) at = Math.min(at, t + Math.max(0, v.wait));
     if (v.vari && v.vari.at > t) at = Math.min(at, v.vari.at);
-    if (v.home === 'inside') at = Math.min(at, v.insideUntil);
+    if (v.home === 'inside' && !v.compact) at = Math.min(at, v.insideUntil);
     if (v.benchAsk) at = Math.min(at, v.benchAsk.at + 2);
   }
   return at;

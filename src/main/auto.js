@@ -178,6 +178,25 @@
 //   themes-dark-<season>-<moment> (January and July), themes-props-closeup, themes-dark-8halls-<day|night>.
 //
 // (stream x: settings also walks the Isla tab's "Tema del pueblo" row: settings-theme)
+//
+// Aging phase (ALDEA_AUTO_PHASE=aging, the aging feature; main boots on sceneSeed()): fake records with a context % and
+//   compactions, the clock at noon. aging-stages (0/25/50/75/85/95 % -> ages 0..4 and the stroll's pace), aging-marks (1..3
+//   feathers, 7 compactions draw 3), aging-bang-same (the "!" box of a 95 % veteran = a young one's), aging-bang-wins (attn
+//   while compacting: it stays out), aging-compact-home (compacting: it walks into its own house and stays; its glass lit,
+//   its chimney smoking), aging-compact-out (done: out again, young, one feather; the glass dark), aging-compact-failed
+//   (ended with the context still high: out, still old), aging-tooltip ("contexto 97 % · compactada 1 vez"), aging-off
+//   (Opciones off: everyone young, no context in the tooltip). Crops in <logDir>/aging/: stage-<pct>, veteran-<n>,
+//   bang-young, bang-old, cycle-NNN (the compaction cycle, for the GIF), failed-out, hearth (aging-hearth: a house with a
+//   chimney smokes while its villager compacts, nobody of its group working).
+//   aging-house-tip: hovering the house of one compacting inside shows its tooltip ("compactando").
+//   aging-plaza-writes: a loose one (no house) compacting stays put on the plaza with its scroll, hovered and hit as ever
+//   (crop plaza-compacting).
+//
+// Aging-real phase (ALDEA_AUTO_PHASE=aging-real, opt-in, never in a sweep: a REAL Claude Code, two tiny prompts and two
+//   /compact; not ALDEA_AUTO_REAL, the window keeps AUTO's protections). aging-real-pct (the % main logged = the transcript's
+//   last reply counted here), aging-real-compact (PreCompact, SessionStart compact, PostCompact; the villager went in and came
+//   out young with one feather, or, loose, wrote its memories in place; the count saved on the terminal record), aging-real-cancel (/compact then Esc: compacting ends at once, a prompt after it leaves the
+//   villager out and the count at 1; KNOWN if the compaction finished before the Esc landed).
 // Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
 // settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
 // settings-from-tray, settings-from-menu; Task 33b: hotkey-capture, settings-island, settings-ambience, settings-about (each one described
@@ -323,6 +342,8 @@ const MOTION = process.env.ALDEA_AUTO_PHASE === 'motion'; // the smoothness spec
 const LIFE2 = process.env.ALDEA_AUTO_PHASE === 'life2'; // stream l: "no perder trabajo"
 const TERMINAL = process.env.ALDEA_AUTO_PHASE === 'terminal'; // terminal basics: links, right click, drop, paste confirm, search
 const THEMES = process.env.ALDEA_AUTO_PHASE === 'themes'; // stream x: the world themes
+const AGING = process.env.ALDEA_AUTO_PHASE === 'aging'; // the aging feature: context %, compactions
+const AGING_REAL = process.env.ALDEA_AUTO_PHASE === 'aging-real'; // the same with a real Claude Code (opt-in: spends tokens)
 const GROUPS = process.env.ALDEA_AUTO_PHASE === 'groups'; // the groups design: sin grupo, the picker, the well, the cap, the new-terminal hotkey
 const NAV = process.env.ALDEA_AUTO_PHASE === 'nav'; // stream n: the switcher, Ctrl+Tab, Ctrl+Shift+A, the summon rule, Atajos, the strip
 const NOTIFY = process.env.ALDEA_AUTO_PHASE === 'notify'; // stream s: sound, toasts, Opciones > Terminal, the welcome card, updates
@@ -3668,6 +3689,242 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- the aging feature (ALDEA_AUTO_PHASE=aging): see the header ----
+  async function phaseAging() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    if (!(await waitFor('__t.scene().villagers === 9', 15000))) throw new Error(`the scene never showed 9 villagers: ${q(await js('__t.scene()'))}`);
+    const ids = (await fromMain()).terminals.map((t) => t.id), A = ids[5], Y = ids[6], dir = path.join(logDir, 'aging');
+    fs.mkdirSync(dir, { recursive: true });
+    const rec = (id, state, o = {}) => ({ id, kind: 'shell', state, tool: state === 'working' ? 'Bash' : null, error: null, since: Date.now(), alive: true, ...o });
+    const fake = (r) => js(`__t.fakeState(${q(r)})`);
+    const vil = async (id) => (await js('__t.villagers()')).find((v) => v.id === id);
+    await js(`__t.clock('2026-01-15T12:00:00')`); await sleep(400);
+    const shoot = async () => { const n = (await js('__t.scene()')).need; const url = await js(`__t.sceneAt(${3 * n.w}, ${3 * n.h}, 1)`); return { url, info: await js('__t.shotInfo()') }; };
+    // a crop of a shot in layout px (each = S device px), saved as aging/<name>.png
+    const crop = (r, name, x, y, w, h) => {
+      const S = r.info.S, im = nativeImage.createFromDataURL(r.url).crop({ x: (x - r.info.scroll.x) * S, y: (y - r.info.scroll.y) * S, width: w * S, height: h * S });
+      fs.writeFileSync(path.join(dir, `${name}.png`), im.toPNG());
+      return im;
+    };
+    const posIn = (r, id) => r.info.villagers.find((v) => v.id === id);
+    const region = (r, x, y, w, h) => { const im = nativeImage.createFromDataURL(r.url), b = im.toBitmap(), W = im.getSize().width, S = r.info.S, out = []; for (let j = 0; j < h * S; j++) for (let i = 0; i < w * S; i++) { const k = (((y - r.info.scroll.y) * S + j) * W + (x - r.info.scroll.x) * S + i) * 4; out.push(b[k], b[k + 1], b[k + 2], b[k + 3]); } return out; };
+    // #fee761 pixels inside a house's rect (the bitmap is BGRA): its glass lit
+    const litIn = (r, house) => {
+      const h = r.info.houses.find((x) => x.id === house);
+      if (!h) return -1;
+      const im = nativeImage.createFromDataURL(r.url), b = im.toBitmap(), W = im.getSize().width, S = r.info.S;
+      let n = 0;
+      for (let y = (h.rect.y - r.info.scroll.y) * S; y < (h.rect.y + h.rect.h - r.info.scroll.y) * S; y++) for (let x = (h.rect.x - r.info.scroll.x) * S; x < (h.rect.x + h.rect.w - r.info.scroll.x) * S; x++) {
+        const k = (y * W + x) * 4;
+        if (b[k] === 0x61 && b[k + 1] === 0xe7 && b[k + 2] === 0xfe) n++;
+      }
+      return n;
+    };
+    // 1. the stages, on the same villager
+    const stages = [];
+    for (const pct of [0, 25, 50, 75, 85, 95]) {
+      await fake(rec(A, 'idle', { ctx: pct })); await sleep(700);
+      const v = await vil(A), r = await shoot(), p = posIn(r, A);
+      crop(r, `stage-${pct}`, p.x - 20, p.y - 40, 40, 48);
+      stages.push([pct, v.age, v.slow]);
+    }
+    check(q(stages.map((x) => x[1])) === q([0, 1, 2, 3, 4, 4]) && q(stages.map((x) => x[2])) === q([1, 1, 0.9, 0.8, 0.6, 0.6]), 'aging-stages', { stages });
+    // 2. the veteran's marks
+    const marks = [];
+    for (const n of [1, 2, 3, 7]) {
+      await fake(rec(A, 'idle', { ctx: 20, compactions: n })); await sleep(600);
+      const v = await vil(A), r = await shoot(), p = posIn(r, A);
+      if (n <= 3) crop(r, `veteran-${n}`, p.x - 20, p.y - 40, 40, 48);
+      marks.push(v.marks);
+    }
+    check(q(marks) === q([1, 2, 3, 7]), 'aging-marks', { marks });
+    // 3. the "!" over an old veteran: the same box as over a young one, and it wins over a compaction
+    await fake(rec(Y, 'attn')); await fake(rec(A, 'attn', { ctx: 95, compactions: 2, compacting: true })); await sleep(1500);
+    {
+      const r = await shoot(), a = posIn(r, A), y = posIn(r, Y), box = (p) => [p.x - 9 + 3, p.y - 21 - 24 + 3 + 3, 12, 16];
+      crop(r, 'bang-old', a.x - 20, a.y - 52, 40, 60); crop(r, 'bang-young', y.x - 20, y.y - 52, 40, 60);
+      check(q(region(r, ...box(a))) === q(region(r, ...box(y))), 'aging-bang-same', { old: a, young: y });
+      const v = await vil(A);
+      check(v.home !== 'inside' && !v.compact && v.age === 4, 'aging-bang-wins', v);
+    }
+    await fake(rec(Y, 'idle'));
+    // 4. a compaction cycle (an idle one: nobody of its group works, so the smoke is the hearth's), frames for the GIF
+    await fake(rec(A, 'idle', { ctx: 93, compactions: 0 })); await sleep(1500);
+    const house = (await vil(A)).house;
+    const base = await shoot(), hRect = base.info.houses.find((h) => h.id === house)?.rect, a0 = posIn(base, A);
+    if (!hRect) throw new Error(`no house for ${A}: ${q(await vil(A))}`);
+    const lit0 = litIn(base, house);
+    // the frame: the villager where it stands and its house, padded, the same rect every frame
+    const fx = Math.min(a0.x - 24, hRect.x - 8), fy = Math.min(a0.y - 44, hRect.y - 40), fw = Math.max(a0.x + 24, hRect.x + hRect.w + 8) - fx, fh = Math.max(a0.y + 12, hRect.y + hRect.h + 12) - fy;
+    let k = 0;
+    const frame = async () => { const r = await shoot(); crop(r, `cycle-${String(k++).padStart(3, '0')}`, fx, fy, fw, fh); return r; };
+    await frame(); await frame();
+    await fake(rec(A, 'idle', { ctx: 93, compactions: 0, compacting: true }));
+    let inAt = 0, rIn = null;
+    for (const end = Date.now() + 25000; Date.now() < end;) {
+      const r = await frame(), v = await vil(A);
+      if (v.home === 'inside' && !inAt) inAt = Date.now();
+      if (inAt && Date.now() - inAt > 2500) { rIn = r; break; }
+      await sleep(250);
+    }
+    const amb = await js('__t.ambient()'), smokes = amb.actors.filter((x) => x.kind === 'smoke' && x.building === house);
+    const vIn = await vil(A);
+    check(!!rIn && vIn.home === 'inside' && amb.memories.includes(house) && litIn(rIn, house) > 0 && lit0 === 0 && (smokes.length ? smokes.every((x) => x.on) : 'KNOWN'),
+      'aging-compact-home', { inside: vIn.home, memories: amb.memories, house, lit0, lit: rIn && litIn(rIn, house), smokes });
+    await fake(rec(A, 'idle', { ctx: null, compactions: 1, compacting: false }));
+    let outAt = 0, rOut = null;
+    for (const end = Date.now() + 10000; Date.now() < end;) {
+      const r = await frame(), v = await vil(A);
+      if (v.home !== 'inside' && !outAt) outAt = Date.now();
+      if (outAt && Date.now() - outAt > 2000) { rOut = r; break; }
+      await sleep(250);
+    }
+    const vOut = await vil(A), amb2 = await js('__t.ambient()');
+    check(!!rOut && vOut.home !== 'inside' && vOut.age === 0 && vOut.marks === 1 && !amb2.memories.length && litIn(rOut, house) === 0 && amb2.actors.filter((x) => x.kind === 'smoke' && x.building === house).every((x) => !x.on),
+      'aging-compact-out', { v: vOut, memories: amb2.memories, lit: rOut && litIn(rOut, house), frames: k });
+    // 5. a compaction that ends with the context still high: out, still old
+    await fake(rec(A, 'idle', { ctx: 97, compactions: 1, compacting: true }));
+    await waitFor(`__t.villagers().find((v) => v.id === ${q(A)}).home === 'inside'`, 25000);
+    {
+      // its house answers for it while it's in: hovering the house shows its tooltip, "compactando"
+      const r = await shoot(), h = r.info.houses.find((x) => x.id === house).rect, c = await js(`__t.at(${h.x + (h.w >> 1)}, ${h.y + (h.h >> 1)})`);
+      ev({ type: 'mouseMove', x: c.x, y: c.y }); await sleep(300);
+      const t = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`);
+      check(/(compactando|compacting)/.test(t ?? ''), 'aging-house-tip', { tip: t, at: c });
+      ev({ type: 'mouseMove', x: 2, y: 2 }); await sleep(150);
+    }
+    await fake(rec(A, 'idle', { ctx: 97, compactions: 1, compacting: false }));
+    await waitFor(`__t.villagers().find((v) => v.id === ${q(A)}).home !== 'inside'`, 10000); await sleep(1200);
+    { const r = await shoot(), p = posIn(r, A); crop(r, 'failed-out', p.x - 20, p.y - 40, 40, 48); }
+    const vf = await vil(A);
+    check(vf.home !== 'inside' && vf.age === 4 && vf.marks === 1, 'aging-compact-failed', vf);
+    // 5b. the hearth: a villager whose house has a chimney (Colmena's has none): compacting, its chimney smokes though
+    // nobody of its group works
+    {
+      const all = await js('__t.villagers()'), chim = new Set((await js('__t.ambient()')).actors.filter((x) => x.kind === 'smoke').map((x) => x.building));
+      const H = all.find((v) => v.house && chim.has(v.house) && v.id !== A);
+      if (!H) check('KNOWN', 'aging-hearth', { why: 'no villager lives in a house with a chimney', houses: all.map((v) => v.house) });
+      else {
+        const snap = await fromMain(), gid = snap.terminals.find((x) => x.id === H.id).group, mates = snap.terminals.filter((t) => t.group === gid).map((t) => t.id);
+        for (const id of mates) await fake(rec(id, 'idle'));
+        await sleep(600);
+        const before = (await js('__t.ambient()')).actors.filter((x) => x.kind === 'smoke' && x.building === H.house).map((x) => x.on);
+        await fake(rec(H.id, 'idle', { ctx: 90, compacting: true }));
+        await waitFor(`__t.villagers().find((v) => v.id === ${q(H.id)}).home === 'inside'`, 25000); await sleep(1200);
+        const r = await shoot(), during = (await js('__t.ambient()')).actors.filter((x) => x.kind === 'smoke' && x.building === H.house).map((x) => x.on);
+        const h = r.info.houses.find((x) => x.id === H.house).rect;
+        crop(r, 'hearth', h.x - 12, h.y - 40, h.w + 24, h.h + 52);
+        await fake(rec(H.id, 'idle', { ctx: null, compactions: 1 }));
+        await waitFor(`__t.villagers().find((v) => v.id === ${q(H.id)}).home !== 'inside'`, 10000); await sleep(600);
+        const after = (await js('__t.ambient()')).actors.filter((x) => x.kind === 'smoke' && x.building === H.house).map((x) => x.on);
+        check(before.every((x) => !x) && during.length && during.every(Boolean) && after.every((x) => !x) && litIn(r, H.house) > 0, 'aging-hearth', { id: H.id, house: H.house, before, during, after, lit: litIn(r, H.house) });
+      }
+    }
+    // 6. the tooltip, by a real hover
+    const tipOf = async () => {
+      for (let n = 0; n < 20; n++) {
+        const p = await js('__t.villager(5)');
+        // its own tooltip (Colmena's): one that strolled under the well's "+" (in front of everyone) answers with the well's
+        if (p) { ev({ type: 'mouseMove', x: p.x, y: p.y }); await sleep(150); const t = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`); if (/colmena/i.test(t ?? '')) return t; }
+        ev({ type: 'mouseMove', x: 2, y: 2 }); await sleep(400);
+      }
+      return null;
+    };
+    const tip = await tipOf();
+    check(/(contexto 97 %|context 97%)/.test(tip ?? '') && /(compactada 1 vez|compacted once)/.test(tip ?? ''), 'aging-tooltip', { tip });
+    // 7. Opciones off: everyone young, the tooltip says nothing about it; on again
+    await js(`__t.setUi({ aging: false })`); await sleep(800);   // the Opciones row's path (setUi: the patch, then changed())
+    const off = (await js('__t.villagers()')).map((v) => [v.age, v.marks]), tipOff = await tipOf();
+    await js(`__t.setUi({ aging: true })`); await sleep(800);
+    const on = (await vil(A)).age;
+    check(off.every(([a, m]) => a === 0 && m === 0) && tipOff !== null && !/contexto|context/.test(tipOff) && on === 4 && (await fromMain()).ui.aging === true, 'aging-off', { off, tipOff, on });
+    // 8. a loose one (the plaza, no house of its own) never vanishes: it stays put writing its memories, hovered as ever
+    {
+      const cr = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`), L0 = cr?.terminal?.id;
+      if (!L0) throw new Error(`create loose: ${q(cr)}`);
+      await waitFor('__t.scene().villagers === 10', 15000); await sleep(6000);   // the plaza's new plot grows, it walks out
+      await fake(rec(L0, 'idle', { ctx: 88, compactions: 1, compacting: true })); await sleep(2500);
+      const a = await vil(L0), r = await shoot(), p = posIn(r, L0);
+      crop(r, 'plaza-compacting', p.x - 40, p.y - 44, 80, 56);
+      await sleep(1500);
+      const b = await vil(L0), c = await js(`__t.at(${a.x}, ${a.y - 8})`);
+      ev({ type: 'mouseMove', x: c.x, y: c.y }); await sleep(300);
+      const tip = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`), hit = await js(`__t.hitAt(${c.x}, ${c.y})`);
+      ev({ type: 'mouseMove', x: 2, y: 2 }); await sleep(150);
+      await fake(rec(L0, 'idle', { ctx: null, compactions: 2 })); await sleep(800);
+      const d = await vil(L0);
+      check(!a.house && a.compact && a.writing && a.home === null && a.x === b.x && a.y === b.y && /(compactando|compacting)/.test(tip ?? '') && hit?.kind === 'terminal' && hit?.id === L0
+        && !d.writing && !d.compact && d.marks === 2, 'aging-plaza-writes', { during: a, still: a.x === b.x && a.y === b.y, tip, hit, after: d });
+    }
+    ev({ type: 'mouseMove', x: 2, y: 2 });
+    await js('__t.clock(null)');
+    completed = true;
+  }
+
+  // ---- the aging feature with a REAL Claude Code (ALDEA_AUTO_PHASE=aging-real, opt-in: it spends a few tokens): see the header ----
+  async function phaseAgingReal() {
+    // the % must not depend on the developer's own Claude settings (an autoCompactWindow there): main reads an empty folder
+    process.env.ALDEA_CLAUDE_SETTINGS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-cfg-'));
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(500);
+    const cr = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'claude' })`), id = cr?.terminal?.id;
+    if (!id) throw new Error(`create claude: ${q(cr)}`);
+    if (!(await claudeReady(id))) throw new Error(`${id} never showed the prompt`);
+    await goto(1, id);
+    const rec = async () => stateIn(await fromMain(), id);
+    const vil = async () => (await js('__t.villagers()')).find((v) => v.id === id);
+    const line = (re, t0) => since(t0).find((l) => re.test(l)) ?? null;
+    // 1. one tiny prompt: the % main read against the transcript's last reply, counted here on its own
+    let t0 = Date.now();
+    await type('di hola en una palabra'); press('Enter');
+    await waitLog(new RegExp(`hook ${id} Stop`), t0, 120000);
+    await waitLog(new RegExp(`context ${id} \\d+`), t0, 15000);
+    const sid = (await fromMain()).terminals.find((t) => t.id === id)?.sessionId;
+    const root = path.join(os.homedir(), '.claude', 'projects');
+    const tfile = sid && fs.existsSync(root) ? fs.readdirSync(root).map((d) => path.join(root, d, `${sid}.jsonl`)).find((f) => fs.existsSync(f)) : null;
+    const lastReply = tfile ? fs.readFileSync(tfile, 'utf8').trim().split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((o) => o?.type === 'assistant' && o.message?.usage && o.message.model !== '<synthetic>' && !o.isSidechain).at(-1) : null;
+    const u = lastReply?.message?.usage, tokens = u ? u.input_tokens + u.cache_creation_input_tokens + u.cache_read_input_tokens : null;
+    const cl = line(new RegExp(`context ${id} \\d+`), t0), [pct, frac] = cl ? cl.split(' ').slice(-2) : [];
+    const r1 = await rec();
+    check(!!cl && Number(frac?.split('/')[0]) === tokens && r1.ctx === Number(pct), 'aging-real-pct', { line: cl, transcriptTokens: tokens, model: lastReply?.message?.model, ctx: r1.ctx, file: tfile });
+    // 2. /compact: the hooks in order, the villager goes in and comes out young with one feather
+    // the reply left it listo (AUTO's window is never focused, so nobody "saw" it): its bubble keeps it outside. A person
+    // typing /compact has it focused (idle): main's record set to idle, as that focus would
+    fakeState(id, 'idle'); await sleep(300);
+    t0 = Date.now();
+    await js(`__t.watchHome(${q(id)})`);
+    await type('/compact'); press('Enter');
+    const pre = await waitLog(new RegExp(`hook ${id} PreCompact`), t0, 30000);
+    // a loose one (no house of its own, as this first-run terminal) writes its memories where it stands; one with a house goes in
+    let inOrWriting = null;
+    for (const end = Date.now() + 6000; Date.now() < end && !inOrWriting; await sleep(150)) { const v = await vil(); if (v.writing) inOrWriting = 'writing'; else if (v.home === 'inside') inOrWriting = 'inside'; }
+    const ss = await waitLog(new RegExp(`hook ${id} SessionStart\\s+compact`), t0, 180000);
+    const post = await waitLog(new RegExp(`hook ${id} PostCompact`), t0, 30000);
+    await waitFor(`__t.villagers().find((v) => v.id === ${q(id)}).home === null`, 20000); await sleep(2500);
+    const seen = await js(`__t.homeSeen(${q(id)})`), r2 = await rec(), v2 = await vil(), saved = (await fromMain()).terminals.find((t) => t.id === id)?.compactions;
+    check(!!pre && !!ss && !!post && pre <= ss && (inOrWriting === 'writing' || seen.includes('inside')) && v2.home === null && !v2.writing && r2.compactions === 1 && saved === 1 && v2.marks === 1 && v2.age === 0 && !r2.compacting,
+      'aging-real-compact', { saved, inOrWriting, pre: pre && pre - t0, sessionStartCompact: ss && ss - t0, post: post && post - t0, seen, compactions: r2.compactions, ctx: r2.ctx, villager: v2, context: since(t0).filter((l) => l.includes(`context ${id}`)) });
+    // 3. /compact, then Esc at once: cancelled, it ends at once; a prompt after it leaves it out and uncounted
+    fakeState(id, 'idle'); await sleep(300);
+    t0 = Date.now();
+    await js(`__t.watchHome(${q(id)})`);
+    await type('/compact'); press('Enter');
+    const pre2 = await waitLog(new RegExp(`hook ${id} PreCompact`), t0, 30000);
+    await sleep(1200);   // long enough to set off home
+    const during = (await rec()).compacting, going = (await vil()).home;
+    press('Escape'); await sleep(1500);
+    const afterEsc = await rec();
+    const t1 = Date.now();
+    await type('di ok'); press('Enter');
+    await waitLog(new RegExp(`hook ${id} Stop`), t1, 120000); await sleep(1500);
+    const r3 = await rec(), v3 = await vil(), raced = !!line(new RegExp(`hook ${id} (PostCompact|SessionStart\\s+compact)`), t0);
+    check(!!pre2 && during === true && afterEsc.compacting === false && !r3.compacting && v3.home !== 'inside' && (raced ? 'KNOWN' : r3.compactions === 1),
+      'aging-real-cancel', { pre2: !!pre2, during, going, afterEsc: afterEsc.compacting, compacting: r3.compacting, compactions: r3.compactions, home: v3.home, seen: await js(`__t.homeSeen(${q(id)})`), raced });
+    completed = true;
+  }
+
   // ---- the first run for someone who isn't the author (ALDEA_AUTO_PHASE=first, Task 34): see the header ----
   async function phaseFirst() {
     await waitFor('!!window.__t', 20000);
@@ -5472,7 +5729,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (AGING_REAL ? phaseAgingReal : AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

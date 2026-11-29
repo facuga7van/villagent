@@ -5,12 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { writeHookSettings, startHookServer } from '../src/main/hooks.js';
 
-test('settings file: 10 http events (Task 70: the subagent pair too) + command SessionStart, no SessionEnd', () => {
+test('settings file: 12 http events (Task 70: the subagent pair; the aging feature: the compaction pair) + command SessionStart, no SessionEnd', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-h-'));
   const f = writeHookSettings(dir, 't1', 4242, 'n7');
   assert.equal(f, path.join(dir, 't1.json'));
   const { hooks } = JSON.parse(fs.readFileSync(f, 'utf8'));
-  const http = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'SubagentStart', 'SubagentStop'];
+  const http = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'SubagentStart', 'SubagentStop', 'PreCompact', 'PostCompact'];
   for (const ev of http) {
     const h = hooks[ev][0].hooks[0];
     assert.equal(h.type, 'http'); assert.equal(h.url, `http://127.0.0.1:4242/h/t1/${ev}?g=n7`); assert.equal(h.timeout, 2);
@@ -18,7 +18,7 @@ test('settings file: 10 http events (Task 70: the subagent pair too) + command S
   const s = hooks.SessionStart[0].hooks[0];
   assert.equal(s.type, 'command'); assert.match(s.command, /^curl .*"http:\/\/127\.0\.0\.1:4242\/h\/t1\/SessionStart\?g=n7"$/); assert.equal(s.timeout, 5);
   assert.equal(hooks.SessionEnd, undefined);
-  assert.equal(Object.keys(hooks).length, 11);
+  assert.equal(Object.keys(hooks).length, 13);
 });
 
 async function withServer(fn) {

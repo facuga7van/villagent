@@ -48,6 +48,8 @@ export const TABLE = {
     'strip.show': 'Mostrar la isla · Ctrl+Shift+H', 'strip.mini': 'Doble clic: mostrar la isla · Ctrl+Shift+H',
     // state words (glyphs.js)
     'apprentice.tip': 'subagente: {0}', // Task 70: the tooltip over an apprentice
+    // the aging feature: the villager's tooltip adds its context % and its compactions
+    'age.ctx': 'contexto {0} %', 'age.compacting': 'compactando', 'age.compacted1': 'compactada 1 vez', 'age.compactedN': 'compactada {0} veces',
     'state.attn': 'te necesita',
     'state.listo': 'terminó',
     'state.working': 'trabajando',
@@ -165,6 +167,8 @@ export const TABLE = {
     'set.hideFullscreen': 'Ocultar en pantalla completa',
     'set.hideFullscreen.off': 'No disponible en este sistema',
     'set.motion': 'Reducir movimiento',
+    'set.aging': 'Envejecer con el contexto',
+    'set.aging.help': 'Los aldeanos envejecen a medida que se llena el contexto de su sesión de Claude',
     'set.fontSize': 'Tamaño de letra',
     'set.smaller': 'Reducir', 'set.bigger': 'Aumentar',
     'set.version': 'Villagent v{0}',
@@ -397,6 +401,7 @@ export const TABLE = {
     'pending.next': 'go to the next one · Ctrl+Shift+A',
     'strip.show': 'Show the island · Ctrl+Shift+H', 'strip.mini': 'Double-click: show the island · Ctrl+Shift+H',
     'apprentice.tip': 'subagent: {0}',
+    'age.ctx': 'context {0}%', 'age.compacting': 'compacting', 'age.compacted1': 'compacted once', 'age.compactedN': 'compacted {0} times',
     'state.attn': 'needs you',
     'state.listo': 'done',
     'state.working': 'working',
@@ -507,6 +512,8 @@ export const TABLE = {
     'set.hideFullscreen': 'Hide over full-screen apps',
     'set.hideFullscreen.off': 'Not available on this system',
     'set.motion': 'Reduce motion',
+    'set.aging': 'Age with the context',
+    'set.aging.help': 'Villagers age as the context of their Claude session fills up',
     'set.fontSize': 'Font size',
     'set.smaller': 'Smaller', 'set.bigger': 'Bigger',
     'set.version': 'Villagent v{0}',

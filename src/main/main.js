@@ -7,6 +7,8 @@ import { load, save, newId, setPlace, freeSite, freePlot, townFull } from './sto
 import { record as recordProject, hide as hideProject } from '../shared/projects.js';
 import { scan as scanProjects, dirsFor } from './projects.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
+import { readContext, burst } from './context.js';
+import { autocompactOf } from '../shared/aging.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE, detectShells } from './pty.js';
 import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
 import { applyPatch } from './patch.js';
@@ -28,7 +30,7 @@ import { runAuto, sceneSeed, growSeed, navSeed, GEO_DISPLAYS, PAN_DISPLAYS } fro
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
 import { spring, SPRING } from '../shared/motion.js';
-import { pushClosed, sleepDue, quitAsk } from '../shared/life.js';
+import { pushClosed, sleepDue, quitAsk, validCount } from '../shared/life.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
@@ -38,7 +40,7 @@ const DEVTOOLS = process.env.ALDEA_DEVTOOLS === '1';
 // AUTO phase 2 boots on the aldea.json phase 1 left in the log dir (restore across boots, auto.js)
 const PHASE2 = AUTO && process.env.ALDEA_AUTO_PHASE === '2';
 // AUTO scene phase (the visual review gate) and perf phase (its cost alone): boot on a fixed village of 4 groups and 9 shells
-const SCENE = AUTO && ['scene', 'perf', 'life', 'motion', 'themes'].includes(process.env.ALDEA_AUTO_PHASE);
+const SCENE = AUTO && ['scene', 'perf', 'life', 'motion', 'themes', 'aging'].includes(process.env.ALDEA_AUTO_PHASE);
 // ALDEA_AUTO_REAL=1 (Task 30 Step 5): AUTO without its protections, a really topmost, transparent window over the desktop,
 // to measure its cost. It takes focus and covers the screen: only on the machine ALDEA_REAL_HOST names (the notebook),
 // refused when it's unset or names another host
@@ -147,7 +149,9 @@ let hooksWarned = false;
 
 const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, p);
 const term = (id) => data.terminals.find((t) => t.id === id);
-const record = (t) => ({ id: t.id, kind: t.kind, state: 'dormido', tool: null, error: null, since: Date.now() });
+// compactions: the aging feature's count, kept on the terminal record (it survives a restart; a new session id resets it)
+// sid: the conversation the count belongs to (the reducer resets it when a /resume brings another one)
+const record = (t) => ({ id: t.id, kind: t.kind, state: 'dormido', tool: null, error: null, since: Date.now(), ...(t.compactions ? { compactions: t.compactions } : {}), ...(t.sessionId ? { sid: t.sessionId } : {}) });
 const withAlive = (s) => ({ ...s, alive: ptys.has(s.id) });
 
 function saveNow(retry = true) {
@@ -382,6 +386,10 @@ function apply(id, ev) {
 function commit(id, next) {
   const prev = live.get(id);
   live.set(id, next);
+  // the aging feature: the compaction count goes to the terminal record (saved): resumed sessions keep it
+  const tr0 = term(id);
+  if (tr0 && (next.compactions ?? 0) !== (tr0.compactions ?? 0)) { if (next.compactions) tr0.compactions = next.compactions; else delete tr0.compactions; scheduleSave(); }
+  if (!next.compacting && spawned.get(id)?.compactTimer) { clearTimeout(spawned.get(id).compactTimer); spawned.get(id).compactTimer = null; }   // ended: its 10 min guard too
   if (next.state === 'attn' && prev?.state !== 'attn') notifyAttn();
   log(`state ${id} ${next.state}`);
   send('state', withAlive(next));
@@ -398,7 +406,36 @@ function onEvent(id, name, p, nonce) {
   if (name === 'SessionStart') s.started = true;
   s.hooked = true; // stream l: hooks reach us (the "no hooks" notice's timer stands down)
   if (name === 'SessionStart' && t && typeof p.session_id === 'string' && p.session_id !== t.sessionId) { t.sessionId = p.session_id; scheduleSave(); }
+  if (name === 'SessionStart' && typeof p.model === 'string') s.model = p.model; // "[1m]" in it sizes the window (aging.js)
   apply(id, { type: 'hook', name, payload: p });
+  if (p.agent_id) return;
+  // the aging feature: a compaction that never says it ended (a crash, a missed hook) stops counting after 10 min
+  if (name === 'PreCompact') { clearTimeout(s.compactTimer); s.compactTimer = setTimeout(() => apply(id, { type: 'compactEnd' }), 10 * 60e3); }
+  if (CTX_EVENTS.has(name) && typeof p.transcript_path === 'string') contextSoon(id, s, p.transcript_path);
+}
+
+// the aging feature: the context % from the transcript's tail (main/context.js), at most once per 1.5 s per terminal, after
+// the burst (the transcript is written asynchronously: it lags the hook a little). An event while one is pending (or being
+// read) reads once more after it: the last reply of a burst, a PostCompact right after SessionStart compact. A file that
+// hasn't grown is never read again. Not SubagentStop: a subagent's end never changes the main conversation's context
+const CTX_EVENTS = new Set(['Stop', 'PostToolUse', 'PostToolUseFailure', 'PostCompact', 'SessionStart']);
+function contextSoon(id, s, file) {
+  s.transcript = file;
+  s.ctxKick ??= burst(async () => {
+    // the 100 %: the env var, else --autocompact in the claude arguments, else the settings (read only, asynchronously,
+    // only when those two don't decide; the user's in the Claude config folder claude itself gets: CLAUDE_CONFIG_DIR
+    // passes through to it, pty.js). ALDEA_CLAUDE_SETTINGS_DIR: AUTO's own folder, never the developer's real settings
+    const f = s.transcript, flag = autocompactOf(parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? []);
+    const dir = process.env.ALDEA_CLAUDE_SETTINGS_DIR || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+    const r = await readContext(f, process.env, { hint: s.model, model: s.ctxModel, compactAt: flag ?? undefined, settings: { cwd: term(id)?.cwd, dir }, size: s.ctxFile === f ? s.ctxSize : undefined });
+    if (!r || spawned.get(id) !== s) return;
+    s.ctxFile = f; s.ctxSize = r.size;
+    if (r.same) return;
+    if (r.model) s.ctxModel = r.model;
+    log(`context ${id} ${r.pct ?? '-'} ${r.tokens ?? '-'}/${r.window ?? '-'}`);
+    apply(id, { type: 'context', pct: r.pct });
+  }, 1500);
+  s.ctxKick();
 }
 
 // stream l (d5): a claude that got an Enter and no hook at all within 15 s: Villagent can't see its states (an old Claude,
@@ -425,6 +462,7 @@ function onInput(id, d) {
 function onExit(id, code) {
   const s = spawned.get(id);
   spawned.delete(id);
+  clearTimeout(s?.compactTimer);
   // spec §5 flow 2: a --resume that dies before any SessionStart means the session is gone
   if (s?.resumed && !s.started && code !== 0) apply(id, { type: 'spawnError', message: RESUME_FAILED });
   else apply(id, { type: 'exit', code });
@@ -505,7 +543,7 @@ function create({ group = null, cwd, kind, run = null } = {}, cols, rows, from =
   // stream l (d4): what can't start never becomes a villager (a broken one, saved, per try)
   if (!isDir(cwd)) return { error: tr('err.noFolder', cwd) };
   if (kind === 'claude') { const c = claudeNow(); if (c.status !== 'ok') return { error: tr(c.status === 'cmd' ? 'err.claudeCmd' : 'err.noClaude') }; }
-  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: from?.label ?? null, sessionId: from?.sessionId ?? null };
+  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: from?.label ?? null, sessionId: from?.sessionId ?? null, ...(from?.compactions ? { compactions: from.compactions } : {}) };
   data.ui.projects = recordProject(data.ui.projects, cwd, group, Date.now());
   data.terminals.push(t);
   live.set(t.id, record(t));
@@ -534,6 +572,7 @@ function reopen(cols, rows) {
   if (!c || typeof c !== 'object') { data.closed = []; return { error: tr('err.noClosed') }; }
   const group = data.groups.some((g) => g.id === c.group) ? c.group : null;
   const from = { label: typeof c.label === 'string' && c.label.length <= 60 ? c.label : null, sessionId: c.kind === 'claude' && SESSION.test(c.sessionId ?? '') ? c.sessionId : null };
+  if (from.sessionId && validCount(c.compactions)) from.compactions = c.compactions;   // the aging feature: its feathers, with its conversation
   const r = create({ group, cwd: c.cwd, kind: c.kind }, cols, rows, from);
   if (!r.error || !isDir(c.cwd)) { data.closed = list.slice(1); saveNow(); }
   log(`reopen ${r.terminal?.id ?? r.error}${from.sessionId ? ' resume' : ''}`);

@@ -49,6 +49,34 @@ function crew(a, name, p, now) {
   return n.length === a.length && n.every((x, k) => x === a[k]) ? a : n;
 }
 const noCrew = (t) => (t.apprentices?.length ? { ...t, apprentices: NONE } : t);
+// the PTY went away (exit, sleep, a respawn): no compaction runs any more
+const rest = (t) => { const n = noCrew(t); return n.compacting ? { ...n, compacting: false } : n; };
+
+// the aging feature (shared/aging.js): ctx = the context % (main's 'context' event, read from the transcript; null = not
+// known), compacting while a compaction runs, compactions = how many this conversation went through. PreCompact opens a
+// compaction (pending: it may still be counted); PostCompact or SessionStart "compact" (whichever comes first) counts it and
+// drops ctx (the next read says how young it came out); a Stop/StopFailure in between ends it uncounted (it failed: ctx
+// stays, the villager comes out still old) unless a late PostCompact still counts it. A new conversation starts at zero
+function compaction(t, name, p) {
+  if (name === 'PreCompact') return t.compacting && t.pending ? t : { ...t, compacting: true, pending: true };
+  if (name === 'PostCompact' || (name === 'SessionStart' && p.source === 'compact')) {
+    return t.pending ? { ...t, compacting: false, pending: false, compactions: (t.compactions ?? 0) + 1, ctx: null } : t.compacting ? { ...t, compacting: false } : t;
+  }
+  // a /compact cancelled with Esc says nothing: the next prompt or tool of the main session ends it (Esc itself: 'interrupt')
+  if ((name === 'Stop' || name === 'StopFailure' || name === 'UserPromptSubmit' || name === 'PreToolUse') && t.compacting) return { ...t, compacting: false };
+  if (name === 'SessionStart') {
+    // a new conversation starts young with no feathers: startup, /clear, or a /resume to ANOTHER conversation (its session
+    // id differs from the one this terminal had). A --resume of the same one keeps its id (seen with a real Claude Code
+    // 2.1.326: startup and resume carry the same session_id), as does a compaction; a fork copies the history, it keeps
+    // the count. sid = the conversation's id (main seeds it from the terminal's saved sessionId)
+    const sid = typeof p.session_id === 'string' ? p.session_id : t.sid;
+    const other = p.source === 'resume' && t.sid && sid && sid !== t.sid;
+    const n = sid !== t.sid ? { ...t, sid } : t;
+    if ((p.source === 'startup' || p.source === 'clear' || other) && (n.ctx != null || n.compactions || n.compacting || n.pending)) return { ...n, ctx: null, compactions: 0, compacting: false, pending: false };
+    return n;
+  }
+  return t;
+}
 
 function onHook(t, name, p, ctx) {
   switch (name) {
@@ -71,15 +99,19 @@ export function reduce(t, ev, ctx) {
       const p = ev.payload ?? {}, a = t.apprentices ?? NONE, n = crew(a, ev.name, p, ctx.now), c = n === a ? t : { ...t, apprentices: n };
       // a subagent's own hooks (agent_id) run past the parent's Stop: they never move it, but its permission prompt
       // surfaces in the main session (attn)
-      return p.agent_id && ev.name !== 'PermissionRequest' && ev.name !== 'Notification' ? c : onHook(c, ev.name, p, ctx);
+      if (p.agent_id) return ev.name !== 'PermissionRequest' && ev.name !== 'Notification' ? c : onHook(c, ev.name, p, ctx);
+      return onHook(compaction(c, ev.name, p), ev.name, p, ctx);
     }
-    case 'despertar': return to(noCrew(t), 'idle', ctx, null);
+    case 'despertar': return to(rest(t), 'idle', ctx, null);
+    // main read the transcript (pct: a number, or null); compactEnd: a compaction that never said it ended (main's timer)
+    case 'context': return t.ctx === ev.pct || (t.ctx == null && ev.pct == null) ? t : { ...t, ctx: ev.pct };
+    case 'compactEnd': return t.compacting ? { ...t, compacting: false } : t;
     case 'focus': return t.state === 'listo' ? to(t, 'idle', ctx, null) : t;
     case 'input': return t.state === 'attn' ? to(t, 'working', ctx) : t;
-    case 'interrupt': return t.state === 'working' ? to(t, 'idle', ctx, null) : t;
-    case 'exit': return t.kind === 'shell' || ev.code === 0 ? to(noCrew(t), 'dormido', ctx, null) : to(noCrew(t), 'error', ctx, null, `exit ${ev.code}`);
-    case 'spawnError': return to(noCrew(t), 'error', ctx, null, ev.message);
-    case 'sleep': return to(noCrew(t), 'dormido', ctx, null); // Dormir / auto-sleep (stream l): main killed the PTY, the record stays
+    case 'interrupt': { const n = t.compacting ? { ...t, compacting: false } : t; return n.state === 'working' ? to(n, 'idle', ctx, null) : n; } // Esc also cancels a compaction
+    case 'exit': return t.kind === 'shell' || ev.code === 0 ? to(rest(t), 'dormido', ctx, null) : to(rest(t), 'error', ctx, null, `exit ${ev.code}`);
+    case 'spawnError': return to(rest(t), 'error', ctx, null, ev.message);
+    case 'sleep': return to(rest(t), 'dormido', ctx, null); // Dormir / auto-sleep (stream l): main killed the PTY, the record stays
     default: return t;
   }
 }

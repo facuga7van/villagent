@@ -91,7 +91,11 @@ const now = () => performance.now() / 1000;
 const frozenMotion = reduced; // the system's Animation effects off, or ui.motion false (motion.js: one read)
 const collapsed = () => !!M().layout.collapsed;
 let snapping = false; // sceneAt: villagers land on their new places at once (a shot never catches them walking over)
-const env = () => ({ frozen: snapping || frozenMotion(), hairs: art.hairs, skins: art.skins, tool: (n) => art.tool(n) });
+const env = () => ({ frozen: snapping || frozenMotion(), hairs: art.hairs, skins: art.skins, tool: (n) => art.tool(n), aging: M().ui?.aging !== false });
+// the aging feature: what sprites.js draws for v (its look, aged and marked) and the buildings someone compacts inside
+const lookOf = (v) => (v.age || v.marks ? { ...v.look, age: v.age, marks: v.marks } : v.look);
+let memories = new Set();
+const memoriesNow = () => new Set([...world.V.values()].filter((v) => v.compact && v.home === 'inside').map((v) => B.homeBuilding(world, v)?.id).filter(Boolean));
 
 export async function init({ model, onChange, actions }) {
   M = () => { const m = model(); return { ...m, list: villagerList(m) }; }; // loose terminals: the plaza's lot (groups design 1.A)
@@ -796,6 +800,7 @@ function draw(t) {
   if (pan && grow && t - grow.t0 > -G.STEP) grow.t0 = t + G.STEP; // a slide before a build: the build waits for its last step
   if (grow) growAt(t);
   const sx = Math.round(scrollX), sy = Math.round(scrollY), still = frozenMotion() || snapping;
+  memories = memoriesNow();
   ambientAt(t);
   bx.clearRect(0, 0, W, H); // the ground may go transparent (the desktop overlay): never leave last frame's pixels
   bx.drawImage(back, sx, sy, W, H, 0, 0, W, H);
@@ -818,7 +823,7 @@ function draw(t) {
       if (k < art.frames(v.vari.anim)) { anim = v.vari.anim; f = k; } else v.vari = null;
     }
     const ring = x.id === hoverId ? HOVER : null; // hovered: a 1 px light outline (a palette color, never a glow)
-    items.push({ y: Y + sy, draw: () => art.char(bx, v.look, anim, f, X, Y, flip, dimmed, ring) }); // sorted by their layout foot, as the statics
+    items.push({ y: Y + sy, draw: () => { art.char(bx, lookOf(v), anim, f, X, Y, flip, dimmed, ring); if (v.writing && anim === 'idle') scroll(X, Y, flip, still ? 0 : fr(t, 0, 2) % 2); } }); // sorted by their layout foot, as the statics
     if (!x.gone) overlays.push({ v, x, X, Y, flip });
   }
   if (F?.pan || offSig) offMarks(overlays);
@@ -920,7 +925,7 @@ function drawObject(g, o, sx, t, sy = 0) {
   const a = grow?.P.anim.get(o), k = a ? grow.P.sinkAt(a, t - grow.t0) : 0;
   if (k === null) return;
   if (k) { g.save(); g.beginPath(); g.rect(0, 0, g.canvas.width, a.bottom - sy); g.clip(); }
-  if (o.kind === 'building' || o.wing) art.building(g, o, colorOf.get(o.group), o.x - sx, o.y - sy + k, awakeOf().has(o.group));   // a hall's wing is a building's art
+  if (o.kind === 'building' || o.wing) art.building(g, o, colorOf.get(o.group), o.x - sx, o.y - sy + k, awakeOf().has(o.group), memories.has(o.wing ? o.grp : o.id));   // a wing lights with its building   // a hall's wing is a building's art
   else if (ambOf.has(o)) { const a = ambOf.get(o); art.prop(g, o.name, Math.round(a.x) - sx, Math.round(a.y) - sy - a.lift + k, o.flip, a.f); }
   else art.prop(g, o.name, o.x - sx, o.y - sy - (o.lift ?? 0) + k, o.flip, o.anim ? fr(t, 0, o.anim.fps) : 0);
   if (k) g.restore();
@@ -930,7 +935,7 @@ function ambientAt(t) {
   if (!amb) return;
   const { list, states } = M(), busy = new Set(list.filter((x) => states[x.id]?.state === 'working').map((x) => x.group));
   const bubbles = [...world.V.values()].filter((v) => ['attn', 'listo', 'error'].includes(v.st) && v.sx !== undefined && v.home !== 'inside').map((v) => boxAt(BUBBLE, v.sx, v.sy));
-  const r = Amb.ambient(amb, t, { working: (g) => busy.has(g), motion: !frozenMotion(), bubbles, night: light.moment === 'night' });
+  const r = Amb.ambient(amb, t, { working: (g) => busy.has(g), hearth: (b) => memories.has(b), motion: !frozenMotion(), bubbles, night: light.moment === 'night' });
   amb = r.state; ambOf = new Map(amb.actors.filter((a) => a.o).map((a) => [a.o, a]));
   nextAt = Math.min(nextAt, r.next);
 }
@@ -1056,6 +1061,8 @@ export function hit(cx, cy) {
     // the well and its "+" bubble (groups design 2.F): the bubble is an overlay, in front of everything but the labels
     ...(wellRect() ? [{ y: wellOf().y, k: 0, rect: wellRect(), out: { kind: 'well', id: null } }, { y: Infinity, k: 0, rect: plusRect(), out: { kind: 'well', id: null } }] : []),
     ...vs.map((v) => ({ y: Math.round(v.sy), k: 1, rect: box(v, 0.5), out: { kind: 'terminal', id: v.id } })),
+    // the aging feature: the house of one compacting inside answers for it (its tooltip says "compactando"; a click opens it)
+    ...[...world.V.values()].filter((v) => v.compact && v.home === 'inside').flatMap((v) => { const b = B.homeBuilding(world, v); return b?.rect ? [{ y: b.y, k: 0.5, rect: b.rect, out: { kind: 'terminal', id: v.id } }] : []; }),
     // Task 70: an apprentice is never its own target: it answers with its parent (app = which one, for the tooltip)
     ...[...crew.values()].filter((m) => !m.leaving).map((m) => ({ y: Math.round(m.y), k: 1, rect: { x: m.x + crewOf.SPRITE.dx, y: m.y + crewOf.SPRITE.dy, w: crewOf.SPRITE.w, h: crewOf.SPRITE.h }, out: { kind: 'terminal', id: m.parent, app: m.id } })),
   ].sort((p, q) => q.y - p.y || q.k - p.k);
@@ -1103,7 +1110,7 @@ function debugKey(e) {
 // AUTO: the debug overlay's tally (every bake's check() and lint() faults), null without ALDEA_VILLAGE_DEBUG
 export const debugTally = () => dbg?.tally() ?? null;
 // AUTO (Task 51): the ambient actors now, and when the next gust and the bird come (seconds from now)
-export const ambientInfo = () => amb && { t: now(), gust: amb.sched.gust.at - now(), bird: amb.sched.bird.at - now(), until: amb.sched.bird.until - now(), actors: amb.actors.map(({ id, kind, group, x, y, f, on }) => ({ id, kind, group, x: Math.round(x), y: Math.round(y), f, on })) };
+export const ambientInfo = () => amb && { t: now(), gust: amb.sched.gust.at - now(), bird: amb.sched.bird.at - now(), until: amb.sched.bird.until - now(), memories: [...memories], actors: amb.actors.map(({ id, kind, group, building, x, y, f, on }) => ({ id, kind, group, building, x: Math.round(x), y: Math.round(y), f, on })) };
 // Ctrl down/up anywhere in Aldea: plates on or off now, and one more frame at the 3 s timeout
 function onCtrl(e) {
   const t = performance.now();
@@ -1117,13 +1124,29 @@ function press(id) { if (id !== pressId) { pressId = id; redraw(); } }
 function redraw() { if (!raf && !paused()) draw(now()); }
 // the tooltip follows its villager and its state, every frame while it's shown. It goes on the panel's side (above the
 // head when the island docks at the bottom, under the feet when at the top), where the window has room, clamped to it
+// the aging feature: one compacting with no house to go into writes its memories where it stands: a scroll drawn from
+// scratch in its back hand (the front one holds an old one's cane) (5x4: the pack's ink round a cream sheet), its line of
+// writing stepping 1 px twice a second (still with reduced motion). In the pack's palette, nowhere near the attention orange
+function scroll(X, Y, flip, k) {
+  const x = flip ? X + 5 : X - 9, y = Y - 7;
+  bx.fillStyle = INK; bx.fillRect(x, y, 5, 4);
+  bx.fillStyle = '#ead4aa'; bx.fillRect(x + 1, y + 1, 3, 2);
+  bx.fillStyle = '#8b9bb4'; bx.fillRect(x + 1 + k, y + 1, 2, 1);
+  bx.fillStyle = '#c28569'; bx.fillRect(x, y + 3, 1, 1); bx.fillRect(x + 4, y + 3, 1, 1);   // its rolled ends
+}
+// the aging feature: "· contexto 83 % · compactada 2 veces" (nothing with Opciones off or nothing known)
+function ageTip(r) {
+  if (!r || M().ui?.aging === false) return '';
+  const n = r.compactions ?? 0;
+  return (typeof r.ctx === 'number' ? ` · ${tr('age.ctx', r.ctx)}` : '') + (r.compacting ? ` · ${tr('age.compacting')}` : '') + (n ? ` · ${n === 1 ? tr('age.compacted1') : tr('age.compactedN', n)}` : '');
+}
 function refreshTip() {
   const v = hoverId && world.V.get(hoverId), { groups, list, states } = M(), t = v && list.find((x) => x.id === hoverId);
   if (!v && wellHover && !tiny && wellOf()) return wellTip();
-  if (!v || !t || v.home === 'inside' || tiny) { tip.hidden = true; return; }
+  if (!v || !t || (v.home === 'inside' && !v.compact) || tiny) { tip.hidden = true; return; }   // compacting: its house's tooltip
   const n = numberOf(list, hoverId), m = hoverApp && crew.get(hoverApp); // Task 71: the shortcut (the plate needs Ctrl)
   // Task 70: over an apprentice, its own words, at it (a click still goes to its parent)
-  tip.replaceChildren(bare(m ? tr('apprentice.tip', m.desc || '?') : markTitle(groups.find((g) => g.id === t.group)?.name ?? tr('group.none'), label(t, list), states[hoverId]) + (n ? ` · Ctrl+${n}` : '')));
+  tip.replaceChildren(bare(m ? tr('apprentice.tip', m.desc || '?') : markTitle(groups.find((g) => g.id === t.group)?.name ?? tr('group.none'), label(t, list), states[hoverId]) + ageTip(states[hoverId]) + (n ? ` · Ctrl+${n}` : '')));
   tip.hidden = false;
   const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight, ax = m ? m.x : v.sx, ay = m ? m.y : v.sy;
   const x = r.left + ((ax - scrollX) * S) / dpr, below = M().geometry?.dock === 'top';
@@ -1202,7 +1225,8 @@ export function sceneAt(cw, ch, d) {
     return url;
   } finally { snapping = false; }
 }
-export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking, still: !v.path }));
+export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking, still: !v.path,
+  age: v.age ?? 0, marks: v.marks ?? 0, compact: !!v.compact, writing: !!v.writing, slow: v.slow ?? 1, house: B.homeBuilding(world, v)?.id ?? null }));   // aging: its age, marks, compaction, house
 const town = () => (view && M ? view.town(M()) : null);
 export const info = () => ({ W, H, S, dpr, tiny, need: town()?.need ?? null, minH: town()?.cut().need.h ?? 0, crop: !!F?.crop, pan: !!F?.pan, scrollW, scrollH, cut: cut(), held: !!manual, manual: manual?.active ?? null, panning: !!grab0, villagers: world.V.size, running: !!(raf || timer), bakes, pop: wrap.classList.contains('pop'), moving: pan?.kind ?? null, dissolve: !!dissolve, plates: platesDrawn,
   lanes: (L?.paths ?? []).filter((p) => p.id.startsWith('lane.')).length,   // the cross streets drawn (Facu's gate)

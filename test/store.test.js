@@ -240,3 +240,17 @@ test('stream l: the closed list and the auto-sleep setting have defaults (nothin
   assert.deepEqual(d.closed, []);
   assert.equal(d.ui.autoSleep, 0);
 });
+test('the aging feature: a terminal keeps its compaction count across a save and a load (a restart)', () => {
+  const f = tmp(); const d = load(f);
+  d.groups.push({ id: 'g1', name: 'P', color: '#E69F00', building: 'granja', order: 0, site: 0 });
+  d.terminals.push({ id: 'a1', group: 'g1', order: 0, plot: 0, kind: 'claude', cwd: 'D:/x', label: null, sessionId: 's1', compactions: 3 });
+  save(f, d);
+  assert.equal(load(f).terminals[0].compactions, 3);
+});
+test('the aging feature: a saved compaction count that is not a positive integer is dropped on load', () => {
+  const f = tmp(); const d = load(f);
+  d.groups.push({ id: 'g1', name: 'P', color: '#E69F00', building: 'granja', order: 0, site: 0 });
+  for (const [i, v] of [[1, 2], [2, -1], [3, 1.5], [4, '3'], [5, 0]].entries()) d.terminals.push({ id: `a${i}`, group: 'g1', order: i, plot: i, kind: 'claude', cwd: 'D:/x', label: null, sessionId: null, compactions: v[1] });
+  save(f, d);
+  assert.deepEqual(load(f).terminals.map((t) => t.compactions), [2, undefined, undefined, undefined, undefined]);
+});

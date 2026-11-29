@@ -15,7 +15,7 @@ const defaults = () => ({
     active: null, muted: false, motion: true, fontSize: 14, language: 'auto', volume: 100, hotkey: DEFAULT_HOTKEYS.hotkey,
     hotkeyNew: DEFAULT_HOTKEYS.hotkeyNew, // groups design 4.A: a new claude where the last active terminal is, from any app
     projects: {}, // the picker's own history (shared/projects.js record): { [keyOf(cwd)]: { cwd, at, n, group, hidden? } }
-    hideFullscreen: true, villagerSize: 'normal', ambience: true, hemisphere: 'auto', updates: true, closeOnBlur: 'auto', notify: true, muteFullscreen: false, tipsSeen: [],
+    hideFullscreen: true, villagerSize: 'normal', ambience: true, aging: true, hemisphere: 'auto', updates: true, closeOnBlur: 'auto', notify: true, muteFullscreen: false, tipsSeen: [],
     summonTo: 'attn', // r1: the summon hotkey goes back to the last one; 'attn' = a terminal waiting with "!" wins over it, 'last' = never
     pasteWarn: true, // a multi-line paste into a shell asks first (its confirm's "No volver a preguntar" turns it off)
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
@@ -40,6 +40,8 @@ export function load(file, info = {}) {
     // places go through setPlace's validators: a hand-edited file never reaches setBounds as NaN
     if (places && typeof places === 'object' && !Array.isArray(places)) for (const [k, v] of Object.entries(places)) setPlace(out, k, v);
     if (!Array.isArray(out.closed)) out.closed = []; // a hand-edited file: the reopen list is checked again on use
+    // the aging feature's saved compaction count: a positive integer or nothing
+    for (const t of Array.isArray(out.terminals) ? out.terminals : []) if (t && typeof t === 'object' && 'compactions' in t && !(Number.isInteger(t.compactions) && t.compactions > 0)) delete t.compactions;
     out.layout.display = typeof display === 'string' && Object.hasOwn(out.layout.places, display) ? display : null;
     return town(out);
   } catch {

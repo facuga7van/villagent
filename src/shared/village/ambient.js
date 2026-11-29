@@ -8,7 +8,8 @@
 //   rectOf(actor, measure) -> its sprite's rect
 //
 // The actors ({ id, kind, name, x, y (foot), f (frame), lift, on?, z (draw order) }):
-//   smoke    over each chimney, one of the pack's 5 strips fixed per chimney, at SMOKE_FPS; on while someone of its group works
+//   smoke    over each chimney, one of the pack's 5 strips fixed per chimney, at SMOKE_FPS; on while someone of its group works,
+//            or env.hearth(building id) says someone writes its memories in that house (the aging feature: compacting)
 //   fire     on a forge or a campfire, on while someone of its group works
 //   animal   its 4-frame idle at FPS, a phase each; per pen, every 10-30 s one hops 4-10 px (0.3 s) inside its pen
 //            (pens.js hop: off the rails, its body off the other animals')
@@ -47,7 +48,7 @@ export function setup(L, measure, seed) {
   for (const o of L.objects) {
     if (o.name.startsWith('part.chimney')) {
       const s = measure.size(o.name), top = o.y - (o.lift ?? 0) - s.foot;
-      actors.push({ id: `smoke:${o.grp ?? o.x}`, kind: 'smoke', group: o.group, name: SMOKES[hash(`${o.grp}:${o.x},${o.y}`) % SMOKES.length], x: o.x, y: top + 3, f: 0, lift: 0, on: false, z: (o.z ?? o.y) + 0.01 });
+      actors.push({ id: `smoke:${o.grp ?? o.x}`, kind: 'smoke', group: o.group, building: o.grp, name: SMOKES[hash(`${o.grp}:${o.x},${o.y}`) % SMOKES.length], x: o.x, y: top + 3, f: 0, lift: 0, on: false, z: (o.z ?? o.y) + 0.01 });
     } else if (FIRES[o.name]) {
       const F = FIRES[o.name];
       actors.push({ id: `fire:${o.id ?? `${o.x},${o.y}`}`, kind: 'fire', group: o.group, name: F.name, x: o.x + F.dx, y: o.y + F.dy, f: 0, lift: 0, on: false, raw: true, z: (o.z ?? o.y) + 0.01 });
@@ -135,7 +136,7 @@ export function ambient(state, t, env) {
   // ---- each actor's frame at t
   for (const a of actors) {
     if (a.kind === 'smoke' || a.kind === 'fire') {
-      const on = !!env.working(a.group);
+      const on = !!env.working(a.group) || (a.kind === 'smoke' && !!env.hearth?.(a.building));   // hearth: someone compacts in that house (the aging feature)
       if (on && !a.on) a.t0 = t;
       a.on = on;
       const fps = a.kind === 'smoke' && motion ? SMOKE_FPS : FPS;
