@@ -417,8 +417,9 @@ function art(sheets, layers, missing) {
         swap(b, p.roof);
         for (const r of bp.doors) swap(b, p.door, r);
         b.windows = bp.windows;
-        // the aging feature: a door's rect 2 px up takes its transom (a hut's only glass: 6 px of #262b44 over its door)
-        b.glass = [...bp.windows, ...bp.doors.map((r) => ({ x: r.x, y: Math.max(0, r.y - 2), w: r.w, h: r.h + 2 }))];
+        // the aging feature: what lights while someone compacts inside: the windows and each door's transom (its rect 2 px up);
+        // a hut has no window rect: its wall band, where its own glass is (8x4 of #262b44, the door's transom when one is pasted)
+        b.glass = bp.windows.length ? [...bp.windows, ...bp.doors.map((r) => ({ x: r.x, y: Math.max(0, r.y - 2), w: r.w, h: r.h + 2 }))] : [{ x: 0, y: Math.max(0, bp.h - 16), w: bp.w, h: Math.min(16, bp.h) }];
         return b;
       });
       let c = lit(base, key);
