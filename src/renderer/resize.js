@@ -7,6 +7,7 @@
 // A drag moves only a guide (snapped to the presets and the work area's edges, shared/frame.js) and a plate naming what
 // will apply; the release stores it (one setPlace = one bake). While a frame shows, main spans the window over the work
 // area ('frame' on), so the guide can go anywhere there. Never imports app.js.
+import { bare } from './crisp.js';
 import { freeEdges, edgeAt, frameRect, placeOfRect } from '../shared/frame.js';
 import { t as tr } from '../shared/i18n.js';
 import { gridKeyframes, EASE } from '../shared/motion.js';
@@ -101,7 +102,7 @@ function move(e) {
   drag.last = r;
   body.classList.add('framedrag');
   Object.assign(guide.style, { left: `${r.rect.x}px`, top: `${r.rect.y}px`, width: `${r.rect.width}px`, height: `${r.rect.height}px` });
-  plate.textContent = r.preset ? tr(`size.${r.preset}`) : `${r.pct} %`;
+  plate.replaceChildren(bare(r.preset ? tr(`size.${r.preset}`) : `${r.pct} %`));
   Object.assign(plate.style, { left: `${Math.round(r.rect.x + r.rect.width / 2 - plate.offsetWidth / 2)}px`, top: `${Math.round(r.rect.y + r.rect.height / 2 - plate.offsetHeight / 2)}px` });
 }
 // commit = store what the guide shows; else it just ends. Main hears the frame end after the place is stored: one bake

@@ -3,6 +3,7 @@
 // as a pixel HUD and sends the changes. Everything applies at once, no Save. Never imports app.js: it gets everything in
 // init(). Keys: Tab walks the tab bar and every control; Left/Right switch tabs on the bar and change a choice, the
 // volume or the font size; Up/Down walk the rows; Space/Enter press; Esc closes (this isn't a terminal, spec §14.2)
+import { bare } from './crisp.js';
 import { TABS, PAGES, rows, stepValue, nextStop, volumeAt } from '../shared/settings.js';
 import { emptyDraft, isDraft } from '../shared/feedback.js';
 import { accelOf, accelLabel } from '../shared/accel.js';
@@ -25,7 +26,7 @@ let fb = emptyDraft(), fbState = null, keepTimer = 0, sendFb;
 // 400 ms after the last key only when valid (main checks them again)
 let argsText = '', argsTimer = 0;
 
-const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) { if (tag === 'button') e.append(bare(text)); else e.textContent = text; } return e; }; // a button paints a background (hover, chosen): its words in a bare span
 const now = () => rows(tab, M().ui, { ...info, recording, hotkeyNote, feedback: fbState });
 const barTab = () => (tab === 'feedback' ? 'about' : tab); // the feedback page is Acerca de's
 

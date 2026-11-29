@@ -438,7 +438,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   const msgText = () => js(`(() => { const m = document.getElementById('msg'); return m.hidden ? null : m.textContent; })()`);
   // stream l: the line's text (without its buttons) and its buttons' words
   const msgLine = () => js(`(() => { const m = document.getElementById('msg'); if (m.hidden) return null; const s = m.querySelector('span');
-    return { text: [...s.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim(), btns: [...s.querySelectorAll('.line-btn')].map((b) => b.textContent), error: m.classList.contains('error') }; })()`);
+    return { text: [...s.childNodes].filter((n) => n.nodeType === 3 || n.tagName === 'SPAN').map((n) => n.textContent).join('').trim(), btns: [...s.querySelectorAll('.line-btn')].map((b) => b.textContent), error: m.classList.contains('error') }; })()`);
   const sessionOf = async (id) => (await fromMain()).terminals.find((t) => t.id === id)?.sessionId;
   // the session id logged by `hook <id> SessionStart <source> <session_id>` since t0, or null
   const sessionStart = async (id, source, t0, ms = 30000) => {

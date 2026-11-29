@@ -7,6 +7,7 @@
 //   actions      -> go(n), goId(id), pick(id), wake(id), next, cycle(d), newSame, newPick, create(o), close(id?),
 //                   toggleCollapse, toggleMute, menu(target, id, x, y) (the context menu and its choice, Task 12)
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
+import { bare } from './crisp.js';
 import { ordered, label, nextNeedsYou, cycle as nextAwake, goTarget } from '../shared/order.js';
 import { moveTo, nameFor, dropTo, reorderGroups } from '../shared/groups.js';
 import * as picker from './picker.js';
@@ -72,12 +73,12 @@ function showMsg(text, isError, btns = []) {
   msgKey = key;
   const bs = btns.map((b) => {
     const e = document.createElement('button');
-    e.className = 'line-btn'; e.dataset.k = b.k; e.textContent = b.label; e.tabIndex = -1;
+    e.className = 'line-btn'; e.dataset.k = b.k; e.append(bare(b.label)); e.tabIndex = -1;
     if (b.title) e.title = b.title;
     e.addEventListener('click', () => b.run());
     return e;
   });
-  msgEl.replaceChildren(...(isError ? [svg('error')] : []), text, ...bs); // the pixel x, in currentColor (--error)
+  msgEl.replaceChildren(...(isError ? [svg('error')] : []), bare(text), ...bs); // the pixel x, in currentColor (--error)
   msgEl.parentElement.hidden = !text;
   msgEl.parentElement.classList.toggle('error', !!isError);
   msgEl.classList.toggle('btns', bs.length > 0);

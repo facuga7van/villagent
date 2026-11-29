@@ -4,12 +4,13 @@
 // --resume), Esc goes back. The keyboard stays in its search box: its class is the picker's (pk-input), so Aldea keys
 // still work there and nothing reaches a PTY (xterm has no focus). Never imports app.js.
 //   create({ model, onGo(id), onCancel() }) -> { el, show(), hide(), isOpen(), focus(), refresh(), state() }
+import { bare } from './crisp.js';
 import { switchRows } from '../shared/switcher.js';
 import { label } from '../shared/order.js';
 import { svg, stateOf, stateWord } from './glyphs.js';
 import { t as tr } from '../shared/i18n.js';
 
-const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) { if (tag === 'button') e.append(bare(text)); else e.textContent = text; } return e; }; // a button paints a background (hover, chosen): its words in a bare span
 
 export function create({ model: M, onGo, onCancel }) {
   const el = h('div', 'picker switcher');

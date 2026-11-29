@@ -2,6 +2,7 @@
 // file and folder paths (a link provider over the hovered line, wrapped rows joined) ask first in the panel (ask.js).
 // A plain click does nothing (selecting keeps working); hover underlines and a plate says "Ctrl+clic para abrir".
 // Detection is shared/links.js; main keeps only the paths that exist and re-checks everything before it opens one.
+import { bare } from './crisp.js';
 import { findPaths } from '../shared/links.js';
 import { t as tr } from '../shared/i18n.js';
 import { ask } from './ask.js';
@@ -26,7 +27,7 @@ function rehover(v) {
 
 // the plate beside the pointer, inside the window
 function tip(e) {
-  tipEl.textContent = tr('link.tip');
+  tipEl.replaceChildren(bare(tr('link.tip')));
   tipEl.hidden = false;
   const r = tipEl.getBoundingClientRect();
   tipEl.style.left = `${Math.max(0, Math.min(e.clientX + 12, innerWidth - r.width))}px`;

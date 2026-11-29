@@ -37,6 +37,10 @@
   <script src="../../node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
   <script src="../../node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"></script>
   <script src="../../node_modules/@xterm/addon-search/lib/addon-search.js"></script>
+  <!-- crisp pixel text (theme.css): alpha below half goes, the rest is whole. The region reaches past the box: the
+       chrome's line boxes are trimmed to the caps, the descenders and accents paint outside them -->
+  <svg id="crisp-defs" aria-hidden="true"><filter id="crisp" x="-0.25" y="-1" width="1.5" height="3" color-interpolation-filters="sRGB">
+    <feComponentTransfer><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer></filter></svg>
   <script type="module" src="app.js"></script>
 </body>
 </html>
