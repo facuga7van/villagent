@@ -27,5 +27,5 @@ test('more than one line in a shell asks first; claude, bracketed shells and the
 
 test('the paste confirm shows the line count and the first lines', () => {
   assert.deepEqual(preview('a\r\nb\nc\nd\ne'), { count: 5, first: ['a', 'b', 'c'] });
-  assert.deepEqual(preview('x'.repeat(100) + '\ny'), { count: 2, first: ['x'.repeat(57) + '...', 'y'] });
+  assert.deepEqual(preview('x'.repeat(100) + '\ny'), { count: 2, first: ['x'.repeat(59) + '…', 'y'] });
 });

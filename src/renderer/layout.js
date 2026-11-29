@@ -11,6 +11,7 @@ import { spring, bezier, SPRING, DUR, EASE, gridKeyframes } from '../shared/moti
 import { place, IN, out, report } from './tips.js';
 import { sceneBox } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
+import { scaleMetrics } from '../shared/chrome-scale.js';
 
 const body = document.body;
 const bar = document.getElementById('titlebar');
@@ -29,12 +30,15 @@ export function init({ model, onChange, actions, T: t, closePanel: close }) {
   applyLayout(); renderBar();
 }
 
-// one sprite pixel = 2 CSS px, rounded to whole device pixels (125% scaling: 3 device px, never 2.5).
-// Re-arms on every DPI change (moving to another monitor may not fire resize)
+// the scale's pixels as literal lengths (shared/chrome-scale.js: integer device px maths): one sprite pixel = 2 CSS px on whole
+// device px (125 %: 3, never 2.5), the letter's pixel, a glyph's, the caps' band, the line pitch. Re-arms on every DPI
+// change (moving to another monitor may not fire resize), and then lays the boxes out again on the new device grid
+const GLYPH_LETTERS = 2; // a 7x7 glyph pixel = two letter pixels (125 %: 14 device px; 100 %: the art pixel itself)
 function snapPx() {
-  const d = devicePixelRatio || 1;
-  document.documentElement.style.setProperty('--px', `${Math.max(1, Math.round(2 * d)) / d}px`);
-  matchMedia(`(resolution: ${d}dppx)`).addEventListener('change', snapPx, { once: true });
+  const d = devicePixelRatio || 1, m = scaleMetrics(d, GLYPH_LETTERS), st = document.documentElement.style, len = (n) => `${n / d}px`;
+  for (const [k, v] of [['--px', m.art], ['--dpx', 1], ['--lpx', m.letter], ['--ipx', m.glyph], ['--ui-size', 16 * m.letter], ['--ui-line', m.line],
+    ['--cap-in', m.capIn], ['--cap-out', m.capOut], ['--capt-in', m.capTightIn], ['--capt-out', m.capTightOut], ['--glyph-top', m.glyphTop], ['--glyph-bottom', m.glyphBottom]]) st.setProperty(k, len(v));
+  matchMedia(`(resolution: ${d}dppx)`).addEventListener('change', () => { snapPx(); applyLayout(); }, { once: true });
 }
 
 // instant: classes and variables, no transitions (spec §4.1). The rects are main's geometry, relative to the window
@@ -114,7 +118,12 @@ function foldOut(prev, g) {
 
 const panelEl = document.getElementById('panel');
 let shownPanel = null; // the panel's rect as last laid out (the stage's slide starts there)
-const rect = (k, r) => { for (const [v, n] of [['x', r.x], ['y', r.y], ['w', r.width], ['h', r.height]]) body.style.setProperty(`--${k}-${v}`, `${n}px`); };
+// on whole device pixels, all four edges: main's DIP can be half a device pixel at 150 % (an odd one) and a quarter at
+// 125 %, and every --px inside then lands between pixels (the letter's 1 px stems doubled by the crisp cut)
+const rect = (k, r) => {
+  const x = motion.dev(r.x), y = motion.dev(r.y);
+  for (const [v, n] of [['x', x], ['y', y], ['w', motion.dev(r.x + r.width) - x], ['h', motion.dev(r.y + r.height) - y]]) body.style.setProperty(`--${k}-${v}`, `${n}px`);
+};
 
 const span = (cls, text = '') => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
 

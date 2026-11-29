@@ -1,7 +1,12 @@
 /* Every chrome color, from ENDESGA 32 (docs/internal/research/visual-direction.md §4.1-4.2). Components use only these.
    Group colors are data (Okabe-Ito, src/shared/palette.js), set inline from the group record. */
-/* the one chrome font: m5x7 at 16 sprite px (app.css's body), so one font pixel is one --px. No '…' in it: Chromium's
-   text-overflow then draws '...' in m5x7 itself */
+/* the chrome's letter (the owner's call, 2026-11-29): Pixel Operator (Jayvee Enaguas, CC0) at 16 SCREEN px, its own em,
+   so one font pixel is one device pixel (--lpx, layout.js; two from 200 %): finer than the art, the UI as its own world.
+   The frame, the lines, the gaps and the row heights stay on the art pixel (--px); only the letter changes. Pixel
+   Operator Mono for paths and shortcuts. m5x7 stays the town's letter (sprites.js loads its own) and the fallback here:
+   its em is 16 too, so a glyph Pixel Operator lacks still lands on the same 1 px grid */
+@font-face { font-family: 'Pixel Operator'; src: url('../../assets/fonts/PixelOperator.ttf') format('truetype'); font-display: block; ascent-override: 75%; descent-override: 18.75%; line-gap-override: 0%; }
+@font-face { font-family: 'Pixel Operator Mono'; src: url('../../assets/fonts/PixelOperatorMono.ttf') format('truetype'); font-display: block; ascent-override: 75%; descent-override: 18.75%; line-gap-override: 0%; }
 @font-face { font-family: 'm5x7'; src: url('../../assets/fonts/m5x7.ttf') format('truetype'); }
 /* crisp pixel text: Chromium on Windows draws DOM text with ClearType (colored fringes) and even its grayscale bleeds a
    pixel each side, so no font setting keeps a font pixel whole. A leaf element (no element child: where the text is)
@@ -10,6 +15,8 @@
    thresholds its own text (sprites.js) and xterm has its own renderer: neither is touched */
 #crisp-defs { position: absolute; width: 0; height: 0; }
 body :not(:has(> *)):not(canvas, svg, svg *, .xterm, .xterm *), .pk-nm { filter: url(#crisp); } /* .pk-nm: words and <u> hits, no background */
+/* paths in columns and shortcuts in Pixel Operator Mono (the title bar's path stays proportional): a column of keys and a cut path line up (the ids: over the HUDs' `font: inherit`) */
+:is(.ask-line.path, .picker .pk-pa, .picker .pk-k, #settings .st-key, #settings .st-keys) { font-family: var(--mono-font); }
 :root {
   --bg:          #181425;  /* terminal, title bar, strip */
   --surface:     #262b44;  /* hover, tooltip, rename input */
@@ -24,6 +31,24 @@ body :not(:has(> *)):not(canvas, svg, svg *, .xterm, .xterm *), .pk-nm { filter:
   --listo:       #63c74d;
   --error:       #e43b44;
 
-  --px: 2px;               /* one sprite pixel; layout.js snaps it to whole device pixels */
-  --chrome-font: 'm5x7', monospace;
+  /* the scale's pixels: layout.js sets each as a literal length from shared/chrome-scale.js (integer device px maths); these
+     are 100 %'s, until it runs. --px one sprite pixel, --dpx one device pixel, --lpx one letter pixel (Pixel Operator:
+     1 device px up to 199 %, the scale's whole part from 200 %), --ipx one 7x7 glyph pixel; the rows were laid out on
+     m5x7's 7 art px caps: a cap-trimmed box keeps that band, the 9 letter px caps centered in it (--cap-in over,
+     --cap-out under), a glyph too (--glyph-top / --glyph-bottom); --ui-line = 15 letter px up to a whole art px */
+  --px: 2px;
+  --dpx: 1px;
+  --lpx: 1px;
+  --ipx: 2px;
+  --ui-size: 16px;         /* Pixel Operator's em: 16 letter px */
+  --ui-line: 16px;
+  --cap-in: 2px;
+  --cap-out: 3px;
+  --capt-in: 0px;          /* the tight band: the caps rounded up to whole art px (Opciones' names and notes) */
+  --capt-out: 1px;
+  --glyph-top: 0px;
+  --glyph-bottom: 0px;
+  --chrome-font: 'Pixel Operator', 'm5x7', monospace;
+  --mono-font: 'Pixel Operator Mono', 'Pixel Operator', 'm5x7', monospace;
+  --ui-font: var(--ui-size) / var(--ui-line) var(--chrome-font);
 }

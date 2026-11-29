@@ -802,8 +802,12 @@ document.addEventListener('pointerdown', (e) => {
 }, true);
 
 // boot: only ui.active wakes (open question 2)
+// the chrome's letters, loaded with the snapshot and awaited before anything is laid out or measured (strip.js cuts the
+// group names on their real widths; font-display: block in theme.css): never a fallback frame, never a stale cut
+const fonts = Promise.all(['16px "Pixel Operator"', '16px "Pixel Operator Mono"'].map((f) => document.fonts.load(f))).catch(() => {});
 try {
   const boot = await api.invoke('snapshot');
+  await fonts;
   auto = !!boot.auto;
   updateFace = !!boot.update; // a reloaded renderer keeps the tray's update face
   setLang(boot.lang); // before anything renders a word

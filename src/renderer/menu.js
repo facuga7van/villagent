@@ -59,7 +59,7 @@ export function rename(target, id, value) {
     input.style.left = `calc(${r.left}px - var(--rename-inset))`; // the text sits where the label's text was
     // the label's text box is trimmed to its caps (app.css), under its padding: the box's top 3 rows over them, its caps
     // on them (app.css .rename)
-    const px = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')), lh = 9 * px;
+    const px = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')), lh = 7 * px; // the caps' band (theme.css)
     const caps = r.top + parseFloat(getComputedStyle(a).paddingTop), pt = Math.max(0, 2 * px - capsTop(lh)); // frame + pt + the caps' place in the line = 3 rows
     input.style.top = `${caps - 3 * px}px`;
     input.style.paddingTop = `${pt}px`;

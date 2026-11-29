@@ -1,9 +1,9 @@
 /* The project picker (picker.js, groups design 2.A): in the terminal's place like Opciones, or inside the welcome card's
-   step 3. m5x7 at 16 sprite px (one font pixel = one --px), colors only from theme.css, square and flat, no system control
+   step 3. The chrome letter (theme.css: one font pixel = one device px), colors only from theme.css, square and flat, no system control
    showing (the search box is an input drawn here). Layout and copy: the mockups (D:\tmp\aldea-groups-mock) */
 #picker { position: absolute; inset: 0; z-index: 11; }
 #picker[hidden], .picker[hidden] { display: none; }
-.picker { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: calc(16 * var(--px)) / calc(9 * var(--px)) var(--chrome-font); }
+.picker { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: var(--ui-font); }
 #picker > .picker { position: absolute; inset: 0; }
 .picker button { font: inherit; color: inherit; margin: 0; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; }
 .picker :focus { outline: none; }
@@ -12,8 +12,8 @@
 /* the head: "Nueva terminal" strong, "Esc vuelve" muted, the x (Opciones' tab bar height) */
 .pk-head { flex: none; display: flex; align-items: center; gap: calc(4 * var(--px)); height: calc(15 * var(--px)); padding: 0 calc(6 * var(--px));
   border-bottom: var(--px) solid var(--border); white-space: nowrap; }
-.pk-title { color: var(--text-strong); text-box: trim-both cap alphabetic; }
-.pk-esc { color: var(--muted); text-box: trim-both cap alphabetic; }
+.pk-title { color: var(--text-strong); text-box: trim-both cap alphabetic; padding: var(--cap-in) 0 var(--cap-out); }
+.pk-esc { color: var(--muted); text-box: trim-both cap alphabetic; padding-top: var(--cap-in); padding-bottom: var(--cap-out); }
 .pk-fill { flex: 1; }
 .picker .pk-x { display: flex; color: var(--muted); padding: calc(2 * var(--px)); }
 .picker .pk-x:hover { color: var(--text-strong); background: var(--surface); }
@@ -24,7 +24,7 @@
 /* the search: a strong --px frame, the muted prompt, the input in the strong color, its placeholder in --dim */
 .pk-search { flex: none; display: flex; align-items: center; gap: calc(3 * var(--px)); height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px));
   border: var(--px) solid var(--text-strong); box-sizing: border-box; cursor: text; }
-.pk-prompt { color: var(--muted); text-box: trim-both cap alphabetic; }
+.pk-prompt { color: var(--muted); text-box: trim-both cap alphabetic; padding: var(--cap-in) 0 var(--cap-out); }
 .pk-input { flex: 1; min-width: 0; font: inherit; color: var(--text-strong); background: none; border: 0; padding: 0; margin: 0; outline: none;
   caret-color: var(--text-strong); line-height: calc(13 * var(--px)); height: calc(13 * var(--px)); }
 .pk-input::placeholder { color: var(--dim); opacity: 1; }
@@ -60,7 +60,7 @@
 .pk-foot { flex: none; position: relative; display: flex; align-items: center; gap: calc(10 * var(--px)); padding: calc(4 * var(--px)) calc(8 * var(--px)) calc(3 * var(--px));
   border-top: var(--px) solid var(--border); white-space: nowrap; }
 .pk-field { display: flex; align-items: center; gap: calc(3 * var(--px)); }
-.pk-l { color: var(--muted); text-box: trim-both cap alphabetic; }
+.pk-l { color: var(--muted); text-box: trim-both cap alphabetic; padding: var(--cap-in) 0 var(--cap-out); }
 .picker .pk-chip { display: flex; align-items: center; gap: calc(3 * var(--px)); height: calc(13 * var(--px)); padding: 0 calc(3 * var(--px)); border: var(--px) solid var(--border);
   color: var(--text-strong); box-sizing: border-box; }
 .picker .pk-chip > span { line-height: calc(11 * var(--px)); }

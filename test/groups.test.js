@@ -62,13 +62,13 @@ test('shortName: the number of a numbered name, the initials of several words, t
   assert.equal(shortName('Grupo 10', names), 'G10');
   assert.equal(shortName('Mi Proyecto Web', names), 'MPW');
   assert.equal(shortName('horno', names), 'horno'); // short already: as it is
-  assert.equal(shortName('colmena-api', names), '...api'); // the shared start goes
-  assert.equal(shortName('colmena-web', names), '...web');
+  assert.equal(shortName('colmena-api', names), '…api'); // the shared start goes
+  assert.equal(shortName('colmena-web', names), '…web');
   assert.equal(shortName('Personal', names), 'Personal'); // unique start: CSS cuts it ("Perso...") and that tells it apart
   // the same short twice: the shortest end (3+ characters) no other name has
-  assert.equal(shortName('Grupo 6', ['Grupo 6', 'Gente 6']), '...o 6');
-  assert.equal(shortName('Gente 6', ['Grupo 6', 'Gente 6']), '...e 6');
-  assert.equal(shortName('Alfa Beta', ['Alfa Beta', 'Aire Bajo']), '...eta');
+  assert.equal(shortName('Grupo 6', ['Grupo 6', 'Gente 6']), '…o 6');
+  assert.equal(shortName('Gente 6', ['Grupo 6', 'Gente 6']), '…e 6');
+  assert.equal(shortName('Alfa Beta', ['Alfa Beta', 'Aire Bajo']), '…eta');
 });
 
 // a4 + groups design 3.D: drag in the strip. Patch entries only for what changed; dense 0..n-1 in every group touched

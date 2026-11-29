@@ -1,7 +1,7 @@
-/* The welcome card and the first-time tip plate (welcome.js, tips.js; Task 34). Opciones' HUD: m5x7 at 16 sprite px (one
-   font pixel = one --px), colors only from theme.css, square, flat, no transitions; buttons drawn here, no system control */
+/* The welcome card and the first-time tip plate (welcome.js, tips.js; Task 34). Opciones' HUD: the chrome letter (theme.css: one
+   font pixel = one device px), colors only from theme.css, square, flat, no transitions; buttons drawn here, no system control */
 #welcome { position: absolute; inset: 0; z-index: 10; overflow-y: auto; scrollbar-width: none; background: var(--bg); color: var(--text);
-  font: calc(16 * var(--px)) / calc(9 * var(--px)) var(--chrome-font); }
+  font: var(--ui-font); }
 #welcome[hidden] { display: none; }
 #welcome button { font: inherit; color: inherit; margin: 0; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; }
 #welcome :focus { outline: none; }
@@ -27,7 +27,7 @@
 
 /* buttons: Opciones' .st-btn (a --px frame, strong text); the step's main one filled */
 .wc-btns { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)); }
-#welcome .wc-btn { height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); color: var(--text-strong);
+#welcome .wc-btn { height: calc(15 * var(--px)); padding: var(--cap-in) calc(4 * var(--px)) var(--cap-out); border: var(--px) solid var(--border); color: var(--text-strong);
   text-box: trim-both cap alphabetic; } /* 15 px: the caps centered and the descenders 1 px off the frame, as Opciones' .st-btn */
 #welcome .wc-btn:hover:not(:disabled) { background: var(--surface); }
 #welcome .wc-btn.main { background: var(--border); }
@@ -35,7 +35,7 @@
 #welcome .wc-btn:disabled { color: var(--muted); background: none; cursor: default; }
 /* "Iniciar con Windows" (stream s): Opciones' toggle box beside its words, the whole row clickable */
 #welcome .wc-check { display: flex; align-items: center; gap: calc(4 * var(--px)); align-self: flex-start; padding: calc(2 * var(--px)); color: var(--muted); }
-#welcome .wc-check span { text-box: trim-both cap alphabetic; }
+#welcome .wc-check span { text-box: trim-both cap alphabetic; padding: var(--cap-in) 0 var(--cap-out); }
 #welcome .wc-check[aria-checked='true'] { color: var(--text-strong); }
 #welcome .wc-check:hover { background: var(--surface); color: var(--text-strong); }
 
@@ -44,7 +44,7 @@
    (1 px of left padding evens out the digit's 1 px of advance on its right) */
 .wc-mapwrap { display: flex; flex-direction: column; gap: calc(3 * var(--px)); }
 .wc-map { position: relative; }
-#welcome .wc-screen { position: absolute; box-sizing: border-box; display: block; text-align: center; padding: 0 0 0 var(--px);
+#welcome .wc-screen { position: absolute; box-sizing: border-box; display: block; text-align: center; padding: var(--cap-in) 0 var(--cap-out) var(--px);
   text-box: trim-both cap alphabetic; border: var(--px) solid var(--border); color: var(--muted); }
 #welcome .wc-screen:hover { background: var(--surface); color: var(--text-strong); }
 #welcome .wc-screen.on { background: var(--border); box-shadow: inset 0 0 0 var(--px) var(--bg); color: var(--text-strong); }

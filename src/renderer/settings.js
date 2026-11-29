@@ -139,6 +139,8 @@ function rowEl(r) {
   row.append(label);
   const c = control(r);
   if (c) row.append(c);
+  // the design pass: a toggle's whole row is its target (a hover fill shows it, settings.css)
+  if (c && r.kind === 'toggle' && !r.disabled) row.addEventListener('click', (e) => { if (!e.target.closest('.st-toggle')) c.click(); });
   return row;
 }
 

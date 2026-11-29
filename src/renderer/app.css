@@ -1,10 +1,10 @@
 /* Layout and chrome. Colors only through theme.css variables; group colors come inline from the data.
    Pixel-art HUD: square corners, flat fills, lines of one sprite pixel (--px), no transitions.
-   Text: m5x7 at 16 sprite px on a 9 px line (theme.css), the chrome's only font. Where a row centers text, its box is
-   trimmed to the caps (text-box: cap alphabetic): the 7 px caps then land on whole pixels at every DPR, which the font's
+   Text: the chrome letter (theme.css: Pixel Operator, 1 font px = 1 device px). Where a row centers text, its box is
+   trimmed to the caps (text-box: cap alphabetic) and padded back to the old 7 art px band (--cap-in/--cap-out): whole px at every DPR, which the font's
    rounded ascent never did (half a pixel low at 100 %, blurred at 125 %) */
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--text);
-  font: calc(16 * var(--px)) / calc(9 * var(--px)) var(--chrome-font); }
+  font: var(--ui-font); }
 body { user-select: none; cursor: default; }
 
 /* ---- the panel (overlay spec §7): main's geometry.panel (layout.js sets the variables), opaque on the transparent page.
@@ -55,7 +55,7 @@ body.hside:not(.over)[data-side='right'] #grip { left: auto; right: 0; }
   display: flex; align-items: flex-start; gap: calc(4 * var(--px)); white-space: nowrap;
 }
 #titlebar > * { flex: none; }
-#titlebar > span:not(.tb-state, .tb-mute), .tb-word { text-box: trim-both cap alphabetic; padding-bottom: calc(2 * var(--px)); }
+#titlebar > span:not(.tb-state, .tb-mute), .tb-word { text-box: trim-both cap alphabetic; padding-top: var(--cap-in); padding-bottom: calc(2 * var(--px) + var(--cap-out)); }
 .tb-label { color: var(--text); max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
 #titlebar > .tb-cwd { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; color: var(--muted); }
 .tb-state { display: flex; align-items: flex-start; gap: calc(3 * var(--px)); }
@@ -64,15 +64,15 @@ body.hside:not(.over)[data-side='right'] #grip { left: auto; right: 0; }
 #titlebar > .tb-note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 /* a5: how many others wait, a click away (a button: never the keyboard). Cut first when the bar is narrow */
 #titlebar > .tb-wait { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: inherit; color: var(--text); margin: 0; border: 0; border-radius: 0;
-  background: none; padding: 0 0 calc(2 * var(--px)); cursor: pointer; text-box: trim-both cap alphabetic; outline: none; }
+  background: none; padding: var(--cap-in) 0 calc(2 * var(--px) + var(--cap-out)); cursor: pointer; text-box: trim-both cap alphabetic; outline: none; }
 #titlebar > .tb-wait:hover { color: var(--text-strong); background: var(--surface); }
 .tb-mute[hidden], .tb-note[hidden], .tb-wait[hidden], .tb-none { display: none; }
 #titlebar.empty > :not(.tb-none, .tb-fill, .tb-mute, .tb-btn) { display: none; }
-/* ≡ and ×: pixel glyphs on the 7x7 grid, flat hover (no focus ring: they never take the keyboard); 11 px squares on
-   rows 1..11, so the glyph sits on rows 3..9 like the text */
+/* ≡ and ×: pixel glyphs on the 7x7 grid, flat hover (no focus ring: they never take the keyboard); the bar's full 13
+   rows and 24 CSS px wide at least (a hit target), the glyph centered on rows 3..9 like the text */
 #titlebar { padding-right: var(--px); }
-.tb-btn { display: flex; align-items: center; justify-content: center; width: calc(11 * var(--px)); height: calc(11 * var(--px));
-  margin: calc(-2 * var(--px)) 0 0; padding: 0; border: 0;
+.tb-btn { display: flex; align-items: center; justify-content: center; width: max(24px, calc(11 * var(--px))); height: calc(13 * var(--px));
+  margin: calc(-3 * var(--px)) 0 0; padding: 0; border: 0;
   border-radius: 0; background: none; color: var(--muted); cursor: pointer; outline: none; }
 .tb-btn:hover { color: var(--text-strong); background: var(--surface); }
 #titlebar.empty .tb-none { display: block; color: var(--muted); }
@@ -119,10 +119,10 @@ body.collapsed #strip { position: fixed; z-index: 2; visibility: visible; left: 
 #scene.gliding { overflow: visible; } /* a slide or a dissolve starts where the old town was, maybe outside the new box */
 #scene.pop canvas { animation: pop 150ms steps(1, end); }
 @keyframes pop { 0% { translate: 0 calc(2 * var(--spx, 2px)); } 33.333% { translate: 0 calc(-1 * var(--spx, 2px)); } 66.667%, 100% { translate: 0 0; } }
-/* the plates over the island, one HUD: a flat surface in a --px frame, square, m5x7, the box trimmed to the caps with
+/* the plates over the island, one HUD: a flat surface in a --px frame, square, the chrome letter, the box trimmed to the caps with
    3 px over them and 3 under the baseline (the descenders' 2 inside). The hover tooltip, layout.plate (the hotkey is
    taken; placed as a tip: tips.place), the size frame's plate and the first-time tips (welcome.css) */
-#scene-tip, #plate, #frame-plate, #tip, #grip-plate, #link-tip { box-sizing: border-box; padding: calc(3 * var(--px)) calc(5 * var(--px)); text-box: trim-both cap alphabetic;
+#scene-tip, #plate, #frame-plate, #tip, #grip-plate, #link-tip { box-sizing: border-box; padding: calc(3 * var(--px) + var(--cap-in)) calc(5 * var(--px)) calc(3 * var(--px) + var(--cap-out)); text-box: trim-both cap alphabetic;
   color: var(--text-strong); background: var(--surface); border: var(--px) solid var(--border); }
 #scene-tip { position: fixed; z-index: 25; pointer-events: none; white-space: nowrap; color: var(--text); }
 #scene-tip[hidden] { display: none; }
@@ -183,9 +183,9 @@ body.collapsed #strip { --strip-top: calc(2 * var(--px)); }
 .gname, .mark { scroll-snap-align: start; }
 .gname { flex: 0 1 auto; min-width: calc-size(max-content, min(size, 5ch));
   align-self: flex-start; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: var(--strip-top) calc(3 * var(--px)) calc(2 * var(--px)) 0; text-box: trim-both cap alphabetic; }
+  padding: calc(var(--strip-top) + var(--cap-in)) calc(3 * var(--px)) calc(2 * var(--px) + var(--cap-out)) 0; text-box: trim-both cap alphabetic; }
 .mark { flex: none; position: relative; display: flex; align-items: flex-start; gap: calc(2 * var(--px)); padding: var(--strip-top) calc(3 * var(--px)) 0; cursor: pointer; }
-.mark .n, .pend b, .pend .w { text-box: trim-both cap alphabetic; }
+.mark .n, .pend b, .pend .w { text-box: trim-both cap alphabetic; padding: var(--cap-in) 0 var(--cap-out); }
 .mark:hover { background: var(--surface); }
 .mark.on .n { color: var(--text-strong); }
 .mark.on::after { content: ''; position: absolute; left: var(--px); right: var(--px); bottom: calc(2 * var(--px)); height: var(--px); background: var(--text-strong); }
@@ -198,7 +198,7 @@ body.collapsed #strip { --strip-top: calc(2 * var(--px)); }
 /* Task 68: a villager outside a panned island's view: a 1 px bar over its mark (the palette's muted grey) */
 .mark.off::before { content: ''; position: absolute; left: var(--px); right: var(--px); top: var(--px); height: var(--px); background: var(--muted); }
 /* the "+" (groups design 2.F): a new terminal from the strip (the isla mini has no well), muted, lit on hover */
-#strip .plus { flex: none; display: flex; align-items: flex-start; padding: var(--strip-top) calc(3 * var(--px)) 0; color: var(--muted); cursor: pointer; }
+#strip .plus { flex: none; display: flex; align-items: flex-start; justify-content: center; min-width: 24px; padding: var(--strip-top) calc(3 * var(--px)) 0; color: var(--muted); cursor: pointer; }
 #strip .plus:hover { color: var(--text-strong); background: var(--surface); }
 .pend { flex: none; display: flex; align-items: flex-start; gap: calc(3 * var(--px)); padding: var(--strip-top) calc(4 * var(--px)) 0; color: var(--muted); }
 .pend.some { cursor: pointer; }
@@ -249,7 +249,7 @@ body.still .mark.s-attn .px { animation: none; }
 /* ---- the one-line message in the terminal area ---- */
 #msg { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; pointer-events: none; color: var(--muted); }
 #msg[hidden] { display: none; }
-#msg > span { display: block; text-box: trim-both cap alphabetic; background: var(--bg); padding: calc(3 * var(--px)) calc(4 * var(--px)); }
+#msg > span { display: block; text-box: trim-both cap alphabetic; background: var(--bg); padding: calc(3 * var(--px) + var(--cap-in)) calc(4 * var(--px)) calc(3 * var(--px) + var(--cap-out)); }
 #msg > span .px { display: inline; vertical-align: baseline; margin-right: calc(3 * var(--px)); } /* the 7x7 glyph on the caps' rows */
 #msg.error { color: var(--error); }
 /* stream l: the buttons in that line (the error's Reintentar / Empezar de cero / Cerrar, the empty state) and in a plate that
@@ -257,7 +257,7 @@ body.still .mark.s-attn .px { animation: none; }
    tall with the caps centered. The line becomes a row so the text's caps and the buttons' share one center */
 #msg > span.btns { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: calc(4 * var(--px)); } /* a narrow panel wraps whole buttons, never their words */
 #msg > span.btns .px { margin-right: calc(-1 * var(--px)); }
-.line-btn { flex: none; white-space: nowrap; font: inherit; margin: 0; height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border);
+.line-btn { flex: none; white-space: nowrap; font: inherit; margin: 0; height: calc(15 * var(--px)); padding: var(--cap-in) calc(4 * var(--px)) var(--cap-out); border: var(--px) solid var(--border);
   border-radius: 0; background: none; color: var(--text-strong); cursor: pointer; outline: none; pointer-events: auto; text-box: trim-both cap alphabetic; }
 .line-btn:hover, .line-btn:focus-visible { background: var(--surface); border-color: var(--text-strong); }
 #plate.act { pointer-events: auto; display: flex; align-items: center; flex-wrap: wrap; gap: calc(4 * var(--px)); }
@@ -268,11 +268,11 @@ body.still .mark.s-attn .px { animation: none; }
 /* ---- rename: an input laid over the label (menu.js). HUD look: flat surface, one --px line, square, chrome font.
    13 rows like the title bar: the frame on rows 0 and 12, the caps on rows 3..9 over the label's own caps, the
    descenders 1 px off the frame. An input's text can't be trimmed to its caps: menu.js measures where this font puts
-   them in a 9 px line and sets padding-top (a fraction of a pixel) and padding-bottom so they land on row 3 ---- */
+   them in the 7 px cap band and sets padding-top (a fraction of a pixel) and padding-bottom so they land on row 3 ---- */
 .rename {
   --rename-inset: calc(3 * var(--px)); /* padding + border: the text starts where the label's did */
   position: fixed; z-index: 30; height: calc(13 * var(--px)); box-sizing: border-box; margin: 0; padding: 0 calc(2 * var(--px));
-  font: inherit; line-height: calc(9 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
+  font: inherit; line-height: calc(7 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
   background: var(--surface); border: var(--px) solid var(--muted); border-radius: 0; outline: none; box-shadow: none;
   user-select: text; cursor: text;
 }
@@ -286,14 +286,14 @@ body.still .mark.s-attn .px { animation: none; }
 #ask[hidden] { display: none; }
 .ask-box { box-sizing: border-box; max-width: calc(100% - 16 * var(--px)); display: flex; flex-direction: column; gap: calc(3 * var(--px));
   padding: calc(6 * var(--px)) calc(8 * var(--px)); background: var(--surface); border: var(--px) solid var(--border); color: var(--text); }
-.ask-line { text-box: trim-both cap alphabetic; padding-bottom: calc(2 * var(--px)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask-line { text-box: trim-both cap alphabetic; padding-top: var(--cap-in); padding-bottom: calc(2 * var(--px) + var(--cap-out)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ask-line.strong { color: var(--text-strong); }
 .ask-line.muted { color: var(--muted); }
 .ask-line.warn { color: var(--error); }
 .ask-line.path { direction: rtl; text-align: left; } /* a long folder loses its start, never its end (the title bar's cwd) */
 .ask-btns { display: flex; flex-wrap: wrap; gap: calc(4 * var(--px)); margin-top: calc(3 * var(--px)); }
 .ask-btn, .ask-check { font: inherit; margin: 0; border-radius: 0; outline: none; cursor: pointer; }
-.ask-btn { height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px)); border: var(--px) solid var(--border); background: var(--bg); color: var(--text-strong);
+.ask-btn { height: calc(15 * var(--px)); padding: var(--cap-in) calc(4 * var(--px)) var(--cap-out); border: var(--px) solid var(--border); background: var(--bg); color: var(--text-strong);
   text-box: trim-both cap alphabetic; }
 .ask-btn:hover { background: var(--border); }
 .ask-btn.cur { border-color: var(--text-strong); }
@@ -302,16 +302,16 @@ body.still .mark.s-attn .px { animation: none; }
 .ask-check[aria-checked='true'] { color: var(--text-strong); }
 .ask-check:hover { background: var(--border); color: var(--text-strong); }
 .ask-check.cur { border-color: var(--text-strong); }
-.ask-word { text-box: trim-both cap alphabetic; }
+.ask-word { text-box: trim-both cap alphabetic; padding: var(--cap-in) 0 var(--cap-out); }
 
 /* ---- the search box (find.js), in the title bar: the rename box's twin (13 rows over the bar, find.js puts its caps on
    the bar's), then "n de m" muted on the bar's caps ---- */
 #find { display: flex; align-items: flex-start; gap: calc(4 * var(--px)); margin-top: calc(-3 * var(--px)); }
 #find[hidden] { display: none; }
 .find-input { width: calc(90 * var(--px)); height: calc(13 * var(--px)); box-sizing: border-box; margin: 0; padding: 0 calc(2 * var(--px));
-  font: inherit; line-height: calc(9 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
+  font: inherit; line-height: calc(7 * var(--px)); color: var(--text-strong); caret-color: var(--text-strong);
   background: var(--surface); border: var(--px) solid var(--muted); border-radius: 0; outline: none; box-shadow: none; user-select: text; cursor: text;
   will-change: transform; } /* its own layer: grayscale text, never Windows' colored subpixel fringes on the opaque box */
 .find-input::placeholder { color: var(--muted); opacity: 1; }
 .find-input::selection { background: var(--border); color: var(--text-strong); }
-.find-count { padding: calc(3 * var(--px)) 0 calc(2 * var(--px)); text-box: trim-both cap alphabetic; color: var(--muted); white-space: nowrap; }
+.find-count { padding: calc(3 * var(--px) + var(--cap-in)) 0 calc(2 * var(--px) + var(--cap-out)); text-box: trim-both cap alphabetic; color: var(--muted); white-space: nowrap; }

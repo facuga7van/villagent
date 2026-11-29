@@ -2808,7 +2808,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // and the panel's own pixels never reach the scene. Shots gate-full-<orientation>-<closed|open>.png
     {
       const ids = (await fromMain()).terminals.map((t) => t.id); // seed order = Aldea order
-      const meet = (a, b) => !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+      const meet = (a, b, e = 0) => !!a && !!b && a.x < b.x + b.width - e && b.x < a.x + a.width - e && a.y < b.y + b.height - e && b.y < a.y + a.height - e;
+      // the renderer's boxes sit on whole device px (layout.js rect: up to half a device px off main's DIP): a DOM box
+      // against main's geometry overlaps only past that half pixel
+      const snapE = 0.5 / (await js('devicePixelRatio')) + 0.01;
       const clip = (a, b) => { const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y); return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y }; };
       const fitNow = async () => { const i = await js('__t.scene()'); return { S: i.S, W: i.W, H: i.H, crop: i.crop, pan: i.pan, town: i.client?.town ?? null, box: i.client?.box ?? null }; };
       const near = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
@@ -2900,7 +2903,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         facts[`full-${o}`] = { closed, open, back, panel: p, island };
         const cornerPts = bx ? [[bx.x + 4, bx.y + 4], [bx.x + bx.width - 5, bx.y + 4], [bx.x + 4, bx.y + bx.height - 5], [bx.x + bx.width - 5, bx.y + bx.height - 5]] : [];
         const pastTown = cornerPts.map(([x, y]) => !!open.town && !(x >= open.town.x && x < open.town.x + open.town.width && y >= open.town.y && y < open.town.y + open.town.height));
-        check(!!seen && seen.width > 0 && seen.height > 0 && !meet(seen, p) && !meet(open.box, p) && corners.length === 4 && pastTown.some(Boolean) && corners.every((x, i) => !pastTown[i] || x === 0),
+        check(!!seen && seen.width > 0 && seen.height > 0 && !meet(seen, p, snapE) && !meet(open.box, p, snapE) && corners.length === 4 && pastTown.some(Boolean) && corners.every((x, i) => !pastTown[i] || x === 0),
           `full-panel-free-${o}`, { town: open.town, box: open.box, panel: p, S: open.S, crop: open.crop, pan: open.pan, corners, pastTown });
         check(near(closed.box, island) && near(back.box, island) && back.S === closed.S && back.W === closed.W && back.H === closed.H && near(back.town, closed.town),
           `full-panel-back-${o}`, { island, closed, back });
@@ -3054,7 +3057,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const pick = async (choice) => { menuQueue.push(choice); await js(`window.api.invoke('menu', { target: 'island', id: null })`); await sleep(600); };
     const place = async (p) => { await js(`window.api.invoke('setPlace', ${q(p)})`); await sleep(1500); };
     const near = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
-    const meet = (a, b) => !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const meet = (a, b, e = 0) => !!a && !!b && a.x < b.x + b.width - e && b.x < a.x + a.width - e && a.y < b.y + b.height - e && b.y < a.y + a.height - e;
+    // the renderer's boxes sit on whole device px (layout.js rect: up to half a device px off main's DIP): a DOM box
+    // against main's geometry overlaps only past that half pixel
+    const snapE = 0.5 / (await js('devicePixelRatio')) + 0.01;
     const view = () => js('({ w: innerWidth, h: innerHeight })');
     const sc = async () => {
       const i = await js('__t.scene()');
@@ -3253,7 +3259,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       facts.vertical = r;
       check(g0.panelAuto && g0.panel.height < max.height && !meet(g0.panel, g0.island) && !s0.pan && !s0.cut
         && near(g1.panel, g1.panelMax) && pl?.panel?.h === 1 && pl.panel.fit === false && !g1.panelAuto && meet(g1.panel, g1.island)
-        && s1.pan && s1.cut && !!s1.box && !meet(s1.box, g1.panel) && (s1.town.width > s1.box.width + 1 || s1.town.height > s1.box.height + 1),
+        && s1.pan && s1.cut && !!s1.box && !meet(s1.box, g1.panel, snapE) && (s1.town.width > s1.box.width + 1 || s1.town.height > s1.box.height + 1),
       'grow-max-vertical-normal', r);
       const d = await panDrag('vertical');
       await cap('vertical-normal-max-panned');
@@ -3327,7 +3333,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const r = { panel0: g0.panel, panelMax: g0.panelMax, shrunk: g1.panel, grown: g2.panel, place: pl?.panelFull, pan: s2.pan, cut: s2.cut, box: s2.box, town: s2.town };
       facts.landscape = r;
       check(near(g0.panel, g0.panelMax) && g1.panel.width < g0.panelMax.width - 100 && near(g2.panel, g2.panelMax) && pl?.panelFull?.w === 1
-        && s2.pan && s2.cut && !!s2.box && !meet(s2.box, g2.panel), 'grow-max-landscape-full', r);
+        && s2.pan && s2.cut && !!s2.box && !meet(s2.box, g2.panel, snapE), 'grow-max-landscape-full', r);
       const d = await panDrag('landscape');
       await cap('landscape-full-max-panned');
       facts.dragLandscape = d;
