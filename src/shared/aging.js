@@ -111,9 +111,13 @@ export const MARKS = 3; // feathers drawn at most; the tooltip says the real cou
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 const near = (a, b, d) => Math.abs(a[0] - b[0]) <= d && Math.abs(a[1] - b[1]) <= d && Math.abs(a[2] - b[2]) <= d;
-// the grey ramps of ENDESGA 32 (the pack's palette), dark to light, per stage; stage 1 greys only the lightest tone (the
-// highlights: the first grey hairs), the rest keep their color
-const GREYS = [null, [null, null, '#c0cbdc'], ['#3a4466', '#5a6988', '#8b9bb4'], ['#5a6988', '#8b9bb4', '#c0cbdc'], ['#8b9bb4', '#c0cbdc', '#ffffff']].map((r) => r && r.map((c) => c && hex(c)));
+// the grey ramps of ENDESGA 32 (the pack's palette), dark to light, per stage. Stage 1 is salt and pepper: the highlights
+// light grey, the mid tone grey in every other column (streaks: a column parity stays put through the idle's vertical bob,
+// where a checker would flicker), the dark tone kept, so it reads at 1x on every style. Stage 2 keeps its darkest tone
+// warm (#3e2731, the pack's own dark hair brown): the slate greys alone read blue against the skin
+const STREAK = 'streak';
+const GREYS = [null, [null, ['#8b9bb4', STREAK], '#c0cbdc'], ['#3e2731', '#5a6988', '#8b9bb4'], ['#5a6988', '#8b9bb4', '#c0cbdc'], ['#8b9bb4', '#c0cbdc', '#ffffff']]
+  .map((r) => r && r.map((c) => (Array.isArray(c) ? { c: hex(c[0]), streak: true } : c && { c: hex(c) })));
 // the skin tones of the pack's figure (manifest human.skins keys), within the skin swap's own 3 per channel
 export const SKIN = ['#e8ad7d', '#c87f5b', '#bb6d53'];
 const INK = hex('#181425'), CANE = hex('#733e39'), QUILL = hex('#0099db'), TIP = hex('#ffffff');
@@ -161,11 +165,15 @@ export function greyHair(img, stage, palette = hairColors({ img, keep: null }), 
     if (g) g.push(c); else groups.push([c]);
   }
   const to = new Map();
-  groups.forEach((g, k) => { const j = groups.length === 1 ? 1 : Math.round((k * 2) / (groups.length - 1)); if (ramp[j]) for (const c of g) to.set((c[0] << 16) | (c[1] << 8) | c[2], ramp[j]); });
+  // the ranks onto the ramp's 3 slots; stage 1 by role (only the lightest tone is a highlight, only the darkest is the dark):
+  // longhair has 5 tones and its main orange would otherwise rank as a highlight and go all light grey
+  const n = groups.length, slot = (k) => (n === 1 ? 1 : stage === 1 ? (k === n - 1 ? 2 : k === 0 ? 0 : 1) : Math.round((k * 2) / (n - 1)));
+  groups.forEach((g, k) => { const j = slot(k); if (ramp[j]) for (const c of g) to.set((c[0] << 16) | (c[1] << 8) | c[2], ramp[j]); });
   for (let i = 0; i < p.length; i += 4) {
     if (keep?.[i >> 2]) continue;
-    const c = p[i + 3] && to.get((p[i] << 16) | (p[i + 1] << 8) | p[i + 2]);
-    if (c) { p[i] = c[0]; p[i + 1] = c[1]; p[i + 2] = c[2]; }
+    const t = p[i + 3] && to.get((p[i] << 16) | (p[i + 1] << 8) | p[i + 2]);
+    if (!t || (t.streak && ((i >> 2) % img.width) % 2)) continue;
+    p[i] = t.c[0]; p[i + 1] = t.c[1]; p[i + 2] = t.c[2];
   }
   return img;
 }

@@ -199,12 +199,16 @@ test('shadowOf: the skin the hair paints right over the face is kept (and what j
   assert.notDeepEqual(get(hair, 0, 0).slice(0, 3), HAIR);
 });
 
-test('greyHair stage 1 greys only the highlights; stage 2 all of it', () => {
-  const m1 = img(3, 1), m2 = img(3, 1), cols = [[0x3e, 0x27, 0x31], [0x5d, 0x3b, 0x4a], [0x94, 0x55, 0x42]];
-  cols.forEach((c, i) => { set(m1, i, 0, c); set(m2, i, 0, c); });
+test('greyHair stage 1 is salt and pepper: highlights light grey, the mid tone streaked grey, the dark kept; stage 2 keeps a warm dark', () => {
+  const W = 4, cols = [[0x3e, 0x27, 0x31], [0x5d, 0x3b, 0x4a], [0x94, 0x55, 0x42]];
+  const m1 = img(W, 3), m2 = img(W, 3);
+  for (let x = 0; x < W; x++) cols.forEach((c, y) => { set(m1, x, y, c); set(m2, x, y, c); });
   greyHair(m1, 1); greyHair(m2, 2);
-  assert.deepEqual([get(m1, 0, 0).slice(0, 3), get(m1, 1, 0).slice(0, 3), get(m1, 2, 0).slice(0, 3)], [cols[0], cols[1], [0xc0, 0xcb, 0xdc]]);
-  assert.deepEqual(get(m2, 0, 0).slice(0, 3), [0x3a, 0x44, 0x66]);
+  const row = (m, y) => Array.from({ length: W }, (_, x) => get(m, x, y).slice(0, 3));
+  assert.deepEqual(row(m1, 0), Array(W).fill(cols[0]));                                                   // dark kept
+  assert.deepEqual(row(m1, 1), [[0x8b, 0x9b, 0xb4], cols[1], [0x8b, 0x9b, 0xb4], cols[1]]);              // mid: every other column
+  assert.deepEqual(row(m1, 2), Array(W).fill([0xc0, 0xcb, 0xdc]));                                        // highlights light grey
+  assert.deepEqual([row(m2, 0)[0], row(m2, 1)[0], row(m2, 2)[0]], [[0x3e, 0x27, 0x31], [0x5a, 0x69, 0x88], [0x8b, 0x9b, 0xb4]]);
 });
 
 test('settingsWindow: the first file that sets it decides; a model entry beats the top level in its file; "auto" is none', () => {
