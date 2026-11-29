@@ -54,6 +54,9 @@ test('dark fantasy at night: moonlit blue-violet, darker than day, the ground st
     assert.ok(ch(n, 2) - ch(n, 1) > ch(d, 2) - ch(d, 1), `${h} night bluer: ${d} -> ${n}`);
   }
   for (const m of MOMENTS) assert.ok(lum(graded(DF, GRASS, m)) - lum(graded(DF, INK, m)) >= 24, `${m}: the ground reads against the ink`);
+  const g = graded(DF, GRASS, 'night'), w = graded(DF, WOOD, 'night');
+  assert.ok(ch(g, 2) > ch(g, 1) && ch(g, 0) > ch(g, 1), `the ground violet: ${g}`);
+  assert.ok(ch(w, 0) > ch(w, 2) + 16, `the wood a warm brown, not mauve: ${w}`);
 });
 
 test('characters and animals: the ambient light only, their hue kept; red hair stays red; glows toned down', () => {

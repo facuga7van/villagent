@@ -66,7 +66,8 @@ function unlab([L, a, b]) {
 // and roofs compress, the darks stay); chroma *c, softly capped at cap (the loudest colors, the roofs, give the most, so
 // nothing pops); the hue turned `hue` degrees; then the cast added (it tints the neutrals: wood, wool, stone never go grey).
 // band [hue, width, lmul, cmul]: the colors within width degrees of hue (the grass) take lmul and cmul more, so the ground
-// sits under what stands on it.
+// sits under what stands on it. castOut: the share of the cast the colors outside the band take (the band and the neutrals
+// take it whole): the moon turns the ground and the stone violet, the wood stays a dark warm brown.
 // grade = { world, moments: { <moment>: step }, ambient, animal, charMoment, glow }:
 //   world    every pack color of the scene, then its moment's step (day: none)
 //   char     villagers and what they carry: no hue remap, only the ambient step, then charMoment of the moment's
@@ -79,7 +80,8 @@ function step(p, g) {
   const c = C * (g.c ?? 1) * (inBand ? bc : 1), k = C ? (g.cap ? g.cap * Math.tanh(c / g.cap) : c) / C : 0;
   const r = ((g.hue ?? 0) * Math.PI) / 180, a = (p[1] * Math.cos(r) - p[2] * Math.sin(r)) * k, b = (p[1] * Math.sin(r) + p[2] * Math.cos(r)) * k;
   const L = (p[0] * m + add) * (inBand ? bl : 1);
-  return [g.lcap ? g.lcap * Math.tanh(L / g.lcap) : L, a + (g.cast?.[0] ?? 0), b + (g.cast?.[1] ?? 0)];
+  const w = inBand || C <= 0.03 ? 1 : g.castOut ?? 1;
+  return [g.lcap ? g.lcap * Math.tanh(L / g.lcap) : L, a + (g.cast?.[0] ?? 0) * w, b + (g.cast?.[1] ?? 0) * w];
 }
 export function graded(theme, h, moment = 'day', who = 'world') {
   const G = theme.grade, p = lab(rgb(h)), mo = G.moments?.[moment];
