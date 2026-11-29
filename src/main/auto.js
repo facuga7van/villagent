@@ -3825,8 +3825,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const tipOf = async () => {
       for (let n = 0; n < 20; n++) {
         const p = await js('__t.villager(5)');
-        if (p) { ev({ type: 'mouseMove', x: p.x, y: p.y }); await sleep(150); const t = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`); if (t) return t; }
-        await sleep(100);
+        // its own tooltip (Colmena's): one that strolled under the well's "+" (in front of everyone) answers with the well's
+        if (p) { ev({ type: 'mouseMove', x: p.x, y: p.y }); await sleep(150); const t = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`); if (/colmena/i.test(t ?? '')) return t; }
+        ev({ type: 'mouseMove', x: 2, y: 2 }); await sleep(400);
       }
       return null;
     };
