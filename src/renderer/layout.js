@@ -115,7 +115,12 @@ function foldOut(prev, g) {
 
 const panelEl = document.getElementById('panel');
 let shownPanel = null; // the panel's rect as last laid out (the stage's slide starts there)
-const rect = (k, r) => { for (const [v, n] of [['x', r.x], ['y', r.y], ['w', r.width], ['h', r.height]]) body.style.setProperty(`--${k}-${v}`, `${n}px`); };
+// on whole device pixels, all four edges: main's DIP can be half a device pixel at 150 % (an odd one) and a quarter at
+// 125 %, and every --px inside then lands between pixels (the letter's 1 px stems doubled by the crisp cut)
+const rect = (k, r) => {
+  const x = motion.dev(r.x), y = motion.dev(r.y);
+  for (const [v, n] of [['x', x], ['y', y], ['w', motion.dev(r.x + r.width) - x], ['h', motion.dev(r.y + r.height) - y]]) body.style.setProperty(`--${k}-${v}`, `${n}px`);
+};
 
 const span = (cls, text = '') => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
 
