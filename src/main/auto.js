@@ -3733,7 +3733,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     {
       const id = ids[1], aged = [];
       await js(`__t.fakeState(${q({ ...rec(id, 'idle'), ctx: 85 })})`); await sleep(800);
-      for (const th of ['classic', 'dark-fantasy', 'winter']) {
+      for (const th of ['classic', 'dark-fantasy', 'winter', 'halloween']) {
         await js(`__t.setUi({ theme: ${q(th)} })`); await sleep(1200);
         for (const m of ['day', 'night']) {
           const r = await shoot(`2026-01-15T${hours[m]}:00`), v = r.info.villagers.find((x) => x.id === id), S = r.info.S;
