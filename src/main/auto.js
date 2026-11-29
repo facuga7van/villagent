@@ -195,7 +195,7 @@
 // Aging-real phase (ALDEA_AUTO_PHASE=aging-real, opt-in, never in a sweep: a REAL Claude Code, two tiny prompts and two
 //   /compact; not ALDEA_AUTO_REAL, the window keeps AUTO's protections). aging-real-pct (the % main logged = the transcript's
 //   last reply counted here), aging-real-compact (PreCompact, SessionStart compact, PostCompact; the villager went in and came
-//   out young with one feather; the count saved on the terminal record), aging-real-cancel (/compact then Esc: compacting ends at once, a prompt after it leaves the
+//   out young with one feather, or, loose, wrote its memories in place; the count saved on the terminal record), aging-real-cancel (/compact then Esc: compacting ends at once, a prompt after it leaves the
 //   villager out and the count at 1; KNOWN if the compaction finished before the Esc landed).
 // Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
 // settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
@@ -3895,12 +3895,15 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await js(`__t.watchHome(${q(id)})`);
     await type('/compact'); press('Enter');
     const pre = await waitLog(new RegExp(`hook ${id} PreCompact`), t0, 30000);
+    // a loose one (no house of its own, as this first-run terminal) writes its memories where it stands; one with a house goes in
+    let inOrWriting = null;
+    for (const end = Date.now() + 6000; Date.now() < end && !inOrWriting; await sleep(150)) { const v = await vil(); if (v.writing) inOrWriting = 'writing'; else if (v.home === 'inside') inOrWriting = 'inside'; }
     const ss = await waitLog(new RegExp(`hook ${id} SessionStart\\s+compact`), t0, 180000);
     const post = await waitLog(new RegExp(`hook ${id} PostCompact`), t0, 30000);
     await waitFor(`__t.villagers().find((v) => v.id === ${q(id)}).home === null`, 20000); await sleep(2500);
     const seen = await js(`__t.homeSeen(${q(id)})`), r2 = await rec(), v2 = await vil(), saved = (await fromMain()).terminals.find((t) => t.id === id)?.compactions;
-    check(!!pre && !!ss && !!post && pre <= ss && seen.includes('inside') && v2.home === null && r2.compactions === 1 && saved === 1 && v2.marks === 1 && v2.age === 0 && !r2.compacting,
-      'aging-real-compact', { saved, pre: pre && pre - t0, sessionStartCompact: ss && ss - t0, post: post && post - t0, seen, compactions: r2.compactions, ctx: r2.ctx, villager: v2, context: since(t0).filter((l) => l.includes(`context ${id}`)) });
+    check(!!pre && !!ss && !!post && pre <= ss && (inOrWriting === 'writing' || seen.includes('inside')) && v2.home === null && !v2.writing && r2.compactions === 1 && saved === 1 && v2.marks === 1 && v2.age === 0 && !r2.compacting,
+      'aging-real-compact', { saved, inOrWriting, pre: pre && pre - t0, sessionStartCompact: ss && ss - t0, post: post && post - t0, seen, compactions: r2.compactions, ctx: r2.ctx, villager: v2, context: since(t0).filter((l) => l.includes(`context ${id}`)) });
     // 3. /compact, then Esc at once: cancelled, it ends at once; a prompt after it leaves it out and uncounted
     fakeState(id, 'idle'); await sleep(300);
     t0 = Date.now();
