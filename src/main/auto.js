@@ -186,7 +186,8 @@
 //   its chimney smoking), aging-compact-out (done: out again, young, one feather; the glass dark), aging-compact-failed
 //   (ended with the context still high: out, still old), aging-tooltip ("contexto 97 % · compactada 1 vez"), aging-off
 //   (Opciones off: everyone young, no context in the tooltip). Crops in <logDir>/aging/: stage-<pct>, veteran-<n>,
-//   bang-young, bang-old, cycle-NNN (the compaction cycle, for the GIF), failed-out.
+//   bang-young, bang-old, cycle-NNN (the compaction cycle, for the GIF), failed-out, hearth (aging-hearth: a house with a
+//   chimney smokes while its villager compacts, nobody of its group working).
 // Settings phase (ALDEA_AUTO_PHASE=settings, Task 33a; a fresh first run and one shell, no claude): settings-open,
 // settings-keys, settings-lang, settings-toggle, close-on-blur-guard, settings-volume, window-mode, settings-esc,
 // settings-from-tray, settings-from-menu; Task 33b: hotkey-capture, settings-island, settings-ambience, settings-about (each one described
@@ -3780,6 +3781,28 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     { const r = await shoot(), p = posIn(r, A); crop(r, 'failed-out', p.x - 20, p.y - 40, 40, 48); }
     const vf = await vil(A);
     check(vf.home !== 'inside' && vf.age === 3 && vf.marks === 1, 'aging-compact-failed', vf);
+    // 5b. the hearth: a villager whose house has a chimney (Colmena's has none): compacting, its chimney smokes though
+    // nobody of its group works
+    {
+      const all = await js('__t.villagers()'), chim = new Set((await js('__t.ambient()')).actors.filter((x) => x.kind === 'smoke').map((x) => x.building));
+      const H = all.find((v) => v.house && chim.has(v.house) && v.id !== A);
+      if (!H) check('KNOWN', 'aging-hearth', { why: 'no villager lives in a house with a chimney', houses: all.map((v) => v.house) });
+      else {
+        const snap = await fromMain(), gid = snap.terminals.find((x) => x.id === H.id).group, mates = snap.terminals.filter((t) => t.group === gid).map((t) => t.id);
+        for (const id of mates) await fake(rec(id, 'idle'));
+        await sleep(600);
+        const before = (await js('__t.ambient()')).actors.filter((x) => x.kind === 'smoke' && x.building === H.house).map((x) => x.on);
+        await fake(rec(H.id, 'idle', { ctx: 90, compacting: true }));
+        await waitFor(`__t.villagers().find((v) => v.id === ${q(H.id)}).home === 'inside'`, 25000); await sleep(1200);
+        const r = await shoot(), during = (await js('__t.ambient()')).actors.filter((x) => x.kind === 'smoke' && x.building === H.house).map((x) => x.on);
+        const h = r.info.houses.find((x) => x.id === H.house).rect;
+        crop(r, 'hearth', h.x - 12, h.y - 40, h.w + 24, h.h + 52);
+        await fake(rec(H.id, 'idle', { ctx: null, compactions: 1 }));
+        await waitFor(`__t.villagers().find((v) => v.id === ${q(H.id)}).home !== 'inside'`, 10000); await sleep(600);
+        const after = (await js('__t.ambient()')).actors.filter((x) => x.kind === 'smoke' && x.building === H.house).map((x) => x.on);
+        check(before.every((x) => !x) && during.length && during.every(Boolean) && after.every((x) => !x) && litIn(r, H.house) > 0, 'aging-hearth', { id: H.id, house: H.house, before, during, after, lit: litIn(r, H.house) });
+      }
+    }
     // 6. the tooltip, by a real hover
     const tipOf = async () => {
       for (let n = 0; n < 20; n++) {
