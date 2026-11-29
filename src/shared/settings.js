@@ -14,6 +14,7 @@ import { AUTO_SLEEP } from './life.js';
 import { accelLabel } from './accel.js';
 import { shortcutRows } from './shortcuts.js';
 import { FONTS, CURSORS, SCROLLBACK, ARGS_MAX } from './term-opts.js';
+import { THEME_IDS } from './themes.js';
 
 // keys (b1): every shortcut, read-only, from the one table (shared/shortcuts.js)
 export const TABS = ['general', 'island', 'terminal', 'sound', 'keys', 'about'];
@@ -86,6 +87,9 @@ export function rows(tab, ui, info = {}) {
     toggle('ambience', 'set.ambience', ui.ambience !== false, { note: 'set.ambience.help' }),
     { id: 'hemisphere', kind: 'choice', label: 'set.hemisphere', value: ui.hemisphere ?? 'auto', ui: 'hemisphere', note: null, disabled: ui.ambience === false,
       options: [opt('auto', 'set.hemi.auto'), opt('south', 'set.hemi.south'), opt('north', 'set.hemi.north')] },
+    // stream x: the world theme (shared/themes.js), only the implemented ones; the scene applies it live with a dissolve
+    { id: 'theme', kind: 'choice', label: 'set.theme', value: THEME_IDS.includes(ui.theme) ? ui.theme : 'classic', ui: 'theme', note: null, disabled: false,
+      options: THEME_IDS.map((t) => opt(t, `set.theme.${t}`)) },
     // the fullscreen watcher stopped (no koffi, a Win32 call failed): the row can't do anything (Task 29)
     toggle('hideFullscreen', 'set.hideFullscreen', ui.hideFullscreen, info.fullscreen === false ? { disabled: true, note: 'set.hideFullscreen.off' } : {}),
     toggle('motion', 'set.motion', ui.motion === false, { invert: true }),

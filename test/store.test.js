@@ -84,6 +84,10 @@ test('stream w: the old closeOnBlur toggle loads as the choice (on = always, the
   }
 });
 
+test('stream x: the town starts in the classic theme', () => {
+  assert.equal(load(tmp()).ui.theme, 'classic');
+});
+
 test('Task 52: time of day and seasons on by default, the hemisphere from the system', () => {
   const d = load(tmp());
   assert.deepEqual([d.ui.ambience, d.ui.hemisphere], [true, 'auto']);

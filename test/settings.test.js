@@ -29,8 +29,8 @@ test('six tabs; General and Sonido have their rows, with the values from ui and 
 });
 
 // ---- Task 33b ----
-test('Isla: island size (the preset main reads, none chosen when custom), villager size, hide on fullscreen, reduce motion', () => {
-  assert.deepEqual(ids('island'), ['islandSize', 'villagerSize', 'ambience', 'hemisphere', 'hideFullscreen', 'motion']);
+test('Isla: island size (the preset main reads, none chosen when custom), villager size, hide on fullscreen, world theme, reduce motion', () => {
+  assert.deepEqual(ids('island'), ['islandSize', 'villagerSize', 'ambience', 'hemisphere', 'theme', 'hideFullscreen', 'motion']);
   const size = row('island', 'islandSize');
   assert.deepEqual([size.value, size.op, size.options.map((o) => o.value)], ['normal', 'preset', ['chica', 'normal', 'grande', 'full']]);
   assert.equal(row('island', 'islandSize', UI, { ...INFO_B, preset: null }).value, null);
@@ -57,6 +57,16 @@ test('Isla: time of day and seasons, and the hemisphere its seasons follow', () 
   assert.deepEqual([hemi.kind, hemi.ui, hemi.value, hemi.options.map((o) => o.value), hemi.disabled], ['choice', 'hemisphere', 'south', ['auto', 'south', 'north'], false]);
   assert.equal(stepValue(hemi, 'ArrowRight'), 'north');
   assert.equal(row('island', 'hemisphere', { ...UI, ambience: false, hemisphere: 'north' }).disabled, true);
+});
+
+// stream x: the world theme (ui.theme), only the implemented ones; none stored = Clásico
+test('Isla: the town\'s theme, Clásico or Dark fantasy, applied live (a patch of ui.theme)', () => {
+  const t = row('island', 'theme', { ...UI, theme: 'dark-fantasy' });
+  assert.deepEqual([t.kind, t.ui, t.value, t.label, t.options.map((o) => o.value), t.disabled], ['choice', 'theme', 'dark-fantasy', 'set.theme', ['classic', 'dark-fantasy'], false]);
+  assert.deepEqual(t.options.map((o) => o.label), ['set.theme.classic', 'set.theme.dark-fantasy']);
+  assert.equal(row('island', 'theme', UI).value, 'classic');
+  assert.equal(row('island', 'theme', { ...UI, theme: 'cyberpunk' }).value, 'classic');
+  assert.equal(stepValue(t, 'ArrowRight'), 'classic');
 });
 
 test('the hotkey row: recording, then what main answered (taken: which one stays; a refused combination: why)', () => {

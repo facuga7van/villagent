@@ -7,6 +7,7 @@ import { AUTO_SLEEP } from '../shared/life.js';
 import { FONTS, CURSORS, SCROLLBACK, parseClaudeArgs } from '../shared/term-opts.js';
 import { SHELL_CHOICES } from '../shared/settings.js';
 import { PLAZA } from '../shared/signals.js';
+import { THEME_IDS } from '../shared/themes.js';
 
 const bool = (v) => typeof v === 'boolean';
 const order = (v) => Number.isInteger(v) && v >= 0;
@@ -22,6 +23,7 @@ const RULES = {
     language: oneOf('auto', 'es', 'en'), volume: (v) => Number.isInteger(v) && v >= 0 && v <= 100, villagerSize: oneOf('chico', 'normal', 'grande'),
     autoSleep: oneOf(...AUTO_SLEEP), // stream l: minutes, 0 = nunca
     summonTo: oneOf('attn', 'last'), // r1: what the summon hotkey may prefer over the last active terminal
+    theme: oneOf(...THEME_IDS), // stream x: the world theme
     hideFullscreen: bool, updates: bool, closeOnBlur: oneOf('auto', 'always', 'never'), notify: bool, muteFullscreen: bool, windowMode: bool, pasteWarn: bool,
     tipsSeen: (v) => Array.isArray(v) && v.every((x) => TIPS.includes(x)) && new Set(v).size === v.length,
     feedback: isDraft, // the feedback page's draft, as typed: kept until a send works

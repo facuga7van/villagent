@@ -24,6 +24,12 @@ export function init(o) {
     allowProposedApi: true, theme: { background: bg }, linkHandler: links.oscHandler,
     ...(o.build ? { windowsPty: { backend: 'conpty', buildNumber: o.build } } : {}), // the reference terminal app f9c2cb6
   };
+  // stream x: a world theme swaps --bg live (scene.js retheme): every terminal takes it at once, the new ones too
+  addEventListener('aldea-theme', () => {
+    const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    opts.theme = { ...opts.theme, background };
+    for (const v of views.values()) v.term.options.theme = { ...v.term.options.theme, background };
+  });
   // always ack, even with no view: unacked bytes pause the PTY (flow control)
   // ponytail: data for an id without a view is dropped; can't happen today (create's reply lands before the first 8 ms flush)
   api.on('data', ({ id, data }) => {

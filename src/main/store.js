@@ -24,6 +24,7 @@ const defaults = () => ({
     // stream s: Opciones > Terminal (shared/term-opts.js), Sonido > Sonar por, the groups "Silenciar el grupo" muted
     termFont: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: false, scrollback: 5000, copyOnSelect: false, shell: 'auto', claudeArgs: '',
     soundOn: 'attn', mutedGroups: [],
+    theme: 'classic', // stream x: the world theme (shared/themes.js THEME_IDS)
     feedback: emptyDraft(), // the feedback page's draft (kind, message, email) until a send works
   },
 });

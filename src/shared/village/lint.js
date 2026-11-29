@@ -248,6 +248,36 @@ export const RULES = [
     return trees(L).flatMap((t) => { const r = sprite(t, measure); return marks.filter(([y, m]) => z(t) > y && hit(r, m)).map(([, , n]) => [`${key(t)} covers ${n}`, key(t)]); });
   }),
 
+  // ---- a world theme's decoration (stream x, village/decor.js): what it adds (id theme.*) and its spires
+  rule('D1', 'Tema', 'Lo que pone el tema no estorba a nadie ni se encima', (L, measure) => {
+    const add = L.objects.filter((o) => o.id?.startsWith('theme.')), out = [];
+    const ways = [...buildings(L).filter((b) => b.door).flatMap((b) => [[b.door.rect, `the door of ${key(b)}`], [b.door.apron, `the door of ${key(b)}`]]),
+      ...L.pens.map((p) => [p.rect, `pen ${p.id}`]), ...L.labels.map((l) => [l, `label ${l.name}`]),
+      ...buildings(L).map((b) => [sprite(b, measure), key(b)]), ...soil(L).map((r) => [r, 'crop soil']),
+      ...spotsOf(L).flatMap((q) => [[boxAt(BODY, q.x, q.y), `the spot at (${q.x},${q.y})`], [boxAt(BUBBLE, q.x, q.y), `the bubble at (${q.x},${q.y})`],
+        [boxAt(BENCH.left, q.x, q.y), `the bench at (${q.x},${q.y})`], [boxAt(BENCH.right, q.x, q.y), `the bench at (${q.x},${q.y})`]]),
+      ...(L.lots ?? []).flatMap((l) => (l.sleep ?? []).map((q) => [boxAt(BODY, q.x, q.y), `the sleeper at (${q.x},${q.y})`]))];
+    const walk = Object.values(L.walkAreas ?? {}).flatMap((w) => w.rects);
+    for (const o of add) {
+      const r = sprite(o, measure);
+      if (!inside(L.ground.island, r)) out.push([`${key(o)} off the island`, key(o)]);
+      for (const [w, n] of ways) if (hit(w, r)) out.push([`${key(o)} on ${n}`, key(o)]);
+      // on a road by its foot (one standing south of a road overlaps it in the picture, as anything there does)
+      for (const p of L.paths) if (hit(p, o.footprint ?? r)) out.push([`${key(o)} on path ${p.id}`, key(o)]);
+      for (const q of L.objects) if (q !== o && q.grp !== o.id && o.grp !== q.id && hit(sprite(q, measure), r)) out.push([`${key(o)} over ${key(q)}`, key(o)]);
+      if (o.footprint && walk.some((w) => hit(w, o.footprint))) out.push([`${key(o)} in a walk region`, key(o)]);
+    }
+    return out;
+  }),
+  rule('D2', 'Tema', 'Una aguja de hierro corona un techo en punta', (L, measure) => L.objects.filter((o) => o.name === 'part.df.spire').flatMap((o) => {
+    const b = buildings(L).find((q) => (q.grp ?? q.id) === o.grp), r = sprite(o, measure), out = [];
+    if (!b || !/^bld\.(hut|hut-door)\./.test(b.name)) return [[`a spire at (${o.x},${o.y}) on no pointed roof`, `${o.x},${o.y}`]];
+    const s = sprite(b, measure);
+    if (o.x !== b.x || r.y + r.h <= s.y || r.y >= s.y) out.push([`the spire of ${key(b)} not on its peak`, key(b)]);
+    for (const l of L.labels) if (hit(l, r)) out.push([`the spire of ${key(b)} under label ${l.name}`, key(b)]);
+    return out;
+  })),
+
   // ---- villagers' spots
   rule('V1', 'Aldeanos', 'Nadie arma el taller en la entrada', (L) => {
     const ways = [...buildings(L).filter((b) => b.door).flatMap((b) => [[b.door.rect, `the door of ${key(b)}`], [b.door.apron, `the door of ${key(b)}`]]),

@@ -7,6 +7,8 @@ import M from '../../../assets/manifest.json' with { type: 'json' };
 import { SPRITES as GLYPHS, BANG, BANG_BUBBLE } from '../glyphs.js';
 import { sizer, blueprint, paints } from '../../shared/village/sizes.js';
 import { filesOf } from '../../shared/sheets.js';
+import { themeOf, sceneColor, graded } from '../../shared/themes.js';
+import { PROPS as THEME_PROPS, PAL as THEME_PAL } from '../../shared/themes/dark-fantasy-props.js';
 
 const ASSETS = new URL('../../../assets/', import.meta.url);
 const INK = '#181425'; // the pack's outline color
@@ -87,26 +89,35 @@ function dim(c) {
   return c;
 }
 
-// Task 52: every pixel whose nearest ENDESGA 32 color the map has takes the mapped one; the rest stay as they are (the
-// moment's light: dim() with any map, and the season's crowns)
-function remap(c, map) {
-  const to = new Map(Object.entries(map).map(([a, b]) => [hex(a), hex(b)]));
-  if (!to.size) return c;
+// every pixel's color through fn(#rrggbb) -> #rrggbb, once per color (Task 52's moment and season, stream x's theme:
+// shared/themes.js sceneColor)
+function paint(c, fn) {
   const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height), p = d.data, memo = new Map();
   for (let i = 0; i < p.length; i += 4) {
     if (!p[i + 3]) continue;
     const k = (p[i] << 16) | (p[i + 1] << 8) | p[i + 2];
-    if (!memo.has(k)) {
-      let best = EDG32[0], bd = Infinity;
-      for (const e of EDG32) { const dd = ((e >> 16) - p[i]) ** 2 + (((e >> 8) & 255) - p[i + 1]) ** 2 + ((e & 255) - p[i + 2]) ** 2; if (dd < bd) { bd = dd; best = e; } }
-      memo.set(k, to.get(best) ?? k);
-    }
+    if (!memo.has(k)) memo.set(k, hex(fn(`#${k.toString(16).padStart(6, '0')}`)));
     const v = memo.get(k);
     p[i] = v >> 16; p[i + 1] = (v >> 8) & 255; p[i + 2] = v & 255;
   }
   x.putImageData(d, 0, 0);
   return c;
 }
+
+// the pixels of c inside r whose color in `from` (the same building before any remap) is within 3 of a key of map take
+// its value: a window's glass lit (Task 52's lamps at night, stream x's ember windows), whatever the moment did to it
+function lightUp(c, from, r, map) {
+  const keys = Object.entries(map).map(([a, b]) => [hex(a), hex(b)]);
+  const x = c.getContext('2d'), d = x.getImageData(r.x, r.y, r.w, r.h), p = d.data, q = from.getContext('2d').getImageData(r.x, r.y, r.w, r.h).data;
+  for (let i = 0; i < p.length; i += 4) {
+    if (!q[i + 3]) continue;
+    const k = keys.find(([a]) => Math.abs(q[i] - (a >> 16)) <= 3 && Math.abs(q[i + 1] - ((a >> 8) & 255)) <= 3 && Math.abs(q[i + 2] - (a & 255)) <= 3);
+    if (k) { p[i] = k[1] >> 16; p[i + 1] = (k[1] >> 8) & 255; p[i + 2] = k[1] & 255; }
+  }
+  x.putImageData(d, r.x, r.y);
+  return c;
+}
+const LAMP = { '#181425': '#fee761' }; // classic: a lamp behind the dark glass
 
 // the z z z glyphs, hand-drawn on the grid (visual-direction §6.3): 5x5, 4x4, 3x3
 const ZEES = [['#####', '...#.', '..#..', '.#...', '#####'], ['####', '..#.', '.#..', '####'], ['###', '.#.', '###']];
@@ -168,12 +179,14 @@ function art(sheets, layers, missing) {
   const memo = (k, make) => { if (!cache.has(k)) cache.set(k, make()); return cache.get(k); };
   // Task 52: the moment's light and the season's crowns (manifest ambience), applied to every static sprite through lit()
   const AMB = M.ambience ?? { moments: {}, seasons: {} };
-  let moment = 'day', season = 'summer';
+  let moment = 'day', season = 'summer', theme = themeOf('classic');
   // tree: the sprite's name when it is a tree (its crown takes the season's map; spec.trees: only those, the evergreens stay)
   const lit = (src, key, tree = null) => {
-    const spec = tree && AMB.seasons[season], crowns = spec && (!spec.trees || spec.trees.includes(tree)) ? spec.crowns : null, light = AMB.moments[moment];
-    if (!crowns && !Object.keys(light ?? {}).length) return src;
-    return memo(`${key}@${moment}@${tree ? season : ''}`, () => { const c = copy(src); if (crowns) remap(c, crowns); return remap(c, light ?? {}); });
+    const spec = tree && AMB.seasons[season], crowns = spec && (!spec.trees || spec.trees.includes(tree)) ? spec.crowns : null;
+    const light = AMB.moments[moment] ?? {};
+    if (!theme.grade && !crowns && !Object.keys(light).length) return src;
+    // stream x: the season's crowns, then the theme's grade and its moment (shared/themes.js sceneColor)
+    return memo(`${key}@${moment}@${tree ? season : ''}`, () => paint(copy(src), (h) => sceneColor(theme, h, { light, crowns, moment })));
   };
 
   // a manifest sprite as its own canvas (so swaps and dims never touch the sheet)
@@ -194,7 +207,7 @@ function art(sheets, layers, missing) {
 
   // villager strips: base + hair + tools, the skin swap, optionally dimmed. variant = { hair, skin } indexes
   const H = M.human, F = H.frame, A = H.anchor;
-  const strip = (v, anim, dimmed = false) => memo(`c:${v.hair}:${v.skin}:${anim}:${dimmed}`, () => {
+  const strip = (v, anim, dimmed = false) => memo(`c:${v.hair}:${v.skin}:${anim}:${dimmed}${cm()}`, () => {
     const a = H.anims[anim];
     if (dimmed) return dim(copy(strip(v, anim)));
     const files = H.layers.filter((l) => !(a.noTools && l === 'tools')).map((l) => layers.get(a.path.replace('{layer}', l.replace('{hair}', H.hairs[v.hair]))));
@@ -203,12 +216,31 @@ function art(sheets, layers, missing) {
     // a.erase: colors only the effects use in the base layer (MINING's swoosh and sparks), dropped before the rest
     x.drawImage(a.erase ? erase(copy(files[0]), a.erase) : files[0], 0, 0);
     for (const f of files.slice(1)) if (f) x.drawImage(f, 0, 0);
-    return swap(c, H.skins[v.skin] ?? {});
+    return chars(swap(c, H.skins[v.skin] ?? {}));
   });
   const copy = (src) => { const c = canvas(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); return c; };
+  // villagers and what they carry, animals (who 'animal'): a graded theme (shared/themes.js graded) gives them only its
+  // ambient light and part of the moment's, never its hue remap, so they stand in the same light; their copies are per
+  // moment (cm: the key's @moment@). Never the "!" bubble nor the attention orange (bang(), icon(), TONES never come here)
+  const chars = (c, who = 'char') => (theme.grade ? paint(c, (h) => graded(theme, h, moment, who)) : c);
+  const cm = () => (theme.grade ? `@${moment}@` : '');
+  // a theme's own prop (shared/themes/*-props.js): its frames side by side, the ENDESGA layer (recolored like the pack)
+  // and the glow layer (raw: embers, flames, crystals, mushrooms light the night)
+  const themeProp = (name) => memo(`tpp:${name}${cm()}`, () => {
+    const P = THEME_PROPS[name], frames = P.frames ?? [P.rows], w = frames[0][0].length, h = frames[0].length;
+    const base = canvas(w * frames.length, h), glow = canvas(w * frames.length, h), b = base.getContext('2d'), g = glow.getContext('2d');
+    frames.forEach((rows, f) => rows.forEach((r, y) => [...r].forEach((ch, x) => {
+      const c = THEME_PAL[ch];
+      if (!c) return;
+      const to = c[0] === '!' ? g : b;
+      to.fillStyle = c[0] === '!' ? (theme.grade ? graded(theme, c.slice(1), moment, 'glow') : c.slice(1)) : c;
+      to.fillRect(f * w + x, y, 1, 1);
+    })));
+    return { base, glow, w, h, frames: frames.length };
+  });
   // a strip's 1 px outline in `color`: every clear pixel with a solid 4-neighbor in the same frame (drawn under the
   // strip itself, so only the ring shows)
-  const ring = (v, anim, dimmed, color) => memo(`r:${v.hair}:${v.skin}:${anim}:${dimmed}:${color}`, () => {
+  const ring = (v, anim, dimmed, color) => memo(`r:${v.hair}:${v.skin}:${anim}:${dimmed}:${color}${cm()}`, () => {
     const src = strip(v, anim, dimmed), w = src.width, h = src.height, c = copy(src), x = c.getContext('2d');
     const d = x.getImageData(0, 0, w, h), p = d.data, on = (X, Y) => p[(Y * w + X) * 4 + 3] > 0;
     const out = new Uint8Array(w * h), rgb = [hex(color) >> 16, (hex(color) >> 8) & 255, hex(color) & 255];
@@ -317,8 +349,8 @@ function art(sheets, layers, missing) {
     // out), in its full colors: dimmed it read as a dark block (stream Q). It stays behind the villagers by its size
     // (11 px to their 18) and having no plate or bubbles
     apprentice(ctx, i, x, y, flip, anim = 'doing') {
-      const g = M.goblin, a = g.anims[anim], src = layers.get(a.path);
-      if (!src) warn(a.path);
+      const g = M.goblin, a = g.anims[anim], raw = layers.get(a.path), src = raw && theme.grade ? memo(`ch:gob:${anim}${cm()}`, () => chars(copy(raw))) : raw;
+      if (!raw) warn(a.path);
       frameAt(ctx, src ?? memo(`gob-fb:${anim}`, () => goblinStrip(a.frames, g.frame, g.anchor)), i % a.frames, g.frame.w, g.frame.h, g.anchor.x, g.anchor.y, x, y, flip);
     },
     // a prop or decoration with its foot line at y, centered on x
@@ -328,6 +360,18 @@ function art(sheets, layers, missing) {
     // raw: never remapped (a bench or tool a villager pulls out, a fire: they keep their colors at night)
     prop(ctx, name, x, y, flip, i = 0, raw = false) {
       const st = M.strips[name], tree = name.startsWith('tree.') ? name : null;
+      if (THEME_PROPS[name]) {
+        const t = themeProp(name), f = i % t.frames;
+        frameAt(ctx, lit(t.base, `tp:${name}`, tree), f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
+        return frameAt(ctx, t.glow, f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
+      }
+      // a graded theme: animals, birds and what a villager pulls out take the characters' light; fire, eyes, glints stay lit
+      if (theme.grade && (name.startsWith('animal.') || (raw && !/^(fire|eyes|glint|smoke)/.test(name)))) {
+        const who = name.startsWith('animal.') || name === 'bird' ? 'animal' : 'char';
+        if (st) { const src = memo(`ch:${st.sheet}${cm()}`, () => chars(copy(whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff'))), who)); return frameAt(ctx, src, i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip); }
+        const c = memo(`ch:${name}${cm()}`, () => chars(copy(sprite(name)), who));
+        return frameAt(ctx, c, 0, c.width, c.height, c.width >> 1, M.sprites[name]?.foot ?? c.height, x, y, flip);
+      }
       if (st) { const src = whole(st.sheet, () => block(st.w * st.frames, st.h, '#ffffff')); return frameAt(ctx, raw ? src : lit(src, `w:${st.sheet}`, tree), i % st.frames, st.w, st.h, st.w >> 1, st.foot ?? st.h, x, y, flip); }
       const s = M.sprites[name], c = raw ? sprite(name) : lit(sprite(name), `s:${name}`, tree);
       frameAt(ctx, c, 0, c.width, c.height, c.width >> 1, s?.foot ?? c.height, x, y, flip);
@@ -364,10 +408,25 @@ function art(sheets, layers, missing) {
         return b;
       });
       let c = lit(base, key);
-      if (lamp && moment === 'night' && base.windows?.length) c = memo(`${key}@night@lamp`, () => { const k = copy(c); for (const r of base.windows) swap(k, { '#181425': '#fee761' }, r); return k; });
+      // stream x: a theme with allLit has every window lit in its own tones, at every moment (the same lamps)
+      // (its glass by its day tones: #262b44 and the ink, as the mockups lit them); classic keeps Task 52's lamp: the glass
+      // the night made ink
+      if (theme.allLit && base.windows?.length) {
+        const glow = { '#181425': theme.lit['#feae34'], '#262b44': theme.lit['#feae34'], ...theme.lit };
+        c = memo(`${key}@${moment}@lamp`, () => { const k = copy(c); for (const r of base.windows) lightUp(k, base, r, glow); return k; });
+      } else if (lamp && moment === 'night' && base.windows?.length) c = memo(`${key}@night@lamp`, () => { const k = copy(c); for (const r of base.windows) swap(k, LAMP, r); return k; });
       ctx.drawImage(c, x - (c.width >> 1), y - c.height);
     },
     house(ctx, color, x, y) { ctx.drawImage(house(color), x, y); },
+    // stream x: the world theme every sprite is drawn in from now on (shared/themes.js): its copies of the old one dropped
+    theme(id) {
+      const t = themeOf(id);
+      if (t === theme) return false;
+      theme = t;
+      for (const k of [...cache.keys()]) if (k.includes('@')) cache.delete(k);   // every graded copy is keyed @moment@
+      return true;
+    },
+    themeId: () => theme.id,
     // Task 52: the light and the season every static sprite is drawn in from now on; the old moment's copies are dropped
     ambience(m, s) {
       if (m === moment && s === season) return false;
@@ -376,8 +435,11 @@ function art(sheets, layers, missing) {
       return true;
     },
     // the pack's wooden label, w wide (left + middle tiled + right), 13 px tall
+    // (a graded theme: its wood in the scene's light, the characters' grade so the name on it still reads; the name and the
+    // group square are drawn over it by scene.js, never graded)
     plate(ctx, x, y, w) {
-      const l = sheets['plate.l'], m = sheets['plate.m'], r = sheets['plate.r'];
+      const P = (k) => (sheets[k] && theme.grade ? memo(`p:${k}${cm()}`, () => chars(copy(sheets[k]))) : sheets[k]);
+      const l = P('plate.l'), m = P('plate.m'), r = P('plate.r');
       if (!l || !m || !r) { warn('plate'); ctx.drawImage(block(w, 13, '#c28569'), x, y); return; }
       for (let i = 4; i < w - 4; i += 16) ctx.drawImage(m, 0, 0, Math.min(16, w - 4 - i), 13, x + i, y, Math.min(16, w - 4 - i), 13);
       ctx.drawImage(l, x, y); ctx.drawImage(r, x + w - 4, y);

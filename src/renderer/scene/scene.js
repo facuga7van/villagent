@@ -11,6 +11,7 @@ import { townView, villagerList } from './town-view.js';
 import * as G from './growth.js';
 import * as Amb from '../../shared/village/ambient.js';
 import { ambienceOf, nextChange } from '../../shared/village/ambience.js';
+import { themeOf, uiVars } from '../../shared/themes.js';
 import MANIFEST from '../../../assets/manifest.json' with { type: 'json' };
 import { offView } from '../strip.js';
 import { zees } from './zees.js';
@@ -99,6 +100,7 @@ export async function init({ model, onChange, actions }) {
   measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) + 16, roof: (c) => art.roof(c), catalog: STAMPS };
   view = townView(measure);
   clockAt = M().clock ?? null;
+  retheme(true);
   ambience(true);
   if (M().villageDebug) {
     dbg = (await import('./debug.js')).create({ art, measure });
@@ -236,9 +238,7 @@ function reframe(prev) {
     // together, the old town's middle onto the new one's (the new canvas starts where the old town was): every frame they
     // overlap, and only the pixel scale dithers from one to the other. In whole art px of the coarser scale, on one offset
     // (the cells stay aligned)
-    Object.assign(ghost.style, { display: 'block', left: `${prev.x + a.x}px`, top: `${prev.y + a.y}px`, width: `${prev.w}px`, height: `${prev.h}px` });
-    const cell = Math.max(prev.S, S);
-    dissolve = { t0: now(), level: 0, cell, off: { x: dev(prev.x + a.x - r.left), y: dev(prev.y + a.y - r.top) } };
+    const cell = startDissolve(prev, r, a);
     const to = midAt(r.left - a.x, r.top - a.y), u = cell / dpr, q = (v) => Math.round(v / u) * u;
     const d = prev.mid && to && { x: q(prev.mid.x - to.x), y: q(prev.mid.y - to.y) };
     if (d && (d.x || d.y)) {
@@ -255,6 +255,21 @@ function reframe(prev) {
   wrap.classList.add('gliding'); // the canvas may start outside its new box: shown whole while it slides in
   play('town', [[cv, gridKeyframes('translate', [d.x, d.y], [0, 0], { dur: DUR.long * slowK(), ease: EASE.inOut, unit: 1 / dpr, fmt: ([x, y]) => `${x}px ${y}px` })]], { dur: DUR.long, frame: () => moved?.() })
     .then(() => wrap.classList.remove('gliding'));
+}
+// the dissolve's start: the ghost (shown()'s copy) where the old canvas was, dithered away at the coarser art grid -> its cell
+function startDissolve(prev, r, a) {
+  const dev = (v) => Math.round(v * dpr), cell = Math.max(prev.S, S);
+  Object.assign(ghost.style, { display: 'block', left: `${prev.x + a.x}px`, top: `${prev.y + a.y}px`, width: `${prev.w}px`, height: `${prev.h}px` });
+  dissolve = { t0: now(), level: 0, cell, off: { x: dev(prev.x + a.x - r.left), y: dev(prev.y + a.y - r.top) } };
+  return cell;
+}
+// stream x: the same pixel dissolve from the town as it was (prev = shown()) to the town redrawn in place (a new theme).
+// Reduced motion, or nothing on screen to dissolve from: a hard swap
+function crossfade(prev) {
+  endDissolve();
+  if (!prev || frozenMotion() || prev.dpr !== dpr || !W) return;
+  startDissolve(prev, cv.getBoundingClientRect(), M().geometry?.area ?? { x: 0, y: 0 });
+  wake();
 }
 // the cells of dither levels [from, to) as a pattern on the live canvas's grid, shifted by off (the ghost's origin)
 function cells(from, to, off = { x: 0, y: 0 }) {
@@ -617,12 +632,32 @@ function rebake() {
   if (!L) return;
   if (grow) { const gt = now() - grow.t0; layers(grow.P.ground(gt), grow.P.labels(gt)); } else layers(L.ground, L.labels);
 }
+// ---- world themes (stream x) ----
+// ui.theme on screen: the art in its palette (sprites.js), the town decorated (town-view), theme.css's roles swapped
+// (never --attn). A change dissolves the old town into the new one in place (houses and villagers never move). first: at init
+let themeId = null;
+function retheme(first = false) {
+  const t = themeOf(M().ui?.theme);
+  if (t.id === themeId) return false;
+  const prev = first ? null : shown();
+  themeId = t.id;
+  art.theme(t.id);
+  view.setTheme(t.id);
+  for (const [k, v] of Object.entries(uiVars(t))) document.documentElement.style.setProperty(k, v);
+  window.dispatchEvent(new CustomEvent('aldea-theme', { detail: t.id })); // the terminals' background (terminals.js)
+  if (first || !W) return true;
+  layoutSig = '';
+  if (fit(cssW, cssH, dpr)) { align(); B.place(world, env()); }
+  redraw();
+  crossfade(prev);
+  return true;
+}
 // AUTO: the clock fixed at an ISO time (null: the system's again), applied at once
 export function setClock(iso) { clockAt = iso; if (art && view) ambience(); return light; }
 
 function sync() {
   if (!art || !M) return;
-  if (view) ambience();
+  if (view) { retheme(); ambience(); }
   if (waitBox && M().geometry !== waitBox.geo) boxed(); // main's answer for a waiting change
   reportNeed(); // before the W check: a scene too short to draw must still ask for room
   if (unsized && M().geometry?.sized) layoutSig = ''; // the box knows the town now: the first layout
@@ -1204,3 +1239,26 @@ export function reseed(n) {
 }
 // AUTO: the canvas as it is now (a growth stage without sceneAt's refit)
 export const shot = () => { if (!paused()) draw(now()); return cv.toDataURL('image/png'); };
+// AUTO (stream x): the world theme on screen, its pieces in the layout (layout coordinates, by name), the layout's
+// invariant and lint faults (the rules imported only when asked), theme.css's roles now
+export async function themeInfo() {
+  const [{ check }, { lint }] = await Promise.all([import('../../shared/village/invariants.js'), import('../../shared/village/lint.js')]);
+  const G = L?.island ? { ...L, ground: { island: L.island } } : null, pieces = {};
+  for (const o of L?.objects ?? []) if (o.theme) (pieces[o.name] ??= []).push({ x: o.x, y: o.y });
+  const css = getComputedStyle(document.documentElement), vars = Object.fromEntries(['--bg', '--surface', '--text', '--attn', '--attn-hi', '--attn-lo'].map((k) => [k, css.getPropertyValue(k).trim()]));
+  const spots = [...Object.values(L?.walkAreas ?? {}).map((a) => a.spots), ...(L?.lots ?? []).map((l) => [l.sleep, l.homes])];
+  return { theme: themeId, art: art.themeId(), pieces, vars, spots, dissolve: !!dissolve, faults: G ? [...check(G, measure).map((f) => f.msg), ...lint(G, measure).map((f) => `${f.id} ${f.msg}`)] : null };
+}
+// AUTO (stream x): what the art draws alone on a clear canvas (PNG data URLs): the "!" bubble, the check bubble, the "z"
+// (exempt: a theme leaves them exactly as they are) and one villager's idle frame (a graded theme grades it on purpose)
+export function themePixels() {
+  const v = [...world.V.values()][0], c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = 64; c.height = 64;
+  const one = (draw) => { g.clearRect(0, 0, 64, 64); draw(); return c.toDataURL('image/png'); };
+  return {
+    bang: one(() => art.bang(g, 2, 2, 'attn')),
+    check: one(() => { art.box(g, 2, 2, 16, 16); art.tail(g, 9, 17); art.icon(g, 'listo', 5, 5); }),
+    zee: one(() => { art.zee(g, 0, 2, 2, 0); art.zee(g, 1, 10, 2, 1); art.zee(g, 2, 18, 2, 2); }),
+    char: v ? one(() => art.char(g, v.look, 'idle', 0, 32, 48, false, false, null)) : null,
+  };
+}

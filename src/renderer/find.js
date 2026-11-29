@@ -9,11 +9,16 @@ const input = el.querySelector('input'), count = el.querySelector('.find-count')
 let v = null, sub = null, back = () => {};
 let deco = null; // theme.css colors, as #rrggbb (the addon wants that format)
 
-export function init(o) {
-  back = o.back;
+function colors() {
   const css = getComputedStyle(document.documentElement), c = (k) => css.getPropertyValue(k).trim();
   deco = { matchBackground: c('--border'), matchOverviewRuler: c('--border'), activeMatchBackground: c('--dim'), activeMatchBorder: c('--text-strong'),
     activeMatchColorOverviewRuler: c('--text-strong') };
+}
+
+export function init(o) {
+  back = o.back;
+  colors();
+  addEventListener('aldea-theme', colors); // stream x: a world theme swaps these roles live
   input.spellcheck = false;
   input.addEventListener('input', () => go(1, true));
   input.addEventListener('keydown', (e) => {

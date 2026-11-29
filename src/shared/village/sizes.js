@@ -2,7 +2,9 @@
 // sizer(manifest)(name) -> { w, h, foot, footprint, faces?, kind?, pad? } | undefined (faces: 'down' | 'any', which way a sign or
 // a bench looks; kind: 'sign' | 'bench' | 'cart', what the realism lint treats it as). A manifest sprite or strip has its rect; a building
 // recipe (bld.<recipe>.<roof>: hut, hut-door, mill = the hut's body, flat-NxR) its computed size; anything else is
-// unknown (the caller picks a fallback). pad: [top, right, bottom, left] clear px around the art in its frame. footprint: the sprite's own, else its kind's default, relative to the foot.
+// unknown (the caller picks a fallback). A world theme's own props (src/shared/themes/*-props.js) measure from their pixel rows. pad: [top, right, bottom, left] clear px around the art in its frame. footprint: the sprite's own, else its kind's default, relative to the foot.
+import { propSize } from '../themes/dark-fantasy-props.js';
+
 export function sizer(M) {
   const B = M.buildings, F = M.footprints;
   function recipe(name) {
@@ -22,7 +24,7 @@ export function sizer(M) {
     return { dx: -(s.w >> 1) + k.inset, dy: s.h - s.foot - h, w: s.w - 2 * k.inset, h };
   }
   return (name) => {
-    const s = M.sprites[name] ?? M.strips[name];
+    const s = M.sprites[name] ?? M.strips[name] ?? propSize(name);
     const base = s ? { w: s.w, h: s.h, foot: s.foot ?? s.h, ...(s.faces && { faces: s.faces }), ...(s.kind && { kind: s.kind }), ...(s.pad && { pad: s.pad }) } : name.startsWith('bld.') ? recipe(name) : undefined;
     if (!base) return undefined;
     base.foot ??= base.h;
