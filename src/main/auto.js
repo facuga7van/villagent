@@ -479,12 +479,23 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     catch (e) { log(`auto shot-error ${name} ${e.message}`); }
   };
 
+  // a device-px rect cut from a fresh capture, kept to what the capture holds. With a fake display bigger than the real
+  // screen the window is cut to the screen (main's target(): the notebook's 912 DIP), and a rect past it would crop to
+  // nothing, a 0-byte PNG: then no file, a shot-cut line says why (a part past it: the part that shows, also said)
+  const cutShot = async (file, r) => {
+    const img = nativeImage.createFromBuffer((await wc.capturePage()).toPNG()), { width, height } = img.getSize();
+    const x = Math.max(0, r.x), y = Math.max(0, r.y), w = Math.min(width, r.x + r.width) - x, h = Math.min(height, r.y + r.height) - y;
+    const why = `${path.basename(file)} ${r.x},${r.y},${r.width}x${r.height} past the ${width}x${height} capture (the fake display is cut to this screen)`;
+    if (w <= 0 || h <= 0) { log(`auto shot-cut ${why}: none written`); return; }
+    if (w < r.width || h < r.height) log(`auto shot-cut ${why}: ${w}x${h} written`);
+    fs.writeFileSync(file, img.crop({ x, y, width: w, height: h }).toPNG());
+  };
   // cut from the whole page in device pixels (capturePage(rect) at 125 % resamples a CSS rect, blurring the pixel grid):
   // an element (a selector) or a client rect { x, y, width, height }
   const shotEl = async (name, sel) => {
     const r = await js(`(() => { const r = ${typeof sel === 'string' ? `document.querySelector(${q(sel)}).getBoundingClientRect()` : q(sel)}, d = devicePixelRatio, x = Math.max(0, Math.round(r.x * d)), y = Math.max(0, Math.round(r.y * d));
       return { x, y, width: Math.round((r.x + r.width) * d) - x, height: Math.round((r.y + r.height) * d) - y }; })()`);
-    try { fs.writeFileSync(path.join(SCREENS ?? logDir, `${name}.png`), nativeImage.createFromBuffer((await wc.capturePage()).toPNG()).crop(r).toPNG()); }
+    try { await cutShot(path.join(SCREENS ?? logDir, `${name}.png`), r); }
     catch (e) { log(`auto shot-error ${name} ${e.message}`); }
   };
   // "Nuevo grupo" from the island menu (groups design 3.A: its name box opens at once, prefilled and selected): typed
@@ -3661,7 +3672,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const shotOf = async (name, sel) => {
       const r = await js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(), d = devicePixelRatio, x = Math.round(r.x * d), y = Math.round(r.y * d);
         return { x, y, width: Math.round(r.right * d) - x, height: Math.round(r.bottom * d) - y }; })()`);
-      try { fs.writeFileSync(path.join(SCREENS ?? logDir, `aldea-34-${name}.png`), nativeImage.createFromBuffer((await wc.capturePage()).toPNG()).crop(r).toPNG()); }
+      try { await cutShot(path.join(SCREENS ?? logDir, `aldea-34-${name}.png`), r); }
       catch (e) { log(`auto shot-error ${name} ${e.message}`); }
     };
     // the card's words and buttons now
@@ -3845,7 +3856,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const cut = async (name, sel) => {
       const r = await js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(), d = devicePixelRatio, x = Math.round(r.x * d), y = Math.round(r.y * d);
         return { x, y, width: Math.round(r.right * d) - x, height: Math.round(r.bottom * d) - y }; })()`);
-      try { fs.writeFileSync(path.join(SCREENS ?? logDir, `life2-${name}.png`), nativeImage.createFromBuffer((await wc.capturePage()).toPNG()).crop(r).toPNG()); }
+      try { await cutShot(path.join(SCREENS ?? logDir, `life2-${name}.png`), r); }
       catch (e) { log(`auto shot-error ${name} ${e.message}`); }
     };
     const plateNow = () => js(`(() => { const p = document.getElementById('plate'), b = p.querySelector('.line-btn'), r = b?.getBoundingClientRect();
@@ -5172,7 +5183,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await sleep(250);
       const r = await js(`(() => { const r = document.querySelector(${q(sel)}).getBoundingClientRect(), d = devicePixelRatio, x = Math.max(0, Math.round(r.x * d)), y = Math.max(0, Math.round(r.y * d));
         return { x, y, width: Math.round(r.right * d) - x, height: Math.round(r.bottom * d) - y }; })()`);
-      try { fs.writeFileSync(path.join(logDir, `notify-${name}.png`), nativeImage.createFromBuffer((await wc.capturePage()).toPNG()).crop(r).toPNG()); }
+      try { await cutShot(path.join(logDir, `notify-${name}.png`), r); }
       catch (e) { log(`auto shot-error ${name} ${e.message}`); }
     };
     // ALDEA_NOTIFY_ONLY=vertical: only the last check (its own debugging)
