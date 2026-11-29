@@ -452,3 +452,65 @@ test('idle villagers keep their figures apart round the well plaza (12 houses + 
     }
   }
 });
+
+// ---- the aging feature (shared/aging.js)
+test('aging: the context % sets the age stage and the stroll pace; Opciones off keeps everyone young', () => {
+  const { W } = setup();
+  const s = st({});
+  s.t1 = { state: 'idle', ctx: 92, compactions: 2 }; s.t2 = { state: 'idle', ctx: 60 }; s.t3 = { state: 'idle', ctx: 75 };
+  B.sync(W, list, s, 0, env);
+  const v = (id) => W.V.get(id);
+  assert.deepEqual([v('t1').age, v('t2').age, v('t3').age, v('t4').age], [3, 1, 2, 0]);
+  assert.deepEqual([v('t1').slow, v('t3').slow, v('t4').slow], [0.65, 0.8, 1]);
+  assert.equal(v('t1').marks, 2);
+  B.sync(W, list, s, 1, { ...env, aging: false });
+  assert.deepEqual([v('t1').age, v('t1').marks, v('t1').slow], [0, 0, 1]);
+});
+
+test('aging: compacting walks it home and keeps it in (no wake scheduled for it); done, it comes out at once', () => {
+  const { W } = setup();
+  B.sync(W, list, st({}), 0, env);
+  const v = W.V.get('t2'), door = W.lots.get('g1').homes[1];
+  B.sync(W, list, { ...st({}), t2: { state: 'working', tool: 'Bash', compacting: true } }, 1, env);
+  assert.equal(v.home, 'going'); assert.equal(v.compact, true);
+  run(W, 1, 30);
+  assert.equal(v.home, 'inside'); assert.deepEqual([v.x, v.y], [door.x, door.y]);
+  run(W, 30, 40);
+  assert.equal(v.home, 'inside');                                   // still in, long past the usual 1.2 s
+  assert.ok(B.nextWake(W, 40, false) > 40 || [...W.V.values()].some((o) => o !== v && o.st === 'idle'));
+  assert.ok(B.homeBuilding(W, v), 'its house is found from its door');
+  B.sync(W, list, { ...st({}), t2: { state: 'working', tool: 'Bash', compacting: false, compactions: 1 } }, 40, env);
+  run(W, 40, 41);
+  assert.notEqual(v.home, 'inside'); assert.equal(v.marks, 1);
+});
+
+test('aging: a "!" wins over the compaction (attn comes out), and reduced motion puts it in and out at once', () => {
+  const { W } = setup();
+  B.sync(W, list, st({}), 0, env);
+  const v = W.V.get('t6');
+  B.sync(W, list, { ...st({}), t6: { state: 'working', compacting: true } }, 1, env);
+  run(W, 1, 30);
+  assert.equal(v.home, 'inside');
+  B.sync(W, list, { ...st({}), t6: { state: 'attn', compacting: true } }, 30, env);
+  run(W, 30, 31);
+  assert.notEqual(v.home, 'inside'); assert.equal(v.compact, false);
+  const F = { ...env, frozen: true }, { W: W2 } = setup();
+  B.sync(W2, list, st({}), 0, F);
+  const u = W2.V.get('t6');
+  B.sync(W2, list, { ...st({}), t6: { state: 'idle', compacting: true } }, 1, F);
+  assert.equal(u.home, 'inside');
+  B.sync(W2, list, { ...st({}), t6: { state: 'idle' } }, 2, F);
+  B.update(W2, 0.05, 0.05, 2, F);
+  assert.equal(u.home, null);
+});
+
+test('aging: a state change on the way home (working -> attn -> working) still ends inside', () => {
+  const { W } = setup();
+  B.sync(W, list, st({}), 0, env);
+  const v = W.V.get('t7');
+  B.sync(W, list, { ...st({}), t7: { state: 'idle', compacting: true } }, 1, env);
+  run(W, 1, 1.5);
+  B.sync(W, list, { ...st({}), t7: { state: 'working', tool: 'Edit', compacting: true } }, 1.5, env);
+  run(W, 1.5, 40);
+  assert.equal(v.home, 'inside');
+});

@@ -9,6 +9,7 @@ import { sizer, blueprint, paints } from '../../shared/village/sizes.js';
 import { filesOf } from '../../shared/sheets.js';
 import { themeOf, sceneColor, graded } from '../../shared/themes.js';
 import { PROPS as THEME_PROPS, PAL as THEME_PAL } from '../../shared/themes/dark-fantasy-props.js';
+import { greyHair, stoop, cane, feathers, STOOPS, MARKS } from '../../shared/aging.js';
 
 const ASSETS = new URL('../../../assets/', import.meta.url);
 const INK = '#181425'; // the pack's outline color
@@ -118,6 +119,8 @@ function lightUp(c, from, r, map) {
   return c;
 }
 const LAMP = { '#181425': '#fee761' }; // classic: a lamp behind the dark glass
+// the aging feature: a villager writing its memories inside (compacting) lights its glass, by its day tones, at any moment
+const MEMORIES = { '#262b44': '#fee761' }; // the kit's glass (8x4 of #262b44 in each window)
 
 // the z z z glyphs, hand-drawn on the grid (visual-direction §6.3): 5x5, 4x4, 3x3
 const ZEES = [['#####', '...#.', '..#..', '.#...', '#####'], ['####', '..#.', '.#..', '####'], ['###', '.#.', '###']];
@@ -205,19 +208,27 @@ function art(sheets, layers, missing) {
     return c;
   });
 
-  // villager strips: base + hair + tools, the skin swap, optionally dimmed. variant = { hair, skin } indexes
+  // villager strips: base + hair + tools, the skin swap, optionally dimmed. variant = { hair, skin } indexes, and the aging
+  // feature's age (0..3: the hair greyed, at 3 hunched with a cane) and marks (its compactions: feathers, MARKS at most)
   const H = M.human, F = H.frame, A = H.anchor;
-  const strip = (v, anim, dimmed = false) => memo(`c:${v.hair}:${v.skin}:${anim}:${dimmed}${cm()}`, () => {
+  const strip = (v, anim, dimmed = false) => memo(`c:${v.hair}:${v.skin}:${anim}:${dimmed}:${v.age ?? 0}:${Math.min(MARKS, v.marks ?? 0)}${cm()}`, () => {
     const a = H.anims[anim];
     if (dimmed) return dim(copy(strip(v, anim)));
-    const files = H.layers.filter((l) => !(a.noTools && l === 'tools')).map((l) => layers.get(a.path.replace('{layer}', l.replace('{hair}', H.hairs[v.hair]))));
+    const named = H.layers.filter((l) => !(a.noTools && l === 'tools')).map((l) => [l, layers.get(a.path.replace('{layer}', l.replace('{hair}', H.hairs[v.hair])))]);
+    const files = named.map(([, f]) => f);
     if (!files[0]) { warn(a.path.replace('{layer}', 'base')); return figureStrip(a.frames, F, A); }
     const c = canvas(F.w * a.frames, F.h), x = c.getContext('2d');
     // a.erase: colors only the effects use in the base layer (MINING's swoosh and sparks), dropped before the rest
     x.drawImage(a.erase ? erase(copy(files[0]), a.erase) : files[0], 0, 0);
-    for (const f of files.slice(1)) if (f) x.drawImage(f, 0, 0);
+    for (const [l, f] of named.slice(1)) if (f) x.drawImage(l === '{hair}' && v.age ? pixels(copy(f), (d) => greyHair(d, v.age)) : f, 0, 0);
+    if ((v.age === 3 && STOOPS.has(anim)) || v.marks) pixels(c, (d) => {
+      if (v.age === 3 && STOOPS.has(anim)) { stoop(d, F.w, A.y); cane(d, F.w, A.x, A.y); }
+      feathers(d, F.w, v.marks ?? 0);
+    });
     return chars(swap(c, H.skins[v.skin] ?? {}));
   });
+  // a shared/aging.js pixel op on a canvas: its ImageData in, back out
+  const pixels = (c, fn) => { const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height); fn(d); x.putImageData(d, 0, 0); return c; };
   const copy = (src) => { const c = canvas(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); return c; };
   // villagers and what they carry, animals (who 'animal'): a graded theme (shared/themes.js graded) gives them only its
   // ambient light and part of the moment's, never its hue remap, so they stand in the same light; their copies are per
@@ -240,7 +251,7 @@ function art(sheets, layers, missing) {
   });
   // a strip's 1 px outline in `color`: every clear pixel with a solid 4-neighbor in the same frame (drawn under the
   // strip itself, so only the ring shows)
-  const ring = (v, anim, dimmed, color) => memo(`r:${v.hair}:${v.skin}:${anim}:${dimmed}:${color}${cm()}`, () => {
+  const ring = (v, anim, dimmed, color) => memo(`r:${v.hair}:${v.skin}:${anim}:${dimmed}:${v.age ?? 0}:${Math.min(MARKS, v.marks ?? 0)}:${color}${cm()}`, () => {
     const src = strip(v, anim, dimmed), w = src.width, h = src.height, c = copy(src), x = c.getContext('2d');
     const d = x.getImageData(0, 0, w, h), p = d.data, on = (X, Y) => p[(Y * w + X) * 4 + 3] > 0;
     const out = new Uint8Array(w * h), rgb = [hex(color) >> 16, (hex(color) >> 8) & 255, hex(color) & 255];
@@ -393,8 +404,9 @@ function art(sheets, layers, missing) {
     // a generated building o ({ name: bld.<recipe>.<roof>, wall, cross, door }) of a group `color`, its foot at y,
     // centered on x: the recipe's tiles drawn once into its own canvas, then the roof swap of the group color and the
     // door ramp of door.color (inside the door rects only; 'kit' keeps the red). No pack: the Task 15 block in its color
-    // lamp: its windows lit (#fee761) at night, someone of its group awake
-    building(ctx, o, color, x, y, lamp = false) {
+    // lamp: its windows lit (#fee761) at night, someone of its group awake; memories (the aging feature): someone compacts
+    // inside, its windows lit at every moment (in a theme that lights them all, a step brighter)
+    building(ctx, o, color, x, y, lamp = false, memories = false) {
       const key = `b:${o.name}:${o.wall ?? ''}:${o.cross ?? ''}:${color}:${o.door?.color}`;
       const base = memo(key, () => {
         const bp = blueprint(M, o.name, { wall: o.wall, cross: o.cross, doorX: o.door ? o.door.x - o.x : 0 });
@@ -415,6 +427,7 @@ function art(sheets, layers, missing) {
         const glow = { '#181425': theme.lit['#feae34'], '#262b44': theme.lit['#feae34'], ...theme.lit };
         c = memo(`${key}@${moment}@lamp`, () => { const k = copy(c); for (const r of base.windows) lightUp(k, base, r, glow); return k; });
       } else if (lamp && moment === 'night' && base.windows?.length) c = memo(`${key}@night@lamp`, () => { const k = copy(c); for (const r of base.windows) swap(k, LAMP, r); return k; });
+      if (memories && base.windows?.length) c = memo(`${key}@${moment}@memories${theme.allLit ? '@all' : ''}${lamp ? '@lamp' : ''}`, () => { const k = copy(c); for (const r of base.windows) lightUp(k, base, r, MEMORIES); return k; });
       ctx.drawImage(c, x - (c.width >> 1), y - c.height);
     },
     house(ctx, color, x, y) { ctx.drawImage(house(color), x, y); },
