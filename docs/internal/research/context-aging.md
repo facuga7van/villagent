@@ -47,7 +47,7 @@ Fecha: 2026-11-29. Claude Code 2.1.322 (el de la PC). Idea del autor: `docs/feed
 
 - Más lento solo el paseo (`wander`/`move`): nunca la caminata a su lugar cuando cambia de estado (lo que el usuario espera ver).
 - Encorvado y bastón solo en `idle`/`walk`/`look`: las herramientas necesitan las dos manos.
-- Al compactar: camina a su casa y se queda adentro; la ventana de esa casa se enciende (#fee761, a cualquier hora) y su chimenea humea. Al terminar sale joven, con una pluma blanca más en la cabeza (hasta 3; el tooltip dice el número real).
+- Al compactar: camina a su casa y se queda adentro; los vidrios de esa casa se encienden (#fee761, a cualquier hora: ventanas, el montante sobre la puerta, la ventana propia de una choza y la del ala de un salón) y su chimenea humea si la tiene (muchas casas no tienen: entonces solo la luz). Al terminar sale joven, con una pluma más en la cabeza (cañón azul, punta blanca: se lee también sobre pelo blanco; hasta 3, el tooltip dice el número real).
 - El "!" siempre gana: con `attn` el aldeano no entra (o sale) aunque compacte, y la caja del "!" es idéntica sobre un viejo (check `aging-bang-same`).
 - Tooltip: `... · contexto 83 % · compactada 2 veces` (`compactando` mientras dura).
 - Opciones > Isla > "Envejecer con el contexto", encendido por defecto. Apagado: todos jóvenes, nada en el tooltip.
