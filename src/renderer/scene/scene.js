@@ -613,11 +613,13 @@ let awakeSet = new Set();
 const awakeOf = () => awakeSet;
 // the moment and season now: a new moment re-bakes the layers in its light (the old one's copies dropped), a new season
 // lays the town out again (its crops and flowers); then a timer to the next change. first: at init (no layout yet)
+// the moment and season the clock says, the theme's own season over it (stream b-themes: winter keeps it all year)
+function lightNow() {
+  const ui = M().ui ?? {}, l = ambienceOf(clock(), ui), own = themeOf(ui.theme).season;
+  return own && l.season !== own ? { ...l, season: own } : l;
+}
 function ambience(first = false) {
-  const ui = M().ui ?? {};
-  light = ambienceOf(clock(), ui);
-  const own = themeOf(ui.theme).season;   // stream b-themes: a theme with its own season (winter, autumn) keeps it all year
-  if (own && light.season !== own) light = { ...light, season: own };
+  light = lightNow();
   const { list, states } = M(), on = new Set(list.filter((x) => states[x.id]?.state && states[x.id].state !== 'dormido').map((x) => x.group));
   const lamps = [...on].sort().join(), lampsChanged = lamps !== awake;
   awake = lamps; awakeSet = on;
@@ -646,6 +648,10 @@ function retheme(first = false) {
   themeId = t.id;
   art.theme(t.id);
   view.setTheme(t.id);
+  // the theme's season comes with it (stream b-themes), before the fit: one layout and decoration, ambience() finds none to do
+  light = lightNow();
+  view.setSeason(light.season, MANIFEST.ambience?.seasons?.[light.season]);
+  art.ambience(light.moment, light.season);
   for (const [k, v] of Object.entries(uiVars(t))) document.documentElement.style.setProperty(k, v);
   window.dispatchEvent(new CustomEvent('aldea-theme', { detail: t.id })); // the terminals' background (terminals.js)
   if (first || !W) return true;

@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import { THEMES, THEME_IDS, themeOf, nearest32, sceneColor, graded, recolors, uiVars, EDG32 } from '../src/shared/themes.js';
 
 const DF = themeOf('dark-fantasy'), C = themeOf('classic'), WI = themeOf('winter');
@@ -147,6 +148,25 @@ test('v2 anchors: the art director colors land exactly; a moment without anchors
   assert.equal(graded(WI, WOOD, 'day'), '#b8a692');
   assert.equal(graded(WI, '#fbfdff', 'night', 'building'), '#8fa6c4');   // the roof snow catches the moon
   assert.notEqual(graded(WI, '#fbfdff', 'night'), '#8fa6c4');             // only on a roof
+  const bare = { ...WI, grade: { ...WI.grade, anchors: {} } };            // the same theme with no anchors at all
+  assert.equal(graded(WI, GRASS, 'night'), graded(bare, GRASS, 'night'));  // the night's ground has none: the steps
+  assert.notEqual(graded(bare, GRASS, 'day'), '#e6eef4');                  // the day's has: they decide
+});
+
+// stream b-themes review: what shipped stays as it was. Dark fantasy's grade (every who and moment over the pack's colors,
+// and its buildings, drawn with its world step: it has no grade.building) and classic's remap, pinned to mvp's output
+const COLS = ['#63c74d', '#54b263', '#87cf5e', '#3e8948', '#265c42', '#193c3e', '#2e6635', '#53a641', '#e4a672', '#c28569', '#b86f50', '#733e39', '#3e2731', '#9d573f', '#ac674d',
+  '#c58a63', '#5a3737', '#b27760', '#d1b392', '#e1ccca', '#61904b', '#df6a28', '#e23a43', '#9e477e', '#008bc7', '#125b95', '#265532', '#97432a', '#a42633', '#ef9734', '#e5a74c', '#be4a2f',
+  '#ffffff', '#c0cbdc', '#8b9bb4', '#5a6988', '#3a4466', '#262b44', '#181425', '#fee761', '#feae34', '#f77622', '#e8b796', '#0099db', '#2ce8f5', '#7fd8bc', '#ffe4a8'];
+const sha = (x) => createHash('sha1').update(JSON.stringify(x)).digest('hex').slice(0, 16);
+test('golden: dark fantasy (its buildings too) and classic draw exactly as on mvp', () => {
+  const table = (who) => Object.fromEntries(MOMENTS.map((m) => [`${who}:${m}`, COLS.map((c) => graded(DF, c, m, who))]));
+  const df = Object.fromEntries(['world', 'char', 'animal', 'glow'].flatMap((who) => Object.entries(table(who))));
+  assert.equal(sha(df), '91f03b809c4da3f3');
+  assert.deepEqual(Object.values(table('building')), Object.values(table('world')));
+  assert.equal(graded(DF, GRASS, 'day', 'building'), '#354119');
+  const classic = MOMENTS.map((m) => COLS.map((c) => sceneColor(C, c, { light: M.ambience.moments[m] ?? {}, crowns: M.ambience.seasons.autumn.crowns, moment: m })));
+  assert.equal(sha(classic), '1b822ffa59a2eebf');
 });
 
 test('v2 winter: the snow is never a neutral grey and its shadows are blue (morning, day); the night as shipped', () => {

@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate, cropped } from '../../src/shared/village/generate.js';
 import { decorate, DECOR } from '../../src/shared/village/decor.js';
-import { rngFor, hit } from '../../src/shared/village/geom.js';
+import { createHash } from 'node:crypto';
+import { rngFor, hit, grow } from '../../src/shared/village/geom.js';
 import { measure } from './measure.js';
 import { catalog, input, faults } from './village.js';
 
@@ -44,7 +45,7 @@ for (const theme of Object.keys(MUST)) test(`${theme} over ${N} random towns: cl
 test('a swap fits inside the piece it replaces (sprite and footprint), at the same foot and slot', () => {
   for (const theme of Object.keys(MUST)) for (const { seed, T } of towns(4)) {
     const D = decorate(T, theme, seed, measure), was = new Map(T.objects.filter((o) => o.slot).map((o) => [o.slot, o]));
-    for (const o of D.objects.filter((q) => q.theme && q.slot && !q.lift)) {
+    for (const o of D.objects.filter((q) => q.theme && q.slot)) {
       const w = was.get(o.slot);
       assert.ok(w && w.x === o.x && w.y === o.y && within(sprite(o), sprite(w)), `${theme} ${o.name} over ${w?.name}`);
       if (w.footprint) assert.ok(o.footprint && within(o.footprint, w.footprint), `${theme} ${o.name} footprint`);
@@ -53,13 +54,27 @@ test('a swap fits inside the piece it replaces (sprite and footprint), at the sa
 });
 
 test('winter: lamps stand at the road crossings first; pines come mirrored and in mixed heights', () => {
-  let flipped = 0, kinds = new Set();
-  for (const { seed, T } of towns(6)) {
+  let flipped = 0, kinds = new Set(), withCrossings = 0, lit = 0;
+  for (const { seed, T } of towns(8)) {
     const D = decorate(T, 'winter', seed, measure);
     for (const o of D.objects.filter((q) => /^tree\.wi\.(pine|fir)/.test(q.name))) { flipped += o.flip ? 1 : 0; kinds.add(o.name.replace(/\d$/, '')); }
+    // a crossing: a horizontal road touching a vertical one; a lamp at it stands on a corner of the two (decor.js junctions)
+    const X = T.paths.filter((p) => p.w > p.h).flatMap((h) => T.paths.filter((v) => v.h >= v.w && hit(grow(h, 1), grow(v, 1))).map((v) => [h, v]));
+    const lamps = D.objects.filter((o) => o.name === 'prop.wi.lamp');
+    if (!X.length || !lamps.length) continue;
+    withCrossings++;
+    if (lamps.some((l) => X.some(([h, v]) => [0, 8, 16].some((d) => [[v.x - 6 - d, h.y - 3], [v.x + v.w + 5 + d, h.y - 3], [v.x - 6 - d, h.y + h.h + 10], [v.x + v.w + 5 + d, h.y + h.h + 10]].some(([x, y]) => l.x === x && l.y === y))))) lit++;
   }
+  assert.ok(withCrossings >= 3 && lit >= withCrossings / 2, `lamps at a crossing in ${lit} of ${withCrossings} towns`);
   assert.ok(flipped > 0, 'some mirrored');
   assert.ok(['tree.wi.pine', 'tree.wi.pineS', 'tree.wi.fir', 'tree.wi.pineN'].every((k) => kinds.has(k)), [...kinds].join());
+});
+
+// stream b-themes review: dark fantasy's decoration exactly as on mvp (6 sweep towns: every piece, its kind, lift, order,
+// mirror, and the walk regions cut around them)
+test('golden: dark fantasy decorates exactly as on mvp', () => {
+  const out = towns(6).map(({ seed, T }) => { const D = decorate(T, 'dark-fantasy', seed, measure); return [D.objects.map((o) => [o.name, o.x, o.y, o.kind, o.lift ?? 0, o.z ?? null, o.flip ?? false]), Object.values(D.walkAreas).map((a) => a.rects)]; });
+  assert.equal(createHash('sha1').update(JSON.stringify(out)).digest('hex').slice(0, 16), '9483aeeb71603087');
 });
 
 test('deterministic per seed; classic and an unknown theme decorate nothing', () => {

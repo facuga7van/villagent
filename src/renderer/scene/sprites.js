@@ -251,8 +251,8 @@ function art(sheets, layers, missing) {
   const chars = (c, who = 'char') => (theme.grade ? paint(c, (h) => graded(theme, h, moment, who)) : c);
   const cm = () => (theme.grade ? `@${moment}@` : '');
   // a theme's own prop (shared/themes/props.js): its frames side by side, the ENDESGA layer (recolored like the pack)
-  // and the glow layer (raw: embers, flames, crystals, mushrooms light the night); "~night|day" (stream b-themes: a carved
-  // pumpkin's face) glows at dusk and night, by day its ENDESGA color
+  // and the glow layer (raw: embers, flames, crystals, mushrooms light the night); "~night|day" (stream b-themes: winter's
+  // lamps) glows at dusk and night, by day its ENDESGA color
   const themeProp = (name) => memo(`tpp:${name}${cm()}`, () => {
     const P = THEME_PROPS[name], frames = P.frames ?? [P.rows], w = frames[0][0].length, h = frames[0].length, dark = moment === 'dusk' || moment === 'night';
     const base = canvas(w * frames.length, h), glow = canvas(w * frames.length, h), b = base.getContext('2d'), g = glow.getContext('2d');
@@ -388,9 +388,9 @@ function art(sheets, layers, missing) {
     // raw: never remapped (a bench or tool a villager pulls out, a fire: they keep their colors at night)
     prop(ctx, name, x, y, flip, i = 0, raw = false) {
       const st = M.strips[name], tree = name.startsWith('tree.') ? name : null;
-      if (THEME_PROPS[name]) {   // the season's crowns are the pack trees' (a theme's own trees are drawn for it)
+      if (THEME_PROPS[name]) {   // a theme's own tree takes the season's crowns like the pack's (none in a crowns: false theme)
         const t = themeProp(name), f = i % t.frames;
-        frameAt(ctx, lit(t.base, `tp:${name}`), f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
+        frameAt(ctx, lit(t.base, `tp:${name}`, tree), f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
         return frameAt(ctx, t.glow, f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
       }
       // a graded theme: animals, birds and what a villager pulls out take the characters' light; fire, eyes, glints stay lit

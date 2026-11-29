@@ -10,7 +10,7 @@
 //           with room all around their post (a passage never narrows)
 //   yard    a graveyard (stones, crosses, an iron fence, candles, ravens) with room around it; it clears the grove trees,
 //           bushes and flats where it stands. A piece's kind by its name: flat.* lies on the ground (walked over), part.*
-//           floats with no footprint (a ghost); an animated one (frames) plays at its fps
+//           has no footprint (a rabbit); an animated one (frames) plays at its fps
 //   perch   a bird on a yard's stone (`on` its names)
 // Every piece but the swaps is optional (stream b-themes: winter has no spire nor perch). The walk regions are then cut
 // around the lanterns and yards (villagers walk past them)
@@ -24,7 +24,7 @@ import { PROPS } from '../themes/props.js';
 const sprite = (o, measure) => { const s = measure.size(o.name); return { x: o.x - (s.w >> 1), y: o.y - s.foot - (o.lift ?? 0), w: s.w, h: s.h }; };
 const within = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 const fpOf = (name, x, y, measure) => { const f = measure.size(name).footprint; return f ? { x: x + f.dx, y: y + f.dy, w: f.w, h: f.h } : null; };
-const kindOf = (name) => (name.startsWith('flat.') ? 'flat' : name.startsWith('part.') ? 'part' : name.startsWith('tree.') ? 'tree' : 'prop');
+const kindOf = (name) => (name.startsWith('flat.') ? 'flat' : name.startsWith('part.') ? 'part' : 'prop');
 const animOf = (name) => (PROPS[name]?.frames ? { anim: { fps: PROPS[name].fps } } : {});
 
 const DF = {
@@ -113,8 +113,9 @@ export function decorate(T, themeId, seed, measure) {
   let live = objects;   // what stands now: a graveyard clears the grove pieces and flats where it goes
   // a flower or a tuft under an added piece goes (it never stands over one): free() looks past the flats, but a yard's
   // own flat (a frozen pond) is taken like any piece
-  const rects = () => [...live.filter((o) => o.kind !== 'flat'), ...added].map((o) => grow(sprite(o, measure), 1));
-  let taken = rects();
+  // (taken: those rects, kept up to date as pieces come and go, never rebuilt per attempt)
+  const R = new WeakMap(), rectOf = (o) => { let r = R.get(o); if (!r) R.set(o, (r = grow(sprite(o, measure), 1))); return r; };
+  let taken = live.filter((o) => o.kind !== 'flat').map(rectOf);
   // r: the piece's sprite; f: its footprint. On a road only by its footprint (a lamp south of a road overlaps it in the
   // picture, as anything standing there does), never over a way, a spot, a label or another piece
   const free = (r, f) => inside(sil, r) && within(r, B) && !out.some((q) => hit(q, r)) && !T.paths.some((p) => hit(p, f ? grow(f, 2) : r)) && !taken.some((q) => hit(q, r));
@@ -131,53 +132,60 @@ export function decorate(T, themeId, seed, measure) {
   // ---- graveyards, with room around them (the regions are cut around them: villagers walk past). A grove's trees,
   // bushes and rocks and the flats where one goes are cleared (never a house, a field, a pen or anything of a lot)
   const clearable = (o) => o.kind === 'flat' || o.kind === 'forest' || /^bush:/.test(o.slot ?? '');
-  let yards = 0;
   const X0 = sil.x0, Y0 = sil.yb - 16 * sil.rows, C = D.yardCell;
+  // the place a piece needs that what stands never changes (the island, the bounds, the ways and spots, the roads)
+  const ground = (r, f) => inside(sil, r) && within(r, B) && !out.some((q) => hit(q, r)) && !T.paths.some((p) => hit(p, f ? grow(f, 2) : r));
   // one yard's pieces with their feet from (ox, oy) in cell (i, j): placed (true) when they fit, the grove pieces under it cleared
   const tryYard = (tpl, i, j, ox, oy) => {
     const pcs = tpl.map(([name, dx, dy], k) => ({ name, kind: kindOf(name), x: ox + dx, y: oy + dy, footprint: fpOf(name, ox + dx, oy + dy, measure), theme: themeId, id: `theme.yard.${i}.${j}.${k}`, ...animOf(name) }));
-    const rs = pcs.map((o) => grow(sprite(o, measure), 1));
+    const rs = pcs.map(rectOf);
+    if (rs.some((r, a) => rs.some((q, b) => a < b && hit(r, q))) || !rs.every((r, k) => ground(r, pcs[k].footprint))) return false;
     const box = rs.reduce((a, r) => ({ x: Math.min(a.x, r.x), y: Math.min(a.y, r.y), w: Math.max(a.x + a.w, r.x + r.w) - Math.min(a.x, r.x), h: Math.max(a.y + a.h, r.y + r.h) - Math.min(a.y, r.y) }));
     const room = grow(box, C.room), gone = live.filter((o) => clearable(o) && (hit(sprite(o, measure), box) || (o.footprint && hit(o.footprint, room))));
-    if (gone.length > C.clear || rs.some((r, a) => rs.some((q, b) => a < b && hit(r, q)))) return false;
+    if (gone.length > C.clear) return false;
+    const off = new Set(gone.map(rectOf)), t2 = gone.length ? taken.filter((r) => !off.has(r)) : taken;
+    if (rs.some((r) => t2.some((q) => hit(q, r)))) return false;
     const was = live;
-    live = live.filter((o) => !gone.includes(o)); taken = rects();
-    if (!rs.every((r, k) => free(r, pcs[k].footprint)) || !roomy(box, C.room)) { live = was; taken = rects(); return false; }
+    live = live.filter((o) => !gone.includes(o));
+    if (!roomy(box, C.room)) { live = was; return false; }
+    taken = [...t2, ...rs];
     added.push(...pcs);
     for (const [k, g] of D.perch ? pcs.entries() : []) {
       if (!D.perch.on.test(g.name) || rngFor(seed, 'theme', themeId, 'raven', i, j, k)() >= D.perch.p) continue;
-      const s = measure.size(g.name);
-      added.push({ name: D.perch.name, kind: 'part', x: g.x + 1, y: g.y, z: g.y + 0.01, lift: s.foot - 2, grp: g.id, footprint: null, theme: themeId, ...animOf(D.perch.name) });
+      const s = measure.size(g.name), o = { name: D.perch.name, kind: 'part', x: g.x + 1, y: g.y, z: g.y + 0.01, lift: s.foot - 2, grp: g.id, footprint: null, theme: themeId, ...animOf(D.perch.name) };
+      added.push(o); taken.push(rectOf(o));
     }
-    taken = rects(); yards++;
+    yards++;
     return true;
   };
-  const cells = [];
-  for (let j = Math.floor(Y0 / C.h); C && j * C.h < sil.yb; j++) for (let i = Math.floor(X0 / C.w); i * C.w < X0 + 16 * sil.cols; i++) cells.push([i, j]);
-  const spot = (i, j) => { const rng = rngFor(seed, 'theme', themeId, 'yard', i, j); return [rng(), i * C.w + 12 + Math.floor(rng() * 16), j * C.h + 16 + Math.floor(rng() * 12), rng()]; };
-  // v2 vignettes (D.vignettes: [[template, its smaller fallbacks...], ...] in priority order): each at most once, at the
-  // first place (cells in a seeded order, every 8 px in each) where its biggest template that fits anywhere fits; then the
-  // random yards
-  const order = cells.map((c) => [rngFor(seed, 'theme', themeId, 'order', ...c)(), c]).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
-  const offs = [];
-  for (let dy = 8; dy < C.h + 8; dy += 8) for (let dx = 8; dx < C.w + 8; dx += 8) offs.push([dx, dy]);
-  for (const alts of D.vignettes ?? []) alts.some((tpl) => order.some(([i, j]) => offs.some(([dx, dy]) => tryYard(tpl, i, j, i * C.w + dx, j * C.h + dy))));
-  for (const [i, j] of D.yards ? cells : []) {
-    if (yards >= C.max) break;
-    const [p, ox, oy, r] = spot(i, j);
-    if (p >= C.p) continue;
-    const t0 = Math.floor(r * D.yards.length);   // which yard this place tries first (then the others)
-    [...D.yards.slice(t0), ...D.yards.slice(0, t0)].some((tpl) => tryYard(tpl, i, j, ox, oy));
+  let yards = 0;
+  if (C) {   // a theme with yards (D.yardCell)
+    const cells = [];
+    for (let j = Math.floor(Y0 / C.h); j * C.h < sil.yb; j++) for (let i = Math.floor(X0 / C.w); i * C.w < X0 + 16 * sil.cols; i++) cells.push([i, j]);
+    const spot = (i, j) => { const rng = rngFor(seed, 'theme', themeId, 'yard', i, j); return [rng(), i * C.w + 12 + Math.floor(rng() * 16), j * C.h + 16 + Math.floor(rng() * 12), rng()]; };
+    // v2 vignettes (D.vignettes: [[template, its smaller fallbacks...], ...] in priority order): each at most once, at the
+    // first place (cells in a seeded order, every 8 px in each) where its biggest template that fits anywhere fits; then
+    // the random yards
+    const order = cells.map((c) => [rngFor(seed, 'theme', themeId, 'order', ...c)(), c]).sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+    const offs = [];
+    for (let dy = 8; dy < C.h + 8; dy += 8) for (let dx = 8; dx < C.w + 8; dx += 8) offs.push([dx, dy]);
+    for (const alts of D.vignettes ?? []) alts.some((tpl) => order.some(([i, j]) => offs.some(([dx, dy]) => tryYard(tpl, i, j, i * C.w + dx, j * C.h + dy))));
+    for (const [i, j] of D.yards ? cells : []) {
+      if (yards >= C.max) break;
+      const [p, ox, oy, r] = spot(i, j);
+      if (p >= C.p) continue;
+      const t0 = Math.floor(r * D.yards.length);   // which yard this place tries first (then the others)
+      [...D.yards.slice(t0), ...D.yards.slice(0, t0)].some((tpl) => tryYard(tpl, i, j, ox, oy));
+    }
   }
   // ---- lanterns beside the roads, sampled every 4 px on both sides and kept `every` px apart: their post has room
   // all around (no passage narrows), off every way and spot
   const L = D.lantern, lamps = [];
   const lamp = (x, y, id) => {
     if (lamps.length >= L.max || lamps.some((q) => Math.hypot(q.x - x, q.y - y) < L.every)) return;
-    const name = L.names ? L.names[Math.floor(rngFor(seed, 'theme', themeId, 'lamp', id)() * L.names.length)] : L.name;
-    const o = { name, kind: 'prop', x, y, footprint: fpOf(name, x, y, measure), theme: themeId, id: `theme.lamp.${id}` };
-    if (!free(grow(sprite(o, measure), 1), o.footprint) || !roomy(o.footprint, L.room)) return;
-    lamps.push(o); added.push(o); taken = rects();
+    const o = { name: L.name, kind: 'prop', x, y, footprint: fpOf(L.name, x, y, measure), theme: themeId, id: `theme.lamp.${id}` };
+    if (!free(rectOf(o), o.footprint) || !roomy(o.footprint, L.room)) return;
+    lamps.push(o); added.push(o); taken.push(rectOf(o));
   };
   // v2 junctions: the grass corners where a horizontal road meets a vertical one (lamps light the crossings)
   if (L?.junctions) for (const h of T.paths.filter((p) => p.w > p.h)) for (const v of T.paths.filter((p) => p.h >= p.w)) {
