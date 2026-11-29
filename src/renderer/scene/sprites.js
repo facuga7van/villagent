@@ -8,7 +8,7 @@ import { SPRITES as GLYPHS, BANG, BANG_BUBBLE } from '../glyphs.js';
 import { sizer, blueprint, paints } from '../../shared/village/sizes.js';
 import { filesOf } from '../../shared/sheets.js';
 import { themeOf, sceneColor, graded } from '../../shared/themes.js';
-import { PROPS as THEME_PROPS, PAL as THEME_PAL } from '../../shared/themes/dark-fantasy-props.js';
+import { PROPS as THEME_PROPS } from '../../shared/themes/props.js';
 
 const ASSETS = new URL('../../../assets/', import.meta.url);
 const INK = '#181425'; // the pack's outline color
@@ -119,6 +119,30 @@ function lightUp(c, from, r, map) {
 }
 const LAMP = { '#181425': '#fee761' }; // classic: a lamp behind the dark glass
 
+// stream b-themes: snow on a roof (theme.roofSnow), drawn on the building before its grade: from each column's top outline
+// px, `depth` px of snow (#fbfdff, its lowest px #c3cfe0: the theme's anchors give both their colors per moment, the moon's
+// at night) with a lumpy lower edge and a few clumps under it; it stops at the first clear px (a roof's rounded side, an
+// eave), so it lies on the roof and never past it; the dark px (the outline, the tiles' grooves) stay
+const LUMP = [0, 1, 2, 2, 1, 0, -1, -2, -2, -1, 1, 3, 3, 2, 0, -1, 0, 2, 1, -1];
+const SNOW_LIT = [0xfb, 0xfd, 0xff], SNOW_EDGE = [0xc3, 0xcf, 0xe0];
+function roofSnow(c, depth) {
+  const x = c.getContext('2d'), d = x.getImageData(0, 0, c.width, c.height), p = d.data, W = c.width, H = c.height;
+  for (let X = 0; X < W; X++) {
+    let y = 0;
+    while (y < H && !p[(y * W + X) * 4 + 3]) y++;
+    const n = depth + LUMP[X % LUMP.length], clump = X % 7 === 3 ? n + 2 : 0;
+    for (let k = 1; k <= Math.max(n, clump) && y + k < H; k++) {
+      const i = ((y + k) * W + X) * 4;
+      if (!p[i + 3]) break;
+      if (k > n && k < clump) continue;   // a clump: one px of snow under the edge
+      if (0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2] < 80) continue;   // v2: the roof's outline and grooves show through (its silhouette)
+      [p[i], p[i + 1], p[i + 2]] = k === n || k === clump ? SNOW_EDGE : SNOW_LIT;
+    }
+  }
+  x.putImageData(d, 0, 0);
+  return c;
+}
+
 // the z z z glyphs, hand-drawn on the grid (visual-direction §6.3): 5x5, 4x4, 3x3
 const ZEES = [['#####', '...#.', '..#..', '.#...', '#####'], ['####', '..#.', '.#..', '####'], ['###', '.#.', '###']];
 
@@ -181,12 +205,14 @@ function art(sheets, layers, missing) {
   const AMB = M.ambience ?? { moments: {}, seasons: {} };
   let moment = 'day', season = 'summer', theme = themeOf('classic');
   // tree: the sprite's name when it is a tree (its crown takes the season's map; spec.trees: only those, the evergreens stay)
-  const lit = (src, key, tree = null) => {
-    const spec = tree && AMB.seasons[season], crowns = spec && (!spec.trees || spec.trees.includes(tree)) ? spec.crowns : null;
+  // who 'building': a graded theme's building step (shared/themes.js: no band, no snow, quieter roofs). A theme with
+  // crowns false (winter: its snow is in the grade) never takes the season's crowns
+  const lit = (src, key, tree = null, who = 'world') => {
+    const spec = tree && theme.crowns !== false && AMB.seasons[season], crowns = spec && (!spec.trees || spec.trees.includes(tree)) ? spec.crowns : null;
     const light = AMB.moments[moment] ?? {};
     if (!theme.grade && !crowns && !Object.keys(light).length) return src;
     // stream x: the season's crowns, then the theme's grade and its moment (shared/themes.js sceneColor)
-    return memo(`${key}@${moment}@${tree ? season : ''}`, () => paint(copy(src), (h) => sceneColor(theme, h, { light, crowns, moment })));
+    return memo(`${key}@${moment}@${tree ? season : ''}`, () => paint(copy(src), (h) => sceneColor(theme, h, { light, crowns, moment, who })));
   };
 
   // a manifest sprite as its own canvas (so swaps and dims never touch the sheet)
@@ -224,14 +250,16 @@ function art(sheets, layers, missing) {
   // moment (cm: the key's @moment@). Never the "!" bubble nor the attention orange (bang(), icon(), TONES never come here)
   const chars = (c, who = 'char') => (theme.grade ? paint(c, (h) => graded(theme, h, moment, who)) : c);
   const cm = () => (theme.grade ? `@${moment}@` : '');
-  // a theme's own prop (shared/themes/*-props.js): its frames side by side, the ENDESGA layer (recolored like the pack)
-  // and the glow layer (raw: embers, flames, crystals, mushrooms light the night)
+  // a theme's own prop (shared/themes/props.js): its frames side by side, the ENDESGA layer (recolored like the pack)
+  // and the glow layer (raw: embers, flames, crystals, mushrooms light the night); "~night|day" (stream b-themes: a carved
+  // pumpkin's face) glows at dusk and night, by day its ENDESGA color
   const themeProp = (name) => memo(`tpp:${name}${cm()}`, () => {
-    const P = THEME_PROPS[name], frames = P.frames ?? [P.rows], w = frames[0][0].length, h = frames[0].length;
+    const P = THEME_PROPS[name], frames = P.frames ?? [P.rows], w = frames[0][0].length, h = frames[0].length, dark = moment === 'dusk' || moment === 'night';
     const base = canvas(w * frames.length, h), glow = canvas(w * frames.length, h), b = base.getContext('2d'), g = glow.getContext('2d');
     frames.forEach((rows, f) => rows.forEach((r, y) => [...r].forEach((ch, x) => {
-      const c = THEME_PAL[ch];
+      let c = P.pal[ch];
       if (!c) return;
+      if (c[0] === '~') { const [night, day] = c.slice(1).split('|'); c = dark ? `!${night}` : day; }
       const to = c[0] === '!' ? g : b;
       to.fillStyle = c[0] === '!' ? (theme.grade ? graded(theme, c.slice(1), moment, 'glow') : c.slice(1)) : c;
       to.fillRect(f * w + x, y, 1, 1);
@@ -360,9 +388,9 @@ function art(sheets, layers, missing) {
     // raw: never remapped (a bench or tool a villager pulls out, a fire: they keep their colors at night)
     prop(ctx, name, x, y, flip, i = 0, raw = false) {
       const st = M.strips[name], tree = name.startsWith('tree.') ? name : null;
-      if (THEME_PROPS[name]) {
+      if (THEME_PROPS[name]) {   // the season's crowns are the pack trees' (a theme's own trees are drawn for it)
         const t = themeProp(name), f = i % t.frames;
-        frameAt(ctx, lit(t.base, `tp:${name}`, tree), f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
+        frameAt(ctx, lit(t.base, `tp:${name}`), f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
         return frameAt(ctx, t.glow, f, t.w, t.h, t.w >> 1, t.h, x, y, flip);
       }
       // a graded theme: animals, birds and what a villager pulls out take the characters' light; fire, eyes, glints stay lit
@@ -384,7 +412,9 @@ function art(sheets, layers, missing) {
         ctx.fillStyle = /cliff/.test(name) ? '#733e39' : /^island/.test(name) ? '#63c74d' : /^path\.(top|bottom|left|right)/.test(name) ? '#3e8948' : /^(path|decal)/.test(name) ? '#c28569' : '#8b9bb4';
         return ctx.fillRect(x, y, w ?? s.w, h ?? s.h);
       }
-      const c = lit(sprite(name), `s:${name}`);
+      // stream b-themes: a theme's tile swap (winter: the empty fields under snow), pack colors -> pack colors before the grade
+      const sw = theme.tiles && Object.entries(theme.tiles).find(([k]) => name.startsWith(k))?.[1];
+      const c = lit(sw ? memo(`s:${name}@sw`, () => swap(copy(sprite(name)), sw)) : sprite(name), `s:${name}`);
       if (w === undefined) return ctx.drawImage(c, x, y);
       ctx.drawImage(c, sx, sy, Math.min(w, c.width - sx), Math.min(h, c.height - sy), x, y, Math.min(w, c.width - sx), Math.min(h, c.height - sy));
     },
@@ -407,11 +437,14 @@ function art(sheets, layers, missing) {
         b.windows = bp.windows;
         return b;
       });
-      let c = lit(base, key);
+      // stream b-themes: a theme with roofSnow snows its roofs first
+      // (v2: over about 55% of the roof: a flat's ridge and tiles above its 16 px wall, a hut's 30 px roof)
+      const roofed = theme.roofSnow ? memo(`${key}@snow`, () => roofSnow(copy(base), Math.round(0.55 * (/^bld\.(hut|hut-door|mill)\./.test(o.name) ? 30 : base.height - 16)))) : base;
+      let c = lit(roofed, key, null, 'building');
       // stream x: a theme with allLit has every window lit in its own tones, at every moment (the same lamps)
       // (its glass by its day tones: #262b44 and the ink, as the mockups lit them); classic keeps Task 52's lamp: the glass
       // the night made ink
-      if (theme.allLit && base.windows?.length) {
+      if (theme.allLit && base.windows?.length && (!theme.litAt || theme.litAt.includes(moment))) {   // litAt (v2): only at those moments
         const glow = { '#181425': theme.lit['#feae34'], '#262b44': theme.lit['#feae34'], ...theme.lit };
         c = memo(`${key}@${moment}@lamp`, () => { const k = copy(c); for (const r of base.windows) lightUp(k, base, r, glow); return k; });
       } else if (lamp && moment === 'night' && base.windows?.length) c = memo(`${key}@night@lamp`, () => { const k = copy(c); for (const r of base.windows) swap(k, LAMP, r); return k; });
@@ -469,6 +502,15 @@ function art(sheets, layers, missing) {
     iconSize: (name) => { const c = icon(name); return { w: c.width, h: c.height }; },
     // Task 50: the "!" bubble (glyphs.js BANG_BUBBLE), its top-left at (x, y); tone attn or attnHi (the flash)
     bang(ctx, x, y, tone = 'attn') { ctx.drawImage(bang(tone), x, y); },
+    // stream b-themes v2: a theme's 1 px cool shadow under the "!" (theme.bangShadow[moment]: winter's bright snow, where its
+    // white rim melts into the snow): its silhouette 1 px down and right, drawn before it, so the bubble's own pixels stay
+    // byte-identical
+    bangShadow(ctx, x, y) {
+      const color = theme.bangShadow?.[moment];
+      if (!color) return;
+      const c = memo(`bsh:${color}`, () => { const k = copy(bang('attn')), g = k.getContext('2d'); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, k.width, k.height); return k; });
+      ctx.drawImage(c, x + 1, y + 1);
+    },
     smoke(ctx, i, x, y) { const s = M.strips.smoke; frameAt(ctx, smokeImg(), i % s.frames, s.w, s.h, s.w >> 1, s.h, x, y, false); },
     // the sleeper's "z z z": three hand-drawn z's (5, 4 and 3 px) with the pack's 1 px outline, in a shade of its grey
     // ramp (k = 0 big .. 2 small); (x, y) = top-left of the glyph

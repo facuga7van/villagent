@@ -1,0 +1,506 @@
+{
+ "about": "Invierno nevado v2 (stream b-themes, art-director pass): blue-white snow on the director's colors per moment (grade.anchors: never a neutral grey, the shadows always blue; rosy morning highlights; a two-tone dusk, peach snow and blue-violet shade), cool grey-brown cliffs and pale trodden paths; the night (the steps) kept as shipped. Roof snow caps half the roof and catches the moon; the fields lie under the snow; windows and lamps lit at dusk and night only (by day the '!' amber is the only warm accent). Its season is winter, its crowns its own.",
+ "name": "Invierno nevado",
+ "allLit": true,
+ "litAt": [
+  "dusk",
+  "night"
+ ],
+ "roofSnow": true,
+ "snowfall": 16,
+ "bangShadow": {
+  "morning": "#9fb2c6",
+  "day": "#9fb2c6"
+ },
+ "season": "winter",
+ "crowns": false,
+ "tiles": {
+  "decal.soil": {
+   "#e4a672": "#63c74d",
+   "#c28569": "#63c74d",
+   "#b86f50": "#63c74d",
+   "#733e39": "#54b263",
+   "#3e2731": "#54b263"
+  }
+ },
+ "ui": {
+  "bg": "#1b2130",
+  "surface": "#283145",
+  "border": "#3f4d68",
+  "dim": "#5a6a88",
+  "muted": "#8e9eb9",
+  "text": "#cfd9e8",
+  "strong": "#ffffff"
+ },
+ "lit": {
+  "#fee761": "#ffd27a",
+  "#feae34": "#f0a048",
+  "#f77622": "#c46a2c"
+ },
+ "grade": {
+  "world": {
+   "l": [
+    0.85,
+    0.0
+   ],
+   "c": 0.6,
+   "cap": 0.1,
+   "cast": [
+    -0.002,
+    -0.004
+   ],
+   "band": [
+    148,
+    32,
+    0.92,
+    0.6
+   ],
+   "snow": {
+    "at": 0.6,
+    "top": 0.78,
+    "l": [
+     0.7,
+     0.83
+    ],
+    "c": 0.06,
+    "cast": [
+     -0.008,
+     -0.03
+    ]
+   },
+   "shade": [
+    -0.01,
+    -0.06
+   ]
+  },
+  "building": {
+   "c": 0.55,
+   "cap": 0.08,
+   "l": [
+    0.93,
+    0.02
+   ],
+   "lcap": 0.78
+  },
+  "moments": {
+   "morning": {
+    "l": [
+     0.97,
+     0
+    ],
+    "cast": [
+     0.008,
+     0.006
+    ]
+   },
+   "dusk": {
+    "l": [
+     0.86,
+     -0.02
+    ],
+    "c": 0.95,
+    "cast": [
+     0.02,
+     0.012
+    ],
+    "shade": [
+     0.01,
+     -0.03
+    ]
+   },
+   "night": {
+    "l": [
+     0.6,
+     -0.03
+    ],
+    "c": 0.6,
+    "cast": [
+     -0.008,
+     -0.04
+    ]
+   }
+  },
+  "ambient": {
+   "l": [
+    0.8,
+    0.12
+   ],
+   "c": 0.9,
+   "cap": 0.2,
+   "cast": [
+    -0.002,
+    -0.006
+   ]
+  },
+  "animal": {
+   "l": [
+    0.8,
+    0.12
+   ],
+   "c": 0.85,
+   "cap": 0.1,
+   "cast": [
+    -0.002,
+    -0.006
+   ]
+  },
+  "charMoment": 0.75,
+  "glow": {
+   "l": [
+    0.92,
+    0.03
+   ],
+   "c": 0.85
+  },
+  "anchors": {
+   "morning": [
+    {
+     "hue": 148,
+     "width": 32,
+     "lmin": 0.6,
+     "ref": "#63c74d",
+     "span": [
+      0.09,
+      0.05
+     ],
+     "at": [
+      "#c4cede",
+      "#e2e6f0",
+      "#f1e1e2"
+     ]
+    },
+    {
+     "hue": 140,
+     "width": 60,
+     "lmax": 0.6,
+     "ref": "#3e8948",
+     "span": [
+      0.24,
+      0.03
+     ],
+     "at": [
+      "#3c4c5a",
+      "#52666e",
+      "#5e7478"
+     ]
+    },
+    {
+     "hue": 40,
+     "width": 14,
+     "cmin": 0.06,
+     "cmax": 0.135,
+     "lmin": 0.4,
+     "lmax": 0.7,
+     "ref": "#ac674d",
+     "span": [
+      0.13,
+      0.1
+     ],
+     "at": [
+      "#5c5060",
+      "#7d6c74",
+      "#8a7a80"
+     ]
+    },
+    {
+     "hue": 61,
+     "width": 10,
+     "cmin": 0.06,
+     "lmin": 0.7,
+     "ref": "#e4a672",
+     "span": [
+      0.06,
+      0.06
+     ],
+     "at": [
+      "#a09088",
+      "#bcaa9c",
+      "#c8b8aa"
+     ]
+    },
+    {
+     "colors": [
+      "#ffffff"
+     ],
+     "at": [
+      "#e8eaf2",
+      "#e8eaf2",
+      "#e8eaf2"
+     ]
+    },
+    {
+     "colors": [
+      "#c0cbdc"
+     ],
+     "at": [
+      "#c4cede",
+      "#c4cede",
+      "#c4cede"
+     ]
+    },
+    {
+     "colors": [
+      "#fbfdff"
+     ],
+     "who": "building",
+     "at": [
+      "#d9dfeb",
+      "#d9dfeb",
+      "#d9dfeb"
+     ]
+    },
+    {
+     "colors": [
+      "#c3cfe0"
+     ],
+     "who": "building",
+     "at": [
+      "#b4bfd2",
+      "#b4bfd2",
+      "#b4bfd2"
+     ]
+    }
+   ],
+   "day": [
+    {
+     "hue": 148,
+     "width": 32,
+     "lmin": 0.6,
+     "ref": "#63c74d",
+     "span": [
+      0.09,
+      0.05
+     ],
+     "at": [
+      "#c2d0de",
+      "#e6eef4",
+      "#eef4f8"
+     ]
+    },
+    {
+     "hue": 140,
+     "width": 60,
+     "lmax": 0.6,
+     "ref": "#3e8948",
+     "span": [
+      0.24,
+      0.03
+     ],
+     "at": [
+      "#3a5058",
+      "#4e6a6a",
+      "#5c7a76"
+     ]
+    },
+    {
+     "hue": 40,
+     "width": 14,
+     "cmin": 0.06,
+     "cmax": 0.135,
+     "lmin": 0.4,
+     "lmax": 0.7,
+     "ref": "#ac674d",
+     "span": [
+      0.13,
+      0.1
+     ],
+     "at": [
+      "#5c5060",
+      "#7d6c74",
+      "#8a7a80"
+     ]
+    },
+    {
+     "hue": 61,
+     "width": 10,
+     "cmin": 0.06,
+     "lmin": 0.7,
+     "ref": "#e4a672",
+     "span": [
+      0.06,
+      0.06
+     ],
+     "at": [
+      "#9c8c7c",
+      "#b8a692",
+      "#c4b4a2"
+     ]
+    },
+    {
+     "colors": [
+      "#ffffff"
+     ],
+     "at": [
+      "#eaf1f6",
+      "#eaf1f6",
+      "#eaf1f6"
+     ]
+    },
+    {
+     "colors": [
+      "#c0cbdc"
+     ],
+     "at": [
+      "#c2d0de",
+      "#c2d0de",
+      "#c2d0de"
+     ]
+    },
+    {
+     "colors": [
+      "#fbfdff"
+     ],
+     "who": "building",
+     "at": [
+      "#dbe5ee",
+      "#dbe5ee",
+      "#dbe5ee"
+     ]
+    },
+    {
+     "colors": [
+      "#c3cfe0"
+     ],
+     "who": "building",
+     "at": [
+      "#b4c4d6",
+      "#b4c4d6",
+      "#b4c4d6"
+     ]
+    }
+   ],
+   "dusk": [
+    {
+     "hue": 148,
+     "width": 32,
+     "lmin": 0.6,
+     "ref": "#63c74d",
+     "span": [
+      0.09,
+      0.05
+     ],
+     "at": [
+      "#8087ab",
+      "#e3bfae",
+      "#ecc9b6"
+     ]
+    },
+    {
+     "hue": 40,
+     "width": 14,
+     "cmin": 0.06,
+     "cmax": 0.135,
+     "lmin": 0.4,
+     "lmax": 0.7,
+     "ref": "#ac674d",
+     "span": [
+      0.13,
+      0.1
+     ],
+     "at": [
+      "#4a4058",
+      "#6a5866",
+      "#7a6670"
+     ]
+    },
+    {
+     "hue": 61,
+     "width": 10,
+     "cmin": 0.06,
+     "lmin": 0.7,
+     "ref": "#e4a672",
+     "span": [
+      0.06,
+      0.06
+     ],
+     "at": [
+      "#8a7484",
+      "#b0948a",
+      "#bc9e92"
+     ]
+    },
+    {
+     "hue": 140,
+     "width": 60,
+     "lmax": 0.6,
+     "ref": "#3e8948",
+     "span": [
+      0.24,
+      0.03
+     ],
+     "at": [
+      "#24243c",
+      "#363e56",
+      "#424c62"
+     ]
+    },
+    {
+     "colors": [
+      "#ffffff"
+     ],
+     "at": [
+      "#e8c6b6",
+      "#e8c6b6",
+      "#e8c6b6"
+     ]
+    },
+    {
+     "colors": [
+      "#c0cbdc"
+     ],
+     "at": [
+      "#8f94b4",
+      "#8f94b4",
+      "#8f94b4"
+     ]
+    },
+    {
+     "colors": [
+      "#fbfdff"
+     ],
+     "who": "building",
+     "at": [
+      "#d8b4a6",
+      "#d8b4a6",
+      "#d8b4a6"
+     ]
+    },
+    {
+     "colors": [
+      "#c3cfe0"
+     ],
+     "who": "building",
+     "at": [
+      "#7c82a6",
+      "#7c82a6",
+      "#7c82a6"
+     ]
+    }
+   ],
+   "night": [
+    {
+     "colors": [
+      "#fbfdff"
+     ],
+     "who": "building",
+     "at": [
+      "#8fa6c4",
+      "#8fa6c4",
+      "#8fa6c4"
+     ]
+    },
+    {
+     "colors": [
+      "#c3cfe0"
+     ],
+     "who": "building",
+     "at": [
+      "#6f84a6",
+      "#6f84a6",
+      "#6f84a6"
+     ]
+    }
+   ]
+  }
+ }
+}

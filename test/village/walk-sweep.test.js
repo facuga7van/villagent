@@ -46,12 +46,13 @@ test(`walk sweep (V3) with loose villagers on the plaza: clean ${FULL ? 'for see
 });
 
 // stream x: the dark fantasy decoration (lanterns, graveyards cut out of the walk regions): the same walk rules
-test(`walk sweep (V3) on dark fantasy: clean ${FULL ? 'for seeds 1-10 x 5 stages x 5000 steps' : 'for 1 seed x 2 stages x 1000 steps'}`, () => {
+// (stream b-themes: winter's lamps, snowmen and pond too)
+for (const theme of ['dark-fantasy', 'winter']) test(`walk sweep (V3) on ${theme}: clean ${FULL ? 'for seeds 1-10 x 5 stages x 5000 steps' : 'for 1 seed x 2 stages x 1000 steps'}`, () => {
   const bad = [];
   for (const [i, counts] of STAGES.entries()) {
     if (!FULL && i !== 0 && i !== 3) continue;
     const groups = FACU.groups.filter((g) => counts[g.id]);
-    const L = windowLayout(groups, counts, undefined, 7, { env: { theme: 'dark-fantasy' } }), list = groups.flatMap((g) => Array.from({ length: counts[g.id] }, (_, k) => ({ id: `${g.id}.${k}`, group: g.id })));
+    const L = windowLayout(groups, counts, undefined, 7, { env: { theme } }), list = groups.flatMap((g) => Array.from({ length: counts[g.id] }, (_, k) => ({ id: `${g.id}.${k}`, group: g.id })));
     if (i === 3) assert.ok(L.objects.some((o) => o.theme && o.footprint && o.id?.startsWith('theme.')), 'Facu town: no lantern or yard');
     for (let seed = 1; seed <= (FULL ? 10 : 1); seed++) {
       const f = walkSweep(L, { seed, steps: FULL ? 5000 : 1000, dt: 0.1, list });
