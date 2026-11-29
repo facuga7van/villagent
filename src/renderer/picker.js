@@ -8,6 +8,7 @@
 //   opts = { fixed: a group id or null (a hall's "Nueva terminal aquí"), context: the group when nothing else says (the
 //   active terminal's for Ctrl+Shift+O, null for the well) }. onChoose({ cwd, kind, group, newGroup? }): newGroup = the
 //   name of a group to create first (the dropdown's "+ Nuevo grupo: <carpeta>")
+import { bare } from './crisp.js';
 import { merge, rank, pathLike, groupFor, baseName } from '../shared/projects.js';
 import { svg } from './glyphs.js';
 import { t as tr } from '../shared/i18n.js';
@@ -17,7 +18,7 @@ const NEW = '+new';
 let claude = []; // Claude Code's projects as main last scanned them (shared by every picker)
 const all = new Set();
 
-const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) { if (tag === 'button') e.append(bare(text)); else e.textContent = text; } return e; }; // a button paints a background (hover, chosen): its words in a bare span
 const sq = (color) => { const s = h('span', 'pk-sq'); s.style.background = color; return s; }; // a group's color is data
 
 // how long ago, in the chrome's short words

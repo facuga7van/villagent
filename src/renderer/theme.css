@@ -3,6 +3,13 @@
 /* the one chrome font: m5x7 at 16 sprite px (app.css's body), so one font pixel is one --px. No '…' in it: Chromium's
    text-overflow then draws '...' in m5x7 itself */
 @font-face { font-family: 'm5x7'; src: url('../../assets/fonts/m5x7.ttf') format('truetype'); }
+/* crisp pixel text: Chromium on Windows draws DOM text with ClearType (colored fringes) and even its grayscale bleeds a
+   pixel each side, so no font setting keeps a font pixel whole. A leaf element (no element child: where the text is)
+   draws in its own layer through index.html's #crisp, which keeps only the pixels at least half covered, then lands
+   over whatever its ancestors paint. Any pixel font, any color, at every whole --px (layout.js). The town canvas
+   thresholds its own text (sprites.js) and xterm has its own renderer: neither is touched */
+#crisp-defs { position: absolute; width: 0; height: 0; }
+body :not(:has(> *)):not(canvas, svg, svg *, .xterm, .xterm *), .pk-nm { filter: url(#crisp); } /* .pk-nm: words and <u> hits, no background */
 :root {
   --bg:          #181425;  /* terminal, title bar, strip */
   --surface:     #262b44;  /* hover, tooltip, rename input */

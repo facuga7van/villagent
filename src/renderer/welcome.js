@@ -3,6 +3,7 @@
 // (found / old / npm only / missing, with what to do, the official guide and "Reintentar"), and the first terminal: the
 // project picker embedded (groups design 2.4: the search, the first projects, "Abrir carpeta..."; its foot teaches the well
 // and Ctrl+Shift+O); without Claude, "Abrir una shell". Gone once a terminal exists. Never imports app.js.
+import { bare } from './crisp.js';
 import { svg } from './glyphs.js';
 import * as pickerMod from './picker.js';
 import { t as tr } from '../shared/i18n.js';
@@ -15,7 +16,7 @@ let claude = null, screens = [], shown = false, asking = 0;
 let login = null, installId = null, again = false;
 const MAP_W = 120, MAP_H = 44; // the mini map's box, in sprite px
 
-const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) { if (tag === 'button') e.append(bare(text)); else e.textContent = text; } return e; }; // a button paints a background (hover, chosen): its words in a bare span
 const px = (n) => `calc(${n} * var(--px))`;
 
 // model() -> app's model; api -> window.api; actions -> app's actions (create); onChoose -> app's picker choice (a new

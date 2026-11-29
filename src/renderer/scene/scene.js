@@ -7,6 +7,7 @@
 // The desktop overlay (overlay spec §3, §5): the scene is an island. Its box is #scene, placed by layout.js at main's
 // geometry.island; nothing outside what the layout paints is drawn (transparent), and a 1-bit mask of the baked
 // ground tells click-through where the island is.
+import { bare } from '../crisp.js';
 import { townView, villagerList } from './town-view.js';
 import * as G from './growth.js';
 import * as Amb from '../../shared/village/ambient.js';
@@ -894,7 +895,7 @@ function plusBubble(sx, sy) {
 }
 function wellTip() {
   const p = plusRect();
-  tip.textContent = tr('well.tip');
+  tip.replaceChildren(bare(tr('well.tip')));
   tip.hidden = false;
   const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight, below = M().geometry?.dock === 'top';
   const x = r.left + ((p.x + 13 - scrollX) * S) / dpr + 4, y = below ? r.top + ((p.y + 15 - scrollY) * S) / dpr + 4 : r.top + ((p.y - scrollY) * S) / dpr - hh - 2;
@@ -1122,7 +1123,7 @@ function refreshTip() {
   if (!v || !t || v.home === 'inside' || tiny) { tip.hidden = true; return; }
   const n = numberOf(list, hoverId), m = hoverApp && crew.get(hoverApp); // Task 71: the shortcut (the plate needs Ctrl)
   // Task 70: over an apprentice, its own words, at it (a click still goes to its parent)
-  tip.textContent = m ? tr('apprentice.tip', m.desc || '?') : markTitle(groups.find((g) => g.id === t.group)?.name ?? tr('group.none'), label(t, list), states[hoverId]) + (n ? ` · Ctrl+${n}` : '');
+  tip.replaceChildren(bare(m ? tr('apprentice.tip', m.desc || '?') : markTitle(groups.find((g) => g.id === t.group)?.name ?? tr('group.none'), label(t, list), states[hoverId]) + (n ? ` · Ctrl+${n}` : '')));
   tip.hidden = false;
   const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight, ax = m ? m.x : v.sx, ay = m ? m.y : v.sy;
   const x = r.left + ((ax - scrollX) * S) / dpr, below = M().geometry?.dock === 'top';

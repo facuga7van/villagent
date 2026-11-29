@@ -2,6 +2,7 @@
 // Acerca de's "Volver a mostrarlos" empties it). b3 (audit first-run item 4): it counts as seen only once seen: a click
 // ends it at once, the mouse over it counts, and else it stays until the next press on the island, 6 s at least. Which one shows is pure (shared/tips.js);
 // this file draws it. None in AUTO unless the driver turns them on (__t.tips(true)). Never imports app.js.
+import { bare } from './crisp.js';
 import { createTips } from '../shared/tips.js';
 import { t as tr } from '../shared/i18n.js';
 import { accelLabel } from '../shared/accel.js';
@@ -89,7 +90,7 @@ onLaid(() => {
 
 function draw(id) {
   const i = box();
-  el.textContent = textOf(id);
+  el.replaceChildren(bare(textOf(id)));
   el.dataset.id = id;
   el.hidden = false;
   if (i) place(el, i);

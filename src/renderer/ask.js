@@ -2,6 +2,7 @@
 // only ever opens on a press in the panel (which has the keyboard then): it never takes the focus from another app.
 // Enter = the first button, Esc or a press beside the box (in the terminal) = cancel. The caller puts the keyboard back in xterm.
 //   ask({ lines: [{ text, cls }], buttons: [{ id, label }], check: { label } }) -> Promise<{ id: button id | 'cancel', checked }>
+import { bare } from './crisp.js';
 import { svg } from './glyphs.js';
 import * as motion from './motion.js';
 
@@ -42,7 +43,7 @@ export function ask({ lines, buttons, check }) {
       const n = document.createElement('button');
       n.className = 'ask-btn';
       n.dataset.id = b.id;
-      n.textContent = b.label;
+      n.append(bare(b.label));
       n.addEventListener('click', () => end(b.id));
       return n;
     });

@@ -1,5 +1,6 @@
 // Title bar, the island and panel rects, the panel's side, and collapse (spec §4.1, overlay spec §2, §7). Never imports app.js: it
 // gets everything in init().
+import { bare } from './crisp.js';
 import { svg, stateOf, stateWord } from './glyphs.js';
 import { label, waiting } from '../shared/order.js';
 import * as strip from './strip.js';
@@ -166,10 +167,10 @@ export function plate(text, ms = 6000, act = null) {
   const g = M().geometry, i = g?.island && sceneBox(g, body.classList.contains('open'));
   if (!i) return;
   const gone = () => out(plateEl, 'plate', () => { plateEl.hidden = true; report(); });
-  plateEl.replaceChildren(text);
+  plateEl.replaceChildren(bare(text));
   if (act) {
     const b = document.createElement('button');
-    b.className = 'line-btn'; b.dataset.k = act.k; b.textContent = act.label; b.tabIndex = -1;
+    b.className = 'line-btn'; b.dataset.k = act.k; b.append(bare(act.label)); b.tabIndex = -1;
     b.addEventListener('click', () => { clearTimeout(plateTimer); act.run(); gone(); });
     plateEl.append(b);
   }
@@ -197,7 +198,7 @@ function renderBar() {
   tb.note.hidden = !noteId;
   const t = terminals.find((x) => x.id === active), n = t ? waiting(list, states, active) : 0;
   tb.wait.hidden = !n;
-  tb.wait.textContent = n ? tr('tb.wait', n) : '';
+  tb.wait.replaceChildren(n ? bare(tr('tb.wait', n)) : '');
   bar.classList.toggle('empty', !t);
   if (!t) { bar.title = ''; return; }
   const g = groups.find((x) => x.id === t.group);
@@ -267,7 +268,7 @@ function grips() {
   const plate = (r, axis, g) => {
     const p = T.propose?.();
     if (!p) { plateEl.hidden = true; return; }
-    plateEl.textContent = `${p.cols}x${p.rows}`;
+    plateEl.replaceChildren(bare(`${p.cols}x${p.rows}`));
     plateEl.hidden = false;
     const w = plateEl.offsetWidth, h = plateEl.offsetHeight;
     const y = r.y === g.panel.y ? r.y + r.height - h - 8 : r.y + 8, x = r.x === g.panel.x ? r.x + r.width - w - 8 : r.x + 8;
