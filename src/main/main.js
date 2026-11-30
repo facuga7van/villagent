@@ -8,6 +8,7 @@ import { record as recordProject, hide as hideProject } from '../shared/projects
 import { scan as scanProjects, dirsFor } from './projects.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { readContext, burst } from './context.js';
+import { createCards, placeCard, fontOf, FONT } from './card.js';
 import { autocompactOf } from '../shared/aging.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE, detectShells } from './pty.js';
 import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
@@ -26,7 +27,7 @@ import { pendingCount, toastText } from '../shared/signals.js';
 import { ordered, nextNeedsYou, oldestAttn, label } from '../shared/order.js';
 import { createTray } from './tray.js';
 import { summon as summonSteps, newSteps } from './summon.js';
-import { runAuto, sceneSeed, growSeed, navSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
+import { runAuto, sceneSeed, growSeed, navSeed, cardSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
 import { spring, SPRING } from '../shared/motion.js';
@@ -398,6 +399,7 @@ function commit(id, next) {
   if (next.state === 'attn' && prev?.state !== 'attn') notifyAttn();
   log(`state ${id} ${next.state}`);
   send('state', withAlive(next));
+  if (next.state !== prev?.state || next.tool !== prev?.tool) cards.send(id, { state: cardState(next) });
   updatePending();
 }
 
@@ -416,7 +418,8 @@ function onEvent(id, name, p, nonce) {
   if (p.agent_id) return;
   // the aging feature: a compaction that never says it ended (a crash, a missed hook) stops counting after 10 min
   if (name === 'PreCompact') { clearTimeout(s.compactTimer); s.compactTimer = setTimeout(() => apply(id, { type: 'compactEnd' }), 10 * 60e3); }
-  if (CTX_EVENTS.has(name) && typeof p.transcript_path === 'string') contextSoon(id, s, p.transcript_path);
+  // the reply card: also the text Claude wrote before a tool call, while its card is open (a long tool would hide it)
+  if ((CTX_EVENTS.has(name) || (name === 'PreToolUse' && cards.has(id))) && typeof p.transcript_path === 'string') contextSoon(id, s, p.transcript_path);
 }
 
 // the aging feature: the context % from the transcript's tail (main/context.js), at most once per 1.5 s per terminal, after
@@ -432,10 +435,18 @@ function contextSoon(id, s, file) {
     // passes through to it, pty.js). ALDEA_CLAUDE_SETTINGS_DIR: AUTO's own folder, never the developer's real settings
     const f = s.transcript, flag = autocompactOf(parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? []);
     const dir = process.env.ALDEA_CLAUDE_SETTINGS_DIR || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-    const r = await readContext(f, process.env, { hint: s.model, model: s.ctxModel, compactAt: flag ?? undefined, settings: { cwd: term(id)?.cwd, dir }, size: s.ctxFile === f ? s.ctxSize : undefined });
+    // the reply card (card.js): with a card open, its reply too; a file that hasn't grown is read again only when the
+    // reply main holds isn't from it (the card just opened)
+    const reply = cards.has(id), fresh = s.ctxFile === f && (!reply || (s.reply?.file === f && s.reply.size === s.ctxSize));
+    const r = await readContext(f, process.env, { hint: s.model, model: s.ctxModel, compactAt: flag ?? undefined, settings: { cwd: term(id)?.cwd, dir }, size: fresh ? s.ctxSize : undefined, reply });
     if (!r || spawned.get(id) !== s) return;
     s.ctxFile = f; s.ctxSize = r.size;
     if (r.same) return;
+    if ('reply' in r) {
+      const was = s.reply?.value;
+      s.reply = { value: r.reply, file: f, size: r.size };
+      if (r.reply?.key !== was?.key || r.reply?.text !== was?.text) { log(`card-reply ${id} ${r.reply?.key ?? '-'} ${r.reply?.text.length ?? 0}`); cards.send(id, { reply: r.reply }); }
+    }
     if (r.model) s.ctxModel = r.model;
     log(`context ${id} ${r.pct ?? '-'} ${r.tokens ?? '-'}/${r.window ?? '-'}`);
     apply(id, { type: 'context', pct: r.pct });
@@ -495,6 +506,80 @@ function spawnTerm(t, cols, rows, resumeId, plain = false) {
   else apply(t.id, { type: 'spawnError', message: r.error });
   return r;
 }
+
+// ---- the reply card (card.js; a user's need: read Claude's last reply while working in a browser) ----
+// one window per terminal; its spot per terminal (else the last one), the reading size and the pin shared, all in ui
+const cardTitle = (id) => { const t = term(id); return t ? label(t, ordered(data.groups, data.terminals)) : ''; };
+const cardState = (r) => r && { state: r.state, tool: r.tool ?? null };
+const cards = createCards({
+  preload: path.join(here, '..', 'card-preload.cjs'), page: path.join(here, '..', 'renderer', 'card.html'), auto: AUTO, log, w32: win32,
+  on: {
+    bounds: (id, r) => {
+      if (!term(id)) return;
+      data.ui.cardBounds = { ...data.ui.cardBounds, [id]: r }; data.ui.cardLast = r;
+      log(`card-bounds ${id} ${fmt(r)}`);
+      scheduleSave();
+    },
+    closed: (id) => log(`card-closed ${id}`),
+  },
+});
+// explicit = a person asked (menu, button, shortcut): an open card is shown and focused, a new one opens focused. Its
+// reply: the one main holds right away, else a read now (the card shows the empty line meanwhile)
+function openCard(id) {
+  if (!term(id)) return { error: tr('err.noTerm', id) };
+  const again = cards.has(id);
+  const rect = again ? null : placeCard({ saved: data.ui.cardBounds?.[id], last: data.ui.cardLast, displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id, taken: cards.rects() });
+  log(`card-open ${id}${again ? ' again' : ` ${fmt(rect)}`}`);
+  cards.open(id, rect, { pinned: data.ui.cardPin !== false, title: cardTitle(id) }).catch((e) => logErr(`card-error ${e.message}`));
+  const s = spawned.get(id);
+  if (s?.transcript && !(s.reply?.file === s.ctxFile && s.reply.size === s.ctxSize)) s.ctxKick(true);
+  return { ok: true };
+}
+const cardOf = (e) => { const id = cards.idOf(e.sender); return id && term(id) ? id : null; };
+ipcMain.handle('card:init', (e) => {
+  const id = cardOf(e);
+  if (!id) return null;
+  const s = spawned.get(id);
+  return { lang, limits: FONT, font: fontOf(data.ui.cardFont), pinned: data.ui.cardPin !== false, title: cardTitle(id), state: cardState(live.get(id)),
+    ...(s?.reply && s.reply.file === s.ctxFile ? { reply: s.reply.value } : !s?.transcript ? { reply: null } : {}) };
+});
+ipcMain.on('card:close', (e) => { const id = cardOf(e); if (id) cards.close(id); });
+ipcMain.on('card:font', (e, n) => {
+  const id = cardOf(e);
+  if (!id || !Number.isFinite(n)) return;
+  data.ui.cardFont = fontOf(n); scheduleSave();
+  log(`card-font ${data.ui.cardFont}`);
+  for (const x of cards.ids()) if (x !== id) cards.send(x, { font: data.ui.cardFont });
+});
+ipcMain.on('card:pin', (e, on) => {
+  if (!cardOf(e)) return;
+  data.ui.cardPin = !!on; scheduleSave();
+  log(`card-pin ${on ? 1 : 0}`);
+  cards.setTop(!!on); cards.broadcast({ pinned: !!on });
+});
+// open in the panel: the island back if it was hidden, its terminal active, the panel open with the keyboard
+ipcMain.on('card:panel', (e) => {
+  const id = cardOf(e);
+  if (!id) return;
+  userNow();
+  log(`card-panel ${id}`);
+  if (ov?.hiddenFor('tray')) setHidden('tray', false);
+  send('summon', [`open:${id}`]);
+});
+ipcMain.on('card:copy', (e, text) => { if (cardOf(e) && typeof text === 'string' && text.length <= 1e6) { clip.writeText(text); log(`card-copy ${text.length}`); } });
+// a link's Ctrl+click: http(s) only, asked first (its own window's async box; AUTO answers from the confirm queue), then
+// the terminal links' own way out (AUTO logs it and never opens a browser)
+ipcMain.on('card:link', async (e, url) => {
+  const id = cardOf(e), w = id && cards.win(id);
+  let u = null;
+  try { u = new URL(String(url)); } catch {}
+  if (!w || !u || !['http:', 'https:'].includes(u.protocol)) return;
+  const yes = AUTO ? confirmQueue.shift() ?? true : (await dialog.showMessageBox(w, {
+    type: 'question', buttons: [tr('card.linkOk'), tr('close.cancel')], defaultId: 0, cancelId: 1, message: tr('card.linkAsk'), detail: u.href,
+  })).response === 0;
+  log(`card-link ${id} ${yes}`);
+  if (yes) await linkOpen(id, { url: u.href });
+});
 
 // ---- IPC ----
 const snapshot = () => ({
@@ -614,6 +699,8 @@ function close(id) {
   data.terminals = data.terminals.filter((t) => t.id !== id);
   live.delete(id);
   if (data.ui.active === id) data.ui.active = null;
+  cards.close(id); // the reply card goes with its terminal, its spot too (a reopen is a new terminal: the last spot)
+  if (data.ui.cardBounds) delete data.ui.cardBounds[id];
   saveNow();
   send('removed', { id });
   updatePending();
@@ -627,6 +714,7 @@ function patch(p) {
   scheduleSave();
   // a language chosen in Opciones applies now, the AUTO pin included (the pin is the boot's): main's own words and the tray
   if (data.ui.language !== language) { lang = resolveLang(data.ui.language, app.getLocale()); setLang(lang); log(`lang ${lang} setting=${data.ui.language}`); }
+  for (const id of cards.ids()) cards.send(id, { title: cardTitle(id), lang }); // a rename, a move, the language
   refreshTray(); // Silenciar / Activar sonido, the window mode check, the language
   // the preset floor scale follows the villager size; the isla mini is the strip's rect (Task 26c); window mode (Task 33a);
   // the font size sets the smallest panel a full vertical island's town may leave (placement.termMin)
@@ -784,6 +872,7 @@ async function menu({ target, id, x, y } = {}) {
   if (c?.action === 'moveTo') placeOn(c.value, false);
   if (c?.action === 'resetPlace') placeOn(primary, true);
   if (c?.action === 'size') placeIpc({ preset: c.value }); // full = window mode (applyGeometry's setMode)
+  if (c?.action === 'card') openCard(id);
   // 'hide' is the renderer's (Task 34: the first time, its tip plate shows before the island goes): it sends 'hideIsland'
   if (c?.action === 'quit') quit();
   return c && { ...c, id };
@@ -1023,6 +1112,7 @@ const handlers = {
   },
   menu, createGroup, deleteGroup, askDelete, confirm,
   linkCheck, linkOpen,
+  card: (id) => { userNow(); return openCard(id); }, // the title bar's pop-out button and Ctrl+Shift+R: a person's press
   projects, hideProject: hideProjectIpc,
   // the picker's typed path (groups design 2.2): an existing folder gets its "Abrir <ruta>" row (~ is the home)
   isDir: (p) => typeof p === 'string' && !!p && p.length <= 1000 && isDir(p.replace(/^~(?=[\\/])/, os.homedir())),
@@ -1191,6 +1281,8 @@ async function createWindow() {
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
   if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: (pt) => { autoCursor = pt; }, active: () => !!drag, settling: () => !!settling, at: () => drag?.at ?? null, real: (want) => target({ want }) }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
+    // the reply card phase: the cards' windows, and a terminal's hook address (the driver posts real hooks to it)
+    cards, hookOf: (id) => (spawned.get(id) ? { port: hook.port, nonce: spawned.get(id).nonce } : null),
     tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; }, newKey: () => newKey('hotkey'), keys: () => ({ ...keys }),
     // stream s: the welcome card's login row without the registry, a person's click on the last toast, a fake updater
     fakeLogin: (v) => { fakeLogin = v; }, toastClick: () => lastToastClick?.(), fakeUpdater,
@@ -1298,6 +1390,7 @@ app.whenReady().then(async () => {
   if (SCENE || SHOTS) save(FILE, sceneSeed());
   if (GROW) save(FILE, growSeed());
   if (NAV) save(FILE, navSeed());
+  if (AUTO && process.env.ALDEA_AUTO_PHASE === 'card') save(FILE, cardSeed()); // the reply card phase
   if (EN) save(FILE, { ui: { language: 'en' } });
   if (SETTINGS2) fs.copyFileSync(path.join(LOGDIR, 'seed-settings.json'), FILE); // missing = the settings phase didn't run with this ALDEA_LOGDIR
   if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (PANP ? PAN_DISPLAYS : GEO || SHOTS || FIRST || NOTIFY ? GEO_DISPLAYS : ''));

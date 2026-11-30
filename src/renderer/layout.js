@@ -161,10 +161,11 @@ function buildBar() {
     b.addEventListener('click', fn);
     return b;
   };
+  tb.cardBtn = btn('popout', tr('menu.card'), () => A.card()); // the reply card (main/card.js), a claude's only
   tb.menuBtn = btn('menu', tr('tb.menu'), () => { const r = tb.menuBtn.getBoundingClientRect(); A.menu('island', null, r.left, r.bottom); });
   tb.closeBtn = btn('close', tr('tb.close'), () => closePanel());
   bar.replaceChildren(span('tb-none', tr('tb.none')), tb.group, span('sep', '·'), tb.label, span('sep', '·'), tb.cwd,
-    span('sep', '·'), tb.state, span('tb-fill'), document.getElementById('find'), tb.wait, tb.note, tb.mute, tb.menuBtn, tb.closeBtn); // find.js's box
+    span('sep', '·'), tb.state, span('tb-fill'), document.getElementById('find'), tb.wait, tb.note, tb.mute, tb.cardBtn, tb.menuBtn, tb.closeBtn); // find.js's box
 }
 
 // a plate on the island (Task 28a: the hotkey another program holds), just over the town, as a tip. Gone after `ms` (never
@@ -209,6 +210,7 @@ function renderBar() {
   tb.wait.hidden = !n;
   tb.wait.replaceChildren(n ? bare(tr('tb.wait', n)) : '');
   bar.classList.toggle('empty', !t);
+  tb.cardBtn.hidden = t?.kind !== 'claude';
   if (!t) { bar.title = ''; return; }
   const g = groups.find((x) => x.id === t.group);
   tb.group.textContent = g?.name ?? tr('group.none'); // a loose one: "sin grupo · horno · (cwd) · libre" (groups design 3.1)

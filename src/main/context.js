@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseTail, contextOf, settingsWindow, tokensOf } from '../shared/aging.js';
+import { parseReply } from '../shared/reply.js';
 
 const FIRST = 256 * 1024, MAX = 4 * 1024 * 1024;
 
@@ -11,22 +12,26 @@ const FIRST = 256 * 1024, MAX = 4 * 1024 * 1024;
 // { pct, tokens, window, compacted } plus { size, model }, { same: true, size } when the file hasn't grown since (nothing
 // new to read), or null when it can't be read. Reads 256 KB from the end, then 4x more while no response or boundary shows
 // up (a long tool result can push the last reply back), 4 MB at most: never the whole file (the author's run to 70 MB)
+// o.reply (a reply card is open): also the last thing Claude said (shared/reply.js) as { reply }, reading on until its
+// turn's start shows up, within the same 4 MB
 export async function readContext(file, env = process.env, o = {}) {
   let fh;
   try { fh = await fs.promises.open(file, 'r'); } catch { return null; }
-  let r, size;
+  let r, size, reply;
   try {
     ({ size } = await fh.stat());
     if (size === o.size) return { same: true, size };
     for (let n = FIRST; ; n *= 4) {
       const len = Math.min(n, size), buf = Buffer.alloc(len);
       await fh.read(buf, 0, len, size - len);
-      r = parseTail(buf.toString('utf8'), len < size);
-      if (r.tokens !== null || r.compacted || len === size || n >= MAX) break;
+      const text = buf.toString('utf8');
+      r = parseTail(text, len < size);
+      if (o.reply) reply = parseReply(text, len < size);
+      if (len === size || n >= MAX || ((r.tokens !== null || r.compacted) && (!o.reply || reply?.complete))) break;
     }
   } catch { return null; } finally { await fh.close(); }
   const compactAt = o.compactAt ?? (o.settings && tokensOf(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW) === null ? await settingsCompactAt(o.settings.cwd, o.settings.dir) : undefined);
-  return { ...contextOf(r, env, { ...o, compactAt }), size, model: r.model ?? o.model ?? null };
+  return { ...contextOf(r, env, { ...o, compactAt }), size, model: r.model ?? o.model ?? null, ...(o.reply && { reply: reply ? { text: reply.text, key: reply.key } : null }) };
 }
 
 // the settings files that can set an auto-compact window, highest precedence first: the project's local and shared ones
@@ -64,6 +69,7 @@ export function burst(run, ms) {
     running = false;
     if (again) { again = false; kick(); }
   };
-  const kick = () => { if (running) { again = true; return; } if (!timer) timer = setTimeout(fire, ms); };
+  // now (the reply card just opened): what waits runs at once
+  const kick = (now = false) => { if (running) { again = true; return; } if (now) { clearTimeout(timer); fire(); return; } if (!timer) timer = setTimeout(fire, ms); };
   return kick;
 }

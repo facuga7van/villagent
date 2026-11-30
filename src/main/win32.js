@@ -42,6 +42,7 @@ export async function load() {
         MonitorFromWindow: lib.func('intptr __stdcall MonitorFromWindow(intptr hwnd, uint32 flags)'),
         GetMonitorInfoW: lib.func('int __stdcall GetMonitorInfoW(intptr mon, _Inout_ MONITORINFO *mi)'),
         DwmGetWindowAttribute: koffi.load('dwmapi.dll').func('int32 __stdcall DwmGetWindowAttribute(intptr hwnd, uint32 attr, _Out_ int32 *v, uint32 size)'),
+        DwmSetWindowAttribute: koffi.load('dwmapi.dll').func('int32 __stdcall DwmSetWindowAttribute(intptr hwnd, uint32 attr, int32 *v, uint32 size)'),
         SHQueryUserNotificationState: koffi.load('shell32.dll').func('int32 __stdcall SHQueryUserNotificationState(_Out_ int32 *state)'),
       });
       probeOk = true;
@@ -55,7 +56,10 @@ let probeOk = false, probeError = null;
 const text = (fn, hwnd) => { if (!probeOk || !hwnd) return ''; const b = new Uint16Array(128); return String.fromCharCode(...b.subarray(0, fn(hwnd, b, 128))); };
 export const className = (hwnd) => text(u?.GetClassNameW, hwnd);
 export const title = (hwnd) => text(u?.GetWindowTextW, hwnd);
-const GWL_STYLE = -16, WS_CAPTION = 0x00c00000, MONITOR_NEAREST = 2, DWMWA_CLOAKED = 14;
+const GWL_STYLE = -16, WS_CAPTION = 0x00c00000, MONITOR_NEAREST = 2, DWMWA_CLOAKED = 14, DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_DONOTROUND = 1;
+// the reply card (card.js): Windows 11 rounds a window with a resize frame; the pixel chrome stays square. Windows 10 has no
+// such attribute (an error code, nothing happens)
+export const squareCorners = (hwnd) => probeOk && !!hwnd && u.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, [DWMWCP_DONOTROUND], 4) === 0;
 
 // what fullscreen.isFullscreen(p, p.ours) needs (the reference game's IsFullscreen reads, in its order). Throws when the reads
 // aren't there: the watcher stops for good on a throw

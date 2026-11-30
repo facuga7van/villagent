@@ -42,6 +42,7 @@ Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/d
 | Ctrl+Shift+G | Group menu |
 | Ctrl+Shift+I | Island menu |
 | Ctrl+Shift+F | Search the scrollback |
+| Ctrl+Shift+R | Show the last reply in a card |
 | Ctrl+Shift+H | Mini island |
 | Ctrl+Shift+M | Mute |
 | Ctrl+Shift+, | Settings |
@@ -146,6 +147,7 @@ Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com
 | Ctrl+Shift+G | Menú del grupo |
 | Ctrl+Shift+I | Menú de la isla |
 | Ctrl+Shift+F | Buscar en el historial |
+| Ctrl+Shift+R | Ver la última respuesta en una tarjeta |
 | Ctrl+Shift+H | Isla mini |
 | Ctrl+Shift+M | Silenciar |
 | Ctrl+Shift+, | Opciones |

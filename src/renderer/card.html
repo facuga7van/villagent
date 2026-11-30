@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- the reply card (main/card.js): shows a transcript's text, untrusted. No inline script or style, nothing from the network -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'">
+<title>Villagent</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="card.css">
+</head>
+<body>
+  <div id="bar"><span id="st"></span><span id="name"></span><span class="fill"></span></div>
+  <div id="wrap">
+    <div id="content"></div>
+    <button id="chip" type="button" tabindex="-1" hidden></button>
+    <div id="foot" hidden></div>
+  </div>
+  <svg id="crisp-defs" aria-hidden="true"><filter id="crisp" x="-0.25" y="-1" width="1.5" height="3" color-interpolation-filters="sRGB">
+    <feComponentTransfer><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer></filter></svg>
+  <script type="module" src="card.js"></script>
+</body>
+</html>

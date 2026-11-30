@@ -75,6 +75,7 @@ body.hside:not(.over)[data-side='right'] #grip { left: auto; right: 0; }
   margin: calc(-3 * var(--px)) 0 0; padding: 0; border: 0;
   border-radius: 0; background: none; color: var(--muted); cursor: pointer; outline: none; }
 .tb-btn:hover { color: var(--text-strong); background: var(--surface); }
+.tb-btn[hidden] { display: none; }
 #titlebar.empty .tb-none { display: block; color: var(--muted); }
 #titlebar.renaming > :not(.tb-group, .tb-group + .sep, .tb-fill, .tb-mute) { visibility: hidden; } /* menu.js's rename box sits there */
 .sep { color: var(--dim); }
