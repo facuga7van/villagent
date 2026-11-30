@@ -5843,7 +5843,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       chip: !document.getElementById('chip').hidden, foot: f.hidden ? null : f.innerText.trim(), title: document.title,
       read: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--read')) || null, pin: document.querySelector('.b-pin')?.title ?? null }; })()`);
     const opened = (id) => waitUntil(async () => !!W(id) && W(id).isVisible() && !W(id).webContents.isLoading() && (await cjs(id, `document.getElementById('content').childElementCount`)) > 0, 15000);
-    const logged = (re, t0 = T0c) => since(t0).filter((l) => re.test(l));
+    const logged = (re, t0 = T0c) => since(t0).filter((l) => l.split(' ')[1] !== 'auto' && re.test(l)); // main's lines, never the driver's own
     const clip = () => js(`window.api.invoke('clipRead')`);
     const shotCard = async (id, name) => { await sleep(350); try { fs.writeFileSync(path.join(shots, `${name}.png`), (await W(id).webContents.capturePage()).toPNG()); } catch (e) { log(`auto shot-error ${name} ${e.message}`); } };
     // the card next to a browser-sized empty area (the user's setup): a light page with a toolbar band, the card at its right
@@ -5970,7 +5970,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     }
     // ---- the reading size: keys, Ctrl+wheel, the buttons; main stores it
     {
-      add(prompt('p6', 'largo'), say(REPLY1)); await post('t1', 'Stop');
+      add(prompt('p6', 'largo'), say(`${REPLY1}
+
+${extra}
+
+${extra}`)); await post('t1', 'Stop');
       await waitUntil(async () => (await view('t1')).text.startsWith('Crear el workflow'), 6000);
       const f = async () => (await view('t1')).read, seq = [await f()];
       await ckey('t1', '=', ['control']); seq.push(await f());
@@ -5996,9 +6000,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         const c = document.getElementById('content'), top = () => c.getBoundingClientRect().top;
         let a = [...c.children].find((e) => e.getBoundingClientRect().bottom > top() + 1);
         while (a && a.children.length && !/^(P|LI|H\\d|PRE|TD)$/.test(a.tagName)) a = [...a.children].find((e) => e.getBoundingClientRect().bottom > top() + 1) ?? a.children[0];
-        window.__anchor = { el: a, y0: a.getBoundingClientRect().top - top(), drift: 0, frames: [], long: 0, stop: false };
+        window.__anchor = { el: a, y0: a.getBoundingClientRect().top - top(), drift: 0, frames: [], long: 0, stop: false, clamped: 0 };
         new PerformanceObserver((l) => { window.__anchor.long += l.getEntries().length; }).observe({ type: 'longtask' });
-        const f = (t) => { const A = window.__anchor; A.frames.push(t); A.drift = Math.max(A.drift, Math.abs(A.el.getBoundingClientRect().top - top() - A.y0)); if (!A.stop) requestAnimationFrame(f); };
+        // the drift counts only while the text can still scroll there (at the very end of the text the box's bottom wins)
+        const f = (t) => { const A = window.__anchor; A.frames.push(t); if (c.scrollTop >= c.scrollHeight - c.clientHeight - 1) A.clamped++; else A.drift = Math.max(A.drift, Math.abs(A.el.getBoundingClientRect().top - top() - A.y0)); if (!A.stop) requestAnimationFrame(f); };
         requestAnimationFrame(f);
         return a.tagName + ' ' + a.textContent.slice(0, 30);
       })()`);
@@ -6020,7 +6025,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const done = new Promise((r) => { const f = (_e, m) => { if (m === 'Tracing.tracingComplete') { dbg.removeListener('message', f); r(); } }; dbg.on('message', f); });
       await dbg.sendCommand('Tracing.end'); await done;
       dbg.removeListener('message', onMsg); dbg.detach();
-      const page = await cjs('t1', `(() => { const A = window.__anchor; A.stop = true; const d = A.frames.slice(1).map((t, i) => t - A.frames[i]); return { drift: A.drift, long: A.long, frames: A.frames.length, gaps: d }; })()`);
+      const page = await cjs('t1', `(() => { const A = window.__anchor; A.stop = true; const d = A.frames.slice(1).map((t, i) => t - A.frames[i]); return { drift: A.drift, long: A.long, frames: A.frames.length, clamped: A.clamped, gaps: d }; })()`);
       w.setBounds(b0); await sleep(300);
       // the card renderer's main thread: its tasks, layouts and style recalcs (µs -> ms)
       const pid = wc2.getOSProcessId(), main = evs.find((e) => e.ph === 'M' && e.name === 'thread_name' && e.pid === pid && e.args?.name === 'CrRendererMain');
@@ -6032,7 +6037,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         tasks: { n: tasks.length, p50: pct(tasks, 0.5), p95: pct(tasks, 0.95), max: max(tasks), over16: tasks.filter((v) => v > 16).length },
         layout: { n: layouts.length, p95: pct(layouts, 0.95), max: max(layouts), total: sum(layouts) }, style: { n: styles.length, max: max(styles) }, paint: { n: paints.length, max: max(paints) },
         frames: { n: page.frames, p50: pct(page.gaps, 0.5), p95: pct(page.gaps, 0.95), max: max(page.gaps), over33: page.gaps.filter((v) => v > 33.4).length },
-        longtasks50: page.long, anchorDrift: +page.drift.toFixed(2) };
+        longtasks50: page.long, anchorDrift: +page.drift.toFixed(2), clampedFrames: page.clamped };
       fs.writeFileSync(path.join(dir, 'resize.json'), JSON.stringify(r, null, 1));
       check(!!main && tasks.length > 0 && r.tasks.over16 === 0 && page.long === 0 && page.drift <= 2, 'card-resize', r);
     }

@@ -56,6 +56,7 @@ export function createCards({ preload, page, auto, log, w32, on }) {
       skipTaskbar: true, alwaysOnTop: pinned && !auto, backgroundColor: BG,
       webPreferences: { preload, sandbox: true, spellcheck: false },
     });
+    w.setBounds(rect); // a frameless window with a resize frame comes out a few px bigger than asked at 150 %: never grows per reopen
     wins.set(id, w);
     if (auto && pinned) log(`card-top ${id} 1 auto-skip`);
     w.webContents.on('will-navigate', (e) => e.preventDefault());
