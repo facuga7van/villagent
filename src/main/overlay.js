@@ -209,6 +209,9 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   function focus() { if (auto) log('focus auto-skip'); else win.focus(); }
   // the foreground is still one of our windows: only then may we hand it back (never steal it from a third app or a game)
   const ours = () => w32.foreground()?.pid === process.pid;
+  // the foreground is the island's own window: only then is it ours to hand back. Another of our windows (a reply card
+  // the person just opened from the panel) keeps it: the panel closing on that blur must not give it to the app before
+  const onIsland = () => { const f = w32.foreground(); return f?.pid === process.pid && (!w32.handle || f.hwnd === w32.handle(win)); };
 
   function takeFocus({ force = false } = {}) {
     gen++; again = 0;
@@ -232,10 +235,13 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
 
   function releaseFocus({ restore }) {
     if (mode !== 'overlay' || (busy && !restore)) return; // busy: a dialog's own blur, withFocus releases at its end
-    const back = restore && !auto && ours() ? saved : 0;
+    const back = restore && !auto && onIsland() ? saved : 0;
     saved = 0;
     // before giving up focusability: only the foreground process may hand the foreground over
     if (back) { log(`restore ${w32.setForeground(back) ? 'ok' : 'refused'}`); again = back; }
+    // another of our windows in front (the card the panel just opened): the deactivation below may hand the foreground to
+    // the next window in z-order, so that card is put back after it, the same way as the saved one
+    else if (!auto && ours() && !onIsland()) again = w32.foreground().hwnd;
     // Electron's SetFocusable(false) deactivates the window by activating the NEXT one in z-order (the taskbar, for a
     // topmost window) whenever our process may still set the foreground: right after our own SetForegroundWindow, and
     // inside the blur (WM_ACTIVATE) it causes. Gate G8 saw F9 hand the foreground to Shell_TrayWnd. So focusability goes

@@ -586,6 +586,37 @@ test('takeFocus: a refused focus is forced once only after a person input (force
   assert.ok(game.lines.includes('focus skip fullscreen'));
 });
 
+test('releaseFocus: another of our windows in front (a reply card) keeps the foreground; the island itself hands it back', () => {
+  const run = (fgHwnd) => {
+    const win = fake(), lines = [];
+    let now = { hwnd: 42, pid: 1 };
+    const focus = win.focus;
+    win.focus = (...a) => { focus(...a); now = { hwnd: 99, pid: process.pid }; };
+    const w32 = { foreground: () => now, setForeground: (h) => { win.calls.push(['setForeground', h]); return true; }, handle: () => 99 };
+    const ov = control(win, { auto: false, log: (s) => lines.push(s), w32, later: (fn) => fn() });
+    ov.takeFocus();
+    now = { hwnd: fgHwnd, pid: process.pid }; // the card (55) or the island (99) is in front now
+    ov.releaseFocus({ restore: true });
+    return win.calls.filter((c) => c[0] === 'setForeground');
+  };
+  assert.deepEqual(run(55), []); // the deactivation never moved it here: nothing to put back
+  assert.deepEqual(run(99)[0], ['setForeground', 42]); // (and its retry: this fake never moves the foreground)
+});
+
+test('releaseFocus: when the deactivation hands the foreground on, the card in front is put back', () => {
+  const win = fake();
+  let now = { hwnd: 42, pid: 1 };
+  win.focus = () => { now = { hwnd: 99, pid: process.pid }; };
+  win.setFocusable = (on) => { win.calls.push(['setFocusable', on]); if (!on) now = { hwnd: 7, pid: 3 }; }; // Electron's Deactivate
+  const w32 = { foreground: () => now, setForeground: (h) => { win.calls.push(['setForeground', h]); now = { hwnd: h, pid: process.pid }; return true; }, handle: () => 99 };
+  const ov = control(win, { auto: false, log: () => {}, w32, later: (fn) => fn() });
+  ov.takeFocus();
+  now = { hwnd: 55, pid: process.pid }; // the card
+  ov.releaseFocus({ restore: true });
+  assert.deepEqual(win.calls.filter((c) => c[0] === 'setForeground'), [['setForeground', 55]]);
+  assert.equal(now.hwnd, 55);
+});
+
 test('withFocus: a throwing fn still rearms and releases', async () => {
   const { win, ov, flush } = fakeVis(false);
   await assert.rejects(ov.withFocus(async () => { throw new Error('x'); }), /x/);
