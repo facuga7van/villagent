@@ -58,6 +58,7 @@ export function create({ model: M, onGo, onCancel }) {
 
   // its state glyph (color by state class, as the strip's marks), the label with the matched letters underlined, the
   // folder, the group (its color square, or "sin grupo"), the state word
+  const pathCell = (cwd) => { const pa = h('span', 'pk-pa'); pa.append(h('bdi', null, cwd)); return pa; };
   function rowEl(r, i, isActive) {
     const e = h('div', `pk-row sw-row s-${r.state}${i === sel ? ' on' : ''}${isActive ? ' here' : ''}`);
     e.dataset.i = i; e.dataset.id = r.id;
@@ -66,7 +67,7 @@ export function create({ model: M, onGo, onCancel }) {
     const gr = h('span', `pk-gr${r.group === null ? ' none' : ''}`);
     if (r.group === null) gr.textContent = tr('group.none');
     else { const sq = h('span', 'pk-sq'); sq.style.background = r.color; gr.append(sq, h('span', null, r.group)); } // a group's color is data
-    e.append(svg(r.state), nm, h('span', 'pk-pa', r.cwd), gr, h('span', 'pk-ag sw-st', r.word));
+    e.append(svg(r.state), nm, pathCell(r.cwd), gr, h('span', 'pk-ag sw-st', r.word)); // bdi: see picker.js
     e.title = r.cwd;
     e.addEventListener('mousemove', () => { if (sel !== i) { sel = i; el.querySelectorAll('.pk-row').forEach((x) => x.classList.toggle('on', +x.dataset.i === sel)); } });
     e.addEventListener('click', () => { sel = i; go(); });

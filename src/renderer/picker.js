@@ -144,7 +144,7 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
       const nm = h('span', 'pk-nm');
       const hits = new Set(r.hits);
       [...r.name].forEach((c, k) => nm.append(hits.has(k) ? h('u', null, c) : c));
-      const pa = h('span', 'pk-pa', `\u200e${r.cwd}\u200e`); // LRM both ends: the rtl ellipsis box keeps a trailing '-' on the right
+      const pa = h('span', 'pk-pa'); pa.append(h('bdi', null, r.cwd)); // bdi: the rtl ellipsis box keeps a trailing '-' (C:\Users\facu-) on the right, like the title bar
       const g = M().groups.find((x) => x.id === ownGroup(r.cwd));
       const gr = h('span', `pk-gr${g ? '' : ' none'}`);
       if (g) gr.append(sq(g.color), h('span', null, g.name)); else gr.textContent = tr('group.none');
