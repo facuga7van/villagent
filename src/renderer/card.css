@@ -1,0 +1,81 @@
+/* The reply card (main/card.js). The chrome (the thin bar, the chip, the state line) is the app's: Pixel Operator on the
+   pixel grid, theme.css colors, square and flat. The reading text is Atkinson Hyperlegible Next (OFL, the landing's
+   letter): smooth, so it scales by any step and reflows cleanly while Windows resizes the window. Nothing here runs on a
+   resize: the text is laid out once, CSS reflows it, Chromium's scroll anchoring keeps the paragraph being read in place */
+@font-face { font-family: 'Atkinson Hyperlegible Next'; src: url('../../assets/fonts/AtkinsonHyperlegibleNext-wght.ttf') format('truetype'); font-weight: 200 800; font-display: block; }
+
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+body { box-sizing: border-box; display: flex; flex-direction: column; border: var(--px) solid var(--border); font: var(--ui-font); cursor: default; user-select: none; }
+
+/* the title bar: drags the window (Windows moves it natively); its buttons don't */
+#bar { flex: none; height: calc(13 * var(--px)); box-sizing: border-box; display: flex; align-items: center; gap: calc(3 * var(--px));
+  padding-left: calc(4 * var(--px)); border-bottom: var(--px) solid var(--border); white-space: nowrap; -webkit-app-region: drag; }
+#st { flex: none; display: flex; color: var(--muted); }
+#st .g-working { color: var(--text-strong); }
+#st .g-attn { color: var(--attn); }
+#st .g-listo { color: var(--listo); }
+#st .g-error { color: var(--error); }
+#name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); text-box: trim-both cap alphabetic; }
+#bar .fill { flex: 1; min-width: calc(4 * var(--px)); }
+.btn { flex: none; display: flex; align-items: center; justify-content: center; width: max(24px, calc(11 * var(--px))); height: calc(12 * var(--px));
+  padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); cursor: pointer; outline: none; -webkit-app-region: no-drag; }
+.btn:hover { color: var(--text-strong); background: var(--surface); }
+.btn.on { color: var(--text-strong); }
+
+#wrap { flex: 1; min-height: 0; position: relative; }
+
+/* the reading text: its size is --read (Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0, A- / A+), the spacing in em follows it */
+#content { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: auto; box-sizing: border-box; padding: 0.7em 0.9em 1.4em;
+  font: 400 var(--read, 16px) / 1.5 'Atkinson Hyperlegible Next', 'Segoe UI', sans-serif; color: var(--text); overflow-wrap: anywhere;
+  user-select: text; cursor: text; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+/* never the chrome's crisp filter (theme.css): smooth text is the point here */
+#content, #content * { filter: none !important; }
+#content ::selection { background: var(--border); color: var(--text-strong); }
+#content > :first-child { margin-top: 0; }
+#content p, #content ul, #content ol, #content blockquote, #content .code, #content .tbl { margin: 0 0 0.75em; }
+#content h1, #content h2, #content h3, #content h4, #content h5, #content h6 { margin: 1.1em 0 0.45em; color: var(--text-strong); font-weight: 700; line-height: 1.25; }
+#content h1 { font-size: 1.35em; } #content h2 { font-size: 1.2em; } #content h3 { font-size: 1.08em; } #content h4, #content h5, #content h6 { font-size: 1em; }
+#content strong { color: var(--text-strong); font-weight: 700; }
+#content ul, #content ol { padding-left: 1.4em; }
+#content li { margin: 0.2em 0; }
+#content li > ul, #content li > ol, #content li > p { margin: 0.2em 0; }
+#content li::marker { color: var(--muted); }
+#content blockquote { padding-left: 0.8em; border-left: 2px solid var(--border); color: var(--muted); }
+#content hr { border: 0; border-top: 1px solid var(--border); margin: 1em 0; }
+#content del { color: var(--muted); }
+#content .empty { color: var(--muted); }
+#content .img { color: var(--muted); }
+/* a link: shown, never followed by a plain click; Ctrl+click asks main (it confirms, then the browser) */
+#content .lnk { color: var(--text-strong); text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 0.15em; }
+body.ctrl #content .lnk { cursor: pointer; text-decoration-color: var(--text-strong); }
+#content code { font-family: 'Cascadia Mono', Consolas, monospace; font-size: 0.88em; }
+#content .ic { padding: 0.05em 0.3em; background: var(--surface); color: var(--text-strong); cursor: copy; }
+#content .ic.done { background: var(--border); }
+#content .code { border: 1px solid var(--border); background: var(--surface); }
+#content .code pre { margin: 0; padding: 0.15em 0.75em 0.6em; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; color: var(--text-strong); }
+#content .tbl { overflow-x: auto; }
+#content table { border-collapse: collapse; }
+#content th, #content td { border: 1px solid var(--border); padding: 0.25em 0.55em; text-align: left; vertical-align: top; }
+#content th { color: var(--text-strong); }
+#content .center { text-align: center; } #content .right { text-align: right; }
+
+/* the chrome inside the text: the code block's copy button, the chip, the state line (the app's letter and grid) */
+#content .copy, #chip, #foot { font: var(--ui-font); }
+#content .copy { display: block; margin: 0 0 0 auto; padding: var(--capt-in) calc(4 * var(--px)) var(--capt-out); height: calc(9 * var(--px)); border: 0;
+  border-left: var(--px) solid var(--border); border-bottom: var(--px) solid var(--border); border-radius: 0; background: var(--bg); color: var(--muted);
+  cursor: pointer; outline: none; user-select: none; text-box: trim-both cap alphabetic; }
+#content .copy:hover { color: var(--text-strong); }
+#content .copy.done { color: var(--listo); }
+#content .copy { filter: url(#crisp) !important; }
+
+/* a new reply while scrolled: kept out of the way until a click shows it from its top */
+#chip { position: absolute; top: calc(4 * var(--px)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: calc(3 * var(--px));
+  height: calc(11 * var(--px)); padding: 0 calc(5 * var(--px)); border: var(--px) solid var(--border); border-radius: 0; background: var(--surface);
+  color: var(--text-strong); cursor: pointer; outline: none; white-space: nowrap; }
+#chip:hover { border-color: var(--text); }
+#chip[hidden], #foot[hidden] { display: none; }
+#chip span, #foot span { text-box: trim-both cap alphabetic; }
+/* the villager's state when Claude is at it: over the text's corner, never moving it */
+#foot { position: absolute; right: 0; bottom: 0; display: flex; align-items: center; gap: calc(3 * var(--px)); height: calc(10 * var(--px));
+  padding: 0 calc(4 * var(--px)); background: var(--bg); border-top: var(--px) solid var(--border); border-left: var(--px) solid var(--border); color: var(--muted); }
+#foot .g-attn { color: var(--attn); }

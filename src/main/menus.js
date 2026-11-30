@@ -89,6 +89,7 @@ export function build(target, id, data, home, screens, live = {}) {
       sep, newGroup(data, 'menu.toNewGroup', 'moveNew')];
     return [
       head('menu.termHead', amp(labelOf(t, ordered(data.groups, data.terminals))), g ? amp(g.name) : tr('group.none')),
+      item('menu.card', { action: 'card', enabled: t.kind === 'claude' }), // the reply card: Claude's last reply in its own window
       item('menu.rename', { action: 'rename' }),
       item('menu.moveTo', { submenu: to[0].type === 'separator' ? to.slice(1) : to }),
       sep,

@@ -28,6 +28,13 @@ export const SPRITES = {
   right: ['...', '#..', '##.', '###', '##.', '#..', '...'],
   // speaker with an x, same grid: 9x7
   mute: ['...#.....', '..##.....', '####.#.#.', '####..#..', '####.#.#.', '..##.....', '...#.....'],
+  // the reply card: pop out (a box open at its top right corner, an arrow leaving it), the pin (filled = on top) and the
+  // reading size, an A with its minus or plus (9x7)
+  popout: ['....###', '###..##', '#...#.#', '#..#...', '#.#..#.', '#....#.', '######.'],
+  pinOn: ['.#####.', '..###..', '..###..', '.#####.', '...#...', '...#...', '...#...'],
+  pinOff: ['.#####.', '..#.#..', '..#.#..', '.#####.', '...#...', '...#...', '...#...'],
+  fontDown: ['.###.....', '#...#....', '#...#....', '#####.###', '#...#....', '#...#....', '#...#....'],
+  fontUp: ['.###.....', '#...#....', '#...#..#.', '#####.###', '#...#..#.', '#...#....', '#...#....'],
 };
 
 // Task 50 (generator spec §8): the "!" inside the attn bubble, an own edit (the pack's is 4x9, smaller than the ✓): 6x14,

@@ -267,6 +267,28 @@
 // notices (a fake updater), the error line without Reintentar after a failed resume, Salir on attn, and the full vertical
 // panel reaching the town (a vertical fake display at the real scale). Each check described at phaseNotify.
 //
+// Card phase (ALDEA_AUTO_PHASE=card; main boots on cardSeed(): a live shell t1, a dormant claude t2). The driver writes a
+// fake transcript and posts real hooks to t1 (its port and nonce from main), so main's own path reads it. Checks:
+//   card-claude-only (the renderer's invoke refuses a shell), card-open (main's explicit open: one frameless window at the
+//   default spot, its minimum size, the explicit open asks for the
+//   focus and the pin, both logged auto-skip: AUTO never focuses nor tops it), card-content (the final turn's text blocks
+//   in Markdown: heading, nested list, code, table, link; never thinking, tool input or results, sidechain or synthetic
+//   text; raw HTML shows as text and never runs), card-live (the same turn growing: in place, the scroll kept),
+//   card-new-top (a new reply unscrolled: shown from its top), card-chip ("Nueva respuesta" while scrolled; its click shows
+//   it from the top), card-state (escribiendo while working, gone after), card-font (Ctrl+= / Ctrl+- / Ctrl+0, Ctrl+wheel,
+//   A+ / A-, stored), card-copy (a code block's button, a click on inline code, Ctrl+C on a selection: all through main's
+//   stand-in clipboard), card-link (a plain click opens nothing; Ctrl+click asks, then main's link path logs the URL),
+//   card-resize (64 scripted resizes under CDP tracing: renderer main-thread tasks, layouts, frames and the read paragraph's
+//   drift; the numbers go to card/resize.json), card-pin (off and on: logged, stored, the button's word), card-again (a
+//   second open focuses the same window), card-panel (its ↗ opens the panel on its terminal), card-persist (Esc closes it;
+//   reopened at the same rect and size), card-lang (English live), card-close-with-terminal, card-button (the title bar's
+//   pop-out on a claude), card-key (Ctrl+Shift+R), card-menu ("Ver respuesta en tarjeta" on an open one: the same window),
+//   card-no-focus (the only focus requests were the explicit opens). Review fixes: card-selection-held (a reply while text
+//   is selected waits for the selection to collapse), card-fullscreen (__t.fs: the topmost drops and comes back, never a
+//   show or focus), card-resume (the topmost re-asserted), card-refit (a display change brings an off-screen card back),
+//   card-double-open (two quick opens, one window), card-reset (a new transcript file: the empty line).
+//   Shots in card/ (ALDEA_CARD_SHOTS overrides).
+//
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
 // Each AUTO start deletes every previous aldea-auto-* temp folder, their logs included, unless ALDEA_LOGDIR is set.
@@ -351,6 +373,7 @@ const AGING_REAL = process.env.ALDEA_AUTO_PHASE === 'aging-real'; // the same wi
 const GROUPS = process.env.ALDEA_AUTO_PHASE === 'groups'; // the groups design: sin grupo, the picker, the well, the cap, the new-terminal hotkey
 const NAV = process.env.ALDEA_AUTO_PHASE === 'nav'; // stream n: the switcher, Ctrl+Tab, Ctrl+Shift+A, the summon rule, Atajos, the strip
 const NOTIFY = process.env.ALDEA_AUTO_PHASE === 'notify'; // stream s: sound, toasts, Opciones > Terminal, the welcome card, updates
+const CARD = process.env.ALDEA_AUTO_PHASE === 'card'; // the reply card: Claude's last reply in its own window (main/card.js)
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -391,7 +414,7 @@ function projectsFixture() {
   return root;
 }
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys, fakeLogin, toastClick, fakeUpdater, setFakeDisplays }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys, fakeLogin, toastClick, fakeUpdater, setFakeDisplays, cards, openCard, onResume, onScreen, hookOf }) {
   const wc = win.webContents;
   fs.mkdirSync(SANDBOX, { recursive: true });
   process.env.ALDEA_CLAUDE_PROJECTS = projectsFixture(); // before main's first scan (it runs after the window loads)
@@ -5801,6 +5824,366 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     completed = true;
   }
 
+  // ---- the reply card (main/card.js): the phase is described in the header ----
+  async function phaseCard() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    const dir = path.join(logDir, 'card'), shots = process.env.ALDEA_CARD_SHOTS || dir;
+    fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(shots, { recursive: true });
+    for (const end = Date.now() + 20000; Date.now() < end && !stateIn(await fromMain(), 't1')?.alive;) await sleep(300);
+    if (!hookOf('t1')) throw new Error('t1 never spawned');
+    const T0c = Date.now();
+    const waitUntil = async (fn, ms = 10000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await fn()) return true; return false; };
+    const W = (id) => cards.win(id), cjs = (id, s) => W(id).webContents.executeJavaScript(s), cev = (id, o) => W(id).webContents.sendInputEvent(o);
+    const cclick = async (id, sel, mods = []) => {
+      const p = await cjs(id, `(() => { const e = document.querySelector(${q(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+      if (!p) throw new Error(`card ${id}: no ${sel}`);
+      cev(id, { type: 'mouseMove', x: p.x, y: p.y, modifiers: mods });
+      cev(id, { type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1, modifiers: mods });
+      cev(id, { type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1, modifiers: mods });
+      await sleep(250);
+    };
+    const ckey = async (id, keyCode, modifiers = []) => { cev(id, { type: 'keyDown', keyCode, modifiers }); cev(id, { type: 'keyUp', keyCode, modifiers }); await sleep(150); };
+    const view = (id) => cjs(id, `(() => { const c = document.getElementById('content'), f = document.getElementById('foot'); return { text: c.innerText, top: c.scrollTop, max: c.scrollHeight - c.clientHeight,
+      chip: !document.getElementById('chip').hidden, foot: f.hidden ? null : f.innerText.trim(), title: document.title,
+      read: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--read')) || null, pin: document.querySelector('.b-pin')?.title ?? null }; })()`);
+    const opened = (id) => waitUntil(async () => !!W(id) && W(id).isVisible() && !W(id).webContents.isLoading() && (await cjs(id, `document.getElementById('content').childElementCount`)) > 0, 15000);
+    const logged = (re, t0 = T0c) => since(t0).filter((l) => l.split(' ')[1] !== 'auto' && re.test(l)); // main's lines, never the driver's own
+    const clip = () => js(`window.api.invoke('clipRead')`);
+    const shotCard = async (id, name) => { await sleep(350); try { fs.writeFileSync(path.join(shots, `${name}.png`), (await W(id).webContents.capturePage()).toPNG()); } catch (e) { log(`auto shot-error ${name} ${e.message}`); } };
+    // the card next to a browser-sized empty area (the user's setup): a light page with a toolbar band, the card at its right
+    const shotBeside = async (id, name) => {
+      await sleep(350);
+      try {
+        const card = await W(id).webContents.capturePage(), cs = card.getSize(), cb = card.toBitmap(), d = cs.width / W(id).getContentBounds().width;
+        const bw = Math.round(1280 * d), bh = Math.max(Math.round(800 * d), cs.height), gap = Math.round(16 * d), w = bw + gap * 3 + cs.width, h = bh + gap * 2, buf = Buffer.alloc(w * h * 4);
+        const fill = (x0, y0, ww, hh, [r, g, b]) => { for (let y = y0; y < y0 + hh; y++) for (let x = x0; x < x0 + ww; x++) { const k = (y * w + x) * 4; buf[k] = b; buf[k + 1] = g; buf[k + 2] = r; buf[k + 3] = 255; } };
+        fill(0, 0, w, h, [0x3a, 0x44, 0x66]); fill(gap, gap, bw, bh, [0xf2, 0xf2, 0xf2]); fill(gap, gap, bw, Math.round(40 * d), [0xd8, 0xd8, 0xd8]);
+        const x0 = gap * 2 + bw;
+        for (let y = 0; y < cs.height; y++) cb.copy(buf, ((gap + y) * w + x0) * 4, y * cs.width * 4, (y + 1) * cs.width * 4);
+        fs.writeFileSync(path.join(shots, `${name}.png`), nativeImage.createFromBitmap(buf, { width: w, height: h }).toPNG());
+      } catch (e) { log(`auto shot-error ${name} ${e.message}`); }
+    };
+    // ---- the fake transcript: Claude Code's line shapes (one line per content block, tool results as user lines)
+    const tfile = path.join(dir, 'transcript.jsonl');
+    let n = 0;
+    const L = (o) => JSON.stringify({ sessionId: 'card-session', timestamp: new Date().toISOString(), ...o, uuid: o.uuid ?? `u${++n}` });
+    const prompt = (uuid, text) => L({ type: 'user', uuid, message: { role: 'user', content: text } });
+    const say = (text, o = {}) => L({ type: 'assistant', message: { id: `m${n}`, model: 'claude-opus-4-7', role: 'assistant', content: [{ type: 'text', text }], usage: { input_tokens: 10, cache_read_input_tokens: 20000 } }, ...o });
+    const add = (...ls) => fs.appendFileSync(tfile, ls.join('\n') + '\n');
+    const post = (id, ev, body = {}) => new Promise((res) => {
+      const h = hookOf(id), data = JSON.stringify({ session_id: 'card-session', transcript_path: tfile, hook_event_name: ev, ...body });
+      const req = http.request({ host: '127.0.0.1', port: h.port, path: `/h/${id}/${ev}?g=${h.nonce}`, method: 'POST', headers: { 'Content-Type': 'application/json' } }, (r) => { r.resume(); r.on('end', res); });
+      req.on('error', res); req.end(data);
+    });
+    const extra = Array.from({ length: 9 }, (_, i) => `Detalle ${i + 1}: revisar que el contacto de prueba reciba el mensaje y que el historial del workflow muestre la ejecución completa, sin errores en ningún paso.`).join('\n\n');
+    const REPLY1 = ['## Crear el workflow en GoHighLevel', '', 'Estos son los pasos, en orden:', '',
+      '1. Abrir **Automation** y luego *Workflows*.', '2. Clic en `+ Create Workflow` y elegir **Start from scratch**.', '   - Nombre: `Bienvenida WhatsApp`', '   - Carpeta: *Clientes*',
+      '3. Agregar el trigger **Contact Created**.', '4. Pegar este filtro en la condición:', '', '```', 'contact.tags contains "lead-web"', '```', '',
+      '| Campo | Valor |', '|---|---|', '| Delay | 5 minutos |', '| Canal | SMS |', '', '> Importante: publicar el workflow al final.', '',
+      'Documentación: [la guía](https://example.com/guia) y https://help.gohighlevel.com/workflows', '',
+      '<img src=x onerror="window.__xss=1"> <script>window.__xss=2</script>', '', extra].join('\n');
+    fs.writeFileSync(tfile, '');
+    add(prompt('p0', 'hola'), say('Hola, ¿en qué ayudo?'),
+      prompt('p1', '¿Cómo creo el workflow en GHL?'),
+      L({ type: 'assistant', message: { model: 'claude-opus-4-7', content: [{ type: 'thinking', thinking: 'THINKING-SECRET' }] } }),
+      say('Voy a revisar la documentación primero.'),
+      L({ type: 'assistant', message: { model: 'claude-opus-4-7', content: [{ type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'echo TOOL-INPUT' } }] } }),
+      L({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'TOOL-RESULT' }] } }),
+      say('SIDECHAIN-TEXT', { isSidechain: true }),
+      L({ type: 'assistant', message: { model: '<synthetic>', content: [{ type: 'text', text: 'SYNTHETIC-TEXT' }] } }),
+      say(REPLY1));
+    await post('t1', 'Stop'); await sleep(1800); // main read the context once (no card yet: no reply read)
+
+    // ---- open: explicit (main's open, as the menu's; the renderer's invoke is a claude's only: t1 is a shell)
+    const refused = await js(`window.api.invoke('card', 't1')`);
+    check(refused?.error === 'La tarjeta muestra respuestas de Claude: esta terminal es una shell' && !cards.has('t1'), 'card-claude-only', refused);
+    const tOpen = Date.now();
+    openCard('t1');
+    const ok1 = (await opened('t1')) && (await waitUntil(async () => /Crear el workflow/.test((await view('t1')).text), 8000));
+    const w1 = W('t1'), v1 = ok1 ? await view('t1') : null, b1 = w1?.getBounds(), pa = screen.getPrimaryDisplay().workArea;
+    check(ok1 && w1.isVisible() && !w1.isAlwaysOnTop() && q(w1.getMinimumSize()) === '[220,140]' && v1.title === 'wordpress' && logged(/card-focus t1 auto-skip/, tOpen).length === 1 && logged(/card-top t1 1 auto-skip/, tOpen).length === 1
+      && b1.x + b1.width <= pa.x + pa.width && b1.y >= pa.y && Math.abs(b1.width - 380) <= 4,
+      'card-open', { bounds: b1, area: pa, min: w1?.getMinimumSize(), title: v1?.title, top: w1?.isAlwaysOnTop(), logs: logged(/card-/, tOpen).slice(0, 6) });
+    // ---- content
+    {
+      const v = await view('t1'), xss = await cjs('t1', `[window.__xss ?? null, document.querySelectorAll('#content img, #content script').length]`);
+      const tags = await cjs('t1', `(() => { const c = document.getElementById('content'); return { h2: c.querySelectorAll('h2').length, ol: c.querySelectorAll('ol > li').length, nested: c.querySelectorAll('ol li ul li').length, code: c.querySelectorAll('.code').length, ic: c.querySelectorAll('.ic').length, table: c.querySelectorAll('table td').length, lnk: [...c.querySelectorAll('.lnk')].map((l) => l.dataset.href), quote: c.querySelectorAll('blockquote').length, a: c.querySelectorAll('a').length }; })()`);
+      const leaked = ['THINKING-SECRET', 'TOOL-INPUT', 'TOOL-RESULT', 'SIDECHAIN-TEXT', 'SYNTHETIC-TEXT', 'Hola, ¿en qué'].filter((x) => v.text.includes(x));
+      const fontFam = await cjs('t1', `getComputedStyle(document.getElementById('content')).fontFamily + ' | ' + document.fonts.check('16px "Atkinson Hyperlegible Next"')`);
+      check(v.text.startsWith('Voy a revisar la documentación') && !leaked.length && tags.h2 === 1 && tags.ol === 4 && tags.nested === 2 && tags.code === 1 && tags.table === 4 && tags.quote === 1 && tags.a === 0
+        && q(tags.lnk) === q(['https://example.com/guia', 'https://help.gohighlevel.com/workflows']) && xss[0] === null && xss[1] === 0 && v.text.includes('<img src=x') && /Atkinson/.test(fontFam),
+        'card-content', { leaked, tags, xss, font: fontFam, head: v.text.slice(0, 80) });
+      await shotCard('t1', 'card-es-default');
+    }
+    // ---- the same turn grows: in place, the scroll kept
+    {
+      await cjs('t1', `document.getElementById('content').scrollTop = 60`); await sleep(200);
+      add(say('Nota: si el trigger no aparece, recargar la página.')); await post('t1', 'PostToolUse');
+      const got = await waitUntil(async () => (await view('t1')).text.includes('recargar la página'), 6000), v = await view('t1');
+      check(got && Math.abs(v.top - 60) <= 1 && !v.chip, 'card-live', { got, top: v.top, chip: v.chip });
+    }
+    // ---- a new reply, not scrolled: from its top
+    {
+      await cjs('t1', `document.getElementById('content').scrollTop = 0`); await sleep(200);
+      add(prompt('p2', '¿Y el paso 5?'), say(`## Paso 5\n\nConfigurar el **SMS** con el texto de bienvenida.\n\n${extra}`)); await post('t1', 'Stop');
+      const got = await waitUntil(async () => (await view('t1')).text.startsWith('Paso 5'), 6000), v = await view('t1');
+      check(got && v.top === 0 && !v.chip, 'card-new-top', { got, top: v.top, chip: v.chip, head: v.text.slice(0, 40) });
+    }
+    // ---- a new reply while scrolled (a real wheel): the chip, its click shows it from the top
+    {
+      const c = await cjs('t1', `(() => { const r = document.getElementById('content').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+      for (const dy of [-240, 240]) { cev('t1', { type: 'mouseWheel', x: c.x, y: c.y, deltaX: 0, deltaY: dy, canScroll: true }); await sleep(300); if ((await view('t1')).top > 2) break; }
+      const scrolled = (await view('t1')).top;
+      add(prompt('p3', '¿Y el 6?'), say(`## Paso 6\n\nActivar el workflow con **Publish**.\n\n${extra}`)); await post('t1', 'Stop');
+      const chip = await waitUntil(async () => (await view('t1')).chip, 6000), v = await view('t1');
+      await shotCard('t1', 'card-es-chip');
+      await cclick('t1', '#chip');
+      const v2 = await view('t1');
+      check(scrolled > 2 && chip && v.text.startsWith('Paso 5') && Math.abs(v.top - scrolled) <= 1 && v2.text.startsWith('Paso 6') && v2.top === 0 && !v2.chip, 'card-chip', { scrolled, chip, keptOld: v.text.slice(0, 12), top: v.top, after: v2.text.slice(0, 12), afterTop: v2.top });
+    }
+    // ---- the villager's state line
+    {
+      fakeState('t1', 'working'); await sleep(300);
+      const a = await view('t1');
+      fakeState('t1', 'idle'); await sleep(300);
+      const b = await view('t1');
+      check(a.foot === 'escribiendo…' && b.foot === null, 'card-state', { working: a.foot, idle: b.foot });
+    }
+    // ---- copy: a code block's button, inline code, Ctrl+C on a selection (main's stand-in clipboard)
+    {
+      add(prompt('p4', '¿Comandos?'), say('Copiar el filtro:\n\n```\ncontact.tags contains "vip"\n```\n\nY el tag `cliente-vip` en el contacto.')); await post('t1', 'Stop');
+      await waitUntil(async () => (await view('t1')).text.startsWith('Copiar el filtro'), 6000);
+      await cclick('t1', '#content .copy');
+      const a = await clip(), word = await cjs('t1', `document.querySelector('#content .copy').textContent`);
+      await shotCard('t1', 'card-es-code-copied');
+      await cclick('t1', '#content .ic');
+      const b = await clip();
+      await cjs('t1', `getSelection().selectAllChildren(document.querySelector('#content p'))`);
+      await ckey('t1', 'C', ['control']); await sleep(200);
+      const c = await clip();
+      // a reply while text is selected: held (the selection stays), then shown once it collapses
+      add(prompt('p4b', 'otra'), say('Respuesta nueva.')); await post('t1', 'Stop'); await sleep(2600);
+      const held = { text: (await view('t1')).text, sel: await cjs('t1', 'getSelection().toString()') };
+      await cjs('t1', 'getSelection().removeAllRanges()');
+      const shownAfter = await waitUntil(async () => (await view('t1')).text.startsWith('Respuesta nueva'), 3000);
+      check(held.text.startsWith('Copiar el filtro') && held.sel === 'Copiar el filtro:' && shownAfter, 'card-selection-held', { held, shownAfter });
+      check(a === 'contact.tags contains "vip"' && word === 'Copiado' && b === 'cliente-vip' && c === 'Copiar el filtro:', 'card-copy', { a, word, b, c });
+    }
+    // ---- links: a plain click opens nothing; Ctrl+click asks (yes from the queue), then main's link path
+    {
+      add(prompt('p5', 'link'), say('La guía: [abrir](https://example.com/guia)')); await post('t1', 'Stop');
+      await waitUntil(async () => (await view('t1')).text.startsWith('La guía'), 6000);
+      const t0 = Date.now();
+      await cclick('t1', '#content .lnk'); await sleep(300);
+      const plain = logged(/card-link|open url/, t0).length;
+      await cclick('t1', '#content .lnk', ['control']); await sleep(600);
+      const ls = logged(/card-link|open url/, t0);
+      check(plain === 0 && ls.some((l) => / card-link t1 true$/.test(l)) && ls.some((l) => l.includes('open url https://example.com/guia auto-skip')), 'card-link', { plain, logs: ls });
+    }
+    // ---- the reading size: keys, Ctrl+wheel, the buttons; main stores it
+    {
+      add(prompt('p6', 'largo'), say(`${REPLY1}
+
+${extra}
+
+${extra}`)); await post('t1', 'Stop');
+      await waitUntil(async () => (await view('t1')).text.startsWith('Crear el workflow'), 6000);
+      const f = async () => (await view('t1')).read, seq = [await f()];
+      await ckey('t1', '=', ['control']); seq.push(await f());
+      await ckey('t1', '-', ['control']); seq.push(await f());
+      await ckey('t1', '=', ['control']); await ckey('t1', '=', ['control']); seq.push(await f());
+      await ckey('t1', '0', ['control']); seq.push(await f());
+      const c = await cjs('t1', `(() => { const r = document.getElementById('content').getBoundingClientRect(); return { x: Math.round(r.x + 40), y: Math.round(r.y + 40) }; })()`);
+      cev('t1', { type: 'mouseWheel', x: c.x, y: c.y, deltaX: 0, deltaY: 120, modifiers: ['control'], canScroll: true }); await sleep(250); seq.push(await f());
+      await ckey('t1', '0', ['control']);
+      await cclick('t1', '.b-bigger'); seq.push(await f());
+      await cclick('t1', '.b-smaller'); await cclick('t1', '.b-smaller'); seq.push(await f());
+      await sleep(500);
+      const stored = (await fromMain()).ui.cardFont;
+      check(q(seq.slice(0, 5)) === q([16, 17, 16, 18, 16]) && Math.abs(seq[5] - 16) === 1 && seq[6] === 17 && seq[7] === 15 && stored === 15, 'card-font', { seq, stored });
+      for (const [size, name] of [[11, 'card-es-font-small'], [26, 'card-es-font-large']]) { await cjs('t1', `document.documentElement.style.setProperty('--read', '${size}px')`); await shotCard('t1', name); }
+      await cjs('t1', `document.documentElement.style.setProperty('--read', '15px')`);
+    }
+    // ---- the resize sweep: 64 scripted steps (Windows' own drag can't be scripted; this is the page's side of it), traced
+    {
+      const w = W('t1'), wc2 = w.webContents, b0 = w.getBounds(), wa = screen.getDisplayMatching(b0).workArea;
+      await cjs('t1', `document.getElementById('content').scrollTop = 420`); await sleep(300);
+      const anchor = await cjs('t1', `(() => {
+        const c = document.getElementById('content'), top = () => c.getBoundingClientRect().top;
+        let a = [...c.children].find((e) => e.getBoundingClientRect().bottom > top() + 1);
+        while (a && a.children.length && !/^(P|LI|H\\d|PRE|TD)$/.test(a.tagName)) a = [...a.children].find((e) => e.getBoundingClientRect().bottom > top() + 1) ?? a.children[0];
+        window.__anchor = { el: a, y0: a.getBoundingClientRect().top - top(), drift: 0, frames: [], long: 0, stop: false, clamped: 0 };
+        new PerformanceObserver((l) => { window.__anchor.long += l.getEntries().length; }).observe({ type: 'longtask' });
+        // the drift counts only while the text can still scroll there (at the very end of the text the box's bottom wins)
+        const f = (t) => { const A = window.__anchor; A.frames.push(t); if (c.scrollTop >= c.scrollHeight - c.clientHeight - 1) A.clamped++; else A.drift = Math.max(A.drift, Math.abs(A.el.getBoundingClientRect().top - top() - A.y0)); if (!A.stop) requestAnimationFrame(f); };
+        requestAnimationFrame(f);
+        return a.tagName + ' ' + a.textContent.slice(0, 30);
+      })()`);
+      const dbg = wc2.debugger, evs = [];
+      dbg.attach('1.3');
+      const onMsg = (_e, m, p) => { if (m === 'Tracing.dataCollected') evs.push(...p.value); };
+      dbg.on('message', onMsg);
+      await dbg.sendCommand('Tracing.start', { traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'toplevel', 'blink'] }, transferMode: 'ReportEvents' });
+      await sleep(200);
+      const steps = 64, t0 = Date.now(), small = { width: 240, height: 180 }, big = { width: Math.min(720, wa.width - 40), height: Math.min(900, wa.height - 40) };
+      const x = Math.min(b0.x, wa.x + wa.width - big.width), y = Math.min(b0.y, wa.y + wa.height - big.height);
+      for (let i = 0; i < steps; i++) {
+        const k = i < steps / 2 ? i / (steps / 2 - 1) : (steps - 1 - i) / (steps / 2 - 1), e = 0.5 - Math.cos(Math.PI * k) / 2;
+        w.setBounds({ x, y, width: Math.round(small.width + (big.width - small.width) * e), height: Math.round(small.height + (big.height - small.height) * e) });
+        await sleep(16);
+      }
+      const sweepMs = Date.now() - t0;
+      await sleep(300);
+      const done = new Promise((r) => { const f = (_e, m) => { if (m === 'Tracing.tracingComplete') { dbg.removeListener('message', f); r(); } }; dbg.on('message', f); });
+      await dbg.sendCommand('Tracing.end'); await done;
+      dbg.removeListener('message', onMsg); dbg.detach();
+      const page = await cjs('t1', `(() => { const A = window.__anchor; A.stop = true; const d = A.frames.slice(1).map((t, i) => t - A.frames[i]); return { drift: A.drift, long: A.long, frames: A.frames.length, clamped: A.clamped, gaps: d }; })()`);
+      w.setBounds(b0); await sleep(300);
+      // the card renderer's main thread: its tasks, layouts and style recalcs (µs -> ms)
+      const pid = wc2.getOSProcessId(), main = evs.find((e) => e.ph === 'M' && e.name === 'thread_name' && e.pid === pid && e.args?.name === 'CrRendererMain');
+      const on = (names) => evs.filter((e) => e.ph === 'X' && main && e.pid === pid && e.tid === main.tid && names.includes(e.name)).map((e) => e.dur / 1000);
+      const tasks = on(['ThreadControllerImpl::RunTask', 'RunTask']), layouts = on(['Layout']), styles = on(['UpdateLayoutTree']), paints = on(['Paint', 'PrePaint']);
+      const pct = (a, p) => { const s2 = [...a].sort((u, v) => u - v); return s2.length ? +s2[Math.min(s2.length - 1, Math.floor(p * s2.length))].toFixed(2) : null; };
+      const max = (a) => (a.length ? +Math.max(...a).toFixed(2) : null), sum = (a) => +a.reduce((u, v) => u + v, 0).toFixed(1);
+      const r = { steps, sweepMs, anchor, traced: evs.length, rendererMain: !!main,
+        tasks: { n: tasks.length, p50: pct(tasks, 0.5), p95: pct(tasks, 0.95), max: max(tasks), over16: tasks.filter((v) => v > 16).length },
+        layout: { n: layouts.length, p95: pct(layouts, 0.95), max: max(layouts), total: sum(layouts) }, style: { n: styles.length, max: max(styles) }, paint: { n: paints.length, max: max(paints) },
+        frames: { n: page.frames, p50: pct(page.gaps, 0.5), p95: pct(page.gaps, 0.95), max: max(page.gaps), over33: page.gaps.filter((v) => v > 33.4).length },
+        longtasks50: page.long, anchorDrift: +page.drift.toFixed(2), clampedFrames: page.clamped };
+      fs.writeFileSync(path.join(dir, 'resize.json'), JSON.stringify(r, null, 1));
+      check(!!main && tasks.length > 0 && r.tasks.over16 === 0 && page.long === 0 && page.drift <= 2, 'card-resize', r);
+    }
+    // ---- shots beside a browser-sized area, small and large
+    {
+      const w = W('t1'), b0 = w.getBounds(), wa = screen.getDisplayMatching(b0).workArea, hh = Math.min(780, wa.height);
+      await cjs('t1', `document.getElementById('content').scrollTop = 0`);
+      w.setBounds({ ...b0, width: 260, height: 340 }); await shotBeside('t1', 'card-es-beside-small');
+      w.setBounds({ x: Math.min(b0.x, wa.x + wa.width - 520), y: Math.min(b0.y, wa.y + wa.height - hh), width: 520, height: hh }); await shotBeside('t1', 'card-es-beside-large');
+      w.setBounds(b0); await sleep(300);
+    }
+    // ---- the pin: off, on (AUTO never really tops it: logged)
+    {
+      const t0 = Date.now();
+      await cclick('t1', '.b-pin'); await sleep(300);
+      const off = { ui: (await fromMain()).ui.cardPin, title: (await view('t1')).pin, top: W('t1').isAlwaysOnTop() };
+      await cclick('t1', '.b-pin'); await sleep(300);
+      const on = { ui: (await fromMain()).ui.cardPin, title: (await view('t1')).pin };
+      const ls = logged(/card-(pin|top)/, t0).map((l) => l.split(' ').slice(1).join(' '));
+      check(off.ui === false && off.title === 'Mantener encima de todo' && !off.top && on.ui === true && on.title === 'Dejar de mantener encima' && q(ls) === q(['card-pin 0', 'card-top t1 0 auto-skip', 'card-pin 1', 'card-top t1 1 auto-skip']), 'card-pin', { off, on, ls });
+    }
+    // ---- a fullscreen app on the card's monitor: its topmost goes and comes back, never shown or focused for it
+    {
+      const t0 = Date.now(), w = W('t1');
+      await js('__t.fs(true)');
+      const on = await waitUntil(() => logged(/card-cover t1 1/, t0).length > 0, 3000);
+      await js('__t.fs(false)');
+      const off = await waitUntil(() => logged(/card-cover t1 0/, t0).length > 0, 3000);
+      await sleep(400);
+      const ls = logged(/card-(cover|top|focus) t1/, t0).map((l) => l.split(' ').slice(1).join(' '));
+      check(on && off && w.isVisible() && q(ls) === q(['card-cover t1 1', 'card-top t1 0 auto-skip', 'card-cover t1 0', 'card-top t1 1 auto-skip']), 'card-fullscreen', { ls });
+      const t1 = Date.now();
+      onResume(); await sleep(200);
+      check(q(logged(/card-(top|focus) t1/, t1).map((l) => l.split(' ').slice(1).join(' '))) === q(['card-top t1 1 auto-skip']) && w.isVisible(), 'card-resume', logged(/card-/, t1));
+      // the displays changed with the card off every screen: back inside the primary's work area, as it was (no show)
+      const b0 = w.getBounds(), pa2 = screen.getPrimaryDisplay().workArea;
+      w.setBounds({ ...b0, x: pa2.x + pa2.width + 4000, y: pa2.y + 50 }); await sleep(200);
+      const t2 = Date.now();
+      onScreen(); await sleep(700);
+      const b1 = w.getBounds();
+      check(b1.x >= pa2.x && b1.x + b1.width <= pa2.x + pa2.width + 2 && Math.abs(b1.width - b0.width) <= 2 && logged(/card-refit t1/, t2).length === 1 && !logged(/card-focus/, t2).length, 'card-refit', { before: b0, after: b1, area: pa2 });
+      w.setBounds(b0); await sleep(300);
+    }
+    // ---- a second open: the same window, focused again (logged)
+    {
+      const t0 = Date.now(), w = W('t1');
+      openCard('t1'); await sleep(400);
+      check(W('t1') === w && cards.ids().length === 1 && logged(/card-open t1 again/, t0).length === 1 && logged(/card-focus t1 auto-skip/, t0).length === 1, 'card-again', { ids: cards.ids() });
+    }
+    // ---- open in the panel
+    {
+      await js('__t.panel(false)'); await sleep(400);
+      const t0 = Date.now();
+      await cclick('t1', '.b-panel'); await sleep(900);
+      const p = await js('__t.panel()'), a = await active();
+      check(p.open && a === 't1' && logged(/card-panel t1/, t0).length === 1, 'card-panel', { open: p.open, active: a });
+    }
+    // ---- persistence: Esc closes; reopened at the same rect, the same size of letter
+    {
+      const w = W('t1'), wa = screen.getDisplayMatching(w.getBounds()).workArea, R = { x: wa.x + 120, y: wa.y + 90, width: 333, height: 444 };
+      w.setBounds(R); await sleep(300);
+      const got = w.getBounds();
+      await ckey('t1', 'Escape');
+      const gone = await waitUntil(() => !cards.has('t1'), 4000);
+      await sleep(400);
+      const saved = (await fromMain()).ui.cardBounds?.t1;
+      const t0 = Date.now();
+      openCard('t1'); openCard('t1'); // two quick opens: one window
+      await opened('t1');
+      check(cards.ids().length === 1 && logged(/card-open t1 \d/, t0).length === 1 && logged(/card-open t1 again/, t0).length === 1, 'card-double-open', logged(/card-open/, t0));
+      await sleep(300);
+      const again = W('t1')?.getBounds(), v = await view('t1'), near = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) <= 2);
+      check(gone && near(saved, got) && near(again, got) && v.read === 15 && v.text.startsWith('Crear el workflow'), 'card-persist', { set: R, got, saved, again, read: v.read });
+    }
+    // ---- English, live (the language setting); its shots
+    {
+      await js(`__t.ui({ language: 'en' })`); await sleep(800);
+      const v = await view('t1'), chipWord = await cjs('t1', `document.getElementById('chip').innerText.trim()`);
+      check(v.pin === 'Stop keeping on top' && chipWord === 'New reply' && (await cjs('t1', `document.querySelector('.b-close').title`)) === 'Close (Esc)', 'card-lang', { pin: v.pin, chip: chipWord });
+      await shotCard('t1', 'card-en-default');
+      await cjs('t1', `document.getElementById('content').scrollTop = 200`); await sleep(200);
+      add(prompt('p7', 'en'), say('## Step 7\n\nClick **Save**, then:\n\n```\nworkflow.publish()\n```')); await post('t1', 'Stop');
+      await waitUntil(async () => (await view('t1')).chip, 6000);
+      await shotCard('t1', 'card-en-chip');
+      await cclick('t1', '#chip');
+      await shotBeside('t1', 'card-en-beside');
+      await js(`__t.ui({ language: 'es' })`); await sleep(800);
+    }
+    // ---- a new session (/clear: another transcript file): the old reply goes, the empty line shows
+    {
+      const t2file = path.join(dir, 'transcript-clear.jsonl');
+      fs.writeFileSync(t2file, prompt('q0', '/clear') + '\n');
+      await post('t1', 'SessionStart', { transcript_path: t2file, source: 'clear' });
+      const empty = await waitUntil(async () => (await view('t1')).text === 'Todavía no hay una respuesta de Claude en esta terminal.', 6000);
+      check(empty, 'card-reset', { text: (await view('t1')).text.slice(0, 60) });
+    }
+    // ---- the card goes with its terminal (the panel open: t2, a dormant claude, is shown as it is, never woken)
+    {
+      await js('__t.panel(true)'); await sleep(400);
+      await js(`window.api.invoke('close', 't1')`);
+      const gone = await waitUntil(() => !cards.has('t1'), 4000);
+      await sleep(600);
+      const ui = (await fromMain()).ui;
+      check(gone && !ui.cardBounds?.t1, 'card-close-with-terminal', { gone, bounds: ui.cardBounds });
+    }
+    // ---- the title bar's pop-out (a claude only), Ctrl+Shift+R, the villager menu
+    {
+      const a = await active(), btn = await js(`(() => { const b = document.querySelector('#titlebar .tb-popout'); if (!b || b.hidden) return null; const r = b.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+      if (btn) { ev({ type: 'mouseMove', x: btn.x, y: btn.y }); ev({ type: 'mouseDown', x: btn.x, y: btn.y, button: 'left', clickCount: 1 }); ev({ type: 'mouseUp', x: btn.x, y: btn.y, button: 'left', clickCount: 1 }); }
+      const ok = !!btn && (await opened('t2')), v = ok ? await view('t2') : null;
+      check(a === 't2' && ok && v.text === 'Todavía no hay una respuesta de Claude en esta terminal.' && v.title === 'ghl' && !stateIn(await fromMain(), 't2')?.alive, 'card-button', { active: a, btn, text: v?.text, title: v?.title });
+      if (ok) {
+        await shotCard('t2', 'card-es-empty');
+        await ckey('t2', 'Escape');
+        await waitUntil(() => !cards.has('t2'), 4000);
+      }
+      await js('__t.panel(true)'); await sleep(300);
+      press('R', ['control', 'shift']);
+      const key = await opened('t2');
+      check(key && cards.ids().length === 1, 'card-key', { ids: cards.ids() });
+      const t0 = Date.now(), w = W('t2');
+      menuQueue.push({ action: 'card' });
+      await js(`__t.menu('terminal', 't2')`); await sleep(500);
+      check(!!w && W('t2') === w && cards.ids().length === 1 && logged(/menu terminal t2 card/, t0).length === 1 && logged(/card-open t2 again/, t0).length === 1, 'card-menu', { ids: cards.ids(), logs: logged(/menu|card-open/, t0) });
+    }
+    // ---- focus: only the explicit opens asked for it (each logged), never an update
+    {
+      const focus = logged(/card-focus/), opens = logged(/card-open/);
+      check(focus.length === opens.length, 'card-no-focus', { focus: focus.length, opens: opens.length });
+    }
+    completed = true;
+  }
+
   async function finish() {
     if (finished) return;
     finished = true;
@@ -5832,7 +6215,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (AGING_REAL ? phaseAgingReal : AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (CARD ? phaseCard : AGING_REAL ? phaseAgingReal : AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
@@ -5856,6 +6239,14 @@ export function navSeed() {
 
 // the grow phase's village: the author's 4 groups, no terminal yet (the phase opens them one by one)
 export const growSeed = () => ({ ...sceneSeed(), terminals: [] });
+
+// the card phase's village: a live shell t1 (the active one: it spawns at boot; the driver posts hooks to it) and a dormant
+// claude t2 (never woken: the title bar's pop-out, Ctrl+Shift+R and the menu on a claude)
+export const cardSeed = () => ({
+  version: 1, groups: [{ id: 'g1', name: 'Tienda', color: PALETTE[0], building: BUILDINGS[0], order: 0 }],
+  terminals: [{ id: 't1', group: 'g1', order: 0, kind: 'shell', cwd: SANDBOX, label: 'wordpress', sessionId: null }, { id: 't2', group: 'g1', order: 1, kind: 'claude', cwd: SANDBOX, label: 'ghl', sessionId: null }],
+  layout: { collapsed: false }, ui: { active: 't1', muted: false, motion: true, fontSize: 14 },
+});
 
 // the scene phase's village (main writes it as aldea.json before boot): the author's 4 groups and 9 shells
 export function sceneSeed() {

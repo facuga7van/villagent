@@ -75,6 +75,15 @@ Run the installed build unless a line says otherwise.
 - [ ] Emoji in Claude's output (✅ 🚀) no longer push its input box out of line.
 - [ ] Ctrl+Shift+F in a shell with a long log: "n de m", Enter / Shift+Enter walk the matches, Esc closes and the keyboard is back.
 
+## The reply card (stream d-card)
+
+- [ ] A real claude terminal: its villager's menu > "Ver respuesta en tarjeta" opens a small window on top with Claude's last reply, focused; the title bar's pop-out button and Ctrl+Shift+R do the same. It never shows in the taskbar.
+- [ ] Resize it from every edge and corner with the mouse, fast and slow, on the 144 Hz monitor and the 125 % one: no white or black flash, no stutter, the text reflows and the paragraph being read stays put. It never gets smaller than about 220x140.
+- [ ] Drag it by its title bar to another monitor, close it, reopen it: same monitor, same place and size. Unplug that monitor: it opens whole on another one.
+- [ ] Work in a browser with the card pinned: a new reply updates it without taking the focus from the browser; scrolled down, a "Nueva respuesta" chip appears instead of a jump. The pin off: the browser covers it; reopening brings it back.
+- [ ] Ctrl+click on a link in it asks, then opens the browser. Ctrl+C on a selection, a code block's Copiar and a click on inline code paste in another app.
+- [ ] The island's click-through and the panel's focus work as before with a card open on the island's monitor.
+
 ## Retiring the reference terminal app
 
 Villagent and the reference terminal app live side by side today: Villagent never touches `~/.claude/settings.json`, while the reference terminal app's hooks there still start one `node` per event in every session. Once Villagent is the daily terminal:

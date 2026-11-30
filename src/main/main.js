@@ -1,4 +1,4 @@
-import { app, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session, powerMonitor, globalShortcut, Notification, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, clipboard, dialog, nativeImage, screen, session, powerMonitor, globalShortcut, Notification, shell, systemPreferences } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import { record as recordProject, hide as hideProject } from '../shared/projects
 import { scan as scanProjects, dirsFor } from './projects.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { readContext, burst } from './context.js';
+import { createCards, placeCard, fontOf, FONT } from './card.js';
 import { autocompactOf } from '../shared/aging.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE, detectShells } from './pty.js';
 import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
@@ -26,7 +27,7 @@ import { pendingCount, toastText } from '../shared/signals.js';
 import { ordered, nextNeedsYou, oldestAttn, label } from '../shared/order.js';
 import { createTray } from './tray.js';
 import { summon as summonSteps, newSteps } from './summon.js';
-import { runAuto, sceneSeed, growSeed, navSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
+import { runAuto, sceneSeed, growSeed, navSeed, cardSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
 import { spring, SPRING } from '../shared/motion.js';
@@ -238,7 +239,7 @@ function veil(on) {
   if (!on) veilFade = false;
 }
 // display-added / -removed / -metrics-changed come in bursts (a dock, a scale change)
-function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) applyGeometry(); }, 200); }
+function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) applyGeometry(); refitCards(); }, 200); }
 
 // the renderer's only way to change a place (presets, custom size, panel size): the whole place goes to r.key
 function placeIpc(partial) {
@@ -398,6 +399,7 @@ function commit(id, next) {
   if (next.state === 'attn' && prev?.state !== 'attn') notifyAttn();
   log(`state ${id} ${next.state}`);
   send('state', withAlive(next));
+  if (next.state !== prev?.state || next.tool !== prev?.tool) cards.send(id, { state: cardState(next) });
   updatePending();
 }
 
@@ -416,7 +418,8 @@ function onEvent(id, name, p, nonce) {
   if (p.agent_id) return;
   // the aging feature: a compaction that never says it ended (a crash, a missed hook) stops counting after 10 min
   if (name === 'PreCompact') { clearTimeout(s.compactTimer); s.compactTimer = setTimeout(() => apply(id, { type: 'compactEnd' }), 10 * 60e3); }
-  if (CTX_EVENTS.has(name) && typeof p.transcript_path === 'string') contextSoon(id, s, p.transcript_path);
+  // the reply card: also the text Claude wrote before a tool call, while its card is open (a long tool would hide it)
+  if ((CTX_EVENTS.has(name) || (name === 'PreToolUse' && cards.has(id))) && typeof p.transcript_path === 'string') contextSoon(id, s, p.transcript_path);
 }
 
 // the aging feature: the context % from the transcript's tail (main/context.js), at most once per 1.5 s per terminal, after
@@ -432,10 +435,22 @@ function contextSoon(id, s, file) {
     // passes through to it, pty.js). ALDEA_CLAUDE_SETTINGS_DIR: AUTO's own folder, never the developer's real settings
     const f = s.transcript, flag = autocompactOf(parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? []);
     const dir = process.env.ALDEA_CLAUDE_SETTINGS_DIR || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-    const r = await readContext(f, process.env, { hint: s.model, model: s.ctxModel, compactAt: flag ?? undefined, settings: { cwd: term(id)?.cwd, dir }, size: s.ctxFile === f ? s.ctxSize : undefined });
+    // the reply card (card.js): with a card open, its reply too; a file that hasn't grown is read again only when the
+    // reply main holds isn't from it (the card just opened)
+    const reply = cards.has(id), fresh = s.ctxFile === f && (!reply || (s.reply?.file === f && s.reply.size === s.ctxSize));
+    const r = await readContext(f, process.env, { hint: s.model, model: s.ctxModel, compactAt: flag ?? undefined, settings: { cwd: term(id)?.cwd, dir }, size: fresh ? s.ctxSize : undefined, reply, replyFrom: s.reply?.file === f ? s.reply.start ?? undefined : undefined });
     if (!r || spawned.get(id) !== s) return;
     s.ctxFile = f; s.ctxSize = r.size;
     if (r.same) return;
+    if ('reply' in r) {
+      // start: where its turn begins in the file (the next read starts there). Another file (/clear, a new session): the
+      // card is told even when there's nothing to say yet (its old reply goes). A turn past 4 MB (incomplete) shows its
+      // oldest line in reach, which moves as it grows: it is still the turn main held, so it keeps that key
+      const was = s.reply, other = was?.file !== f, v = r.reply && { text: r.reply.text, key: r.reply.key };
+      if (v && !r.reply.complete && !other && was?.value) v.key = was.value.key;
+      s.reply = { value: v, file: f, size: r.size, start: r.reply?.start ?? null };
+      if (other || v?.key !== was?.value?.key || v?.text !== was?.value?.text) { log(`card-reply ${id} ${v?.key ?? '-'} ${v?.text.length ?? 0}`); cards.send(id, { reply: v }); }
+    }
     if (r.model) s.ctxModel = r.model;
     log(`context ${id} ${r.pct ?? '-'} ${r.tokens ?? '-'}/${r.window ?? '-'}`);
     apply(id, { type: 'context', pct: r.pct });
@@ -495,6 +510,94 @@ function spawnTerm(t, cols, rows, resumeId, plain = false) {
   else apply(t.id, { type: 'spawnError', message: r.error });
   return r;
 }
+
+// ---- the reply card (card.js; a user's need: read Claude's last reply while working in a browser) ----
+// one window per terminal; its spot per terminal (else the last one), the reading size and the pin shared, all in ui
+const cardTitle = (id) => { const t = term(id); return t ? label(t, ordered(data.groups, data.terminals)) : ''; };
+const cardState = (r) => r && { state: r.state, tool: r.tool ?? null };
+const cards = createCards({
+  BrowserWindow, preload: path.join(here, '..', 'card-preload.cjs'), page: path.join(here, '..', 'renderer', 'card.html'), auto: AUTO, log, w32: win32,
+  on: {
+    bounds: (id, r) => {
+      if (!term(id)) return;
+      data.ui.cardBounds = { ...data.ui.cardBounds, [id]: r }; data.ui.cardLast = r;
+      log(`card-bounds ${id} ${fmt(r)}`);
+      scheduleSave();
+    },
+    closed: (id) => log(`card-closed ${id}`),
+  },
+});
+// explicit = a person asked (menu, button, shortcut): an open card is shown and focused, a new one opens focused. Its
+// reply: the one main holds right away, else a read now (the card shows the empty line meanwhile)
+function openCard(id) {
+  if (!term(id)) return { error: tr('err.noTerm', id) };
+  const again = cards.has(id);
+  const rect = again ? null : placeCard({ saved: data.ui.cardBounds?.[id], last: data.ui.cardLast, displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id, taken: cards.rects() });
+  log(`card-open ${id}${again ? ' again' : ` ${fmt(rect)}`}`);
+  try { cards.open(id, rect, { pinned: data.ui.cardPin !== false, title: cardTitle(id) }); } catch (e) { logErr(`card-error ${e.message}`); return { error: e.message }; }
+  const s = spawned.get(id); // the read asks for the reply now that the terminal has a card
+  if (s?.transcript && !(s.reply?.file === s.ctxFile && s.reply.size === s.ctxSize)) s.ctxKick(true);
+  return { ok: true };
+}
+// a pinned card over a fullscreen app: every 300 ms, for each card, the island's own predicate (fullscreen.js) on THAT card's
+// monitor (cards.cover drops and restores its topmost, never shows it). AUTO never probes the screen: the driver's __t.fs()
+setInterval(() => {
+  for (const id of cards.ids()) {
+    let on = AUTO ? fsInjected : false;
+    if (!AUTO && win32.available) try { const p = win32.probe(win32.handle(cards.win(id))); on = isFullscreen(p, p.ours); } catch {}
+    cards.cover(id, on);
+  }
+}, 300).unref();
+// the displays changed: each card back inside a work area (a monitor gone: the primary), as it is
+const refitCards = () => { const all = screen.getAllDisplays(), primary = screen.getPrimaryDisplay().id; cards.refit((b) => placeCard({ saved: b, displays: all, primary })); };
+const cardOf = (e) => { const id = cards.idOf(e.sender); return id && term(id) ? id : null; };
+ipcMain.handle('card:init', (e) => {
+  const id = cardOf(e);
+  if (!id) return null;
+  const s = spawned.get(id);
+  return { lang, limits: FONT, font: fontOf(data.ui.cardFont), pinned: data.ui.cardPin !== false, title: cardTitle(id), state: cardState(live.get(id)),
+    ...(s?.reply && s.reply.file === s.ctxFile ? { reply: s.reply.value } : !s?.transcript ? { reply: null } : {}) };
+});
+ipcMain.on('card:close', (e) => { const id = cardOf(e); if (id) cards.close(id); });
+ipcMain.on('card:font', (e, n) => {
+  const id = cardOf(e);
+  if (!id || !Number.isFinite(n)) return;
+  data.ui.cardFont = fontOf(n); scheduleSave();
+  log(`card-font ${data.ui.cardFont}`);
+  for (const x of cards.ids()) if (x !== id) cards.send(x, { font: data.ui.cardFont });
+});
+ipcMain.on('card:pin', (e, on) => {
+  if (!cardOf(e)) return;
+  data.ui.cardPin = !!on; scheduleSave();
+  log(`card-pin ${on ? 1 : 0}`);
+  cards.setTop(!!on); cards.broadcast({ pinned: !!on });
+});
+// open in the panel: the island back if it was hidden, its terminal active, the panel open with the keyboard
+ipcMain.on('card:panel', (e) => {
+  const id = cardOf(e);
+  if (!id) return;
+  userNow();
+  log(`card-panel ${id}`);
+  if (ov?.hiddenFor('tray')) setHidden('tray', false);
+  send('summon', [`open:${id}`]);
+});
+ipcMain.on('card:copy', (e, text) => { if (cardOf(e) && typeof text === 'string' && text.length <= 1e6) { clip.writeText(text); log(`card-copy ${text.length}`); } });
+// a link's Ctrl+click: http(s) only, asked first (its own window's async box; AUTO answers from the confirm queue), then
+// the terminal links' own way out (AUTO logs it and never opens a browser)
+ipcMain.on('card:link', async (e, url) => {
+  const id = cardOf(e), w = id && cards.win(id);
+  let u = null;
+  try { u = new URL(String(url)); } catch {}
+  if (!w || !u || !['http:', 'https:'].includes(u.protocol)) return;
+  // the host on its own line (what decides where it goes), the rest cut; Cancel is the default (Enter never opens it)
+  const rest = u.href.slice(u.origin.length), detail = `${u.host}\n${rest.length > 120 ? `${rest.slice(0, 120)}…` : rest}`;
+  const yes = AUTO ? confirmQueue.shift() ?? true : (await dialog.showMessageBox(w, {
+    type: 'question', buttons: [tr('card.linkOk'), tr('close.cancel')], defaultId: 1, cancelId: 1, message: tr('card.linkAsk'), detail,
+  })).response === 0;
+  log(`card-link-ask ${id} ${u.host}`);
+  log(`card-link ${id} ${yes}`);
+  if (yes) await linkOpen(id, { url: u.href });
+});
 
 // ---- IPC ----
 const snapshot = () => ({
@@ -614,6 +717,8 @@ function close(id) {
   data.terminals = data.terminals.filter((t) => t.id !== id);
   live.delete(id);
   if (data.ui.active === id) data.ui.active = null;
+  cards.close(id); // the reply card goes with its terminal, its spot too (a reopen is a new terminal: the last spot)
+  if (data.ui.cardBounds) delete data.ui.cardBounds[id];
   saveNow();
   send('removed', { id });
   updatePending();
@@ -627,6 +732,7 @@ function patch(p) {
   scheduleSave();
   // a language chosen in Opciones applies now, the AUTO pin included (the pin is the boot's): main's own words and the tray
   if (data.ui.language !== language) { lang = resolveLang(data.ui.language, app.getLocale()); setLang(lang); log(`lang ${lang} setting=${data.ui.language}`); }
+  for (const id of cards.ids()) cards.send(id, { title: cardTitle(id), lang }); // a rename, a move, the language
   refreshTray(); // Silenciar / Activar sonido, the window mode check, the language
   // the preset floor scale follows the villager size; the isla mini is the strip's rect (Task 26c); window mode (Task 33a);
   // the font size sets the smallest panel a full vertical island's town may leave (placement.termMin)
@@ -784,6 +890,7 @@ async function menu({ target, id, x, y } = {}) {
   if (c?.action === 'moveTo') placeOn(c.value, false);
   if (c?.action === 'resetPlace') placeOn(primary, true);
   if (c?.action === 'size') placeIpc({ preset: c.value }); // full = window mode (applyGeometry's setMode)
+  if (c?.action === 'card') openCard(id);
   // 'hide' is the renderer's (Task 34: the first time, its tip plate shows before the island goes): it sends 'hideIsland'
   if (c?.action === 'quit') quit();
   return c && { ...c, id };
@@ -1023,6 +1130,7 @@ const handlers = {
   },
   menu, createGroup, deleteGroup, askDelete, confirm,
   linkCheck, linkOpen,
+  card: (id) => { if (term(id)?.kind !== 'claude') return { error: tr('card.onlyClaude') }; userNow(); return openCard(id); }, // the title bar's pop-out and Ctrl+Shift+R: a person's press
   projects, hideProject: hideProjectIpc,
   // the picker's typed path (groups design 2.2): an existing folder gets its "Abrir <ruta>" row (~ is the home)
   isDir: (p) => typeof p === 'string' && !!p && p.length <= 1000 && isDir(p.replace(/^~(?=[\\/])/, os.homedir())),
@@ -1191,6 +1299,8 @@ async function createWindow() {
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
   if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: (pt) => { autoCursor = pt; }, active: () => !!drag, settling: () => !!settling, at: () => drag?.at ?? null, real: (want) => target({ want }) }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
+    // the reply card phase: the cards' windows, and a terminal's hook address (the driver posts real hooks to it)
+    cards, openCard, onResume, onScreen, hookOf: (id) => (spawned.get(id) ? { port: hook.port, nonce: spawned.get(id).nonce } : null),
     tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; }, newKey: () => newKey('hotkey'), keys: () => ({ ...keys }),
     // stream s: the welcome card's login row without the registry, a person's click on the last toast, a fake updater
     fakeLogin: (v) => { fakeLogin = v; }, toastClick: () => lastToastClick?.(), fakeUpdater,
@@ -1281,7 +1391,8 @@ app.on('second-instance', () => summon('second-instance'));
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => {}); // the window only goes through quit(): never quit by default
 // back from sleep: Windows may have dropped the topmost bit and the mouse hook
-powerMonitor.on('resume', () => { ov?.onTop(); ov?.rearm('resume'); });
+const onResume = () => { ov?.onTop(); ov?.rearm('resume'); cards.reassert(); };
+powerMonitor.on('resume', onResume);
 app.on('before-quit', () => { ptys.killAll(); if (data) saveNow(); });
 // ponytail: MVP logs and keeps running (one bad hook or PTY callback must not kill every terminal); a crash reporter if it hides real bugs
 process.on('uncaughtException', (e) => logErr(`uncaught ${e.stack}`));
@@ -1298,6 +1409,7 @@ app.whenReady().then(async () => {
   if (SCENE || SHOTS) save(FILE, sceneSeed());
   if (GROW) save(FILE, growSeed());
   if (NAV) save(FILE, navSeed());
+  if (AUTO && process.env.ALDEA_AUTO_PHASE === 'card') save(FILE, cardSeed()); // the reply card phase
   if (EN) save(FILE, { ui: { language: 'en' } });
   if (SETTINGS2) fs.copyFileSync(path.join(LOGDIR, 'seed-settings.json'), FILE); // missing = the settings phase didn't run with this ALDEA_LOGDIR
   if (AUTO) fake = fakeDisplays(process.env.ALDEA_FAKE_DISPLAY || (PANP ? PAN_DISPLAYS : GEO || SHOTS || FIRST || NOTIFY ? GEO_DISPLAYS : ''));

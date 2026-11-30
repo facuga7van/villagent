@@ -512,6 +512,13 @@ const raw = {
   toggleMute: () => set('ui', { muted: !snap.ui.muted }),
   // Ctrl+Shift+F: search the active terminal's scrollback (the box in the title bar takes the keyboard: focusBack)
   search: () => { if (!T.active()) return null; settings.hide(); openPanel(); return T.openFind(); },
+  // Ctrl+Shift+R and the title bar's pop-out button: the active claude's last reply in its own window (main/card.js)
+  card: () => {
+    const t = activeTerm();
+    if (!t) return null;
+    if (t.kind !== 'claude') return layout.note(tr('card.onlyClaude'), t.id, 3000);
+    return api.invoke('card', t.id);
+  },
   // Ctrl+Shift+E: the active terminal's menu (rename, move, restart, close) at the title bar, no mouse needed
   termMenu: () => {
     const id = T.active();

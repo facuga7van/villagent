@@ -17,6 +17,7 @@ export const SHIFTED = [
   { code: 'KeyG', action: 'groupMenu', label: 'key.groupMenu' },
   { code: 'KeyI', action: 'islandMenu', label: 'key.islandMenu' },
   { code: 'KeyF', action: 'search', label: 'key.search' },
+  { code: 'KeyR', action: 'card', label: 'key.card', menu: 'card' }, // the reply card (R: respuesta, reply)
   { code: 'KeyH', action: 'toggleCollapse', label: 'key.mini', menu: 'mini' },
   { code: 'KeyM', action: 'toggleMute', label: 'key.mute', menu: 'mute' },
   { code: 'Comma', action: 'settings', label: 'key.settings', menu: 'settings' },
