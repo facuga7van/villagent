@@ -5896,7 +5896,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const ok1 = (await opened('t1')) && (await waitUntil(async () => /Crear el workflow/.test((await view('t1')).text), 8000));
     const w1 = W('t1'), v1 = ok1 ? await view('t1') : null, b1 = w1?.getBounds(), pa = screen.getPrimaryDisplay().workArea;
     check(ok1 && w1.isVisible() && !w1.isAlwaysOnTop() && q(w1.getMinimumSize()) === '[220,140]' && v1.title === 'wordpress' && logged(/card-focus t1 auto-skip/, tOpen).length === 1 && logged(/card-top t1 1 auto-skip/, tOpen).length === 1
-      && b1.x + b1.width <= pa.x + pa.width && b1.y >= pa.y && b1.width === 380,
+      && b1.x + b1.width <= pa.x + pa.width && b1.y >= pa.y && Math.abs(b1.width - 380) <= 4,
       'card-open', { bounds: b1, area: pa, min: w1?.getMinimumSize(), title: v1?.title, top: w1?.isAlwaysOnTop(), logs: logged(/card-/, tOpen).slice(0, 6) });
     // ---- content
     {

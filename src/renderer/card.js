@@ -3,7 +3,8 @@
 import { t as tr, setLang } from '../shared/i18n.js';
 import { render } from '../shared/markdown.js';
 import { svg, stateOf, stateWord } from './glyphs.js';
-import { scaleMetrics, bare } from '../shared/chrome-scale.js';
+import { scaleMetrics } from '../shared/chrome-scale.js';
+import { bare } from './crisp.js';
 
 const $ = (id) => document.getElementById(id);
 const bar = $('bar'), st = $('st'), nameEl = $('name'), content = $('content'), chip = $('chip'), foot = $('foot');

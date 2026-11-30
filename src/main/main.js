@@ -530,9 +530,11 @@ function openCard(id) {
   const again = cards.has(id);
   const rect = again ? null : placeCard({ saved: data.ui.cardBounds?.[id], last: data.ui.cardLast, displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id, taken: cards.rects() });
   log(`card-open ${id}${again ? ' again' : ` ${fmt(rect)}`}`);
-  cards.open(id, rect, { pinned: data.ui.cardPin !== false, title: cardTitle(id) }).catch((e) => logErr(`card-error ${e.message}`));
-  const s = spawned.get(id);
-  if (s?.transcript && !(s.reply?.file === s.ctxFile && s.reply.size === s.ctxSize)) s.ctxKick(true);
+  // the read once the window is in cards (it asks for the reply only for a terminal with a card)
+  cards.open(id, rect, { pinned: data.ui.cardPin !== false, title: cardTitle(id) }).then(() => {
+    const s = spawned.get(id);
+    if (s?.transcript && !(s.reply?.file === s.ctxFile && s.reply.size === s.ctxSize)) s.ctxKick(true);
+  }, (e) => logErr(`card-error ${e.message}`));
   return { ok: true };
 }
 const cardOf = (e) => { const id = cards.idOf(e.sender); return id && term(id) ? id : null; };

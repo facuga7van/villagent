@@ -59,6 +59,7 @@ export function createCards({ preload, page, auto, log, w32, on }) {
     wins.set(id, w);
     if (auto && pinned) log(`card-top ${id} 1 auto-skip`);
     w.webContents.on('will-navigate', (e) => e.preventDefault());
+    w.webContents.on('console-message', (e) => { if (e.level === 'error') log(`card-renderer ${id} ${e.message}`); });
     w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     try { w32?.squareCorners?.(w32.handle(w)); } catch {}
     const save = () => { if (!w.isDestroyed()) on.bounds(id, w.getBounds()); };
@@ -77,7 +78,7 @@ export function createCards({ preload, page, auto, log, w32, on }) {
     win: live,
     ids: () => [...wins.keys()].filter(live),
     rects: () => [...wins.keys()].map(live).filter(Boolean).map((w) => w.getBounds()),
-    idOf: (wc) => { for (const [id, w] of wins) if (!w.isDestroyed() && w.webContents === wc) return id; return null; },
+    idOf: (wc) => { for (const [id, w] of wins) if (!w.isDestroyed() && w.webContents.id === wc?.id) return id; return null; },
     close: (id) => live(id)?.close(),
     send: (id, p) => live(id)?.webContents.send('card:update', p),
     broadcast: (p) => { for (const id of wins.keys()) live(id)?.webContents.send('card:update', p); },
