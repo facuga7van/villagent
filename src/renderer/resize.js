@@ -44,7 +44,7 @@ export function enter() {
   menuMode = true;
   hadFocus = gotFocus = document.hasFocus();
   expand(true);
-  api.send('panelFocus', true); // Enter and Esc must reach us (and never the terminal: the capture handler below)
+  api.send('panelFocus', 'press'); // Enter and Esc must reach us (and never the terminal: the capture handler below); a person's menu pick
   render();
 }
 export function leave() {
@@ -86,10 +86,13 @@ function down(e) {
 function move(e) {
   if (!drag) return;
   // a still click stores nothing: expand() regrows the window and Chromium sends a pointermove with shifted client
-  // coords before the new geometry lands, which read as a resize to a bogus rect. Screen coords don't shift with the window
+  // coords before the new geometry lands, which read as a resize to a bogus rect. So: no move counts before the framed
+  // geometry is here (its client coords and its island agree again), nor while the pointer hasn't left the press (screen
+  // coords don't shift with the window)
+  const g = geo();
+  if (!g?.framing) return;
   if (!drag.moved && Math.abs(e.screenX - drag.sx) < 3 && Math.abs(e.screenY - drag.sy) < 3) return;
   drag.moved = true;
-  const g = geo();
   // the island never moves on screen while the window grows: its rect and the pointer are read in the same window
   const r = frameRect(g.island, drag.edge, { x: e.clientX + drag.off, y: e.clientY + drag.off }, g.area, g.presets);
   // the guide eases into a snap (a preset, a work-area edge) and out of it (60 ms, whole device px): a jump of up to 12 px
