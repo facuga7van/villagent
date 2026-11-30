@@ -39,25 +39,37 @@ export function placeCard({ saved, last, displays, primary, taken = [] }) {
 // opens can't make two windows. on = { bounds(id, rect), closed(id) }; w32 = win32.js (square corners on Windows 11)
 // pinned = the pin (all cards); covered = a card whose monitor has another app fullscreen: it drops its topmost until that
 // ends (a pinned card never floats over a game or a video), and nothing ever shows or focuses it for that
-export function createCards({ BrowserWindow, preload, page, auto, log, w32, on }) {
+// fullscreen(w) = another app is fullscreen on w's monitor (main: fullscreen.js on the card's own probe)
+export function createCards({ BrowserWindow, preload, page, auto, log, w32, on, fullscreen = () => false }) {
   const wins = new Map(), covered = new Set(); // terminal id -> BrowserWindow; ids whose monitor has a fullscreen app
   let pinned = true;
   const live = (id) => { const w = wins.get(id); return w && !w.isDestroyed() ? w : null; };
   // focus = an explicit open (a click, the menu, the shortcut): shown and focused; else shown without taking the focus
-  // An explicit open is always a person's press, pick or key: when Windows' foreground lock refuses the plain focus (the
-  // villager menu's pick lands after the menu handed the foreground back; real input on the notebook), it is forced once
-  const reveal = (id, w, focus) => {
+  // An explicit open is a person's press, pick or key: when Windows' foreground lock refuses the plain focus (the villager
+  // menu's pick lands after the menu handed the foreground back; real input on the notebook), it is forced once. Only while
+  // the foreground is still what it was at that press (pressFg) or one of ours: an app clicked while the card loads keeps
+  // it. Never over a fullscreen app (a game). Else the plain show and focus, which the lock may refuse
+  const forceOk = (w, pressFg) => {
+    const f = w32?.foreground?.();
+    return !!f && (f.pid === process.pid || f.hwnd === pressFg) && !fullscreen(w);
+  };
+  const reveal = (id, w, focus, pressFg) => {
     if (!focus || auto) { if (focus) log(`card-focus ${id} auto-skip`); if (!w.isVisible()) w.showInactive(); return; }
     w.show(); w.focus();
-    if (w32?.forceForeground) { try { const r = w32.forceForeground(w32.handle(w)); if (r === false) log(`card-focus ${id} refused`); } catch {} }
+    if (!w32?.forceForeground) return;
+    try {
+      if (!forceOk(w, pressFg)) return log(`card-focus ${id} not forced`);
+      if (w32.forceForeground(w32.handle(w)) === false) log(`card-focus ${id} refused`);
+    } catch {}
   };
   const top = (id, w) => { const up = pinned && !covered.has(id); log(`card-top ${id} ${up ? 1 : 0}${auto ? ' auto-skip' : ''}`); if (!auto) w.setAlwaysOnTop(up); };
   const each = (fn) => { for (const id of [...wins.keys()]) { const w = live(id); if (w) fn(id, w); } };
 
   function open(id, rect, { pinned: pin = pinned, focus = true, title = 'Villagent' }) {
     pinned = pin;
+    const pressFg = w32?.foreground?.()?.hwnd ?? null; // the foreground at the press: reveal's gate for the forced focus
     const had = live(id);
-    if (had) { reveal(id, had, focus); return had; }
+    if (had) { reveal(id, had, focus, pressFg); return had; }
     const w = new BrowserWindow({
       ...rect, minWidth: MIN.width, minHeight: MIN.height, show: false, title,
       frame: false, thickFrame: true, resizable: true, maximizable: false, minimizable: false, fullscreenable: false,
@@ -77,7 +89,7 @@ export function createCards({ BrowserWindow, preload, page, auto, log, w32, on }
     w.on('resized', save);
     w.on('close', save);
     w.on('closed', () => { if (wins.get(id) === w) { wins.delete(id); covered.delete(id); } on.closed(id); });
-    w.once('ready-to-show', () => reveal(id, w, focus));
+    w.once('ready-to-show', () => reveal(id, w, focus, pressFg));
     w.loadFile(page);
     return w;
   }

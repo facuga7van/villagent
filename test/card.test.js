@@ -2,22 +2,47 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { placeCard, clampTo, fontOf, rectOk, MIN, FONT, createCards } from '../src/main/card.js';
 
-test('an explicit open forces the focus past the foreground lock; an update never focuses', () => {
-  const made = [], forced = [];
+const fakeCards = ({ fg, fullscreen } = {}) => {
+  const made = [], forced = [], lines = [];
   class BW {
     constructor() { this.calls = []; this.visible = false; this.once = (ev, fn) => { if (ev === 'ready-to-show') this.ready = fn; }; made.push(this); }
     setBounds() {} on() {} isDestroyed() { return false; } loadFile() {} isVisible() { return this.visible; }
     show() { this.visible = true; this.calls.push('show'); } showInactive() { this.visible = true; this.calls.push('showInactive'); } focus() { this.calls.push('focus'); }
     get webContents() { return { on() {}, setWindowOpenHandler() {} }; }
   }
-  const w32 = { handle: () => 7, forceForeground: (h) => { forced.push(h); return true; } };
-  const cards = createCards({ BrowserWindow: BW, preload: '', page: '', auto: false, log: () => {}, w32, on: { bounds() {}, closed() {} } });
+  const w32 = { handle: () => 7, foreground: () => fg.now, forceForeground: (h) => { forced.push(h); return true; } };
+  const cards = createCards({ BrowserWindow: BW, preload: '', page: '', auto: false, log: (l) => lines.push(l), w32, fullscreen, on: { bounds() {}, closed() {} } });
+  return { cards, made, forced, lines };
+};
+
+test('an explicit open forces the focus past the foreground lock; an update never focuses', () => {
+  const fg = { now: { hwnd: 42, pid: 1 } }; // the app in front at the press (the villager menu handed it back)
+  const { cards, made, forced } = fakeCards({ fg });
   cards.open('t1', { x: 0, y: 0, width: 300, height: 300 }, { focus: true });
-  made[0].ready();
+  made[0].ready(); // still that app in front when the card is ready
   assert.deepEqual(made[0].calls, ['show', 'focus']);
   assert.deepEqual(forced, [7]);
   cards.open('t1', null, { focus: false }); // an update: shown without focus, nothing forced
   assert.deepEqual(forced, [7]);
+  fg.now = { hwnd: 99, pid: process.pid }; // a reopen with one of ours in front (the panel's pop-out): forced
+  cards.open('t1', null, { focus: true });
+  assert.deepEqual(forced, [7, 7]);
+});
+
+test('the forced focus never takes the foreground from an app clicked while the card loads, nor over a fullscreen app', () => {
+  const fg = { now: { hwnd: 42, pid: 1 } };
+  const a = fakeCards({ fg });
+  a.cards.open('t1', { x: 0, y: 0, width: 300, height: 300 }, { focus: true });
+  fg.now = { hwnd: 77, pid: 5 }; // the person clicked the browser before ready-to-show
+  a.made[0].ready();
+  assert.deepEqual(a.made[0].calls, ['show', 'focus']); // the plain calls only: the lock decides
+  assert.deepEqual(a.forced, []);
+  assert.ok(a.lines.includes('card-focus t1 not forced'));
+  const fg2 = { now: { hwnd: 42, pid: 1 } };
+  const b = fakeCards({ fg: fg2, fullscreen: () => true });
+  b.cards.open('t2', { x: 0, y: 0, width: 300, height: 300 }, { focus: true });
+  b.made[0].ready();
+  assert.deepEqual(b.forced, []);
 });
 
 const D1 = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };

@@ -517,6 +517,7 @@ const cardTitle = (id) => { const t = term(id); return t ? label(t, ordered(data
 const cardState = (r) => r && { state: r.state, tool: r.tool ?? null };
 const cards = createCards({
   BrowserWindow, preload: path.join(here, '..', 'card-preload.cjs'), page: path.join(here, '..', 'renderer', 'card.html'), auto: AUTO, log, w32: win32,
+  fullscreen: (w) => { if (AUTO || !win32.available) return false; try { const p = win32.probe(win32.handle(w)); return isFullscreen(p, p.ours); } catch { return false; } },
   on: {
     bounds: (id, r) => {
       if (!term(id)) return;
