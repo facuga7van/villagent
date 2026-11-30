@@ -24,7 +24,7 @@ export async function load() {
       GetAsyncKeyState: lib.func('int16 __stdcall GetAsyncKeyState(int key)'),
       GetSystemMetrics: lib.func('int __stdcall GetSystemMetrics(int index)'),
       AttachThreadInput: lib.func('int __stdcall AttachThreadInput(uint32 from, uint32 to, int attach)'),
-      BringWindowToTop: lib.func('int __stdcall BringWindowToTop(intptr hwnd)'),
+      IsHungAppWindow: lib.func('int __stdcall IsHungAppWindow(intptr hwnd)'),
       GetCurrentThreadId: koffi.load('kernel32.dll').func('uint32 __stdcall GetCurrentThreadId()'),
     };
     available = true;
@@ -100,15 +100,17 @@ export const leftButtonDown = () => !available || (u.GetAsyncKeyState(u.GetSyste
 
 export const setForeground = (hwnd) => available && !!hwnd && !!u.SetForegroundWindow(hwnd);
 // Windows' foreground lock refused SetForegroundWindow (a click on a window that wasn't focusable yet never activates it):
-// for the one call, this thread joins the foreground window's input queue, which lets it through. Only for what a person
-// explicitly asked for (a menu, a question: withFocus)
+// for the one call, this thread joins the foreground window's input queue, which lets it through. Only right after a
+// person's own input (overlay.takeFocus decides). Never joins a hung window's queue: that would freeze our main thread
+// with it (then only the plain call, which the lock may refuse). null = no koffi: nothing was tried
 export function forceForeground(hwnd) {
-  if (!available || !hwnd) return false;
+  if (!available) return null;
+  if (!hwnd) return false;
   const fg = u.GetForegroundWindow();
   if (Number(fg) === hwnd) return true;
-  const me = u.GetCurrentThreadId(), them = fg ? u.GetWindowThreadProcessId(fg, [0]) : 0;
+  const me = u.GetCurrentThreadId(), them = fg && !u.IsHungAppWindow(fg) ? u.GetWindowThreadProcessId(fg, [0]) : 0;
   const joined = !!them && them !== me && !!u.AttachThreadInput(me, them, 1);
-  try { u.BringWindowToTop(hwnd); return !!u.SetForegroundWindow(hwnd); } finally { if (joined) u.AttachThreadInput(me, them, 0); }
+  try { return !!u.SetForegroundWindow(hwnd); } finally { if (joined) u.AttachThreadInput(me, them, 0); }
 }
 export const exStyle = (hwnd) => (available ? u.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) : null);
 
