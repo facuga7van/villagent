@@ -108,7 +108,7 @@ test('restore: the saved window gets the foreground BEFORE focusability goes', (
 test('restore: if unfocusing handed the foreground to another window, the saved one is put back once more', () => {
   const win = fake(), lines = [], timers = [];
   let fg = { hwnd: 42, pid: 1 };
-  const w32 = { foreground: () => fg, setForeground: (h) => { win.calls.push(['setForeground', h]); fg = { hwnd: h, pid: 1 }; return true; } };
+  const w32 = { foreground: () => fg, setForeground: (h) => { win.calls.push(['setForeground', h]); fg = { hwnd: h, pid: 1 }; return true; }, className: (h) => (h === 7 ? 'Shell_TrayWnd' : 'App') };
   const ov = control(win, { auto: false, log: (s) => lines.push(s), w32, later: (fn) => timers.push(fn) });
   win.focus = () => { win.calls.push(['focus']); fg = OURS; };
   ov.takeFocus(); ov.releaseFocus({ restore: true }); ov.releaseFocus({ restore: false }); // F9, then the blur it causes
@@ -116,6 +116,19 @@ test('restore: if unfocusing handed the foreground to another window, the saved 
   timers.splice(0).forEach((fn) => fn());
   assert.deepEqual(win.calls.filter((c) => c[0] === 'setForeground'), [['setForeground', 42], ['setForeground', 42]]);
   assert.ok(lines.includes('restore again ok'));
+});
+
+test('restore: an app the person clicked before the retry keeps the foreground (only what the deactivation moved is undone)', () => {
+  const win = fake(), timers = [];
+  let fg = { hwnd: 42, pid: 1 };
+  const w32 = { foreground: () => fg, setForeground: (h) => { win.calls.push(['setForeground', h]); fg = { hwnd: h, pid: 1 }; return true; }, className: (h) => (h === 7 ? 'Shell_TrayWnd' : 'Chrome_WidgetWin_1') };
+  const ov = control(win, { auto: false, log: () => {}, w32, later: (fn) => timers.push(fn) });
+  win.focus = () => { fg = OURS; };
+  ov.takeFocus(); ov.releaseFocus({ restore: true });
+  fg = { hwnd: 88, pid: 4 }; // app B, clicked before the 100 ms retry
+  timers.splice(0).forEach((fn) => fn());
+  assert.deepEqual(win.calls.filter((c) => c[0] === 'setForeground'), [['setForeground', 42]]);
+  assert.equal(fg.hwnd, 88);
 });
 
 test('restore: a takeFocus before the timer cancels the release', () => {
@@ -603,12 +616,12 @@ test('releaseFocus: another of our windows in front (a reply card) keeps the for
   assert.deepEqual(run(99)[0], ['setForeground', 42]); // (and its retry: this fake never moves the foreground)
 });
 
-test('releaseFocus: when the deactivation hands the foreground on, the card in front is put back', () => {
+test('releaseFocus: when the deactivation hands the foreground on (to any window, e.g. the app below the card), the card is put back', () => {
   const win = fake();
   let now = { hwnd: 42, pid: 1 };
   win.focus = () => { now = { hwnd: 99, pid: process.pid }; };
   win.setFocusable = (on) => { win.calls.push(['setFocusable', on]); if (!on) now = { hwnd: 7, pid: 3 }; }; // Electron's Deactivate
-  const w32 = { foreground: () => now, setForeground: (h) => { win.calls.push(['setForeground', h]); now = { hwnd: h, pid: process.pid }; return true; }, handle: () => 99 };
+  const w32 = { foreground: () => now, setForeground: (h) => { win.calls.push(['setForeground', h]); now = { hwnd: h, pid: process.pid }; return true; }, handle: () => 99, className: (h) => (h === 7 ? 'Shell_TrayWnd' : 'App') };
   const ov = control(win, { auto: false, log: () => {}, w32, later: (fn) => fn() });
   ov.takeFocus();
   now = { hwnd: 55, pid: process.pid }; // the card

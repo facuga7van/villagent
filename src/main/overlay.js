@@ -249,10 +249,13 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     const g = ++gen;
     later(() => {
       if (g !== gen || dead()) return;
+      const before = w32.foreground()?.hwnd;
       apply('focusable', false);
       const b = again; again = 0; // kept past the blur's own release, which comes before this timer
-      // never from another of our windows: a card opened meanwhile (the villager menu's pick) keeps the foreground
-      if (b && w32.foreground()?.hwnd !== b && !(ours() && !onIsland())) log(`restore again ${w32.setForeground(b) ? 'ok' : 'refused'}`);
+      // only what this very call's deactivation moved (synchronous: no click lands inside it), wherever it went (the
+      // taskbar, or the app below a card in z-order): never an app the person clicked meanwhile, nor a card opened since
+      const f = w32.foreground();
+      if (b && f && f.hwnd !== before && f.hwnd !== b) log(`restore again ${w32.setForeground(b) ? 'ok' : 'refused'}`);
     }, back ? 100 : 0);
   }
 
