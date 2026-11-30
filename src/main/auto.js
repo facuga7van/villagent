@@ -2642,6 +2642,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       'frame-release-one-bake', { entered: fr0, want: wantF, shown, ...a });
       const b = await dragGrip('left', 32, 0); // 904 wide -> 872: 8 px from Normal's 864
       check(b.place.preset === 'normal' && b.during.plate === 'Normal' && b.bakes === 1, 'frame-snaps-to-preset', b);
+      const st = await dragGrip('left', 0, 0); // a press and release on the grip that never moves: nothing stored
+      check(st.bakes === 0 && q(st.place) === q(b.place) && st.during.guide !== 'block', 'frame-still-click', st);
       const s2 = Date.now();
       press('Escape'); await sleep(500);
       const out = await js('__t.frame()'), wantOut = wants(s2).at(-1), eOut = await expected(need0);
@@ -2664,6 +2666,23 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const gone = await js('__t.frame()');
       check(early.at?.zone !== 'frame' && !early.frame.armed && late.at?.zone === 'frame' && late.at.on === true && late.frame.armed === 'left' && !gone.armed,
         'edge-band-waits', { band, early, late, after: gone });
+      // a still click on the armed band (the real-mouse bug, 0.2.0): the window grows to the work area under the pointer, so
+      // the same window-relative point is another screen point; the press's screen coords stay. Nothing may be stored
+      {
+        ev({ type: 'mouseMove', x: band.x, y: band.y }); await sleep(300);
+        const armed = await js('__t.frame()'), p0 = (await fromMain()).layout, b0 = (await js('__t.scene()')).bakes;
+        const cb = win.getContentBounds(), gx = Math.round(cb.x + band.x), gy = Math.round(cb.y + band.y);
+        ev({ type: 'mouseDown', x: band.x, y: band.y, globalX: gx, globalY: gy, button: 'left', clickCount: 1 });
+        await sleep(120); // the frame's geometry lands meanwhile: the window is the work area now
+        ev({ type: 'mouseMove', x: band.x, y: band.y, globalX: gx, globalY: gy, button: 'left', modifiers: ['leftButtonDown'] });
+        await sleep(50);
+        ev({ type: 'mouseUp', x: band.x, y: band.y, globalX: gx, globalY: gy, button: 'left', clickCount: 1 });
+        await sleep(800);
+        const p1 = (await fromMain()).layout, bakes = (await js('__t.scene()')).bakes - b0;
+        // the place only: the window grows and shrinks around the press (two bakes, the frame's own), nothing is stored
+        check(armed.armed === 'left' && q(p1.places[p1.display]) === q(p0.places[p0.display]), 'frame-still-click-direct',
+          { armed: armed.armed, before: p0.places[p0.display], after: p1.places[p1.display], bakes });
+      }
       await viaMenu({ action: 'resetPlace' });
     }
 
