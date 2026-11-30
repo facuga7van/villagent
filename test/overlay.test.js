@@ -617,6 +617,21 @@ test('releaseFocus: when the deactivation hands the foreground on, the card in f
   assert.equal(now.hwnd, 55);
 });
 
+test('releaseFocus: the retry never takes the foreground from a card opened after the restore', () => {
+  const win = fake();
+  let now = { hwnd: 42, pid: 1 };
+  win.focus = () => { now = { hwnd: 99, pid: process.pid }; };
+  const timers = [];
+  const w32 = { foreground: () => now, setForeground: (h) => { win.calls.push(['setForeground', h]); now = { hwnd: h, pid: 1 }; return true; }, handle: () => 99 };
+  const ov = control(win, { auto: false, log: () => {}, w32, later: (fn) => timers.push(fn) });
+  ov.takeFocus();
+  ov.releaseFocus({ restore: true }); // the menu closed: back to 42
+  now = { hwnd: 55, pid: process.pid }; // then the card the menu asked for took it
+  timers.splice(0).forEach((fn) => fn());
+  assert.deepEqual(win.calls.filter((c) => c[0] === 'setForeground'), [['setForeground', 42]]);
+  assert.equal(now.hwnd, 55);
+});
+
 test('withFocus: a throwing fn still rearms and releases', async () => {
   const { win, ov, flush } = fakeVis(false);
   await assert.rejects(ov.withFocus(async () => { throw new Error('x'); }), /x/);

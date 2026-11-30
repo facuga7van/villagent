@@ -44,9 +44,12 @@ export function createCards({ BrowserWindow, preload, page, auto, log, w32, on }
   let pinned = true;
   const live = (id) => { const w = wins.get(id); return w && !w.isDestroyed() ? w : null; };
   // focus = an explicit open (a click, the menu, the shortcut): shown and focused; else shown without taking the focus
+  // An explicit open is always a person's press, pick or key: when Windows' foreground lock refuses the plain focus (the
+  // villager menu's pick lands after the menu handed the foreground back; real input on the notebook), it is forced once
   const reveal = (id, w, focus) => {
     if (!focus || auto) { if (focus) log(`card-focus ${id} auto-skip`); if (!w.isVisible()) w.showInactive(); return; }
     w.show(); w.focus();
+    if (w32?.forceForeground) { try { const r = w32.forceForeground(w32.handle(w)); if (r === false) log(`card-focus ${id} refused`); } catch {} }
   };
   const top = (id, w) => { const up = pinned && !covered.has(id); log(`card-top ${id} ${up ? 1 : 0}${auto ? ' auto-skip' : ''}`); if (!auto) w.setAlwaysOnTop(up); };
   const each = (fn) => { for (const id of [...wins.keys()]) { const w = live(id); if (w) fn(id, w); } };

@@ -1,6 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placeCard, clampTo, fontOf, rectOk, MIN, FONT } from '../src/main/card.js';
+import { placeCard, clampTo, fontOf, rectOk, MIN, FONT, createCards } from '../src/main/card.js';
+
+test('an explicit open forces the focus past the foreground lock; an update never focuses', () => {
+  const made = [], forced = [];
+  class BW {
+    constructor() { this.calls = []; this.visible = false; this.once = (ev, fn) => { if (ev === 'ready-to-show') this.ready = fn; }; made.push(this); }
+    setBounds() {} on() {} isDestroyed() { return false; } loadFile() {} isVisible() { return this.visible; }
+    show() { this.visible = true; this.calls.push('show'); } showInactive() { this.visible = true; this.calls.push('showInactive'); } focus() { this.calls.push('focus'); }
+    get webContents() { return { on() {}, setWindowOpenHandler() {} }; }
+  }
+  const w32 = { handle: () => 7, forceForeground: (h) => { forced.push(h); return true; } };
+  const cards = createCards({ BrowserWindow: BW, preload: '', page: '', auto: false, log: () => {}, w32, on: { bounds() {}, closed() {} } });
+  cards.open('t1', { x: 0, y: 0, width: 300, height: 300 }, { focus: true });
+  made[0].ready();
+  assert.deepEqual(made[0].calls, ['show', 'focus']);
+  assert.deepEqual(forced, [7]);
+  cards.open('t1', null, { focus: false }); // an update: shown without focus, nothing forced
+  assert.deepEqual(forced, [7]);
+});
 
 const D1 = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1040 } };
 const D2 = { id: 2, bounds: { x: 1920, y: -400, width: 1080, height: 1920 }, workArea: { x: 1920, y: -400, width: 1080, height: 1872 } };

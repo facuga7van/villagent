@@ -251,7 +251,8 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
       if (g !== gen || dead()) return;
       apply('focusable', false);
       const b = again; again = 0; // kept past the blur's own release, which comes before this timer
-      if (b && w32.foreground()?.hwnd !== b) log(`restore again ${w32.setForeground(b) ? 'ok' : 'refused'}`);
+      // never from another of our windows: a card opened meanwhile (the villager menu's pick) keeps the foreground
+      if (b && w32.foreground()?.hwnd !== b && !(ours() && !onIsland())) log(`restore again ${w32.setForeground(b) ? 'ok' : 'refused'}`);
     }, back ? 100 : 0);
   }
 
