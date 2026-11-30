@@ -18,8 +18,9 @@ The pack's license, as published on its itch.io page:
 
 - **Pixel Operator** and **Pixel Operator Mono** (the interface) by **Jayvee Enaguas** (HarvettFox96), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Downloaded from the author's upload at [dafont.com/pixel-operator.font](https://www.dafont.com/pixel-operator.font), whose notes record the change to CC0 1.0; the package's `LICENSE.txt` (the CC0 1.0 legal code) ships next to the fonts as `assets/fonts/PixelOperator-LICENSE.txt`.
 - **m5x7** (the village's signs and numbers) by **Daniel Linssen** ([managore](https://managore.itch.io/m5x7)), CC0.
+- **Atkinson Hyperlegible Next** (the reply card's reading text) by the Braille Institute of America and the Atkinson Hyperlegible Next Project Authors ([googlefonts/atkinson-hyperlegible-next](https://github.com/googlefonts/atkinson-hyperlegible-next)), [SIL Open Font License 1.1](https://openfontlicense.org). The variable font ships unmodified as `assets/fonts/AtkinsonHyperlegibleNext-wght.ttf`, its license next to it as `assets/fonts/AtkinsonHyperlegibleNext-OFL.txt`.
 
-All three ship in `assets/fonts/`.
+All four ship in `assets/fonts/`.
 
 ## Icon
 
