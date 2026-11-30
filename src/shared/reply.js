@@ -3,17 +3,19 @@
 //
 // The last turn = every assistant line after the newest real prompt, its text blocks joined (tool_use, thinking and
 // tool results skipped). A prompt with no reply yet keeps the previous turn's (the last thing Claude SAID). Skipped:
-// sidechains (subagents), synthetic replies ("<synthetic>": API errors, "No response requested."), meta lines, a partial
-// last line and, cut = the tail doesn't start at the file's start, its first line. A compaction (its boundary, its summary)
+// sidechains (subagents), synthetic replies ("<synthetic>": API errors, "No response requested."), meta lines, lines the
+// harness writes as a user (a background task's <task-notification>, a local command's output, ! bash mode), a partial last
+// line and, cut = the tail doesn't start at the file's start, its first line. A compaction (its boundary, its summary)
 // starts a turn like a prompt.
-// -> { text, key, complete } | null. key: the turn's prompt uuid (else its oldest assistant line's): the same key = the
-// same reply growing. complete = its start was found (false: the tail was cut inside the turn, read more)
+// -> { text, key, complete, start } | null. key: the turn's prompt uuid (else its oldest assistant line's): the same key =
+// the same reply growing. complete = its start was found (false: the tail was cut inside the turn, read more); start = the
+// index in `text` where the turn's first line begins (complete only: the reader reads from there next time)
 export function parseReply(text, cut = false) {
-  const lines = text.split('\n');
-  if (cut) lines.shift();
+  const lines = text.split('\n'), at = [];
+  for (let i = 0, k = 0; i < lines.length; k += lines[i].length + 1, i++) at.push(k);
   const parts = [];
   let key = null;
-  for (let i = lines.length - 1; i >= 0; i--) {
+  for (let i = lines.length - 1; i >= (cut ? 1 : 0); i--) {
     const l = lines[i];
     if (!l.includes('"assistant"') && !l.includes('"user"') && !l.includes('"compact_boundary"')) continue;
     let o;
@@ -26,19 +28,23 @@ export function parseReply(text, cut = false) {
       continue;
     }
     if (!startsTurn(o)) continue;
-    if (parts.length) return { text: parts.join('\n\n'), key: o.uuid ?? key, complete: true };
+    if (parts.length) return { text: parts.join('\n\n'), key: o.uuid ?? key, complete: true, start: at[i] };
   }
-  return parts.length ? { text: parts.join('\n\n'), key, complete: false } : null;
+  return parts.length ? { text: parts.join('\n\n'), key, complete: false, start: null } : null;
 }
 
 const textsOf = (c) => (typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text) : [])
   .filter((s) => s.trim());
 
-// a person's prompt (text or an image; never only tool results, never a meta line), a compaction's summary or boundary
+// what the harness writes in a user line, never typed by the person
+const HARNESS = /^\s*<(task-notification|local-command-stdout|local-command-stderr|local-command-caveat|bash-input|bash-stdout|bash-stderr|system-reminder|user-prompt-submit-hook)>/;
+// a person's prompt (text or an image; never only tool results or harness lines, never a meta line), a compaction's
+// summary or boundary
 function startsTurn(o) {
   if (o.type === 'system') return o.subtype === 'compact_boundary';
   if (o.type !== 'user' || o.isMeta) return false;
   if (o.isCompactSummary) return true;
   const c = o.message?.content;
-  return typeof c === 'string' || (Array.isArray(c) && c.some((b) => b && b.type !== 'tool_result'));
+  if (typeof c === 'string') return !HARNESS.test(c);
+  return Array.isArray(c) && c.some((b) => b && b.type !== 'tool_result' && !(b.type === 'text' && HARNESS.test(b.text ?? '')));
 }

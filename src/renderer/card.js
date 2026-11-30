@@ -65,9 +65,18 @@ function show(r) {
   for (const l of content.querySelectorAll('.lnk')) l.title = `${l.dataset.href}\n${tr('card.link')}`;
   for (const c of content.querySelectorAll('.ic')) c.title = tr('card.copyCode');
 }
-// the same reply growing: in place, the scroll kept. A new one: from its top, unless the person scrolled (the chip waits)
+// the same reply growing: in place, the scroll kept. A new one: from its top, unless the person scrolled (the chip waits).
+// null = nothing said in this session (main sends it for a new one, /clear): the empty line. While text in the card is
+// selected nothing is replaced (the selection would go): the newest waits until the selection collapses
+let held;
+const selecting = () => { const sel = getSelection(); return !sel.isCollapsed && sel.rangeCount > 0 && content.contains(sel.getRangeAt(0).commonAncestorContainer); };
+document.addEventListener('selectionchange', () => { if (held && !selecting()) { const h = held; held = undefined; onReply(h.r); } });
+// gone to another app (the copy is done): what waited lands, the selection with it
+addEventListener('blur', () => { if (held) getSelection().removeAllRanges(); });
 function onReply(r) {
-  if (!r) { if (shown === undefined) show(null); return; }
+  if (selecting()) { held = { r }; return; }
+  held = undefined;
+  if (!r) { show(null); return; }
   if (!shown?.key || r.key === shown.key) { const y = content.scrollTop, same = r.key === shown?.key; show(r); content.scrollTop = same ? y : 0; return; }
   if (content.scrollTop > 2) { pending = r; chip.hidden = false; return; }
   show(r); content.scrollTop = 0;

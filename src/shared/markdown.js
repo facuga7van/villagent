@@ -53,7 +53,7 @@ function blocks(lines, o) {
     }
     const p = [];
     for (; i < lines.length && !blank(lines[i]) && (!p.length || !starts(lines[i])); i++) p.push(lines[i].trim());
-    out.push(`<p>${p.map(inline).join('<br>')}</p>`);
+    out.push(`<p>${p.map((x) => inline(x)).join('<br>')}</p>`);
   }
   return out.join('');
 }
@@ -95,12 +95,15 @@ const link = (url, text) => `<span class="lnk" data-href="${esc(url)}">${text}</
 
 // the inline marks. Code spans, links and bare URLs are taken out first (placeholders \u0000n\u0001: the input has no
 // such characters, render() strips them), the rest is escaped, then the emphasis marks (unaffected by escaping) become
-// tags, then the placeholders come back
-function inline(s) {
-  const keep = [], put = (html) => `\u0000${keep.push(html) - 1}\u0001`;
+// tags, then the placeholders come back. keep is shared with a link label's own inline() (its code spans, an image in it).
+// A line past LONG characters is only escaped: the lazy patterns below are quadratic on one huge line (a minified dump)
+const LONG = 20000;
+function inline(s, keep = []) {
+  if (s.length > LONG) return esc(s);
+  const put =(html) => `\u0000${keep.push(html) - 1}\u0001`;
   s = s.replace(/(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g, (_, _b, c) => put(`<code class="ic">${esc(c.length > 2 && c.startsWith(' ') && c.endsWith(' ') ? c.slice(1, -1) : c)}</code>`));
   s = s.replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, alt) => put(`<span class="img">[${esc(alt || 'image')}]</span>`));
-  s = s.replace(/\[([^\]]+)\]\(\s*<?([^\s)>]*)>?(?:\s+"[^"]*")?\s*\)/g, (_, text, url) => put(URL_OK.test(url) ? link(url, inline(text)) : inline(text)));
+  s = s.replace(/\[([^\]]+)\]\(\s*<?([^\s)>]*)>?(?:\s+"[^"]*")?\s*\)/g, (_, text, url) => put(URL_OK.test(url) ? link(url, inline(text, keep)) : inline(text, keep)));
   s = s.replace(/<(https?:\/\/[^\s<>]+)>/gi, (_, url) => put(link(url, esc(url))));
   s = s.replace(BARE, (url) => put(link(url, esc(url))));
   s = esc(s)

@@ -36,6 +36,11 @@ test('links: http(s) only, as spans with data-href; bare URLs; anything else sho
   assert.equal(render('[run](javascript:alert(1))'), '<p>run)</p>'); // never a link; the leftover paren is text
   assert.equal(render('[f](src/main.js)'), '<p>f</p>');
   assert.equal(render('![logo](https://x/y.png)'), '<p><span class="img">[logo]</span></p>');
+  // a label with its own marks (code, an image) shares the placeholders: never "undefined"
+  assert.equal(render('[`foo`](https://x.com/a)'), '<p><span class="lnk" data-href="https://x.com/a"><code class="ic">foo</code></span></p>');
+  assert.equal(render('[`foo`](src/a.js) and `bar`'), '<p><code class="ic">foo</code> and <code class="ic">bar</code></p>');
+  assert.equal(render('[![i](u)](https://b.com)'), '<p><span class="lnk" data-href="https://b.com"><span class="img">[i]</span></span></p>');
+  assert.equal(render('[**b** `c`](https://b.com)'), '<p><span class="lnk" data-href="https://b.com"><strong>b</strong> <code class="ic">c</code></span></p>');
 });
 
 test('tables: a basic grid with alignments and inline marks', () => {
@@ -65,4 +70,11 @@ test('XSS: raw HTML, attributes and scripts render as text, everywhere', () => {
   // the placeholder characters can't be smuggled in
   assert.equal(render('\u00000\u0001 `x`'), '<p>0 <code class="ic">x</code></p>');
   assert.equal(esc(`<>&"'`), '&lt;&gt;&amp;&quot;&#39;');
+});
+
+test('a huge single line is only escaped, fast (the lazy patterns are quadratic on it)', () => {
+  const line = '*a_ `b '.repeat(10000) + '<x>';
+  const t0 = Date.now(), html = render(line);
+  assert.ok(Date.now() - t0 < 500, `${Date.now() - t0} ms`);
+  assert.ok(html.startsWith('<p>*a_ `b ') && html.endsWith('&lt;x&gt;</p>') && !html.includes('<em>'));
 });

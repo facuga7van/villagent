@@ -269,7 +269,8 @@
 //
 // Card phase (ALDEA_AUTO_PHASE=card; main boots on cardSeed(): a live shell t1, a dormant claude t2). The driver writes a
 // fake transcript and posts real hooks to t1 (its port and nonce from main), so main's own path reads it. Checks:
-//   card-open (invoke('card'): one frameless window at the default spot, its minimum size, the explicit open asks for the
+//   card-claude-only (the renderer's invoke refuses a shell), card-open (main's explicit open: one frameless window at the
+//   default spot, its minimum size, the explicit open asks for the
 //   focus and the pin, both logged auto-skip: AUTO never focuses nor tops it), card-content (the final turn's text blocks
 //   in Markdown: heading, nested list, code, table, link; never thinking, tool input or results, sidechain or synthetic
 //   text; raw HTML shows as text and never runs), card-live (the same turn growing: in place, the scroll kept),
@@ -282,7 +283,11 @@
 //   second open focuses the same window), card-panel (its ↗ opens the panel on its terminal), card-persist (Esc closes it;
 //   reopened at the same rect and size), card-lang (English live), card-close-with-terminal, card-button (the title bar's
 //   pop-out on a claude), card-key (Ctrl+Shift+R), card-menu ("Ver respuesta en tarjeta" on an open one: the same window),
-//   card-no-focus (the only focus requests were the explicit opens). Shots in card/ (ALDEA_CARD_SHOTS overrides).
+//   card-no-focus (the only focus requests were the explicit opens). Review fixes: card-selection-held (a reply while text
+//   is selected waits for the selection to collapse), card-fullscreen (__t.fs: the topmost drops and comes back, never a
+//   show or focus), card-resume (the topmost re-asserted), card-refit (a display change brings an off-screen card back),
+//   card-double-open (two quick opens, one window), card-reset (a new transcript file: the empty line).
+//   Shots in card/ (ALDEA_CARD_SHOTS overrides).
 //
 // Every phase: never-foreground (Task 20a, stays): sampled once a second, the foreground window is never one of ours.
 //
@@ -409,7 +414,7 @@ function projectsFixture() {
   return root;
 }
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys, fakeLogin, toastClick, fakeUpdater, setFakeDisplays, cards, hookOf }) {
+export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys, fakeLogin, toastClick, fakeUpdater, setFakeDisplays, cards, openCard, onResume, onScreen, hookOf }) {
   const wc = win.webContents;
   fs.mkdirSync(SANDBOX, { recursive: true });
   process.env.ALDEA_CLAUDE_PROJECTS = projectsFixture(); // before main's first scan (it runs after the window loads)
@@ -5890,9 +5895,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       say(REPLY1));
     await post('t1', 'Stop'); await sleep(1800); // main read the context once (no card yet: no reply read)
 
-    // ---- open: explicit (invoke = the title bar's button and the shortcut's path)
+    // ---- open: explicit (main's open, as the menu's; the renderer's invoke is a claude's only: t1 is a shell)
+    const refused = await js(`window.api.invoke('card', 't1')`);
+    check(refused?.error === 'La tarjeta muestra respuestas de Claude: esta terminal es una shell' && !cards.has('t1'), 'card-claude-only', refused);
     const tOpen = Date.now();
-    await js(`window.api.invoke('card', 't1')`);
+    openCard('t1');
     const ok1 = (await opened('t1')) && (await waitUntil(async () => /Crear el workflow/.test((await view('t1')).text), 8000));
     const w1 = W('t1'), v1 = ok1 ? await view('t1') : null, b1 = w1?.getBounds(), pa = screen.getPrimaryDisplay().workArea;
     check(ok1 && w1.isVisible() && !w1.isAlwaysOnTop() && q(w1.getMinimumSize()) === '[220,140]' && v1.title === 'wordpress' && logged(/card-focus t1 auto-skip/, tOpen).length === 1 && logged(/card-top t1 1 auto-skip/, tOpen).length === 1
@@ -5955,6 +5962,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await cjs('t1', `getSelection().selectAllChildren(document.querySelector('#content p'))`);
       await ckey('t1', 'C', ['control']); await sleep(200);
       const c = await clip();
+      // a reply while text is selected: held (the selection stays), then shown once it collapses
+      add(prompt('p4b', 'otra'), say('Respuesta nueva.')); await post('t1', 'Stop'); await sleep(2600);
+      const held = { text: (await view('t1')).text, sel: await cjs('t1', 'getSelection().toString()') };
+      await cjs('t1', 'getSelection().removeAllRanges()');
+      const shownAfter = await waitUntil(async () => (await view('t1')).text.startsWith('Respuesta nueva'), 3000);
+      check(held.text.startsWith('Copiar el filtro') && held.sel === 'Copiar el filtro:' && shownAfter, 'card-selection-held', { held, shownAfter });
       check(a === 'contact.tags contains "vip"' && word === 'Copiado' && b === 'cliente-vip' && c === 'Copiar el filtro:', 'card-copy', { a, word, b, c });
     }
     // ---- links: a plain click opens nothing; Ctrl+click asks (yes from the queue), then main's link path
@@ -6059,10 +6072,32 @@ ${extra}`)); await post('t1', 'Stop');
       const ls = logged(/card-(pin|top)/, t0).map((l) => l.split(' ').slice(1).join(' '));
       check(off.ui === false && off.title === 'Mantener encima de todo' && !off.top && on.ui === true && on.title === 'Dejar de mantener encima' && q(ls) === q(['card-pin 0', 'card-top t1 0 auto-skip', 'card-pin 1', 'card-top t1 1 auto-skip']), 'card-pin', { off, on, ls });
     }
+    // ---- a fullscreen app on the card's monitor: its topmost goes and comes back, never shown or focused for it
+    {
+      const t0 = Date.now(), w = W('t1');
+      await js('__t.fs(true)');
+      const on = await waitUntil(() => logged(/card-cover t1 1/, t0).length > 0, 3000);
+      await js('__t.fs(false)');
+      const off = await waitUntil(() => logged(/card-cover t1 0/, t0).length > 0, 3000);
+      await sleep(400);
+      const ls = logged(/card-(cover|top|focus) t1/, t0).map((l) => l.split(' ').slice(1).join(' '));
+      check(on && off && w.isVisible() && q(ls) === q(['card-cover t1 1', 'card-top t1 0 auto-skip', 'card-cover t1 0', 'card-top t1 1 auto-skip']), 'card-fullscreen', { ls });
+      const t1 = Date.now();
+      onResume(); await sleep(200);
+      check(q(logged(/card-(top|focus) t1/, t1).map((l) => l.split(' ').slice(1).join(' '))) === q(['card-top t1 1 auto-skip']) && w.isVisible(), 'card-resume', logged(/card-/, t1));
+      // the displays changed with the card off every screen: back inside the primary's work area, as it was (no show)
+      const b0 = w.getBounds(), pa2 = screen.getPrimaryDisplay().workArea;
+      w.setBounds({ ...b0, x: pa2.x + pa2.width + 4000, y: pa2.y + 50 }); await sleep(200);
+      const t2 = Date.now();
+      onScreen(); await sleep(700);
+      const b1 = w.getBounds();
+      check(b1.x >= pa2.x && b1.x + b1.width <= pa2.x + pa2.width + 2 && Math.abs(b1.width - b0.width) <= 2 && logged(/card-refit t1/, t2).length === 1 && !logged(/card-focus/, t2).length, 'card-refit', { before: b0, after: b1, area: pa2 });
+      w.setBounds(b0); await sleep(300);
+    }
     // ---- a second open: the same window, focused again (logged)
     {
       const t0 = Date.now(), w = W('t1');
-      await js(`window.api.invoke('card', 't1')`); await sleep(400);
+      openCard('t1'); await sleep(400);
       check(W('t1') === w && cards.ids().length === 1 && logged(/card-open t1 again/, t0).length === 1 && logged(/card-focus t1 auto-skip/, t0).length === 1, 'card-again', { ids: cards.ids() });
     }
     // ---- open in the panel
@@ -6082,8 +6117,10 @@ ${extra}`)); await post('t1', 'Stop');
       const gone = await waitUntil(() => !cards.has('t1'), 4000);
       await sleep(400);
       const saved = (await fromMain()).ui.cardBounds?.t1;
-      await js(`window.api.invoke('card', 't1')`);
+      const t0 = Date.now();
+      openCard('t1'); openCard('t1'); // two quick opens: one window
       await opened('t1');
+      check(cards.ids().length === 1 && logged(/card-open t1 \d/, t0).length === 1 && logged(/card-open t1 again/, t0).length === 1, 'card-double-open', logged(/card-open/, t0));
       await sleep(300);
       const again = W('t1')?.getBounds(), v = await view('t1'), near = (a, b) => !!a && !!b && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) <= 2);
       check(gone && near(saved, got) && near(again, got) && v.read === 15 && v.text.startsWith('Crear el workflow'), 'card-persist', { set: R, got, saved, again, read: v.read });
@@ -6101,6 +6138,14 @@ ${extra}`)); await post('t1', 'Stop');
       await cclick('t1', '#chip');
       await shotBeside('t1', 'card-en-beside');
       await js(`__t.ui({ language: 'es' })`); await sleep(800);
+    }
+    // ---- a new session (/clear: another transcript file): the old reply goes, the empty line shows
+    {
+      const t2file = path.join(dir, 'transcript-clear.jsonl');
+      fs.writeFileSync(t2file, prompt('q0', '/clear') + '\n');
+      await post('t1', 'SessionStart', { transcript_path: t2file, source: 'clear' });
+      const empty = await waitUntil(async () => (await view('t1')).text === 'Todavía no hay una respuesta de Claude en esta terminal.', 6000);
+      check(empty, 'card-reset', { text: (await view('t1')).text.slice(0, 60) });
     }
     // ---- the card goes with its terminal (the panel open: t2, a dormant claude, is shown as it is, never woken)
     {

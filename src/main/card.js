@@ -35,21 +35,26 @@ export function placeCard({ saved, last, displays, primary, taken = [] }) {
   return r;
 }
 
-// the windows. on = { bounds(id, rect), closed(id) }; w32 = win32.js (square corners on Windows 11)
-export function createCards({ preload, page, auto, log, w32, on }) {
-  const wins = new Map(); // terminal id -> BrowserWindow
+// the windows. BrowserWindow injected (main has Electron; node:test never builds one): open() is synchronous, so two quick
+// opens can't make two windows. on = { bounds(id, rect), closed(id) }; w32 = win32.js (square corners on Windows 11)
+// pinned = the pin (all cards); covered = a card whose monitor has another app fullscreen: it drops its topmost until that
+// ends (a pinned card never floats over a game or a video), and nothing ever shows or focuses it for that
+export function createCards({ BrowserWindow, preload, page, auto, log, w32, on }) {
+  const wins = new Map(), covered = new Set(); // terminal id -> BrowserWindow; ids whose monitor has a fullscreen app
+  let pinned = true;
   const live = (id) => { const w = wins.get(id); return w && !w.isDestroyed() ? w : null; };
   // focus = an explicit open (a click, the menu, the shortcut): shown and focused; else shown without taking the focus
   const reveal = (id, w, focus) => {
     if (!focus || auto) { if (focus) log(`card-focus ${id} auto-skip`); if (!w.isVisible()) w.showInactive(); return; }
     w.show(); w.focus();
   };
-  const top = (id, w, pinned) => { log(`card-top ${id} ${pinned ? 1 : 0}${auto ? ' auto-skip' : ''}`); if (!auto) w.setAlwaysOnTop(pinned); };
+  const top = (id, w) => { const up = pinned && !covered.has(id); log(`card-top ${id} ${up ? 1 : 0}${auto ? ' auto-skip' : ''}`); if (!auto) w.setAlwaysOnTop(up); };
+  const each = (fn) => { for (const id of [...wins.keys()]) { const w = live(id); if (w) fn(id, w); } };
 
-  async function open(id, rect, { pinned, focus = true, title = 'Villagent' }) {
+  function open(id, rect, { pinned: pin = pinned, focus = true, title = 'Villagent' }) {
+    pinned = pin;
     const had = live(id);
     if (had) { reveal(id, had, focus); return had; }
-    const { BrowserWindow } = await import('electron'); // lazy: the placement helpers stay importable from node:test
     const w = new BrowserWindow({
       ...rect, minWidth: MIN.width, minHeight: MIN.height, show: false, title,
       frame: false, thickFrame: true, resizable: true, maximizable: false, minimizable: false, fullscreenable: false,
@@ -58,6 +63,7 @@ export function createCards({ preload, page, auto, log, w32, on }) {
     });
     w.setBounds(rect); // a frameless window with a resize frame comes out a few px bigger than asked at 150 %: never grows per reopen
     wins.set(id, w);
+    covered.delete(id);
     if (auto && pinned) log(`card-top ${id} 1 auto-skip`);
     w.webContents.on('will-navigate', (e) => e.preventDefault());
     w.webContents.on('console-message', (e) => { if (e.level === 'error') log(`card-renderer ${id} ${e.message}`); });
@@ -67,7 +73,7 @@ export function createCards({ preload, page, auto, log, w32, on }) {
     w.on('moved', save);
     w.on('resized', save);
     w.on('close', save);
-    w.on('closed', () => { if (wins.get(id) === w) wins.delete(id); on.closed(id); });
+    w.on('closed', () => { if (wins.get(id) === w) { wins.delete(id); covered.delete(id); } on.closed(id); });
     w.once('ready-to-show', () => reveal(id, w, focus));
     w.loadFile(page);
     return w;
@@ -82,7 +88,13 @@ export function createCards({ preload, page, auto, log, w32, on }) {
     idOf: (wc) => { for (const [id, w] of wins) if (!w.isDestroyed() && w.webContents.id === wc?.id) return id; return null; },
     close: (id) => live(id)?.close(),
     send: (id, p) => live(id)?.webContents.send('card:update', p),
-    broadcast: (p) => { for (const id of wins.keys()) live(id)?.webContents.send('card:update', p); },
-    setTop: (pinned) => { for (const id of wins.keys()) { const w = live(id); if (w) top(id, w, pinned); } },
+    broadcast: (p) => each((_id, w) => w.webContents.send('card:update', p)),
+    setTop: (pin) => { pinned = pin; each(top); },
+    // a fullscreen app on this card's monitor came or went (main's watcher, every 300 ms): only a change acts
+    cover: (id, on2) => { const w = live(id); if (!w || covered.has(id) === !!on2) return; if (on2) covered.add(id); else covered.delete(id); log(`card-cover ${id} ${on2 ? 1 : 0}`); top(id, w); },
+    // back from sleep: Windows may have dropped the topmost bit (as the island's, overlay.onTop)
+    reassert: () => each(top),
+    // the displays changed: each card inside a work area again (fit(rect) -> the rect it should have), never shown
+    refit: (fit) => each((id, w) => { const b = w.getBounds(), r = fit(b); if (['x', 'y', 'width', 'height'].some((k) => r[k] !== b[k])) { log(`card-refit ${id} ${r.x},${r.y},${r.width}x${r.height}`); w.setBounds(r); } }),
   };
 }
