@@ -558,23 +558,32 @@ test('withFocus: takes the focus, runs, rearms, hands the foreground back; keeps
   assert.ok(!k.win.calls.some((c) => c[0] === 'setForeground' || (c[0] === 'setFocusable' && c[1] === false)), JSON.stringify(k.win.calls));
 });
 
-test('takeFocus: a focus the foreground lock refused is forced once (a panel press, a menu over Explorer); a granted one never is', async () => {
-  const run = async (granted, auto = false, how = 'menu') => {
+test('takeFocus: a refused focus is forced once only after a person input (force, withFocus); never otherwise', async () => {
+  const run = async ({ granted = false, auto = false, how = 'menu', ret = true, hide = null } = {}) => {
     const win = fake(), lines = [], forced = [];
+    win.setOpacity = (o) => win.calls.push(['setOpacity', o]);
     let now = { hwnd: 42, pid: 1 };
     const focus = win.focus;
     win.focus = (...a) => { focus(...a); if (granted) now = OURS; };
-    const w32 = { foreground: () => now, setForeground: () => true, handle: () => 99, forceForeground: (h) => { forced.push(h); now = OURS; return true; } };
+    const w32 = { foreground: () => now, setForeground: () => true, handle: () => 99, forceForeground: (h) => { forced.push(h); if (ret) now = OURS; return ret; } };
     const ov = control(win, { auto, log: (s) => lines.push(s), w32, later: () => {} });
-    if (how === 'menu') await ov.withFocus(async () => {}); else ov.takeFocus();
-    return { forced, lines };
+    if (hide) ov.hideOverlay(hide);
+    if (how === 'menu') await ov.withFocus(async () => {}); else if (how === 'press') ov.takeFocus({ force: true }); else ov.takeFocus();
+    return { forced, lines, win };
   };
-  const refused = await run(false);
-  assert.deepEqual(refused.forced, [99]);
-  assert.deepEqual((await run(false, false, 'press')).forced, [99]);
-  assert.ok(refused.lines.includes('focus forced ok'), refused.lines.join(' | '));
-  assert.deepEqual((await run(true)).forced, []);
-  assert.deepEqual((await run(false, true)).forced, []); // AUTO never takes the foreground
+  const menu = await run();
+  assert.deepEqual(menu.forced, [99]);
+  assert.ok(menu.lines.includes('focus forced ok'), menu.lines.join(' | '));
+  assert.deepEqual((await run({ how: 'press' })).forced, [99]);
+  assert.deepEqual((await run({ how: 'plain' })).forced, []); // a delayed or programmatic open: the plain focus only
+  assert.deepEqual((await run({ granted: true })).forced, []);
+  assert.deepEqual((await run({ auto: true })).forced, []); // AUTO never takes the foreground
+  const nokoffi = await run({ ret: null }); // no koffi: nothing tried, nothing logged
+  assert.ok(!nokoffi.lines.some((l) => l.startsWith('focus forced')), nokoffi.lines.join(' | '));
+  const game = await run({ how: 'press', hide: 'fullscreen' }); // hidden for a fullscreen game: never its foreground
+  assert.deepEqual(game.forced, []);
+  assert.ok(!game.win.calls.some((c) => c[0] === 'focus'), JSON.stringify(game.win.calls));
+  assert.ok(game.lines.includes('focus skip fullscreen'));
 });
 
 test('withFocus: a throwing fn still rearms and releases', async () => {

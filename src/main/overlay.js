@@ -210,18 +210,24 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   // the foreground is still one of our windows: only then may we hand it back (never steal it from a third app or a game)
   const ours = () => w32.foreground()?.pid === process.pid;
 
-  function takeFocus() {
+  function takeFocus({ force = false } = {}) {
     gen++; again = 0;
     if (mode !== 'overlay') return focus();
+    // hidden for another app's fullscreen (a game): never take its foreground; the island isn't on screen to type into
+    if (hidden.has('fullscreen')) return log('focus skip fullscreen');
     const fg = w32.foreground();
     if (fg && fg.pid !== process.pid) saved = fg.hwnd; // Windows won't hand the foreground back by itself
     apply('focusable', true);
     apply('skipTaskbar', true); // SetFocusable(true) just brought the taskbar button back
     focus();
-    // every caller is a person's explicit act (a press in the panel or on a villager, a menu, a question). When the
-    // foreground lock refused it (notebook, real input: the click never activated a window that wasn't focusable yet, so
-    // typing went nowhere and the island's menu over Explorer could not be clicked or dismissed), force it once
-    if (!auto && !ours() && w32.forceForeground) log(`focus forced ${w32.forceForeground(w32.handle(win)) ? 'ok' : 'refused'}`);
+    // force: only right after a person's own input (a press in the panel or on a villager, the size frame's menu entry,
+    // a menu or a question through withFocus, the hotkey, the tray or a toast within 500 ms: main.js fresh()). When the
+    // foreground lock refused the plain focus (notebook, real input: the island's menu over Explorer could not be clicked
+    // or dismissed), force it once. A delayed or programmatic open (a restart, a reopen, second-instance) never forces
+    if (force && !auto && !ours() && w32.forceForeground) {
+      const r = w32.forceForeground(w32.handle(win));
+      if (r !== null) log(`focus forced ${r ? 'ok' : 'refused'}`);
+    }
   }
 
   function releaseFocus({ restore }) {
@@ -308,7 +314,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   // it back after, unless the panel had it. rearm: a dialog's modal loop may have stalled the mouse hook
   async function withFocus(fn) {
     const had = !!win.isFocused?.();
-    takeFocus();
+    takeFocus({ force: true });
     const back = saved;
     busy++;
     try { return await fn(); } finally {

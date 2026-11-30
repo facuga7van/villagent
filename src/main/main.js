@@ -143,6 +143,11 @@ const keys = { hotkey: { accel: '', ok: true }, hotkeyNew: { accel: '', ok: true
 // the balloon's click; the last toast's click (AUTO: the driver's stand-in for a person clicking it)
 const toasts = new Map();
 let notified = 0, balloonClick = null, lastToastClick = null;
+// when a person last asked for the island from outside it (hotkey, tray, a toast): within 500 ms the panel's focus may be
+// forced past Windows' foreground lock (overlay.takeFocus); a delayed or programmatic open never is
+let userAt = 0;
+const userNow = () => { userAt = Date.now(); };
+const fresh = () => Date.now() - userAt < 500;
 // stream l: the corrupt aldea.json's copy (load's info.bad, the placa at boot); "no hooks" said once this run
 const loadInfo = {};
 let hooksWarned = false;
@@ -674,7 +679,7 @@ function toast(kind, title, body, onClick) {
   const n = new Notification({ title, body });
   toasts.set(kind, n);
   const done = () => { if (toasts.get(kind) === n) toasts.delete(kind); };
-  n.on('click', () => { done(); onClick(); });
+  n.on('click', () => { userNow(); done(); onClick(); });
   n.on('close', done);
   n.on('failed', done);
   n.show();
@@ -705,7 +710,7 @@ function notifyAttn() {
 }
 const tray = createTray({
   auto: AUTO, log, onClick: () => summon('tray'), onChoose: trayChoose,
-  onBalloon: () => balloonClick?.(),
+  onBalloon: () => { userNow(); balloonClick?.(); },
 });
 
 // ---- "traer Villagent" (overlay spec §8, Task 28a): the hotkey, a second launch, a tray click ----
@@ -713,6 +718,7 @@ const tray = createTray({
 // 'focus', 'close'); 'show' is main's
 function summon(why) {
   if (!win || win.isDestroyed() || !data) return;
+  if (why === 'hotkey' || why === 'tray') userNow(); // never 'second-instance': another process, not this person's press here
   if (ov.mode() === 'window' && win.isMinimized() && !ov.hiddenFor('tray')) win.restore(); // minimized by its own button
   const list = ordered(data.groups, data.terminals), states = Object.fromEntries(live);
   const last = list.some((t) => t.id === data.ui.active) ? data.ui.active : list[0]?.id ?? null;
@@ -1083,7 +1089,8 @@ ipcMain.on('need', (_e, n) => {
   if (win && !win.isDestroyed()) applyGeometry();
 });
 // a press in the open panel or on a villager takes the keyboard; false hands it back to the app that had it (spec §8)
-ipcMain.on('panelFocus', (_e, on) => { log(`panelFocus ${on ? 1 : 0}`); if (on) ov?.takeFocus(); else ov?.releaseFocus({ restore: true }); });
+// on: false | true | 'press' (the renderer's own pointerdown or the size frame's menu entry: a person's input right now)
+ipcMain.on('panelFocus', (_e, on) => { log(`panelFocus ${on ? 1 : 0}${on === 'press' ? ' press' : ''}`); if (on) ov?.takeFocus({ force: on === 'press' || fresh() }); else ov?.releaseFocus({ restore: true }); });
 // the panel's state on every change (open/close, switch, window focus/blur). The clip follows open/close (not during a
 // drag: there is no clip until its drop)
 ipcMain.on('panelState', (_e, s) => {

@@ -798,7 +798,7 @@ hit.init({ api, through: () => !snap?.geometry?.opaque, noDrag: () => !!snap?.ge
 let pressFocused = false;
 document.addEventListener('pointerdown', (e) => {
   pressFocused = hasFocus();
-  if (panelOpen && (e.target.closest('#panel') || scene.hit(e.clientX, e.clientY)?.kind === 'terminal')) api.send('panelFocus', true);
+  if (panelOpen && (e.target.closest('#panel') || scene.hit(e.clientX, e.clientY)?.kind === 'terminal')) api.send('panelFocus', 'press');
 }, true);
 
 // boot: only ui.active wakes (open question 2)
