@@ -338,7 +338,7 @@ import * as win32 from './win32.js';
 import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, MAX, stageRect } from './overlay.js';
 import { pickScale, floorScale, ladderFit } from '../shared/scale.js';
 import { boxAt, hit, FIGURE, MINI } from '../shared/village/geom.js';
-import { reconcile, islandBox, panelRect, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
+import { reconcile, islandBox, panelRect, miniPanel, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
 import { xtermOptions } from '../shared/term-opts.js';
 import { sceneBox } from '../shared/panel-rule.js';
 import { themeOf } from '../shared/themes.js';
@@ -2078,10 +2078,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         return { x: r.x, y: r.y, width: r.width, height: r.height, shown: !!e?.closest('#strip') }; })()`);
       if (clear) await move(clear);
       await sceneShot('mini-closed');
-      await click(await rect(`.mark[data-id="${await active()}"]`)); // closed -> open, beside the strip
+      await click(await rect(`.mark[data-id="${await active()}"]`)); // closed -> open, flush on the strip
       const opened = await js('__t.panel()');
       await sleep(300); await sceneShot('mini-open');
-      // the panel beside the strip, as beside an island: no overlap, a gap of at most 8 (placement's GAP)
+      // the panel flush on the strip, one piece (placement.miniPanel): no overlap, no gap
       const beside = await js(`(() => { const p = document.getElementById('panel').getBoundingClientRect(), s = document.getElementById('strip').getBoundingClientRect();
         return { gap: Math.round(Math.max(s.top - p.bottom, p.top - s.bottom) * 10) / 10, panel: { top: p.top, bottom: p.bottom }, strip: { top: s.top, bottom: s.bottom } }; })()`);
       // a group name that's on screen (a narrow strip scrolls the first ones away), else the count
@@ -2093,7 +2093,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       // the loop is back: a frame within 4 s (it sleeps while nothing moves, so a fixed second can be empty)
       const fC = await js('__t.frames()'); await waitFor(`__t.frames() > ${fC}`, 4000); const fD = await js('__t.frames()');
       check(mini && fB - fA > 0 && f1 - f0 === 0 && g.island.height === 28 && near(strip, g.island) && strip.shown && opened.open && left && fD - fC > 0
-        && beside.gap >= 0 && beside.gap <= 8.5,
+        && Math.abs(beside.gap) <= 0.5,
         'mini-stops-loop', { expanded1s: fB - fA, mini1s: f1 - f0, back1s: fD - fC, island: g.island, strip, opened, beside, left });
     }
 
@@ -2463,12 +2463,12 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await js(`__t.setGeometry(${q(g0)})`); await sleep(200);
     }
 
-    // ---- Task 26c: the isla mini's window = the strip (placement.stripBox) + the biggest panel beside it ----
+    // ---- Task 26c: the isla mini's window = the strip (placement.stripBox) + the biggest panel flush on it ----
     {
       const s1 = Date.now();
       press('H', ['control', 'shift']);
       const wm = await lastWant(s1), sn = await fromMain(), r = reconcile(sn.layout, ds, ds[0].id), strip = stripBox(r.display, r.place);
-      const em = windowRect(r.display, strip, panelRect(r.display, strip, MAX).rect).rect;
+      const em = windowRect(r.display, strip, miniPanel(r.display, strip, MAX).rect).rect;
       await sleep(300);
       const s2 = Date.now();
       press('H', ['control', 'shift']);

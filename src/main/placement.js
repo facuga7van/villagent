@@ -215,6 +215,20 @@ export function stripBox(d, place) {
   return position(d, place, width, Math.min(STRIP, d.workArea.height));
 }
 
+// the isla mini's panel (the author: the strip and the terminal one piece, at any height): flush on the strip (no GAP),
+// above or below it, never beside it nor anchored on the far edge. The side away from the dock when it has ROOM, else the
+// roomier one; sizes as beside an island (vertical: the whole width and room; landscape: up to 960 x 800)
+export function miniPanel(d, strip, panel) {
+  const a = d.workArea, up = strip.y - a.y, down = bottom(a) - bottom(strip);
+  const first = dock(d) === 'top' ? 'down' : 'up', roomOf = (s) => (s === 'up' ? up : down);
+  const side = roomOf(first) >= ROOM ? first : up >= down ? 'up' : 'down', room = roomOf(side);
+  const size = (max, f) => clamp(Math.round(max * f), Math.min(PANEL_MIN, max), max);
+  const maxW = vertical(d) ? a.width : Math.min(a.width, Math.max(strip.width, 960));
+  const width = size(maxW, panel.w), height = size(vertical(d) ? room : Math.min(room, 800), panel.h);
+  const x = clamp(Math.round(strip.x + (strip.width - width) / 2), a.x, a.x + a.width - width);
+  return { rect: { x, y: side === 'up' ? strip.y - height : bottom(strip), width, height }, side, over: false };
+}
+
 // the window = island + the biggest panel, inside the work area; island and panel relative to it. Full = the work area.
 export function windowRect(d, island, panelMax) {
   const a = d.workArea;

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dock, islandBox, presetSize, defaultPlace, placeOnDrop, reconcile, panelRect, autoFold, stripBox, windowRect, key, snapGuide, stepPreset, termMin, SIZES } from '../src/main/placement.js';
+import { dock, islandBox, presetSize, defaultPlace, placeOnDrop, reconcile, panelRect, miniPanel, autoFold, stripBox, windowRect, key, snapGuide, stepPreset, termMin, SIZES } from '../src/main/placement.js';
 import { pickScale } from '../src/shared/scale.js';
 
 // a display in DIP; the taskbar (t DIP) on one side, or none
@@ -402,6 +402,23 @@ test('auto-hidden taskbar: 2 px free at the dock edge for every size, docked or 
   // the isla mini too
   const s = stripBox(H, defaultPlace());
   assert.equal(s.y + s.height, 1078);
+});
+
+test('miniPanel: with the town hidden the panel sits flush on the strip, one piece, at any height, either dock, loose too', () => {
+  const T = D(6, 1920, 1080, 1, 'top'), VT = D(7, 864, 1536, 1.25, 'top');
+  const touch = (s, p) => (p.side === 'up' ? p.rect.y + p.rect.height === s.y : p.rect.y === s.y + s.height);
+  for (const d of [V, L, T, VT, SMALL]) for (const place of [defaultPlace(), { ...defaultPlace(), docked: false, x: 40, y: 300 }]) for (const h of [1, 0.5, 0.1]) {
+    const s = stripBox(d, place), p = miniPanel(d, s, { w: 1, h, fit: false }), what = JSON.stringify({ d: d.id, place, h });
+    assert.ok(touch(s, p) && p.over === false && inside(p.rect, d.workArea), what);
+    assert.ok(p.rect.x <= s.x && p.rect.x + p.rect.width >= s.x + s.width, what); // over the strip's whole width
+  }
+  // away from the dock when it has room: above on a bottom taskbar, below on a top one; a loose strip near the top: below
+  assert.equal(miniPanel(V, stripBox(V, defaultPlace()), { w: 1, h: 1 }).side, 'up');
+  assert.equal(miniPanel(VT, stripBox(VT, defaultPlace()), { w: 1, h: 1 }).side, 'down');
+  assert.equal(miniPanel(V, stripBox(V, { ...defaultPlace(), docked: false, y: 100 }), { w: 1, h: 1 }).side, 'down');
+  // the sizes of a panel beside an island: vertical the whole room, landscape up to 960 x 800
+  assert.deepEqual(miniPanel(V, stripBox(V, defaultPlace()), { w: 1, h: 1 }).rect, { x: 0, y: 0, width: 864, height: 1460 });
+  assert.deepEqual(miniPanel(L, stripBox(L, defaultPlace()), { w: 1, h: 1 }).rect, { x: 960, y: 204, width: 960, height: 800 });
 });
 
 test('autoFold (F5): the town hides under a panel over 2/3 of it, comes back at 1/2 only if it hid itself', () => {

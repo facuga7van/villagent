@@ -30,6 +30,9 @@ body[data-side='down']:not(.over) #grip, body.over[data-side='up'] #grip { order
 /* the terminal's bottom line never doubles the frame: against it (the isla mini's strip is out of the flow) or 6 px
    from it (the grip band; the frame draws that edge, as on top) */
 body.collapsed #terms, body[data-side='down']:not(.over) #terms { border-bottom: 0; }
+/* the isla mini's panel sits flush on the strip (placement.miniPanel): the strip's frame is the one line of that seam */
+body.collapsed[data-side='up'] #panel-in { border-bottom: 0; }
+body.collapsed[data-side='down'] #panel-in { border-top: 0; }
 /* a column (body.hside): beside a landscape corner box (Task 27a), on its left or right, or over a full landscape island
    (the right column). The grip is its far edge (the left one, or the right one beside it on the right): the width */
 body.hside #panel-in { padding-left: calc(3 * var(--px)); }

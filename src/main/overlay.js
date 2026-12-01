@@ -2,7 +2,7 @@
 // setIgnoreMouseEvents, setFocusable, setSkipTaskbar, setAlwaysOnTop and setMinimizable are called here and nowhere else.
 // control() is pure over the window object and the win32 module (unit-tested with fakes); createOverlay() builds the real one.
 import * as win32 from './win32.js';
-import { reconcile, islandBox, panelRect, windowRect, dock, placeOnDrop, stripBox, termMin, SIZES } from './placement.js';
+import { reconcile, islandBox, panelRect, miniPanel, windowRect, dock, placeOnDrop, stripBox, termMin, SIZES } from './placement.js';
 import { floorScale } from '../shared/scale.js';
 import { bezier, EASE } from '../shared/motion.js';
 
@@ -28,7 +28,7 @@ export const MAX = { w: 1, h: 1, fit: false };
 export function geometry(layout, displays, primaryId, need, scale, framing = false, nudge = null, windowMode = false, stage = false) {
   const r = reconcile(layout, displays, primaryId), d = r.display, a = d.workArea;
   // the isla mini (layout.collapsed, Task 26c): the strip alone, at the island's dock edge (placement.stripBox); the
-  // panel goes beside it as beside an island
+  // panel flush on it
   // the size frame shows the room it sizes (stream w: outside it the box is the town, placement's townBox)
   let island = layout.collapsed ? { ...stripBox(d, r.place), full: false } : islandBox(d, r.place, need, scale, framing);
   if (nudge && !layout.collapsed && !island.full && nudge.place === placeKey(r)) {
@@ -40,7 +40,8 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
   // over the town). panelFit = the auto rect (the town whole) where one differs from the max, for the grip's snap and the
   // double click; panelAuto = the panel is at it (never resized, or snapped back)
   const town = { h: Math.ceil(need.minH * floorScale(d.scaleFactor, scale.figureH, scale.size) / d.scaleFactor), min: termMin(scale.font, d.scaleFactor) };
-  const p = panelRect(d, island, island.full ? r.place.panelFull : r.place.panel, town), max = panelRect(d, island, MAX).rect;
+  const pr =layout.collapsed ? miniPanel : panelRect;
+  const p = pr(d, island, island.full ? r.place.panelFull : r.place.panel, town), max = pr(d, island, MAX).rect;
   const fit = p.fit && p.fit.height !== max.height ? p.fit : null;
   const staged = stage && !island.full && !windowMode;
   const want = framing ? { x: a.x, y: a.y, width: a.width, height: a.height } : staged ? stageRect(d) : windowRect(d, island, max).rect;
