@@ -214,6 +214,7 @@ function applyGeometry() {
   ov?.setMode(g.window ? 'window' : 'overlay', { through: !g.opaque });
   if (was !== 'window' && ov?.mode() === 'window') updatePending(true); // the title carries the count again
   if (ov && was !== ov.mode()) sendReasons(); // window mode drops the fullscreen reason (overlay.setMode)
+  followAnchor();
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   lastG = g;
   const clip = clipOf(g);
@@ -805,7 +806,7 @@ const tray = createTray({
 // 'focus', 'close'); 'show' is main's
 function summon(why) {
   if (!win || win.isDestroyed() || !data) return;
-  if (why === 'hotkey' || why === 'tray') userNow(); // never 'second-instance': another process, not this person's press here
+  if (why === 'hotkey' || why === 'tray' || why === 'taskbar') userNow(); // never 'second-instance': another process, not this person's press here
   // F1: a person's summon over a fullscreen app (a game) shows the island anyway; the watcher (fullscreen.js) hides it
   // again once that app is in front again
   if (why !== 'second-instance' && ov.hiddenFor('fullscreen')) setHidden('fullscreen', false);
@@ -814,7 +815,8 @@ function summon(why) {
   const last = list.some((t) => t.id === data.ui.active) ? data.ui.active : list[0]?.id ?? null;
   // r1: an attn may win over the last one, never the one the open panel shows (a listo never wins)
   const attn = oldestAttn(list, states, panelState.open ? panelState.active : null);
-  const steps = summonSteps({ hidden: ov.hiddenFor('tray'), panelOpen: panelState.open, focused: panelState.focused, attn, last, prefer: data.ui.summonTo });
+  // the taskbar anchor never closes the panel: its own focus just took the panel's, and the focus must end on the island
+  const steps = summonSteps({ hidden: ov.hiddenFor('tray'), panelOpen: panelState.open, focused: panelState.focused && why !== 'taskbar', attn, last, prefer: data.ui.summonTo });
   log(`summon ${why} ${steps.join(' ')}`);
   if (steps[0] === 'show') setHidden('tray', false);
   send('summon', steps);
@@ -1290,6 +1292,7 @@ async function createWindow() {
   });
   // nothing closes the window but quit(): Alt+F4 on the focused panel or in window mode asks it, never closes on its own
   win.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } });
+  if (!AUTO) createAnchor();
   watchFs();
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
@@ -1302,6 +1305,28 @@ async function createWindow() {
     fakeLogin: (v) => { fakeLogin = v; }, toastClick: () => lastToastClick?.(), fakeUpdater,
     setFakeDisplays: (spec) => { fake = spec ? fakeDisplays(spec) : null; log(`fake-displays ${JSON.stringify(fake)}`); applyGeometry(); } });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
+}
+
+// F1, the taskbar anchor: overlay mode has no taskbar button (skipTaskbar), so a second window carries one: 1x1, off every
+// monitor, no content, the app's icon. Its button or Alt+Tab focuses it, and that is a summon ('taskbar': the island shows
+// and the panel takes the focus back). Hidden in window mode (the island's own button there). Never in AUTO.
+// ponytail: a whole BrowserWindow for a button; this commit reverts alone if Windows treats it badly
+let anchor = null;
+function createAnchor() {
+  const ico = path.join(here, '..', '..', 'build', 'icon.ico'); // dev only: packaged, a window takes the exe's own icon
+  anchor = new BrowserWindow({
+    x: -32000, y: -32000, width: 1, height: 1, title: 'Villagent', show: false, frame: false, skipTaskbar: false,
+    resizable: false, minimizable: false, maximizable: false, fullscreenable: false, icon: fs.existsSync(ico) ? ico : undefined,
+    webPreferences: { sandbox: true },
+  });
+  anchor.on('focus', () => summon('taskbar'));
+  anchor.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } }); // the button's "Cerrar ventana": quit() asks
+  win.once('closed', () => { if (!anchor.isDestroyed()) anchor.destroy(); });
+  followAnchor();
+}
+function followAnchor() {
+  if (!anchor || anchor.isDestroyed()) return;
+  if (ov?.mode() !== 'window') { if (!anchor.isVisible()) anchor.showInactive(); } else if (anchor.isVisible()) anchor.hide();
 }
 
 // overlay mode only (a window-mode island is a normal window: the game covers it) and only with ui.hideFullscreen. The
