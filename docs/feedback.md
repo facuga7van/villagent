@@ -47,7 +47,8 @@ El autor puso `--permission-mode bypassPermissions` en Opciones > Terminal > "Ar
 ### F12. Clic en el cartel del grupo abre su terminal — hecho (`96e461e`)
 `hit()` en `src/renderer/scene/scene.js:1074` ya devuelve `kind: 'group'` para el cartel (`:1087`), pero el listener de clic (`scene.js:126`) solo atiende `'terminal'` y `'well'`. Sumar la rama: la terminal del grupo que pide atención, si hay; si no, la primera del grupo en la barra. Después `A.pick(id)` (`app.js:463`).
 
-### F13. Un aldeano queda dibujado detrás de un arbusto — pendiente
+### F13. Un aldeano queda dibujado detrás de un arbusto — pendiente (analizado, sin arreglo)
+Análisis: el orden de dibujo es correcto (aldeanos y objetos se ordenan por el pie, `scene.js` draw(); `prop.bushS` tiene foot 15 = su alto, sin error de dato). Lo que pasa: la huella de `prop.bushS` es de 7 px (`footprints.kinds.prop.maxH`) sobre 15 de arte, y un aldeano con los pies arriba de la huella queda detrás del cuerpo del arbusto, con las piernas tapadas. Probado agrandar la huella (`footprints.sprites` "prop.bushS" de 11 px): arregla eso pero rompe `test/villagers.test.js` ("a wander target...", t4 leg 1: un tramo recto que `nav.clear` no da por libre) con cualquier tamaño de 8 a 13 px, y mueve el golden y el sweep de decor (los temas reemplazan el arbusto y exigen caber en su huella). Hace falta primero entender ese tramo del nav; sin captura del caso no se tocó.
 Captura del autor: el aldeano pelirrojo, al borde de un bosquecito, tapado por un arbusto que debería quedar detrás. Orden de dibujo por profundidad. Los arbustos los pone `src/shared/village/fill.js` (`EDGES`, slot `bush:i:j`, corridos al azar dentro de la celda). Revisar con qué pie se ordenan contra los aldeanos, o si el aldeano camina por donde el arbusto debería bloquear.
 
 ### F14. Piezas sueltas sin sentido junto al acantilado — pendiente
