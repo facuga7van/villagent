@@ -33,8 +33,9 @@ Como en Warp. Ya existe con `Ctrl+Shift+N` (`beside()` en `src/renderer/app.js:2
 ### F8. Ctrl+V no pega imágenes — hecho, a probar (61d5caf): copiar una captura, Ctrl+V y clic derecho en una claude (debe aparecer [Image #1]); en una shell no hace nada
 La terminal intercepta Ctrl+V (`pasteClip` en `src/renderer/terminals.js`) y pide `clipRead`, que es solo `clip.readText()` (`src/main/main.js` ~1127): con una imagen viene vacío y no pasa nada. Arreglo: si el portapapeles no tiene texto pero sí una imagen, mandarle a la terminal la tecla con la que Claude Code pega imágenes, para que él lea el portapapeles (verificar en la doc de Claude Code cuál es en Windows: `Ctrl+V` crudo, `\x16`, o `Alt+V`).
 
-### F9. Arrastrar un archivo desde el Explorador no pega su ruta — hecho, a probar (750c791): arrastrar una imagen del Explorador sobre la terminal abierta (con la ventana sin foco y viniendo desde afuera de la aldea); debe pegar la ruta. Si sigue el cursor de prohibido, probar con Villagent y Explorador sin administrador (integridad distinta)
+### F9. Arrastrar un archivo desde el Explorador no pega su ruta — hecho, a probar (`491359c`; antes `750c791`)
 El código existe (`src/renderer/terminals.js` ~41: `dragover`/`drop` sobre `#terms`; `webUtils.getPathForFile` en `src/preload.cjs`; `dropPaths` la pega entre comillas, sin Enter), pero el autor arrastró una imagen desde el Explorador y no lo dejó. Sospechas: la zona de la aldea deja pasar el mouse (`setIgnoreMouseEvents` en `overlay.js`) y se come el arrastre; Villagent corriendo como administrador y el Explorador no (Windows bloquea el arrastre entre niveles de integridad). Si anda, sumar una pista visual al arrastrar encima.
+**Dato del autor (2026-12-01): no salía el cursor de prohibido, simplemente no pasaba nada.** O sea, Villagent sí recibía el arrastre: la teoría del mouse ignorado (`750c791`, chequeo cada 100 ms en main) probablemente no era la causa. Causa nueva más probable: el renderer le pasaba al puente (`api.pathsOf`) el `FileList` entero; el contextBridge lleva objetos `File` (el ejemplo de Electron para `getPathForFile`), pero un `FileList` puede llegar como objeto vacío → cero rutas, sin error. `491359c` pasa un arreglo de `File`. A probar: arrastrar una imagen del Explorador a la terminal abierta. Si anda, revertir `750c791` (sobra).
 
 ### F10. Cerrar una terminal con la ruedita (botón del medio) — hecho (`9732a07`)
 Como las pestañas de Chrome, sobre las marcas de la barra (`src/renderer/strip.js`). Misma confirmación que el cierre normal si la sesión está ocupada. Cancelar el autoscroll de Chromium (`preventDefault` en `mousedown` con `button === 1`).
@@ -61,6 +62,9 @@ En la animación de `Bash` (`assets/manifest.json:336`, `strike` sobre `prop.anv
 
 ### F16. Nada indica que un grupo tiene menú con clic derecho — hecho (`ea792a6`)
 El menú existe (`src/renderer/menu.js`), pero no se descubre. Hacer: un "⋯" que aparece al pasar el mouse sobre el grupo y abre el mismo menú con clic izquierdo, más un tooltip.
+
+### F17. El grupo elegido en el selector se perdía al crear la terminal — hecho (`0fdcb8d`)
+El autor eligió el grupo Westock abajo en el selector de nueva terminal y la terminal se creó sin grupo. Causa: en `src/renderer/picker.js` el grupo elegido a mano (`pickedGroup`) se reseteaba al pasar el mouse por otra fila (camino al clic), con las flechas o al escribir, y volvía el grupo por regla de la carpeta (ninguno). Ahora la elección queda hasta cerrar el selector.
 
 ## Del 2026-11-28, ya resueltos en código
 
