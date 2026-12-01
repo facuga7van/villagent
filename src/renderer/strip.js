@@ -104,7 +104,7 @@ function all() {
       ge.more.firstChild.append(svg('dots')); ge.more.firstChild.title = tr('strip.groupMore'); ge.el.dataset.id = id; grps.set(id, ge); } // data-id: menu.js's group target
     ge.ini.dataset.name = name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch; squeezed: names())
     ge.ini.style.color = color; // group color is data (Okabe-Ito); sin grupo is the chrome's muted
-    ge.ini.title = tr('strip.groupMore');
+    ge.ini.title = `${name} · ${tr('strip.groupMore')}`; // the whole name: the strip cuts it
     // "Silenciar el grupo" (stream s): the speaker with an x after its name
     const muted = mutedKeys.includes(id === LOOSE ? PLAZA : id);
     ge.mute.title = tr('strip.groupMuted');
