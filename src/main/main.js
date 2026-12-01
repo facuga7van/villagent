@@ -907,6 +907,8 @@ async function quit() {
     closing = true;
     await ptys.killAll();
     saveNow();
+    // a downloaded update installs on quit (autoInstallOnAppQuit): nothing left running from the install folder first
+    if (!AUTO && updates?.state().status === 'downloaded') await freeInstallDir({ dir: path.dirname(process.execPath), ours: app.getAppMetrics().map((m) => m.pid), log });
     app.quit();
   } finally { quitting = false; }
 }
