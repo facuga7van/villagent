@@ -242,7 +242,7 @@ function veil(on) {
   if (!on) veilFade = false;
 }
 // display-added / -removed / -metrics-changed come in bursts (a dock, a scale change)
-function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) applyGeometry(); refitCards(); }, 200); }
+function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) { foldByPanel(); applyGeometry(); } refitCards(); }, 200); }
 
 // the renderer's only way to change a place (presets, custom size, panel size): the whole place goes to r.key
 function placeIpc(partial) {
@@ -252,12 +252,13 @@ function placeIpc(partial) {
   const toFull = Object.hasOwn(partial, 'preset') ? partial.preset === 'full' && !data.layout.collapsed : full;
   if (toFull && partial.panel) { const { panel, ...rest } = partial; partial = { ...rest, panelFull: panel }; }
   setPlace(data, r.key, placeFor(r, partial));
-  if (Number.isFinite(partial.panel?.h)) foldByPanel();
+  foldByPanel();
   saveNow();
   applyGeometry();
   return geo;
 }
-// feedback F5, at a grip's release (a panel height): the town hides under a panel that covers most of it and comes back
+// feedback F5, at a grip's release (a panel height), a preset, a drop or a move to another monitor, a display change (DPI,
+// a monitor added or gone): the town hides under a panel that covers most of it and comes back
 // when it shrinks (placement.autoFold), measured on the geometry with the town shown. Never in window mode or full (the
 // panel's own slot there, no fold). layout.autoCollapsed = main hid it: only then it shows it again; a hand toggle
 // (patch) clears it. The renderer hears it as 'layout'
@@ -269,6 +270,7 @@ function foldByPanel() {
   data.layout.collapsed = data.layout.autoCollapsed = fold;
   log(`auto-collapse ${fold}`);
   send('layout', { collapsed: fold });
+  scheduleSave(); // a screen event saves nothing else
 }
 
 // ---- the island drag (overlay spec §4, Task 25; paced by the renderer: the smoothness spec §5.1) ----
@@ -337,7 +339,7 @@ function dragEnd() {
   // once the button is up (main's failsafe ends the drag)
   ov.rearm('drag end');
   const p = d.at && dropAt(d); // never moved: nothing to store
-  if (p) { setPlace(data, p.key, p.place); saveNow(); }
+  if (p) { setPlace(data, p.key, p.place); foldByPanel(); saveNow(); }
   log(`drag end ${p ? `${p.key} ${p.place.docked ? `docked ${p.edge}` : `${p.place.x},${p.place.y}`}` : 'still'}`);
   applyGeometry(); // the clip comes back too
   // an in-stage drop: the renderer lands the island from where it shows (a drop past the work area: back inside):
@@ -357,6 +359,7 @@ function placeOn(id, reset) {
   if (!d) return;
   const r = reconcile({ ...data.layout, display: keyOf(d) }, list, primary);
   setPlace(data, r.key, placeFor(r, reset ? defaultPlace() : {}));
+  foldByPanel();
   saveNow();
   // a person's move (spec §5.10): out in 80 ms, the re-stage behind the veil, in again in 140 ms once the renderer drew it
   // (a move inside the monitor: in again at once, the stage animates it). Reduced motion: the veil alone
