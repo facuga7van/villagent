@@ -1115,6 +1115,9 @@ const handlers = {
   help: () => { log(`open help${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openExternal(HOOKS_HELP[lang] ?? HOOKS_HELP.en); return true; },
   clipRead: () => clip.readText(),
   clipHasImage: () => !clip.readImage().isEmpty(), // F8: an image on the clipboard, no text
+  // a file copied in Explorer: Windows' FileNameW is its path, UTF-16LE ending in NUL. The first file only (CF_HDROP,
+  // the whole list, isn't readable through Electron's clipboard)
+  clipFile: () => clip.readBuffer('FileNameW').toString('utf16le').split('\0')[0] || null,
   pickFolder: async () => {
     const r = await ov.withFocus(() => dialog.showOpenDialog(win, { properties: ['openDirectory'] }));
     return r.canceled ? null : r.filePaths[0];

@@ -154,8 +154,13 @@ export function ensureView(id, kind) {
 const selection = (v) => (v.term.hasSelection() ? v.term.getSelection() : (Date.now() - v.lastSelTs < 5000 ? v.lastSel : ''));
 function copy(v, s) { api.send('clipWrite', s); v.term.clearSelection(); v.lastSel = null; }
 function pasteClip(v) { v.pasteGuard = Date.now(); api.invoke('clipRead').then(async (txt) => {
-  // no text but an image: claude reads the clipboard itself on Alt+V (chat:imagePaste on Windows); a shell has nothing to do
-  if (!clean(txt) && v.kind === 'claude' && await api.invoke('clipHasImage')) return api.send('write', v.id, '\x1bv');
+  if (!clean(txt)) {
+    // no text but a file copied in Explorer: its path, like a drop
+    const f = await api.invoke('clipFile');
+    if (f) return dropPaths(v, [f]);
+    // an image: claude reads the clipboard itself on Alt+V (chat:imagePaste on Windows); a shell has nothing to do
+    if (v.kind === 'claude' && await api.invoke('clipHasImage')) return api.send('write', v.id, '\x1bv');
+  }
   paste(v, txt);
 }).catch((e) => console.error(e)); }
 
