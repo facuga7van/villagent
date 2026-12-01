@@ -66,6 +66,9 @@ El menú existe (`src/renderer/menu.js`), pero no se descubre. Hacer: un "⋯" q
 ### F17. El grupo elegido en el selector se perdía al crear la terminal — hecho (`0fdcb8d`)
 El autor eligió el grupo Westock abajo en el selector de nueva terminal y la terminal se creó sin grupo. Causa: en `src/renderer/picker.js` el grupo elegido a mano (`pickedGroup`) se reseteaba al pasar el mouse por otra fila (camino al clic), con las flechas o al escribir, y volvía el grupo por regla de la carpeta (ninguno). Ahora la elección queda hasta cerrar el selector.
 
+### F18. Terminal con subagentes corriendo se veía libre o lista — hecho (`a72ba29`)
+El autor: si una terminal tiene subagentes corriendo, no está libre ni terminó, está trabajando. Causa: el `Stop` del turno principal llega aunque sigan subagentes en segundo plano (`background_tasks` del propio `Stop`), y `src/shared/reducer.js` lo pasaba a listo/libre: sonaba, contaba como pendiente y el aldeano paraba con sus aprendices trabajando al lado. Ahora un `Stop` con aprendices vivos deja al aldeano trabajando (`held`); al terminar el último (`SubagentStop`) espera a que el principal se despierte a leer los resultados (la doc de sub-agents dice que llegan en un turno siguiente) y es ese `Stop` el que dice listo, una sola vez. Una pregunta de permiso gana (atención). Si nada llega: a los 2 min del último fin lo resuelve el tick de cada minuto de `main.js`; un fin perdido lo limpia `SessionStart` startup/clear/resume, el cierre del proceso o el vencimiento de 2 h que ya tenían los aprendices. Esc con el turno terminado ya no lo pasa a libre.
+
 ## Del 2026-11-28, ya resueltos en código
 
 - La aldea no volvía a su lugar: superado, hoy el problema es el imán (F2).
