@@ -26,7 +26,7 @@ Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/d
 1. **Install Claude Code**, Anthropic's coding agent that runs in your terminal: follow the [setup guide](https://code.claude.com/docs/en/setup) (the native build).
 2. **Install Villagent**: download `Villagent-Setup-x.y.z.exe` ([direct link to the latest](https://villagent.wampaland.com.ar/download/setup)) and run it. It opens by itself when it's done; later, find it in the Start menu.
 3. **Open your first terminal**: a welcome card checks for Claude Code (when it's missing it links to the install guide, when it's npm-only or too old it says what to run, and Retry checks again without a restart), lets you pick the island's monitor when you have more than one, and **Choose folder** starts claude there, with its villager.
-4. **Open more**: **Ctrl+Shift+O** opens a new terminal in a folder you pick; **Ctrl+Shift+N** opens another claude in the same folder as the active one.
+4. **Open more**: **Ctrl+Shift+O** opens a new terminal in a folder you pick; **Ctrl+Space** (or Ctrl+Shift+N) opens another claude in the same folder as the active one.
 5. **Get around**: **Ctrl+Shift+P** finds a terminal by name, folder, group or state; drag the marks in the bottom strip to reorder them or move them to another group. Every shortcut (also in Settings > Shortcuts):
 
 <!-- shortcuts:en -->
@@ -46,6 +46,7 @@ Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/d
 | Ctrl+Shift+H | Hide village |
 | Ctrl+Shift+M | Mute |
 | Ctrl+Shift+, | Settings |
+| Ctrl+Space | Another claude in the same folder |
 | Ctrl+1..8 | Go to terminal 1 to 8 |
 | Ctrl+9 | Go to the last terminal |
 | Ctrl+Tab | Next terminal (wakes a sleeping one) |
@@ -131,7 +132,7 @@ Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com
 1. **Instalar Claude Code**, el agente de programación de Anthropic que funciona en la terminal: seguir la [guía de instalación](https://code.claude.com/docs/en/setup) (la versión nativa).
 2. **Instalar Villagent**: descargar `Villagent-Setup-x.y.z.exe` ([enlace directo a la última](https://villagent.wampaland.com.ar/download/setup)) y ejecutarlo. Se abre solo al terminar; después se encuentra en el menú Inicio.
 3. **Abrir la primera terminal**: una tarjeta de bienvenida busca Claude Code (si falta, enlaza la guía de instalación; si está instalado con npm o es viejo, dice qué correr; Reintentar vuelve a buscar sin reiniciar), permite elegir el monitor de la isla cuando hay más de uno, y **Elegir carpeta** arranca claude ahí, con su aldeano.
-4. **Abrir más**: **Ctrl+Shift+O** abre una terminal nueva en la carpeta que se elija; **Ctrl+Shift+N** abre otro claude en la misma carpeta que la terminal activa.
+4. **Abrir más**: **Ctrl+Shift+O** abre una terminal nueva en la carpeta que se elija; **Ctrl+Espacio** (o Ctrl+Shift+N) abre otro claude en la misma carpeta que la terminal activa.
 5. **Moverse**: **Ctrl+Shift+P** busca una terminal por nombre, carpeta, grupo o estado; las marcas de la tira de abajo se arrastran para ordenarlas o pasarlas a otro grupo. Todos los atajos (también en Opciones > Atajos):
 
 <!-- shortcuts:es -->
@@ -151,6 +152,7 @@ Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com
 | Ctrl+Shift+H | Ocultar aldea |
 | Ctrl+Shift+M | Silenciar |
 | Ctrl+Shift+, | Opciones |
+| Ctrl+Space | Otra claude en la misma carpeta |
 | Ctrl+1..8 | Ir a la terminal 1 a 8 |
 | Ctrl+9 | Ir a la última terminal |
 | Ctrl+Tab | Siguiente terminal (despierta una dormida) |

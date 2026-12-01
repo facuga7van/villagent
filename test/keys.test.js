@@ -32,6 +32,12 @@ test('everything else goes to the PTY', () => {
   assert.equal(k('Digit1', ''), null);
 });
 
+test('Ctrl+Space is newSame (Ctrl+Shift+Space and Ctrl+Alt+Space are not ours)', () => {
+  assert.deepEqual(aldeaKey({ ctrlKey: true, code: 'Space' }), ['newSame']);
+  assert.equal(aldeaKey({ ctrlKey: true, shiftKey: true, code: 'Space' }), null);
+  assert.equal(aldeaKey({ ctrlKey: true, altKey: true, code: 'Space' }), null);
+});
+
 test('auto-repeat acts only for navigation', () => {
   const ev = (type, repeat) => ({ type, repeat });
   assert.equal(fires(ev('keydown', false), ['close']), true);

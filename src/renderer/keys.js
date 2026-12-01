@@ -8,6 +8,7 @@ const SHIFTED = Object.fromEntries(TABLE.map((s) => [s.code, s.action]));
 export function aldeaKey(ev) {
   if (!ev.ctrlKey || ev.altKey || ev.metaKey) return null;
   if (ev.code === 'Tab') return ['cycle', ev.shiftKey ? -1 : 1];
+  if (!ev.shiftKey && ev.code === 'Space') return ['newSame']; // Ctrl+Space = Ctrl+Shift+N (another claude beside); keydown is swallowed: no NUL to the PTY
   if (!ev.shiftKey && /^Digit[1-9]$/.test(ev.code)) return ['go', +ev.code.slice(5)];
   if (ev.shiftKey && SHIFTED[ev.code]) return [SHIFTED[ev.code]];
   return zoomKey(ev);

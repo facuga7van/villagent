@@ -23,6 +23,7 @@ export const SHIFTED = [
   { code: 'Comma', action: 'settings', label: 'key.settings', menu: 'settings' },
 ];
 export const OTHER = [
+  { id: 'newSame', keys: 'Ctrl+Space', label: 'key.newSame' }, // the same action as Ctrl+Shift+N (SHIFTED)
   { id: 'go', keys: 'Ctrl+1..8', label: 'key.go' },
   { id: 'last', keys: 'Ctrl+9', label: 'key.last' },
   { id: 'cycle', keys: 'Ctrl+Tab', label: 'key.cycle' },
