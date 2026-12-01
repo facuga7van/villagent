@@ -24,7 +24,7 @@
 //   + hold-ctrl-shift-w closes ONE terminal
 //   + real-clipboard untouched (read-only proof); changed by someone else = KNOWN
 //   + sound-synth (both voices rendered offline, silent), no-sound-in-auto (decided > 0, played 0)
-//   + badge-2 (the overlay sent during check 8 is the badge for 2: 16x16, not empty, plus 32x32; badge-2/10[@2x].png in the log dir)
+//   + badge-2 (the overlay sent during check 8 is the dot: 16x16, a small dot with its ink outline, the same for 2 and 10, plus 32x32; badge-2/10[@2x].png in the log dir)
 //   + auto-setters-logged (Task 20a: pointer and press on the title bar log `ignore 0` / `focusable 1` with auto-skip,
 //     no dangerous setter was really called (setFocusable not even false: Electron's Deactivate hands the foreground to
 //     the window below, Task 30), the window is still not focusable, not on top, click-through: ex-style)
@@ -819,7 +819,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     else {
       await sleep(800);
       await shot('attn');
-      // two attn = pending 2: the overlay last sent must be the badge for 2: 16x16 with outline and digit, plus its 32x32
+      // two attn = pending 2: the overlay last sent must be the dot: 16x16, small, with its ink outline, no count (10 gives the same), plus its 32x32
       const sent = await js('__t.badge()');
       const img = sent ? nativeImage.createFromDataURL(sent[0]) : null;
       const img2 = sent ? nativeImage.createFromDataURL(sent[1]) : null;
@@ -827,9 +827,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       let opaque = 0, dark = 0;
       for (let i = 0; i < px.length; i += 4) if (px[i + 3] === 255) { opaque++; if (px[i + 2] < 0x40) dark++; }
       const size = (m) => m && `${m.getSize().width}x${m.getSize().height}`;
-      check(size(img) === '16x16' && size(img2) === '32x32' && opaque > 150 && dark > 0 && q(sent) === q(await js('__t.badge(2)')),
-        'badge-2', { size: size(img), size2x: size(img2), opaque, digitPx: dark });
       const ten = await js('__t.badge(10)');
+      check(size(img) === '16x16' && size(img2) === '32x32' && opaque > 40 && opaque < 80 && dark > 0 && q(sent) === q(await js('__t.badge(2)')) && q(sent) === q(ten),
+        'badge-2', { size: size(img), size2x: size(img2), opaque, outlinePx: dark });
       for (const [n, pair] of [[2, sent], [10, ten]]) if (pair) pair.forEach((u, k) => fs.writeFileSync(path.join(logDir, `badge-${n}${k ? '@2x' : ''}.png`), nativeImage.createFromDataURL(u).toPNG()));
       t0 = Date.now();
       // from t3: the next attn after it is t1 (cyclic); again skips t1 for t2 (a question left for later never traps you)
