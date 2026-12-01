@@ -403,7 +403,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     win.setShape(rs);
   }
 
-  return { hit, rearm, takeFocus, move, shape, veil, fadeOut, releaseFocus, setMode, mode: () => mode, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
+  return { hit, rearm, takeFocus, move, shape, veil, fadeOut, releaseFocus, setMode, mode: () => mode, ignoring: () => !!state.ignore, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
     hiddenFor: (reason) => hidden.has(reason), withFocus, onTop };
 }
 

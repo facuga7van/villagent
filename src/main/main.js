@@ -1249,14 +1249,15 @@ async function createWindow() {
   applyGeometry(); // read back: a window born on a monitor with another DPI may not get the rect it asked for
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, onScreen);
   // F9: a drag from Explorer (OLE) sends no mouse moves to the page, so click-through's cache is stale and the drop would go
-  // to the window under the panel. While a button is down over the open panel the window takes the mouse; on release it re-decides
+  // to the window under the panel. While a button is down over the open panel the window takes the mouse; on release it re-decides.
+  // Only when it was passing the mouse through: a plain click on the panel (already ours) is left alone (no rearm per click)
   if (!AUTO) {
     let ext = false;
     setInterval(() => {
       if (!win || win.isDestroyed() || !lastG || drag || !panelState.open || ov.mode() !== 'overlay') return;
       const c = screen.getCursorScreenPoint(), p = lastG.panel, w = lastG.want;
       const over = c.x >= w.x + p.x && c.x < w.x + p.x + p.width && c.y >= w.y + p.y && c.y < w.y + p.y + p.height;
-      if (over && win32.leftButtonDown()) { ext = true; ov.hit(true); } else if (ext) { ext = false; ov.rearm('ext-drag'); }
+      if (over && win32.leftButtonDown()) { if (!ext && ov.ignoring()) { ext = true; ov.hit(true); } } else if (ext) { ext = false; ov.rearm('ext-drag'); }
     }, 100);
   }
   win.on('page-title-updated', (e) => e.preventDefault()); // the title carries the pending count
