@@ -1,0 +1,83 @@
+# Feedback del autor
+
+Lo que el autor anota usando Villagent. Cada ítem: qué pasa, qué quiere, dónde vive en el código y su estado.
+
+Estados: **pendiente**, **en curso**, **hecho** (con commit), **descartado**.
+
+## Ventana y escritorio
+
+### F1. Volver a Villagent con Alt+Tab o la taskbar — pendiente
+Jugando, el autor quiso tabear a Villagent y la ventana se ocultó; para recuperarla tuvo que tocar la tecla Windows o abrir los íconos ocultos de la bandeja. La isla va con `skipTaskbar` (`src/main/overlay.js`, único lugar que llama `setSkipTaskbar`). Existe el "modo ventana" (Opciones > General: ventana opaca con botón en la taskbar y Alt+Tab) y el atajo global `Ctrl+Shift+Espacio`, pero el autor no encontró ninguno de los dos.
+Quiere: volver a la isla desde el teclado o la taskbar sin pasar por la bandeja. A decidir: botón en la taskbar también en modo isla (cuidando que Windows no la trate como app a pantalla completa) o hacer descubrible el atajo.
+
+### F2. Soltar la isla donde uno quiere, sin imán — pendiente
+Al moverla se pega a los bordes (hoy: guía y anclaje a menos de 24 px de un borde del dock). Quiere dejarla exactamente donde la suelta. El imán vive en `src/renderer/hit.js` (`magnet()`, el asentado de 2 frames, la animación `land`) y en `src/main/placement.js` (`dock`, `placeOnDrop`). Sin imán, al soltar la isla no se mueve ni un píxel.
+
+### F3. Arrastre suave, sin saltitos — pendiente
+Ni durante el drag ni al soltar. Va con F2.
+
+### F4. La terminal puede crecer hasta el 100 % — pendiente
+Hoy el panel topa en ~70 % del alto (`Math.round(a.height * 0.7)` / `island.height * 0.7` en `src/main/placement.js`, ~líneas 159 y 185). Quiere poder taparlo todo, aldea incluida.
+
+### F5. Ocultar la aldea sola al agrandar mucho la terminal — pendiente
+Con F4: pasado cierto alto, la aldea se oculta sola (lo mismo que `Ctrl+Alt+H`, `layout.collapsed`) y vuelve al achicar. Con histéresis para que no titile en el límite, y sin pisar lo que el usuario eligió a mano: si la ocultó con `Ctrl+Alt+H`, achicar la terminal no la vuelve a mostrar.
+
+### F6. "Mini" pasa a llamarse "Ocultar aldea" — pendiente
+El autor no entendió el modo mini: la aldea desaparece entera y queda solo la barra. Decisión del autor: se llama **Ocultar aldea** / **Mostrar aldea** en menús, tooltips, ayuda y en el `▲` de la barra. El comportamiento no cambia. Revisar además, con la aldea oculta, la franja de ~150 px entre la barra y la taskbar donde se veía otra ventana de atrás.
+
+## Terminal
+
+### F7. Ctrl+Espacio: nueva claude en la misma carpeta — pendiente
+Como en Warp. Ya existe con `Ctrl+Shift+N` (`beside()` en `src/renderer/app.js:242`: mismo grupo, la carpeta real de la shell activa), pero nadie lo encuentra. Decisión del autor: `Ctrl+Espacio` hace eso y `Ctrl+Shift+N` queda como alias. Sin choques: el idioma del teclado de Windows es `Win+Espacio` y Claude Code no usa `Ctrl+Espacio` (verificado en https://code.claude.com/docs/en/keybindings). Costo aceptado: en PowerShell `Ctrl+Espacio` deja de abrir la lista de autocompletado (`MenuComplete`; `Tab` sigue andando).
+
+### F8. Ctrl+V no pega imágenes — pendiente
+La terminal intercepta Ctrl+V (`pasteClip` en `src/renderer/terminals.js`) y pide `clipRead`, que es solo `clip.readText()` (`src/main/main.js` ~1127): con una imagen viene vacío y no pasa nada. Arreglo: si el portapapeles no tiene texto pero sí una imagen, mandarle a la terminal la tecla con la que Claude Code pega imágenes, para que él lea el portapapeles (verificar en la doc de Claude Code cuál es en Windows: `Ctrl+V` crudo, `\x16`, o `Alt+V`).
+
+### F9. Arrastrar un archivo desde el Explorador no pega su ruta — pendiente
+El código existe (`src/renderer/terminals.js` ~41: `dragover`/`drop` sobre `#terms`; `webUtils.getPathForFile` en `src/preload.cjs`; `dropPaths` la pega entre comillas, sin Enter), pero el autor arrastró una imagen desde el Explorador y no lo dejó. Sospechas: la zona de la aldea deja pasar el mouse (`setIgnoreMouseEvents` en `overlay.js`) y se come el arrastre; Villagent corriendo como administrador y el Explorador no (Windows bloquea el arrastre entre niveles de integridad). Si anda, sumar una pista visual al arrastrar encima.
+
+### F10. Cerrar una terminal con la ruedita (botón del medio) — pendiente
+Como las pestañas de Chrome, sobre las marcas de la barra (`src/renderer/strip.js`). Misma confirmación que el cierre normal si la sesión está ocupada. Cancelar el autoscroll de Chromium (`preventDefault` en `mousedown` con `button === 1`).
+
+### F11. Permisos al abrir claude — hecho (por configuración)
+El autor puso `--permission-mode bypassPermissions` en Opciones > Terminal > "Argumentos de claude" y le alcanza (la doc dice que equivale a `--dangerously-skip-permissions`). Mejora menor que queda: que ese campo sea más fácil de encontrar.
+
+## Aldea
+
+### F12. Clic en el cartel del grupo abre su terminal — pendiente
+`hit()` en `src/renderer/scene/scene.js:1074` ya devuelve `kind: 'group'` para el cartel (`:1087`), pero el listener de clic (`scene.js:126`) solo atiende `'terminal'` y `'well'`. Sumar la rama: la terminal del grupo que pide atención, si hay; si no, la primera del grupo en la barra. Después `A.pick(id)` (`app.js:463`).
+
+### F13. Un aldeano queda dibujado detrás de un arbusto — pendiente
+Captura del autor: el aldeano pelirrojo, al borde de un bosquecito, tapado por un arbusto que debería quedar detrás. Orden de dibujo por profundidad. Los arbustos los pone `src/shared/village/fill.js` (`EDGES`, slot `bush:i:j`, corridos al azar dentro de la celda). Revisar con qué pie se ordenan contra los aldeanos, o si el aldeano camina por donde el arbusto debería bloquear.
+
+### F14. Piezas sueltas sin sentido junto al acantilado — pendiente
+Captura del autor: junto a una casa, al borde del acantilado, dos columnas de bloques de piedra gris y una fogata con un tronco. Ninguna regla pone piedras junto a una fogata (`prop.campfire` en `assets/stamps.json` va con `log`/`stump`/`bench`/`barrelA`), y no hay sprites de muro ni columna en `assets/manifest.json`. Hipótesis: tiles de acantilado o escalera mal recortados. Hace falta el modo debug sobre esa celda.
+
+### F15. Sombra ajena arriba del yunque — pendiente
+En la animación de `Bash` (`assets/manifest.json:336`, `strike` sobre `prop.anvil`). Confirmado mirando la hoja: el recorte de `prop.anvil` (`manifest.json:137`, y 286, alto 18) se trae 2 filas de la sombra de la pieza de arriba. Arreglo: `y: 288, h: 16, foot: 13`. Verificar que el aldeano siga alineado al golpear.
+
+## Barra de abajo
+
+### F16. Nada indica que un grupo tiene menú con clic derecho — pendiente
+El menú existe (`src/renderer/menu.js`), pero no se descubre. Hacer: un "⋯" que aparece al pasar el mouse sobre el grupo y abre el mismo menú con clic izquierdo, más un tooltip.
+
+## Del 2026-11-28, ya resueltos en código
+
+- La aldea no volvía a su lugar: superado, hoy el problema es el imán (F2).
+- Grupo "Personal" impuesto en el primer arranque: ya no existe.
+- No se entendía cómo abrir otra terminal: botón `+` en la barra y clic en el pozo.
+- Selector de proyectos conocidos al abrir una terminal: existe (`src/renderer/picker.js`, carpetas de `~/.claude/projects/`).
+- Barra con muchos grupos: scrollbar visible y pista de desborde (`strip.js`).
+- Carrusel de la landing: flechas y rueda vertical → horizontal (`site/src/main.js`).
+
+Siguen abiertos de esa tanda, sin trabajar todavía:
+- **Espacio vacío entre la terminal y la aldea:** aprovecharlo o achicarlo. Revisar si sigue pasando después de F4.
+- **Manejo de grupos a fondo:** crear un grupo, crear una terminal dentro, mover terminales entre grupos y sacarlas de un grupo. Diseñar el flujo completo.
+
+## Ideas (no son bugs)
+
+### El aldeano envejece con la ventana de contexto
+Cuanto más cerca del 100 % está el contexto de su sesión, más viejo se ve el aldeano: pelo gris, camina más lento, pasado el 85 % encorvado y con bastón; el tooltip dice "contexto 83 %". Al compactar (`PreCompact`, después `SessionStart` con `source: "compact"`): entra a su casa a escribir sus memorias y sale joven, con una marca de veterano por cada compactación. Dato: `usage` del último mensaje del asistente en el `transcript_path` de los hooks, dividido por la ventana del modelo. Villagent no debe pisar el statusline del usuario. (Ya hay trabajo hecho: `src/shared/aging.js`, `test/aging.test.js`.)
+
+### Temas
+Tres niveles: tema de la interfaz (`theme.css`), tema del mundo por recoloreo de los sprites, y packs de arte nuevos (el más caro). Primero dark fantasy con algunas piezas. También le gustan: invierno nevado, embrujado/Halloween (necesita más árboles y piezas temáticas), otoño/cosecha (revisar decoraciones), primavera sakura (árboles enteros rosas; las casas se ven raras), desierto/oasis, volcánico, sepia y GameBoy (recolorear también a los aldeanos; el «!» nunca se toca), pastel acogedor. No eligió: cyberpunk, submarino.
