@@ -175,11 +175,13 @@ function updatePending(force = false) {
   const grew = n > pending;
   pending = n;
   refreshTray(); // its tooltip carries the count
-  // overlay mode has no taskbar button: the island and the tray (Task 28b) carry the count
-  if (AUTO || !win || win.isDestroyed() || ov?.mode() !== 'window') return;
-  win.setTitle(n ? `Villagent (${n})` : 'Villagent');
-  if (grew && !win.isFocused()) win.flashFrame(true);
+  // the taskbar button: the island's own in window mode, the anchor's in overlay mode (none in AUTO)
+  const b = button();
+  if (AUTO || !b) return;
+  b.setTitle(n ? `Villagent (${n})` : 'Villagent');
+  if (grew && !win.isFocused()) b.flashFrame(true);
 }
+const button = () => { const b = ov?.mode() === 'window' ? win : anchor; return b && !b.isDestroyed() ? b : null; };
 
 // ---- geometry (overlay spec §2, §4) ----
 const displays = () => (fake ? { list: fake, primary: fake[0].id } : { list: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
@@ -1226,8 +1228,8 @@ ipcMain.on('focus', (_e, id) => {
   if (win?.isFocused()) apply(id, { type: 'focus' }); // spec §5 flow 3: active WITH the window focused
 });
 // the badge at 1x (16x16) and 2x (32x32), plus the tray's face (Task 28b: { face, images: 16|20|24|32 px }). The tray
-// always takes its face (the count is main's own); the overlay icon only in window mode (overlay mode has no taskbar
-// button). SetOverlayIcon takes ONE bitmap (addRepresentation is ignored): the one for the window's display, never a
+// always takes its face (the count is main's own); the overlay icon goes on the taskbar button (the island's in window
+// mode, the anchor's in overlay mode). SetOverlayIcon takes ONE bitmap (addRepresentation is ignored): the one for the window's display, never a
 // blurry upscale at 200%.
 // ponytail: picked when the count changes; dragging the window to another monitor keeps the old one until then
 const isImg = (u) => typeof u === 'string' && u.startsWith('data:image/');
@@ -1236,10 +1238,11 @@ ipcMain.on('badge', (_e, dataUrl, dataUrl2x, face) => {
   if (face && FACES.includes(face.face) && face.images && TRAY_PX.every((k) => isImg(face.images[k]))) {
     tray.update({ face: face.face, n: pending, images: Object.fromEntries(TRAY_PX.map((k) => [k, face.images[k]])) });
   }
-  if (!win || win.isDestroyed() || ov?.mode() !== 'window') return; // no taskbar button in overlay mode
-  if (!isImg(dataUrl)) { win.setOverlayIcon(null, ''); return; }
+  const b = button(); // overlay mode: the anchor's button
+  if (!b || !win || win.isDestroyed()) return;
+  if (!isImg(dataUrl)) { b.setOverlayIcon(null, ''); return; }
   const hi = isImg(dataUrl2x) && screen.getDisplayMatching(win.getBounds()).scaleFactor >= 2;
-  win.setOverlayIcon(nativeImage.createFromDataURL(hi ? dataUrl2x : dataUrl), tr('pending.count', pending));
+  b.setOverlayIcon(nativeImage.createFromDataURL(hi ? dataUrl2x : dataUrl), tr('pending.count', pending));
 });
 
 // ---- window ----
@@ -1289,6 +1292,7 @@ async function createWindow() {
   win.on('session-end', () => { dragEnd(); closing = true; ptys.killAll(); saveNow(); });
   win.on('focus', () => {
     win.flashFrame(false);
+    if (anchor && !anchor.isDestroyed()) anchor.flashFrame(false);
     if (data.ui.active) apply(data.ui.active, { type: 'focus' });
   });
   // nothing closes the window but quit(): Alt+F4 on the focused panel or in window mode asks it, never closes on its own
