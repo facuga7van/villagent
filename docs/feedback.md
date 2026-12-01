@@ -6,20 +6,20 @@ Estados: **pendiente**, **en curso**, **hecho** (con commit), **descartado**.
 
 ## Ventana y escritorio
 
-### F1. Volver a Villagent con Alt+Tab o la taskbar — pendiente
+### F1. Volver a Villagent con Alt+Tab o la taskbar — hecho, a probar (`620fbe7`, `34d93a1`): con un juego a pantalla completa, `Ctrl+Shift+Espacio` muestra la isla encima y al volver al juego se oculta sola; en modo isla hay un botón "Villagent" en la taskbar y en Alt+Tab que trae la isla con el panel enfocado; en modo ventana ese botón desaparece (queda el de la ventana); cerrar el panel con Esc o clic afuera NO debe reabrirlo (si pasa, revertir `34d93a1` solo); ninguna ventanita visible en ningún monitor
 Jugando, el autor quiso tabear a Villagent y la ventana se ocultó; para recuperarla tuvo que tocar la tecla Windows o abrir los íconos ocultos de la bandeja. La isla va con `skipTaskbar` (`src/main/overlay.js`, único lugar que llama `setSkipTaskbar`). Existe el "modo ventana" (Opciones > General: ventana opaca con botón en la taskbar y Alt+Tab) y el atajo global `Ctrl+Shift+Espacio`, pero el autor no encontró ninguno de los dos.
 Quiere: volver a la isla desde el teclado o la taskbar sin pasar por la bandeja. A decidir: botón en la taskbar también en modo isla (cuidando que Windows no la trate como app a pantalla completa) o hacer descubrible el atajo.
 
-### F2. Soltar la isla donde uno quiere, sin imán — pendiente
+### F2. Soltar la isla donde uno quiere, sin imán — hecho, a probar (`e74e7da`): soltarla a pocos px de la barra de tareas o de una esquina queda exactamente ahí, sin línea guía ni deslizamiento; soltada pasando el borde queda pegada al borde; cambiar de tamaño (Chica/Normal/Grande) con una suelta conserva su esquina superior izquierda
 Al moverla se pega a los bordes (hoy: guía y anclaje a menos de 24 px de un borde del dock). Quiere dejarla exactamente donde la suelta. El imán vive en `src/renderer/hit.js` (`magnet()`, el asentado de 2 frames, la animación `land`) y en `src/main/placement.js` (`dock`, `placeOnDrop`). Sin imán, al soltar la isla no se mueve ni un píxel.
 
-### F3. Arrastre suave, sin saltitos — pendiente
-Ni durante el drag ni al soltar. Va con F2.
+### F3. Arrastre suave, sin saltitos — hecho en parte, a probar (`e74e7da`): arrastrar rápido y lento dentro de un monitor y soltar; no debe haber rebote al soltar
+Ni durante el drag ni al soltar. Va con F2. Se fueron los dos saltos del imán al soltar (el resorte de main y el "asentado" de 2 frames, 2 px). Sospechosos que quedan, sin tocar: (a) `carry()` (`src/main/main.js`, al salir el cursor del monitor de la isla): la ventana vuelve a medir isla + panel y se re-ubica detrás de un velo de opacidad hasta 500 ms, un parpadeo esperable al cruzar de monitor; (b) al soltar dentro del monitor, el renderer toma la posición de su último `pointermove` (`landing` en `src/renderer/hit.js`) y main la de su último `dragTick` (`drag.at`, con su propia lectura del cursor): si el puntero se movió en el último frame difieren unos px y `land` desliza esa diferencia (además del redondeo a px físicos de `dev()` a 125 %); (c) la unión de 420 ms del recorte en `dragEnd` solo afecta el recorte, no la posición.
 
-### F4. La terminal puede crecer hasta el 100 % — pendiente
+### F4. La terminal puede crecer hasta el 100 % — hecho, a probar (`befd177`): en vertical (Chica, Normal, Grande) el agarre llega hasta arriba de todo menos la fila de la barra; en pantalla completa vertical tapa la isla entera; en apaisado al costado de la isla llega a todo el alto
 Hoy el panel topa en ~70 % del alto (`Math.round(a.height * 0.7)` / `island.height * 0.7` en `src/main/placement.js`, ~líneas 159 y 185). Quiere poder taparlo todo, aldea incluida.
 
-### F5. Ocultar la aldea sola al agrandar mucho la terminal — pendiente
+### F5. Ocultar la aldea sola al agrandar mucho la terminal — hecho, a probar (`befd177`): agrandar la terminal hasta tapar 2/3 de la aldea y soltar: se oculta sola; achicarla bajo la mitad y soltar: vuelve; si la ocultaste con `Ctrl+Alt+H`, achicar no la muestra; entre 1/2 y 2/3 no cambia; en modo ventana o pantalla completa nunca se oculta sola
 Con F4: pasado cierto alto, la aldea se oculta sola (lo mismo que `Ctrl+Alt+H`, `layout.collapsed`) y vuelve al achicar. Con histéresis para que no titile en el límite, y sin pisar lo que el usuario eligió a mano: si la ocultó con `Ctrl+Alt+H`, achicar la terminal no la vuelve a mostrar.
 
 ### F6. "Mini" pasa a llamarse "Ocultar aldea" — hecho (`329322c`)
