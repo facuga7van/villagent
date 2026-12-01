@@ -214,9 +214,10 @@ function applyGeometry() {
   // (Task 33a: ~5% of GPUs paint a transparent window gray or black, electron#40515): opaque, no click-through. A full
   // island without it is transparent around the island and passes clicks through there (stream u)
   ov?.setMode(g.window ? 'window' : 'overlay', { through: !g.opaque });
-  if (was !== 'window' && ov?.mode() === 'window') updatePending(true); // the title carries the count again
-  if (ov && was !== ov.mode()) sendReasons(); // window mode drops the fullscreen reason (overlay.setMode)
   followAnchor();
+  // the other taskbar button now (the island's or the anchor's): its title and badge carry the count again (a button
+  // Windows just recreated lost its overlay icon). Window mode drops the fullscreen reason (overlay.setMode)
+  if (ov && was !== ov.mode()) { updatePending(true); paintBadge(); sendReasons(); }
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   lastG = g;
   const clip = clipOf(g);
@@ -1244,12 +1245,18 @@ ipcMain.on('badge', (_e, dataUrl, dataUrl2x, face) => {
   if (face && FACES.includes(face.face) && face.images && TRAY_PX.every((k) => isImg(face.images[k]))) {
     tray.update({ face: face.face, n: pending, images: Object.fromEntries(TRAY_PX.map((k) => [k, face.images[k]])) });
   }
-  const b = button(); // overlay mode: the anchor's button
+  badgeUrls = [dataUrl, dataUrl2x];
+  paintBadge();
+});
+// the last badge, on the taskbar button there is now (overlay mode: the anchor's)
+let badgeUrls = [null, null];
+function paintBadge() {
+  const b = button(), [dataUrl, dataUrl2x] = badgeUrls;
   if (!b || !win || win.isDestroyed()) return;
   if (!isImg(dataUrl)) { b.setOverlayIcon(null, ''); return; }
   const hi = isImg(dataUrl2x) && screen.getDisplayMatching(win.getBounds()).scaleFactor >= 2;
   b.setOverlayIcon(nativeImage.createFromDataURL(hi ? dataUrl2x : dataUrl), tr('pending.count', pending));
-});
+}
 
 // ---- window ----
 async function createWindow() {
