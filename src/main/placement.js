@@ -9,7 +9,7 @@ import { floorScale, ladderFit } from '../shared/scale.js';
 export const SIZES = ['chica', 'normal', 'grande', 'full'];
 // vertical: full-width bands; landscape: near-square boxes docked in a corner (the author, 2026-11-27: a town needs height)
 const PRESET = { chica: { v: [1, 0.30], l: [0.32, 0.60] }, normal: { v: [1, 0.48], l: [0.45, 0.85] }, grande: { v: [1, 0.55], l: [0.60, 1] } };
-const MAGNET = 24, GAP = 8, ROOM = 320, PANEL_MIN = 160, STRIP = 28;
+const GAP = 8, ROOM = 320, PANEL_MIN = 160, STRIP = 28;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const vertical = (d) => d.workArea.height > d.workArea.width;
@@ -89,18 +89,18 @@ function townBox(d, width, height, need, { figureH, size }) {
   return { width: dip(f.need.w, width), height: dip(f.need.h, height) };
 }
 
-// the display under the island's center (else the nearest), magnet to its dock edge (and on it to its two corners: the
-// right one is x null on landscape, so it stays in the corner across size changes), else clamped
+// the display under the island's center (else the nearest), clamped inside it; no magnet (feedback F2: it stays exactly
+// where it is dropped). docked = dropped touching or past the dock edge, where the clamp leaves it anyway; on it, the right
+// corner is x null on landscape (it stays in the corner across size changes)
 export function placeOnDrop(r, displays) {
   const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
   const dist = ({ bounds: b }) => Math.hypot(cx - clamp(cx, b.x, b.x + b.width), cy - clamp(cy, b.y, b.y + b.height));
   const d = displays.reduce((best, x) => (dist(x) < dist(best) ? x : best));
   const a = d.workArea;
-  const docked = dock(d) === 'top' ? r.y <= a.y + MAGNET : bottom(r) >= bottom(a) - MAGNET; // past the edge counts
+  const docked = dock(d) === 'top' ? r.y <= a.y + reveal(d) : bottom(r) >= bottom(a) - reveal(d); // past the edge counts
   const p = position(d, { docked, x: r.x - a.x, y: r.y - a.y }, Math.min(r.width, a.width), Math.min(r.height, a.height));
   let x = p.x - a.x;
-  if (docked && x <= MAGNET) x = 0;
-  else if (docked && bottomX(a) - bottomX(p) <= MAGNET) x = vertical(d) ? a.width - p.width : null;
+  if (docked && x > 0 && bottomX(a) - bottomX(p) <= 0) x = vertical(d) ? a.width - p.width : null;
   return { displayId: d.id, key: key(d), x, y: p.y - a.y, docked };
 }
 

@@ -5,7 +5,7 @@ import { decide } from '../shared/hit-rule.js';
 import { dragKind, dragged } from '../shared/pan.js';
 import * as scene from './scene/scene.js';
 import * as frame from './resize.js';
-import { reduced, play, running, devUnit, dev } from './motion.js';
+import { reduced, play, devUnit, dev } from './motion.js';
 import { gridKeyframes, DUR, EASE } from '../shared/motion.js';
 
 const body = document.body;
@@ -65,9 +65,9 @@ function grab(e) {
 // the island drag's pace (spec §5.1): one tick per frame the pointer moved in, at the frame's rAF (vsync), and main moves
 // the window to the cursor then. Never a timer: a 16 ms one beats against 144 Hz (two moves in a frame, then none)
 // The stage (spec §5.1 P2): inside the monitor no window moves; the page itself follows the pointer (the body's
-// translate, whole device px, in the frame the pointer moved: no IPC in between), main only answers the magnet. stage =
+// translate, whole device px, in the frame the pointer moved: no IPC in between). stage =
 // { x, y }, the press, while one runs; landing = where the page showed at the drop, until main's new geometry lands it
-let tickRaf = 0, stage = null, landing = null, landEdge = null;
+let tickRaf = 0, stage = null, landing = null;
 const tick = (t) => {
   tickRaf = 0;
   if (!moving) return;
@@ -100,16 +100,6 @@ function drop() {
   redecide();
 }
 
-// main's magnet: a guide line on the dock edge the island would snap to; a docked drop settles in 2 frames
-function magnet({ edge, drop: dropped } = {}) {
-  if (edge && !dropped) body.dataset.magnet = edge; else delete body.dataset.magnet;
-  if (!dropped || !edge || reduced()) return;
-  if (running('land')) { landEdge = edge; return; } // the bump when the landing slide arrives
-  body.classList.remove('settle-top', 'settle-bottom');
-  void body.offsetWidth; // restart the animation on a second drop in a row
-  body.classList.add(`settle-${edge}`);
-}
-
 let inStage = () => false;
 export function init(o) {
   api = o.api; through = o.through; noDrag = o.noDrag; inStage = o.stage ?? inStage;
@@ -134,17 +124,15 @@ export function init(o) {
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && (moving || panning)) { e.preventDefault(); e.stopPropagation(); drop(); } }, true);
   // the click that ends a drag is no click: a drop over a villager must not switch to it
   addEventListener('click', (e) => { if (swallow) { swallow = false; e.stopPropagation(); } }, true);
-  body.addEventListener('animationend', () => body.classList.remove('settle-top', 'settle-bottom'));
   // main went back to ignoring (a rearm, back to overlay mode): forget the cached answer and decide again where the
   // pointer is, or the first click after a dialog lands in the app underneath. A drag claims the mouse back (rule 1)
   api.on('rearm', () => { hitOn = false; redecide(); });
-  api.on('magnet', magnet);
   scene.onMoved(redecide);
 }
 
 // main's geometry after an in-stage drop (app.js, before the layout applies it): the page shows the island where it was
-// dropped; it slides from there to its new place (a docked drop: the last px into the dock; a drop past the work area:
-// back inside), then the bump. A carry (main went back to moving the window): the page's translate goes
+// dropped; a drop past the work area slides from there back inside (anywhere else it is already there: no magnet, F2).
+// A carry (main went back to moving the window): the page's translate goes
 export function geometry(prev, g) {
   if (stage && !g?.stage) { stage = null; body.style.translate = ''; return; }
   if (!landing || !prev?.island || !g?.island) return;
@@ -154,7 +142,7 @@ export function geometry(prev, g) {
   const u = devUnit(), q = (v) => Math.round(v / u) * u;
   if ((!q(d.x) && !q(d.y)) || reduced()) return;
   const kf = gridKeyframes('translate', [q(d.x), q(d.y)], [0, 0], { dur: DUR.base, ease: EASE.out, unit: u, fmt: ([x, y]) => `${x}px ${y}px` });
-  play('land', [[body, kf]], { dur: DUR.base, frame: redecide }).then((ok) => { if (ok && landEdge) { const e = landEdge; landEdge = null; magnet({ edge: e, drop: true }); } });
+  play('land', [[body, kf]], { dur: DUR.base, frame: redecide });
 }
 export const dragging = () => moving;
 export const panningNow = () => panning;

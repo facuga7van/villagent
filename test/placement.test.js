@@ -98,15 +98,22 @@ test('defaultPlace: docked, centered, Normal, the biggest panel', () => {
   assert.equal(key(L), '2');
 });
 
-test('placeOnDrop: magnet within 24 of the dock edge, else loose and clamped', () => {
+test('placeOnDrop: no magnet (F2): exactly where dropped, clamped; docked only touching or past the dock edge', () => {
   const r = (x, y) => ({ x, y, width: 1075, height: 361 });
-  assert.deepEqual(placeOnDrop(r(100, 1032 - 361 - 24), [L]), { displayId: 2, key: '2', x: 100, y: 671, docked: true });
+  assert.deepEqual(placeOnDrop(r(100, 1032 - 361 - 24), [L]), { displayId: 2, key: '2', x: 100, y: 647, docked: false }); // 24 from the edge: stays
+  assert.deepEqual(placeOnDrop(r(100, 1032 - 361 - 1), [L]), { displayId: 2, key: '2', x: 100, y: 670, docked: false });
+  assert.deepEqual(placeOnDrop(r(100, 1032 - 361), [L]), { displayId: 2, key: '2', x: 100, y: 671, docked: true }); // touching
   assert.deepEqual(placeOnDrop(r(100, 1032 - 361 + 40), [L]), { displayId: 2, key: '2', x: 100, y: 671, docked: true }); // past the edge
-  assert.deepEqual(placeOnDrop(r(100, 1032 - 361 - 30), [L]), { displayId: 2, key: '2', x: 100, y: 641, docked: false });
   assert.deepEqual(placeOnDrop(r(-200, -50), [L]), { displayId: 2, key: '2', x: 0, y: 0, docked: false });
   assert.deepEqual(placeOnDrop(r(1800, 300), [L]), { displayId: 2, key: '2', x: 845, y: 300, docked: false });
-  // the top-dock magnet
-  assert.equal(placeOnDrop(r(0, 60), [D(9, 1920, 1080, 1, 'top')]).docked, true);
+  // a top dock: touching or past its edge only
+  const T = D(9, 1920, 1080, 1, 'top');
+  assert.equal(placeOnDrop(r(0, 60), [T]).docked, false);
+  assert.deepEqual(placeOnDrop(r(0, 40), [T]), { displayId: 9, key: '9', x: 0, y: 0, docked: true });
+  // an auto-hidden taskbar (the work area is the monitor): the edge is 2 px in (reveal), so a drop there never moves
+  const H = D(6, 1920, 1080, 1, 'none');
+  assert.deepEqual(placeOnDrop(r(100, 1080 - 361 - 2), [H]), { displayId: 6, key: '6', x: 100, y: 717, docked: true });
+  assert.deepEqual(placeOnDrop(r(100, 1080 - 361 - 3), [H]), { displayId: 6, key: '6', x: 100, y: 716, docked: false });
   // a second display: the one under the island's center, relative to its work area
   const R = D(7, 1920, 1080, 1, 'bottom', 1920, 0);
   assert.deepEqual(placeOnDrop(r(1920 + 300, 200), [L, R]), { displayId: 7, key: '7', x: 300, y: 200, docked: false });
@@ -117,15 +124,18 @@ test('placeOnDrop: magnet within 24 of the dock edge, else loose and clamped', (
   const W = D(8, 1920, 1080, 1, 'bottom', -1920, 0), N = D(9, 1920, 1080, 1, 'top', 0, -1080);
   assert.deepEqual(placeOnDrop(r(-1920 + 200, 1032 - 361), [L, W, N]), { displayId: 8, key: '8', x: 200, y: 671, docked: true });
   assert.deepEqual(placeOnDrop(r(-1000, 300), [L, W, N]), { displayId: 8, key: '8', x: 845, y: 300, docked: false }); // center at -462
-  assert.deepEqual(placeOnDrop(r(300, -1080 + 48 + 10), [L, W, N]), { displayId: 9, key: '9', x: 300, y: 0, docked: true });
+  assert.deepEqual(placeOnDrop(r(300, -1080 + 48), [L, W, N]), { displayId: 9, key: '9', x: 300, y: 0, docked: true });
+  assert.deepEqual(placeOnDrop(r(300, -1080 + 48 + 10), [L, W, N]), { displayId: 9, key: '9', x: 300, y: 10, docked: false });
   assert.deepEqual(placeOnDrop(r(300, -700), [L, W, N]), { displayId: 9, key: '9', x: 300, y: 332, docked: false });
-  // on the dock edge the two corners snap too: left = x 0; right = x null on landscape (it stays in the corner when the
-  // size changes), the right edge's x on the vertical (null centers there)
-  assert.deepEqual(placeOnDrop(r(20, 671), [L]), { displayId: 2, key: '2', x: 0, y: 671, docked: true });
-  assert.deepEqual(placeOnDrop(r(1920 - 1075 - 20, 671), [L]), { displayId: 2, key: '2', x: null, y: 671, docked: true });
-  assert.equal(placeOnDrop(r(1920 - 1075 - 30, 671), [L]).x, 815); // 30 from the corner: where it was dropped
-  assert.equal(placeOnDrop(r(20, 300), [L]).x, 20); // loose: no corner
-  assert.deepEqual(placeOnDrop({ x: 450, y: 1190, width: 400, height: 300 }, [V]), { displayId: 1, key: '1', x: 464, y: 1188, docked: true });
+  // docked, x stays where dropped; only a drop touching the right edge is the corner: x null on landscape (it stays in the
+  // corner when the size changes), the right edge's x on the vertical (null centers there)
+  assert.equal(placeOnDrop(r(20, 671), [L]).x, 20);
+  assert.equal(placeOnDrop(r(1920 - 1075 - 20, 671), [L]).x, 825);
+  assert.deepEqual(placeOnDrop(r(1920 - 1075, 671), [L]), { displayId: 2, key: '2', x: null, y: 671, docked: true });
+  assert.deepEqual(placeOnDrop(r(1920 - 1075 + 30, 671), [L]), { displayId: 2, key: '2', x: null, y: 671, docked: true }); // past it: clamped
+  assert.equal(placeOnDrop(r(1920 - 1075, 300), [L]).x, 845); // loose: no corner
+  assert.deepEqual(placeOnDrop({ x: 450, y: 1190, width: 400, height: 300 }, [V]), { displayId: 1, key: '1', x: 450, y: 1188, docked: true });
+  assert.deepEqual(placeOnDrop({ x: 500, y: 1190, width: 400, height: 300 }, [V]), { displayId: 1, key: '1', x: 464, y: 1188, docked: true });
 });
 
 test('reconcile: saved display by id, by bounds, else the primary; never mutates', () => {

@@ -399,7 +399,7 @@ test('geometry while the size frame shows (Task 27b): the window is the work are
   assert.deepEqual(Object.keys(forRenderer(f)).filter((k) => k === 'want' || k === 'r'), []);
 });
 
-test('dropPlace: the display under the island, that display\'s own place moved there, docked inside the magnet', () => {
+test('dropPlace: the display under the island, that display\'s own place moved there, docked only on or past its dock edge (no magnet, F2)', () => {
   const ds = fakeDisplays(V2); // 1: vertical, work area 0,0 864x1488, dock bottom. 2: x 864, work area y 48 1920x1032, dock top
   const isl = (x, y, width = 600, height = 300) => ({ x, y, width, height });
   const layout = lay({ display: '1', places: { 1: { docked: true, x: null, y: null, preset: 'grande', panel: { w: 1, h: 0.5 } } } });
@@ -411,8 +411,10 @@ test('dropPlace: the display under the island, that display\'s own place moved t
   assert.deepEqual(dropPlace(layout, ds, 1, isl(864 + 500, 400)), {
     key: '2', edge: null, place: { ...defaultPlace(), docked: false, x: 500, y: 352, bounds: ds[1].bounds },
   });
-  // 24 from 2's top edge: docked on top
-  const top = dropPlace(layout, ds, 1, isl(864 + 500, 48 + 24));
+  // 24 from 2's top edge: loose, right there; on the edge: docked on top
+  const near = dropPlace(layout, ds, 1, isl(864 + 500, 48 + 24));
+  assert.equal(near.edge, null); assert.equal(near.place.docked, false); assert.equal(near.place.y, 24);
+  const top = dropPlace(layout, ds, 1, isl(864 + 500, 48));
   assert.equal(top.edge, 'top'); assert.equal(top.place.docked, true); assert.equal(top.place.y, 0);
   // 2's own saved place comes along (each monitor keeps its own size)
   const both = lay({ display: '1', places: { ...layout.places, 2: { preset: 'chica', panel: { w: 0.4, h: 1 } } } });

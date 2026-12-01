@@ -80,8 +80,8 @@ export const placeFor = (r, partial) => ({
 });
 
 // a drag of the island (Task 25), at an absolute island rect: the display under it, THAT display's own place (or the
-// default: each monitor keeps its own size) moved there, docked inside the magnet. edge = the dock edge it snaps to, or
-// null. Used per tick for the guide line and once on drop for setPlace(key, place)
+// default: each monitor keeps its own size) moved there, exactly (no magnet, F2). edge = the dock edge it sits on, or
+// null. Used on drop for setPlace(key, place)
 export function dropPlace(layout, displays, primaryId, island) {
   const p = placeOnDrop(island, displays);
   const r = reconcile({ ...layout, display: p.key }, displays, primaryId);
@@ -89,7 +89,7 @@ export function dropPlace(layout, displays, primaryId, island) {
 }
 
 // the margin past the island's edge where the hover tooltip (above the heads on a bottom dock, under the feet on a top
-// one) and the 2-frame dock settle draw. ponytail: a fixed 48 DIP (a tooltip is ~26 tall + its 4 px gap, over a head
+// one) draws. ponytail: a fixed 48 DIP (a tooltip is ~26 tall + its 4 px gap, over a head
 // near the edge); measure the renderer's tooltip if a villager ever walks closer to the edge. Vertical only: a tooltip
 // that sticks out sideways past the island is cut (as before Task 26a)
 export const TIP = 48;

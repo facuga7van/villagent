@@ -7,7 +7,7 @@ Run the installed build unless a line says otherwise.
 ## Overlay on the author's hardware (plan Task 31)
 
 - [ ] The vertical monitor at 125 %: the pixels of the island are sharp, and so is the terminal text.
-- [ ] Drag the island by its ground and by the title bar, fast and slow, across the main PC's three monitors (mixed DPI): the guide line shows within 24 px of a dock edge; a drop there docks and settles, elsewhere it stays loose; size and scale follow the new monitor on drop; clicks around the island reach the desktop.
+- [ ] Drag the island by its ground and by the title bar, fast and slow, across the main PC's three monitors (mixed DPI): a drop stays exactly where it was let go (no magnet, F2); size and scale follow the new monitor on drop; clicks around the island reach the desktop.
 - [ ] Drag from the 100 % monitor to a 125 % one: the island is never cut mid-drag.
 - [ ] Smoothness (2026-11-28): drag the island fast and slow on the 144 Hz monitor and on the 125 % one: no judder, no double steps (a 240 fps phone video shows one move per refresh). A docked drop slides into the dock and lands in 2 frames; a loose drop stays exactly where released.
 - [ ] Smoothness: the panel opens like a drawer and closes back into the island, the text never moving; a key typed the instant it opens lands in the terminal; a click where the panel was, right after closing, reaches the app underneath.

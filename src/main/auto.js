@@ -96,9 +96,9 @@
 // became focusable or topmost), hidden-shown (tray + fullscreen reasons: hidden while any, one hidden and one shown
 // event in the renderer, on top again and rearmed; G12: never hide(), opacity 0 while hidden), confirm-async (closing a "working" terminal asks main: a canned
 // no keeps it, a canned yes closes it). Task 25: drag-moves-place (three title-bar drags with the driver's fake cursor:
-// docked on 2's top edge, loose in 2's middle, docked on 1's bottom with 1's own size; the window never moved for real (the stage: a carry out of the monitor re-rects it once),
-// the magnet guide showed the right edge, no clip while moving and island + panel after, the
-// docked drops settled unless reduced motion), move-to-menu ("Mover a" 2 brings back 2's place; "Volver al lugar por
+// loose 10 under 2's top edge (no magnet, F2), loose in 2's middle, docked 5 past 1's bottom with 1's own size; the window never moved for real (the stage: a carry out of the monitor re-rects it once),
+// no guide line, no clip while moving and island + panel after, nothing
+// slides after any drop), move-to-menu ("Mover a" 2 brings back 2's place; "Volver al lugar por
 // defecto" = the default on the primary). Task 26a: over-island-anchor (a full landscape place: the panel is the island's
 // right column, the DOM follows it with the grip on its left edge). Task 26c: mini-geometry (the isla mini's want = the
 // strip + the biggest panel), then geo-top-beside / geo-over / geo-top-mini shots on display 2. Task 27a: size-presets
@@ -296,8 +296,8 @@
 // Manual checks for the author (they need the real window focus, which AUTO never takes):
 //   - spec §5 flow 3: a terminal in `listo` turns `idle` when it is active AND the window gets focus.
 //   - Task 25, on the main PC (three monitors, mixed DPI): drag the island by its ground and by the title bar, fast and
-//     slow, across monitors; the guide line shows within 24 px of a dock edge; a drop there docks and settles, elsewhere
-//     it stays loose; the size and scale follow the new monitor on drop; clicks around the island reach the desktop.
+//     slow, across monitors; a drop stays exactly where it was let go (no magnet, F2), one past the dock edge sits on
+//     it; the size and scale follow the new monitor on drop; clicks around the island reach the desktop.
 //   - Task 25: drag from the 100 % monitor to a 125 % one: the island is never cut mid-drag (no clip while moving).
 //   - Task 25 failsafe: start a drag, then release the button with the pointer outside the island (fast flick): the
 //     drag ends there, the window doesn't stay glued to the cursor. Also with another app in the foreground.
@@ -2323,11 +2323,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
 
     // ---- Task 25: the island drag. The press and the moves are real (sendInputEvent on the title bar); main's cursor is
     // the driver's (AUTO: no timer, setPosition only logged). Each drop stores the place on the display under the island
-    // (that display's own size), docked inside the magnet, then the full geometry with its clip ----
+    // (that display's own size), exactly where it was dropped (no magnet, F2), then the full geometry with its clip ----
     await js('__t.panel(true)'); await sleep(200); // the drags start on the title bar
-    await js(`(() => { window.__settles = []; new MutationObserver(() => { const m = /settle-(top|bottom)/.exec(document.body.className); if (m && __settles.at(-1) !== m[1]) __settles.push(m[1]); })
-      .observe(document.body, { attributes: true, attributeFilter: ['class'] }); })()`);
-    const still = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('still')`);
     const fmtR = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
     // main's drag tick landed: its drag.at moved off `from` (every dragTo sets it, carried or in the stage). false = lost
     const ticked = async (from, ms = 2000) => {
@@ -2361,7 +2358,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         if (await ticked(from)) ticks++;
       }
       const carried = STG && lines(s1).includes('drag carry'), real = drag.real(tight);
-      const mid = { magnet: await js('document.body.dataset.magnet ?? null'), windowStill: ticks === 2 && q(win.getBounds()) === q(b1) && (carried || q(b1) === q(b0)), ticks, carried,
+      const mid = { windowStill: ticks === 2 && q(win.getBounds()) === q(b1) && (carried || q(b1) === q(b0)), ticks, carried,
         // carried: the window became the tight rect (its size, 1 px apart the same as main's sameRect: 125 % rounds through
         // physical px; where it sits is the real screen's clamp)
         carriedRect: carried ? { got: fmtR(b1), want: `${real.width}x${real.height}`, ok: Math.abs(b1.width - real.width) <= 1 && Math.abs(b1.height - real.height) <= 1 } : null, main: drag.active() };
@@ -2376,30 +2373,21 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         shapes: [ls.includes('shape none'), ls.at(-1) === `shape ${shapeOf(gx).map(fmtR).join(' ')}`],
         // (the stage: a drag inside one monitor moves no window, the page follows the pointer; only a carry moves it)
         moves: (STG || moves.length > 0) && moves.every((l) => l.endsWith(' auto-skip')), end: ls.find((l) => l.startsWith('drag end')),
-        magnetAfter: await js('document.body.dataset.magnet ?? null'),
       };
     };
     const D1 = ds[0].workArea, D2 = ds[1].workArea;
-    const up = await dragOnce({ x: D2.x + 300, y: D2.y + 10 }); // 10 under 2's top edge: inside the magnet
+    const up = await dragOnce({ x: D2.x + 300, y: D2.y + 10 }); // 10 under 2's top edge: stays there (no magnet, F2)
     const loose = await dragOnce({ x: D2.x + 400, y: D2.y + 100 }); // the middle of 2 (Normal there is 85 % tall)
     const isl1 = (await js('__t.geometry()')).island;
     const down = await dragOnce({ x: 0, y: D1.y + D1.height - isl1.height + 5 }); // 5 past 1's bottom edge
-    const settles = await js('window.__settles');
-    const ok = (r) => r.mid.windowStill && (!r.mid.carried || r.mid.carriedRect.ok) && r.mid.main && r.moves && r.shapes.every(Boolean) && q(r.want) === q(r.expected) && r.magnetAfter === null;
-    check(ok(up) && ok(loose) && ok(down)
-      && up.mid.magnet === 'top' && up.mid.carried === STG && !loose.mid.carried && up.display === '2' && up.place.docked === true && up.place.x === 300 && q(up.place.bounds) === q(ds[1].bounds) && up.end === 'drag end 2 docked top'
-      && loose.mid.magnet === null && loose.display === '2' && loose.place.docked === false && loose.place.x === 400 && loose.place.y === 100
-      && down.mid.magnet === 'bottom' && down.mid.carried === STG && down.display === '1' && down.place.docked === true && down.place.x === 0 && down.place.preset === 'normal' && down.place.panel.h === 0.5
-      && q(settles) === q(still ? [] : ['top', 'bottom']),
-      'drag-moves-place', { up, loose, down, settles, reducedMotion: still });
-    // the docked drops slid into the dock: >= 6 moves converging monotonically (each axis never back), then the landing;
-    // the loose one stayed where it was dropped (no move after its end). Reduced motion: no slide at all
-    {
-      const conv = (m) => m.length >= 6 && [0, 1].every((k) => m.every((p, i) => i < 2 || Math.sign(p[k] - m[i - 1][k]) * Math.sign(m[i - 1][k] - m[i - 2][k]) >= 0));
-      // (the stage: a drop carried from another monitor slides the window; one inside the monitor lands in the page)
-      check(still ? !up.snap.length && !down.snap.length : conv(up.snap) && (STG || conv(down.snap)) && !loose.snap.length, 'drag-snap',
-        { up: up.snap.length, down: down.snap.length, loose: loose.snap.length, upPath: up.snap.slice(0, 3).concat(up.snap.slice(-2)), still });
-    }
+    const ok = (r) => r.mid.windowStill && (!r.mid.carried || r.mid.carriedRect.ok) && r.mid.main && r.moves && r.shapes.every(Boolean) && q(r.want) === q(r.expected);
+    check(ok(up) && ok(loose) && ok(down) && !(await js('!!document.querySelector("#magnet")'))
+      && up.mid.carried === STG && !loose.mid.carried && up.display === '2' && up.place.docked === false && up.place.x === 300 && up.place.y === 10 && q(up.place.bounds) === q(ds[1].bounds) && up.end === 'drag end 2 300,10'
+      && loose.display === '2' && loose.place.docked === false && loose.place.x === 400 && loose.place.y === 100
+      && down.mid.carried === STG && down.display === '1' && down.place.docked === true && down.place.x === 0 && down.place.preset === 'normal' && down.place.panel.h === 0.5,
+      'drag-moves-place', { up, loose, down });
+    // no slide after any drop (F2: no magnet; the old docked drop's spring is gone): no move after its end
+    check(!up.snap.length && !down.snap.length && !loose.snap.length, 'drag-snap', { up: up.snap.length, down: down.snap.length, loose: loose.snap.length });
     // feedback item 1 (stream w): the island stays where it is dropped. On 1 (vertical, docked at the bottom from `down`)
     // the title bar drags it 150 right and 400 up, a free spot away from the dock: what the town draws (its client rect on
     // the work area) moved by exactly that, the place is loose there; a preset change keeps its top-left
@@ -2413,7 +2401,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const g2 = await js('__t.geometry()'), at2 = { x: g2.island.x - g2.area.x, y: g2.island.y - g2.area.y }, place2 = (await fromMain()).layout.places['1'];
       await js(`window.api.invoke('setPlace', { preset: 'normal' })`); await sleep(500);
       const moved = t0 && t1 && { x: t1.x - t0.x, y: t1.y - t0.y };
-      check(!!moved && Math.abs(moved.x - 150) <= 1 && Math.abs(moved.y + 400) <= 1 && r.display === '1' && r.place.docked === false && r.mid.magnet === null
+      check(!!moved && Math.abs(moved.x - 150) <= 1 && Math.abs(moved.y + 400) <= 1 && r.display === '1' && r.place.docked === false
         && q(at2) === q(at1) && place2.docked === false && place2.x === r.place.x && place2.y === r.place.y,
         'drag-stays', { before: t0, after: t1, moved, place: r.place, island: [g0.island, g1.island], preset: { at1, at2, place2 } });
     }

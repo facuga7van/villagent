@@ -135,16 +135,6 @@ body.collapsed #strip { position: fixed; z-index: 2; visibility: visible; left: 
 /* "Ctrl+clic para abrir" beside the pointer over a terminal link (links.js) */
 #link-tip { position: fixed; z-index: 27; pointer-events: none; white-space: nowrap; color: var(--text); }
 #link-tip[hidden] { display: none; }
-/* the island drag (hit.js, Task 25): one --px guide on the dock edge it would snap to ("acá se pega"), then a docked
-   drop settles onto that edge in 2 whole-pixel frames (steps, no easing; hit.js skips it under reduced motion) */
-#magnet { position: fixed; z-index: 30; pointer-events: none; display: none; left: var(--island-x, 0); width: var(--island-w, 0);
-  height: var(--px); background: var(--text-strong); }
-body[data-magnet='bottom'] #magnet { display: block; top: calc(var(--island-y, 0px) + var(--island-h, 0px) - var(--px)); }
-body[data-magnet='top'] #magnet { display: block; top: var(--island-y, 0); }
-body.settle-bottom #scene { animation: settle-bottom 250ms steps(2, end); }
-body.settle-top #scene { animation: settle-top 250ms steps(2, end); }
-@keyframes settle-bottom { from { translate: 0 calc(-2 * var(--px)); } to { translate: 0 0; } }
-@keyframes settle-top { from { translate: 0 calc(2 * var(--px)); } to { translate: 0 0; } }
 
 /* ---- the island's size frame (resize.js, Task 27b): by menu the whole box gets a line and its free edges a grip;
    directly, one edge's grip shows after 150 ms of rest in its 6 px band. While dragging, a guide box (same line) and a
