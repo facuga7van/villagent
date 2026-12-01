@@ -114,7 +114,7 @@ const logErr = (s) => { log(s); console.error(s); };
 // AUTO never touches the author's clipboard (the spike overwrote it 3 times)
 let fakeClip = '';
 const clip = AUTO
-  ? { readText: async () => fakeClip, writeText: async (s) => { fakeClip = s; }, readImage: () => ({ isEmpty: () => true }), readBuffer: () => Buffer.alloc(0) }
+  ? { readText: async () => fakeClip, writeText: async (s) => { fakeClip = s; }, has: async () => false, read: async () => [] }
   : clipboard;
 
 let data;              // aldea.json contents
@@ -1119,10 +1119,15 @@ const handlers = {
   shellBusy: (id) => !!ptys.info(id)?.busy, // the close confirm: a command still running in a shell
   help: () => { log(`open help${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openExternal(HOOKS_HELP[lang] ?? HOOKS_HELP.en); return true; },
   clipRead: () => clip.readText(),
-  clipHasImage: () => !clip.readImage().isEmpty(), // F8: an image on the clipboard, no text
-  // a file copied in Explorer: Windows' FileNameW is its path, UTF-16LE ending in NUL. The first file only (CF_HDROP,
-  // the whole list, isn't readable through Electron's clipboard)
-  clipFile: () => clip.readBuffer('FileNameW').toString('utf16le').split('\0')[0] || null,
+  // Electron 45's clipboard is the async W3C one (has/read/readText): readImage and readBuffer are gone, and calling
+  // them threw, so Ctrl+V never reached the image. F8: an image on the clipboard (a Win+Shift+S bitmap reads as image/png)
+  clipHasImage: () => clip.has('image/png'),
+  // a file copied in Explorer: CF_HDROP reads as text/uri-list (file:/// lines). The first file only
+  clipFile: async () => {
+    const it = (await clip.read()).find((i) => i.types.includes('text/uri-list'));
+    const u = it && (await (await it.getType('text/uri-list')).text()).split(/\r?\n/).find((l) => l.startsWith('file:'));
+    return u ? fileURLToPath(u) : null;
+  },
   pickFolder: async () => {
     const r = await ov.withFocus(() => dialog.showOpenDialog(win, { properties: ['openDirectory'] }));
     return r.canceled ? null : r.filePaths[0];
