@@ -16,7 +16,7 @@ const oneOf = (...vs) => (v) => vs.includes(v);
 
 // only keys with a validator are editable
 const RULES = {
-  layout: { collapsed: bool }, // never display / places: only main's store.setPlace writes those
+  layout: { collapsed: bool }, // never display / places: only main's store.setPlace writes those; never autoCollapsed (main's, F5)
   // ui.hotkey has no rule: main writes it only once Windows gave it the combination (the 'hotkey' IPC, Task 33b)
   ui: {
     muted: bool, motion: bool, ambience: bool, aging: bool, hemisphere: oneOf('auto', 'south', 'north'), fontSize: (v) => Number.isInteger(v) && v >= 8 && v <= 32, active: (v, d) => v === null || d.terminals.some((t) => t.id === v),

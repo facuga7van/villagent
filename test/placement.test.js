@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dock, islandBox, presetSize, defaultPlace, placeOnDrop, reconcile, panelRect, stripBox, windowRect, key, snapGuide, stepPreset, termMin, SIZES } from '../src/main/placement.js';
+import { dock, islandBox, presetSize, defaultPlace, placeOnDrop, reconcile, panelRect, autoFold, stripBox, windowRect, key, snapGuide, stepPreset, termMin, SIZES } from '../src/main/placement.js';
 import { pickScale } from '../src/shared/scale.js';
 
 // a display in DIP; the taskbar (t DIP) on one side, or none
@@ -187,44 +187,44 @@ test('reconcile: a saved partial panel is merged over the default panel (never a
 
 test('panelRect: beside the island when a free side has 320, else over it (each preset, both orientations)', () => {
   const p = (d, preset, panel = { w: 1, h: 1 }, extra) => { const r = panelRect(d, at(d, preset, NEED, extra), panel); return [r.side, r.over, rect(r.rect)]; };
-  // vertical 864x1488: chica 446 tall leaves 1042 (the 70 %: beside); normal 774 and grande 670 (45 %) leave less, so
-  // their panel is anchored at the top and may grow over the island to the 70 % (stream v); auto, the room beside it
-  assert.deepEqual(p(V, 'chica'), ['up', false, { x: 0, y: 0, width: 864, height: 1034 }]);
+  // vertical 864x1488: every box preset leaves less than the cap (F4: the work area but the strip's 28, 1460), so the
+  // panel is anchored at the top and may grow over the island up to it (stream v); auto, the room beside it
+  assert.deepEqual(p(V, 'chica'), ['up', true, { x: 0, y: 0, width: 864, height: 1034 }]);
   assert.deepEqual(p(V, 'normal'), ['up', true, { x: 0, y: 0, width: 864, height: 766 }]);
   assert.deepEqual(p(V, 'grande'), ['up', true, { x: 0, y: 0, width: 864, height: 662 }]);
-  assert.deepEqual(p(V, 'normal', { w: 1, h: 1, fit: false }), ['up', true, { x: 0, y: 0, width: 864, height: 1042 }]);
-  assert.deepEqual(p(V, 'grande', { w: 1, h: 1, fit: false }), ['up', true, { x: 0, y: 0, width: 864, height: 1042 }]);
-  assert.deepEqual(p(V, 'chica', { w: 1, h: 1, fit: false }), ['up', false, { x: 0, y: 0, width: 864, height: 1034 }]);
-  // full: a top block over the island, up to 70 %
-  assert.deepEqual(p(V, 'full'), ['up', true, { x: 0, y: 0, width: 864, height: 1042 }]);
+  assert.deepEqual(p(V, 'normal', { w: 1, h: 1, fit: false }), ['up', true, { x: 0, y: 0, width: 864, height: 1460 }]);
+  assert.deepEqual(p(V, 'grande', { w: 1, h: 1, fit: false }), ['up', true, { x: 0, y: 0, width: 864, height: 1460 }]);
+  assert.deepEqual(p(V, 'chica', { w: 1, h: 1, fit: false }), ['up', true, { x: 0, y: 0, width: 864, height: 1460 }]);
+  // full: a top block over the island, up to all of it (F4)
+  assert.deepEqual(p(V, 'full'), ['up', true, { x: 0, y: 0, width: 864, height: 1488 }]);
   // landscape 1920x1032, boxes in the right corner: chica (619 tall) leaves 413 above, but beside it on the left the panel
   // is bigger (stream w: the terminal wins); normal (877) and grande (1032) leave < 320 above: beside on the left (the
-  // free side), up to 960 x 800, level with the island's bottom
-  assert.deepEqual(p(L, 'chica'), ['left', false, { x: 232, y: 232, width: 960, height: 800 }]);
-  assert.deepEqual(p(L, 'normal'), ['left', false, { x: 88, y: 232, width: 960, height: 800 }]);
-  assert.deepEqual(p(L, 'grande'), ['left', false, { x: 0, y: 232, width: 760, height: 800 }]);
+  // free side), up to 960 x the whole height (F4), level with the island's bottom
+  assert.deepEqual(p(L, 'chica'), ['left', false, { x: 232, y: 0, width: 960, height: 1032 }]);
+  assert.deepEqual(p(L, 'normal'), ['left', false, { x: 88, y: 0, width: 960, height: 1032 }]);
+  assert.deepEqual(p(L, 'grande'), ['left', false, { x: 0, y: 0, width: 760, height: 1032 }]);
   // full: a right column over the island, min(960, 50 %)
   assert.deepEqual(p(L, 'full'), ['right', true, { x: 960, y: 0, width: 960, height: 1032 }]);
   // a big custom island leaves < 320 on both sides: over
   assert.deepEqual(p(L, null, undefined, { w: 1, h: 0.8 }), ['right', true, { x: 960, y: 206, width: 960, height: 826 }]);
   // top dock: the panel goes down
-  assert.deepEqual(p(D(9, 1920, 1080, 1, 'top'), 'chica'), ['left', false, { x: 232, y: 48, width: 960, height: 800 }]);
-  assert.deepEqual(p(D(9, 1920, 1080, 1, 'top'), 'normal'), ['left', false, { x: 88, y: 48, width: 960, height: 800 }]); // level with the top
+  assert.deepEqual(p(D(9, 1920, 1080, 1, 'top'), 'chica'), ['left', false, { x: 232, y: 48, width: 960, height: 1032 }]);
+  assert.deepEqual(p(D(9, 1920, 1080, 1, 'top'), 'normal'), ['left', false, { x: 88, y: 48, width: 960, height: 1032 }]); // level with the top
   // a loose wide island near the top of a bottom-dock display (no room beside it): the side with room
   assert.deepEqual(p(L, null, undefined, { w: 0.9, h: 0.3, docked: false, x: 0, y: 50 }), ['down', false, { x: 0, y: 410, width: 1728, height: 622 }]);
   // over on a top-dock vertical display: mirrored, the block sits at the island's bottom
   const VT = D(12, 864, 1536, 1.25, 'top');
-  assert.deepEqual(p(VT, 'full'), ['down', true, { x: 0, y: 48 + 1488 - 1042, width: 864, height: 1042 }]);
+  assert.deepEqual(p(VT, 'full'), ['down', true, { x: 0, y: 48, width: 864, height: 1488 }]);
   // a narrow island in the left corner: the free side is its right
   const narrow = islandBox(L, { ...defaultPlace(), preset: null, w: 0.05, h: 0.95, docked: false, x: 0 }, NONE, SC);
   assert.deepEqual(rect(narrow), { x: 0, y: 52, width: 96, height: 980 });
-  assert.deepEqual(panelRect(L, narrow, { w: 1, h: 1 }), { rect: { x: 104, y: 232, width: 960, height: 800 }, side: 'right', over: false });
+  assert.deepEqual(panelRect(L, narrow, { w: 1, h: 1 }), { rect: { x: 104, y: 0, width: 960, height: 1032 }, side: 'right', over: false });
   // over a narrow island on the vertical: 160 wide at least, inside the work area
   const tallV = islandBox(V, { ...defaultPlace(), preset: null, w: 0.05, h: 0.95, docked: false, x: 0 }, NONE, SC);
   const pv = panelRect(V, tallV, { w: 0.01, h: 1 });
   assert.ok(pv.over && pv.rect.width === 160 && pv.rect.x === 0, JSON.stringify(pv));
   // panel.w/h are fractions of the maximum, 160 at least, centered on the island
-  assert.deepEqual(p(L, 'chica', { w: 0.5, h: 0.5 })[2], { x: 712, y: 632, width: 480, height: 400 });
+  assert.deepEqual(p(L, 'chica', { w: 0.5, h: 0.5 })[2], { x: 712, y: 516, width: 480, height: 516 });
   assert.deepEqual(p(L, 'chica', { w: 0.01, h: 0.01 })[2], { x: 1032, y: 872, width: 160, height: 160 });
 });
 
@@ -237,11 +237,10 @@ test('panelRect, full + vertical (Facu, 2026-11-27): the panel lowers so the tow
   assert.deepEqual(nine, { x: 0, y: 0, width: 864, height: 796 });
   // the free rect below it holds the town whole at S 2: no crop past the cut, no pan
   assert.deepEqual(pickScale({ boxW: 864, boxH: full.height - nine.height, scaleFactor: 1.25, figureH: 18, size: 'normal', need: { minW: 421, minH: 432 } }), { S: 2, w: 540, h: 432 });
-  // a small town (Facu, 2026-11-28: the terminal always wins): the AUTOMATIC height passes the 70 % cap until the panel
-  // reaches the town (1488 - 240), never ~79 DIP of empty box under it. A chosen height keeps the cap (below)
+  // a small town (Facu, 2026-11-28: the terminal always wins): the AUTOMATIC height reaches the town (1488 - 240), never
+  // ~79 DIP of empty box under it. A chosen height goes up to the cap: the whole island (F4)
   assert.equal(panelRect(V, full, P, town(150)).rect.height, 1488 - 240);
-  assert.ok(panelRect(V, full, P, town(150)).rect.height > Math.round(1488 * 0.7));
-  assert.equal(panelRect(V, full, { w: 1, h: 1, fit: false }, town(150)).rect.height, 1042); // the grips' max: the cap
+  assert.equal(panelRect(V, full, { w: 1, h: 1, fit: false }, town(150)).rect.height, 1488); // the grips' max: the cap
   // a town too tall for even the smallest panel: the panel at its minimum (the town pans in what is left)
   assert.equal(panelRect(V, full, P, town(900)).rect.height, termMin(14, 1.25));
   assert.equal(panelRect(V, full, P, town(900, 20)).rect.height, termMin(20, 1.25)); // the minimum follows the font
@@ -290,14 +289,14 @@ test('panelRect: the town-fit rule never touches landscape full or any non-full 
 test('windowRect: the island + the biggest panel, with both relative to it; full = the work area', () => {
   const island = at(L, 'chica'), panel = panelRect(L, island, { w: 1, h: 1 }).rect;
   assert.deepEqual(windowRect(L, island, panel), {
-    rect: { x: 232, y: 232, width: 1688, height: 800 },
-    island: { x: 968, y: 181, width: 720, height: 619 }, panel: { x: 0, y: 0, width: 960, height: 800 },
+    rect: { x: 232, y: 0, width: 1688, height: 1032 },
+    island: { x: 968, y: 413, width: 720, height: 619 }, panel: { x: 0, y: 0, width: 960, height: 1032 },
   });
   // the panel beside a corner box (landscape Normal): the window spans both
   const n = at(L, 'normal');
   assert.deepEqual(windowRect(L, n, panelRect(L, n, { w: 1, h: 1 }).rect), {
-    rect: { x: 88, y: 155, width: 1832, height: 877 },
-    island: { x: 968, y: 0, width: 864, height: 877 }, panel: { x: 0, y: 77, width: 960, height: 800 },
+    rect: { x: 88, y: 0, width: 1832, height: 1032 },
+    island: { x: 968, y: 155, width: 864, height: 877 }, panel: { x: 0, y: 0, width: 960, height: 1032 },
   });
   const full = at(L, 'full');
   assert.deepEqual(windowRect(L, full, panelRect(L, full, { w: 1, h: 1 }).rect).rect, L.workArea);
@@ -382,7 +381,7 @@ test('townBox: a loose drop keeps its spot (feedback item 1); a town the preset 
 test('panelRect, landscape: the bigger of above and beside (the terminal wins), tight against a small town', () => {
   const l = at(L, 'normal', SMALLTOWN), p = panelRect(L, l, { w: 1, h: 1 });
   assert.equal(p.side, 'left');
-  assert.deepEqual([p.rect.width, p.rect.height, p.rect.x + p.rect.width + 8, p.rect.y + p.rect.height], [960, 800, l.x, l.y + l.height]);
+  assert.deepEqual([p.rect.width, p.rect.height, p.rect.x + p.rect.width + 8, p.rect.y + p.rect.height], [960, 1032, l.x, l.y + l.height]);
   // vertical: the panel's auto height reaches the town (8 px apart)
   const v = at(V, 'normal', SMALLTOWN), pv = panelRect(V, v, { w: 1, h: 1 });
   assert.equal(pv.rect.y + pv.rect.height + 8, v.y);
@@ -403,4 +402,22 @@ test('auto-hidden taskbar: 2 px free at the dock edge for every size, docked or 
   // the isla mini too
   const s = stripBox(H, defaultPlace());
   assert.equal(s.y + s.height, 1078);
+});
+
+test('autoFold (F5): the town hides under a panel over 2/3 of it, comes back at 1/2 only if it hid itself', () => {
+  // vertical Normal: the island 774..1488, the panel from the top up to 1460 (F4)
+  const i = at(V, 'normal'), over = (h) => panelRect(V, i, { w: 1, h, fit: false }).rect;
+  assert.deepEqual([over(1).height, over(0.8).height, over(0.7).height], [1460, 1168, 1022]); // 96 %, 55 %, 35 % of the town
+  assert.equal(autoFold(i, over(1), false, false), true);
+  assert.equal(autoFold(i, over(1), true, false), null); // already hidden
+  // between 1/2 and 2/3: as it is, either way (no flicker at the edge)
+  assert.equal(autoFold(i, over(0.8), false, false), null);
+  assert.equal(autoFold(i, over(0.8), true, true), null);
+  // shrunk: back only if it hid itself; hidden by hand (Ctrl+Alt+H) stays hidden
+  assert.equal(autoFold(i, over(0.7), true, true), false);
+  assert.equal(autoFold(i, over(0.7), true, false), null);
+  // a panel beside the island (landscape) covers none of it, however tall
+  const l = at(L, 'chica'), beside = panelRect(L, l, { w: 1, h: 1 }).rect;
+  assert.equal(autoFold(l, beside, false, false), null);
+  assert.equal(autoFold(l, beside, true, true), false);
 });

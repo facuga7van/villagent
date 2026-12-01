@@ -287,7 +287,7 @@ test('geometry: reconcile -> islandBox -> panelRect -> windowRect; rects relativ
   assert.deepEqual(g.want, w.rect);
   assert.deepEqual(g.want, { x: 0, y: 0, width: 864, height: 1488 }); // vertical Normal: the island + the panel above it
   assert.deepEqual(g.island, w.island);
-  assert.deepEqual(g.panelMax, w.panel); // the biggest one: the 70 %, over the island (stream v)
+  assert.deepEqual(g.panelMax, w.panel); // the biggest one: all but the strip's row, over the island (stream v, F4)
   // the default panel is the room above the island (auto: the town whole), anchored at the top, the grip on its inner edge
   assert.deepEqual(g.panel, { x: 0, y: 0, width: 864, height: 766 });
   assert.deepEqual(g.panelFit, g.panel);
@@ -300,8 +300,8 @@ test('geometry: panelMax = the biggest panel (what the grips size against), vert
   const ds = fakeDisplays(V2);
   const small = geometry(lay({ display: '1', places: { 1: { panel: { w: 0.5, h: 0.5 } } } }), ds, 1, NEED23, SC23);
   const big = geometry(lay({ display: '1', places: { 1: { panel: { w: 1, h: 1, fit: false } } } }), ds, 1, NEED23, SC23);
-  assert.deepEqual(small.panelMax, big.panel); // h 1 chosen (fit false): the biggest, the 70 % (stream v)
-  assert.deepEqual(big.panel, { x: 0, y: 0, width: 864, height: 1042 });
+  assert.deepEqual(small.panelMax, big.panel); // h 1 chosen (fit false): the biggest, all but the strip's row (stream v, F4)
+  assert.deepEqual(big.panel, { x: 0, y: 0, width: 864, height: 1488 - 28 });
   assert.equal(big.panelAuto, false);
   assert.ok(small.panel.height < small.panelMax.height);
   assert.equal(big.vertical, true);
@@ -336,11 +336,11 @@ test('geometry: the chosen panel (a fraction of the max) is sent, the window sti
   }
 });
 
-test('geometry: full vertical sends the lowered panel (the town fits below it), panelMax stays the 70 %; landscape as before', () => {
+test('geometry: full vertical sends the lowered panel (the town fits below it), panelMax is the whole island (F4); landscape as before', () => {
   const ds = fakeDisplays(V2), nine = { minW: 421, minH: 432 };
   const v = geometry(lay({ display: '1', places: { 1: { preset: 'full' } } }), ds, 1, nine, SC23);
   assert.deepEqual(v.panel, { x: 0, y: 0, width: 864, height: 796 });
-  assert.deepEqual(v.panelMax, { x: 0, y: 0, width: 864, height: 1042 });
+  assert.deepEqual(v.panelMax, { x: 0, y: 0, width: 864, height: 1488 });
   assert.equal(v.island.height - v.panel.height, Math.ceil(432 * 2 / 1.25));
   // the town grows: the panel follows the need; landscape full ignores it
   assert.equal(geometry(lay({ display: '1', places: { 1: { preset: 'full' } } }), ds, 1, { minW: 421, minH: 500 }, SC23).panel.height, 1488 - 800);
@@ -354,7 +354,7 @@ test('geometry: the panel size per preset kind: a box resize never reaches full 
   const auto = g({ preset: 'full' });
   assert.equal(auto, 796);
   assert.equal(g({ preset: 'full', panel: { w: 1, h: 0.5 } }), auto); // resized in Normal: full still fits the town
-  assert.equal(g({ preset: 'full', panelFull: { w: 1, h: 0.5 } }), 521); // resized in full: theirs (half the 70 %)
+  assert.equal(g({ preset: 'full', panelFull: { w: 1, h: 0.5 } }), 744); // resized in full: theirs (half the island, F4)
   assert.equal(g({ preset: 'normal', panelFull: { w: 1, h: 0.5 } }), g({ preset: 'normal' }));
   assert.ok(g({ preset: 'normal', panel: { w: 1, h: 0.5 } }) < g({ preset: 'normal' }));
 });

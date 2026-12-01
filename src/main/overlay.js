@@ -36,7 +36,7 @@ export function geometry(layout, displays, primaryId, need, scale, framing = fal
     island = { ...island, x: c(island.x + nudge.x, a.x, a.width - island.width), y: c(island.y + nudge.y, a.y, a.height - island.height) };
   }
   // the town's height at the floor scale (DIP) and the smallest usable panel: a full vertical island's panel leaves it
-  // room (panelRect); panelMax stays the 70 % (the grips size against it, and reach it: stream v, the terminal wins even
+  // room (panelRect); panelMax is the whole island (F4; the grips size against it, and reach it: stream v, the terminal wins even
   // over the town). panelFit = the auto rect (the town whole) where one differs from the max, for the grip's snap and the
   // double click; panelAuto = the panel is at it (never resized, or snapped back)
   const town = { h: Math.ceil(need.minH * floorScale(d.scaleFactor, scale.figureH, scale.size) / d.scaleFactor), min: termMin(scale.font, d.scaleFactor) };

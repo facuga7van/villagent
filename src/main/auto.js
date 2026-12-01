@@ -3281,7 +3281,10 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       facts.unscrolled = [await unscroll()];
       const g0 = await js('__t.geometry()'), s0 = await sc();
       await cap('vertical-normal-default');
-      const max = g0.panelMax, far = g0.side === 'up' ? max.y + max.height + 30 : max.y - 30; // past the 70 %: clamped there
+      // the grip's client y for a panel h tall: the grip is on its bottom edge (beside below, or over from the top) or its top
+      const toH = (g, h) => ((g.side === 'down') !== g.over ? g.panel.y + h : g.panel.y + g.panel.height - h);
+      // to the 70 % (F4: the max is all but the strip's row now, where F5 would hide the town): over the island, the town cut
+      const max = g0.panelMax, h70 = Math.round(g0.area.height * 0.7), far = toH(g0, h70);
       await gripTo(g0.panel.x + g0.panel.width / 2, far);
       facts.unscrolled.push(await unscroll());
       const g1 = await js('__t.geometry()'), s1 = await sc(), pl = await placeNow();
@@ -3290,9 +3293,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         after: { panel: g1.panel, auto: g1.panelAuto, place: pl?.panel, pan: s1.pan, cut: s1.cut, box: s1.box, town: s1.town, W: s1.W, H: s1.H, scrollW: s1.scrollW, scrollH: s1.scrollH } };
       facts.vertical = r;
       check(g0.panelAuto && g0.panel.height < max.height && !meet(g0.panel, g0.island) && !s0.pan && !s0.cut
-        && near(g1.panel, g1.panelMax) && pl?.panel?.h === 1 && pl.panel.fit === false && !g1.panelAuto && meet(g1.panel, g1.island)
+        && Math.abs(g1.panel.height - h70) <= 2 && pl?.panel?.h < 1 && pl.panel.fit === false && !g1.panelAuto && meet(g1.panel, g1.island)
         && s1.pan && s1.cut && !!s1.box && !meet(s1.box, g1.panel, snapE) && (s1.town.width > s1.box.width + 1 || s1.town.height > s1.box.height + 1),
       'grow-max-vertical-normal', r);
+      // F4 + F5: past the maximum (the whole work area but the strip's row) the panel covers the town: it hides by itself
+      // (layout.collapsed, main's autoCollapsed); back to the 70 %, it shows again
+      {
+        await gripTo(g1.panel.x + g1.panel.width / 2, g0.side === 'up' ? max.y + max.height + 30 : max.y - 30);
+        const gA = await js('__t.geometry()'), lA = (await fromMain()).layout, hid = await js(`document.body.classList.contains('collapsed')`);
+        await gripTo(gA.panel.x + gA.panel.width / 2, toH(gA, h70));
+        const gB = await js('__t.geometry()'), lB = (await fromMain()).layout, shown = !(await js(`document.body.classList.contains('collapsed')`));
+        const f = { max: max.height, hidden: { collapsed: lA.collapsed, auto: lA.autoCollapsed, hid, panel: gA.panel }, back: { collapsed: lB.collapsed, auto: lB.autoCollapsed, shown, panel: gB.panel } };
+        facts.autoHide = f;
+        check(max.height >= g0.area.height - 30 && lA.collapsed && lA.autoCollapsed && hid && !lB.collapsed && !lB.autoCollapsed && shown && meet(gB.panel, gB.island), 'auto-hide-town', f);
+      }
       const d = await panDrag('vertical');
       await cap('vertical-normal-max-panned');
       facts.dragVertical = d;

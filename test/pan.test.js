@@ -36,16 +36,16 @@ test('the grip reaches panelMax in vertical Normal: over the island, the town cu
   assert.deepEqual(g0.panel, { x: 0, y: 0, width: 864, height: 766 });
   assert.equal(g0.panelAuto, true);
   assert.equal(cutIn(sceneBox(g0, true), 1.25), false);
-  assert.equal(g0.panelMax.height, 1042); // the 70 %
-  // dragged past the bottom of the work area: the 70 %, a size the person chose (fit false)
-  const { size, places, g } = release(ds, {}, g0, 400, 1400);
-  assert.deepEqual({ size: size.size, frac: size.frac, fit: !!size.fit }, { size: 1042, frac: 1, fit: false });
+  assert.equal(g0.panelMax.height, 1488 - 28); // F4: all but the strip's row
+  // dragged past the bottom of the work area: the maximum, a size the person chose (fit false)
+  const { size, places, g } = release(ds, {}, g0, 400, 1600);
+  assert.deepEqual({ size: size.size, frac: size.frac, fit: !!size.fit }, { size: 1460, frac: 1, fit: false });
   assert.deepEqual(places['1'].panel, { w: 1, h: 1, fit: false });
   assert.deepEqual(g.panel, g.panelMax);
   assert.equal(g.panelAuto, false);
   // the panel now covers the island's top: the scene's box is the band below it, and the town is cut there
   const box = sceneBox(g, true);
-  assert.deepEqual(box, { x: 0, y: 1042, width: 864, height: 446 });
+  assert.deepEqual(box, { x: 0, y: 1460, width: 864, height: 28 });
   assert.equal(cutIn(box, 1.25), true);
   // closed, the island again: whole
   assert.deepEqual(sceneBox(g, false), g.island);
@@ -55,15 +55,15 @@ test('the grip reaches panelMax in vertical full screen (it used to snap back to
   const ds = fakeDisplays(DS), full = { 1: { preset: 'full' } }, g0 = geometry(lay(full), ds, 1, NINE, SC);
   assert.equal(g0.panel.height, 796); // the town fit (stream r): stays the default
   assert.equal(g0.panelAuto, true);
-  const { places, g } = release(ds, full, g0, 400, 1480);
+  const { places, g } = release(ds, full, g0, 400, 1600);
   assert.deepEqual(places['1'].panelFull, { w: 1, h: 1, fit: false });
   assert.deepEqual(places['1'].panel, { w: 1, h: 1 }); // the box presets' size untouched
   assert.deepEqual(g.panel, g.panelMax);
-  assert.equal(g.panel.height, 1042);
+  assert.equal(g.panel.height, 1488); // F4: the whole island
   assert.equal(cutIn(sceneBox(g, true), 1.25), true);
 });
 
-test('vertical Grande and a top dock: the same, mirrored; Chica already reaches its 70 % beside the island', () => {
+test('vertical Grande and a top dock: the same, mirrored; Chica too (F4: its maximum passes the room beside it)', () => {
   const ds = fakeDisplays('1080x1920@1.25,top;1080x1920@1.25,bottom');
   const top = geometry(lay(), ds, 1, NINE, SC);
   assert.deepEqual([top.side, top.over], ['down', true]); // anchored at the work area's bottom, the grip on its top edge
@@ -73,15 +73,15 @@ test('vertical Grande and a top dock: the same, mirrored; Chica already reaches 
   assert.deepEqual(g.panel, g.panelMax);
   assert.ok(cutIn(sceneBox(g, true), 1.25));
   const grande = { 1: { preset: 'grande' } }, gg = geometry(lay(grande), ds, 1, NINE, SC);
-  assert.equal(release(ds, grande, gg, 400, 0).g.panel.height, 1042);
-  // Chica (30 %, a small town): beside (over false), its maximum is the room above it, already about the 70 %: left alone
+  assert.equal(release(ds, grande, gg, 400, 0).g.panel.height, 1460);
+  // Chica (30 %, a small town): like Normal now (F4), the default the room above it, the maximum over the island
   const chica = geometry(lay({ 2: { preset: 'chica' } }, '2'), ds, 1, { minW: 360, minH: 176 }, SC);
-  assert.equal(chica.over, false);
-  assert.equal(chica.panel.height, chica.panelMax.height);
-  assert.equal(chica.panelFit, null);
+  assert.equal(chica.over, true);
+  assert.deepEqual([chica.panel.height, chica.panelMax.height], [1488 - 446 - 8, 1460]);
+  assert.equal(chica.panelAuto, true);
   // with the 9 houses Chica grows to the town's need (432 at S 2 / 1.25 = 692 DIP): then it is like Normal, past the room
   const chica9 = geometry(lay({ 2: { preset: 'chica' } }, '2'), ds, 1, NINE, SC);
-  assert.deepEqual([chica9.over, chica9.panel.height, chica9.panelMax.height], [true, 1488 - 692 - 8, 1042]);
+  assert.deepEqual([chica9.over, chica9.panel.height, chica9.panelMax.height], [true, 1488 - 692 - 8, 1460]);
 });
 
 test('landscape presets already let the grip reach panelMax: nothing changes there', () => {

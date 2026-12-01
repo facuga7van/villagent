@@ -124,20 +124,20 @@ export function reconcile(layout, displays, primaryId) {
 // - beside (over false): a side of the island with ROOM, the dock's opposite side first. side 'up' = above the island
 //   (grip on its top edge), 'down' = below it (grip on its bottom edge). Sizes of spec §7, centered on the island.
 //   Landscape, neither has ROOM (the corner boxes, Task 27a): the free side next to it, the roomier one: 'left' (grip on
-//   its left edge) or 'right' (grip on its right edge), up to 960 x 800, level with the island's dock edge.
+//   its left edge) or 'right' (grip on its right edge), up to 960 x the work area's height (F4), level with the island's dock edge.
 // - over (over true, no side has ROOM: full or a huge island), anchored on the island:
 //   landscape -> a right column, side 'right' (grip on its left edge), width min(960, 50 %);
-//   vertical -> a block up to 70 % tall on the side away from the dock (spec §1: a top dock mirrors everything):
+//   vertical -> a block up to the whole island (F4) on the side away from the dock (spec §1: a top dock mirrors everything):
 //   bottom dock -> side 'up' at the island's top (grip on its bottom edge); top dock -> side 'down' at its bottom
 //   (grip on its top edge).
 //   Full + vertical (Facu, 2026-11-27): a panel never resized (auto, below) is lowered so the rect it leaves fits the town
 //   whole (town.h DIP: the need at the floor scale), never under town.min (a usable terminal: a town too tall for that
-//   pans, as before). A small town: past the 70 % down to the town (2026-11-28: the terminal always wins).
-// - vertical with a side that has ROOM, where the 70 % would reach the island (Normal, Grande; stream v, the owner: the
+//   pans, as before). A small town: down to the town (2026-11-28: the terminal always wins).
+// - vertical with a side that has ROOM, where the cap would reach the island (every box preset since F4; stream v, the owner: the
 //   terminal always wins): anchored on the work area's far edge like over (over true, side 'up' at the top for a bottom
-//   dock, 'down' at the bottom for a top dock, the grip on its inner edge), up to the 70 % of the work area OVER the
+//   dock, 'down' at the bottom for a top dock, the grip on its inner edge), up to the cap (F4: the work area but the strip's row) OVER the
 //   island (the town is cut there and pans). Auto, it is the room beside the island (today's size: the town whole).
-//   Chica (the 70 % is already beside it) stays beside.
+//   (Chica stayed beside while the cap was the 70 %.)
 // auto = the place's panel.h is 1 and not chosen (panel.fit !== false): the grips write fit false with what they set, and
 // fit true when they snap back to the town's height. Then { fit: the auto rect, auto } come back too, wherever an auto
 // height exists (the grip snaps to it, the double click goes back to it).
@@ -156,7 +156,8 @@ export function panelRect(d, island, panel, town = null) {
   const besideWins = !vertical(d) && side && hroom >= ROOM
     && Math.min(hroom - GAP, 960) * Math.min(a.height, 800) > Math.min(a.width, Math.max(island.width, 960)) * Math.min(roomV, 800);
   if (side && !besideWins) {
-    const room = (side === 'up' ? up : down) - GAP, tall = Math.round(a.height * 0.7);
+    // the cap (feedback F4): the whole work area but the strip's row (the island's own edge, where it folds to)
+    const room = (side === 'up' ? up : down) - GAP, tall = a.height - reveal(d) - STRIP;
     if (vertical(d) && tall > room + 2 * GAP) {
       const width = size(a.width, panel.w), fitH = clamp(room, PANEL_MIN, tall), height = auto ? fitH : size(tall, panel.h);
       const x = clamp(Math.round(island.x + (island.width - width) / 2), a.x, a.x + a.width - width);
@@ -172,7 +173,7 @@ export function panelRect(d, island, panel, town = null) {
   }
   if (!vertical(d) && hroom >= ROOM) {
     const s = left >= right ? 'left' : 'right';
-    const width = size(Math.min(hroom - GAP, 960), panel.w), height = size(Math.min(a.height, 800), panel.h);
+    const width = size(Math.min(hroom - GAP, 960), panel.w), height = size(a.height, panel.h); // F4: the whole height
     const x = s === 'left' ? island.x - GAP - width : bottomX(island) + GAP;
     const y = clamp(dock(d) === 'top' ? island.y : bottom(island) - height, a.y, bottom(a) - height);
     return { rect: { x, y, width, height }, side: s, over: false };
@@ -182,8 +183,8 @@ export function panelRect(d, island, panel, town = null) {
     return { x: clamp(x, a.x, bottomX(a) - width), y: clamp(y, a.y, bottom(a) - height), width, height };
   };
   if (vertical(d)) {
-    const width = size(island.width, panel.w), tall = size(Math.round(island.height * 0.7), 1);
-    // the auto height may pass the 70 % (Facu, 2026-11-28): down to the town's top, so a small town never leaves empty
+    const width = size(island.width, panel.w), tall = size(island.height, 1); // F4: up to the whole island
+    // the auto height (Facu, 2026-11-28): down to the town's top, so a small town never leaves empty
     // box under the panel; a chosen height (and the grips' max) keeps the cap
     const fitH = island.full && town ? clamp(island.height - town.h, Math.min(town.min, tall), island.height) : null;
     const height = fitH !== null && auto ? fitH : size(tall, panel.h);
@@ -193,6 +194,19 @@ export function panelRect(d, island, panel, town = null) {
   }
   const width = size(Math.min(960, Math.round(island.width / 2)), panel.w), height = Math.max(PANEL_MIN, island.height);
   return { rect: inside(bottomX(island) - width, island.y, width, height), side: 'right', over: true };
+}
+
+// feedback F5: a panel over most of the town hides it (layout.collapsed, Ctrl+Alt+H's) and one shrunk well below that
+// shows it again: hidden at >= 2/3 of the island under the panel, shown at <= 1/2 (the gap: no flicker at the edge), and
+// only a town it hid itself (auto) comes back. island, panel = the geometry with the town shown. A panel beside the
+// island covers none of it. -> the new collapsed, or null = leave it as it is
+export function autoFold(island, panel, collapsed, auto) {
+  const w = Math.min(bottomX(island), bottomX(panel)) - Math.max(island.x, panel.x);
+  const h = Math.min(bottom(island), bottom(panel)) - Math.max(island.y, panel.y);
+  const c = w > 0 && h > 0 ? (w * h) / (island.width * island.height) : 0;
+  if (!collapsed && c >= 2 / 3) return true;
+  if (collapsed && auto && c <= 1 / 2) return false;
+  return null;
 }
 
 // the isla mini: the strip alone, the preset's width, at the island's edge

@@ -15,7 +15,7 @@ import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
 import { applyPatch } from './patch.js';
 import { resolveLink, isExec, isUnc } from './open.js';
 import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
-import { reconcile, defaultPlace, stepPreset, key as keyOf, SIZES } from './placement.js';
+import { reconcile, defaultPlace, stepPreset, autoFold, key as keyOf, SIZES } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
 import { createUpdates, updatedTo, freeInstallDir, RELEASES_URL } from './updates.js';
@@ -183,7 +183,7 @@ function updatePending(force = false) {
 
 // ---- geometry (overlay spec §2, §4) ----
 const displays = () => (fake ? { list: fake, primary: fake[0].id } : { list: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
-const computeGeometry = (n = nudge, stage = STAGE) => { const { list, primary } = displays(); return geometry(data.layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize, font: data.ui.fontSize }, framing, n, !!data.ui.windowMode, stage); };
+const computeGeometry = (n = nudge, stage = STAGE, layout = data.layout) => { const { list, primary } = displays(); return geometry(layout, list, primary, need, { figureH: FIGURE_H, size: data.ui.villagerSize, font: data.ui.fontSize }, framing, n, !!data.ui.windowMode, stage); };
 const fmt = (r) => `${r.x},${r.y},${r.width}x${r.height}`;
 // fake displays: the log keeps the fake rect, the real window stays on the real screen: the primary when it fits whole,
 // else the first real display it fits (a vertical fake on a real vertical monitor: its shots aren't cut), else the primary
@@ -248,9 +248,23 @@ function placeIpc(partial) {
   const toFull = Object.hasOwn(partial, 'preset') ? partial.preset === 'full' && !data.layout.collapsed : full;
   if (toFull && partial.panel) { const { panel, ...rest } = partial; partial = { ...rest, panelFull: panel }; }
   setPlace(data, r.key, placeFor(r, partial));
+  if (Number.isFinite(partial.panel?.h)) foldByPanel();
   saveNow();
   applyGeometry();
   return geo;
+}
+// feedback F5, at a grip's release (a panel height): the town hides under a panel that covers most of it and comes back
+// when it shrinks (placement.autoFold), measured on the geometry with the town shown. Never in window mode or full (the
+// panel's own slot there, no fold). layout.autoCollapsed = main hid it: only then it shows it again; a hand toggle
+// (patch) clears it. The renderer hears it as 'layout'
+function foldByPanel() {
+  const g = computeGeometry(nudge, false, { ...data.layout, collapsed: false });
+  if (g.window) return;
+  const fold = autoFold(g.island, g.panel, !!data.layout.collapsed, !!data.layout.autoCollapsed);
+  if (fold === null) return;
+  data.layout.collapsed = data.layout.autoCollapsed = fold;
+  log(`auto-collapse ${fold}`);
+  send('layout', { collapsed: fold });
 }
 
 // ---- the island drag (overlay spec §4, Task 25; paced by the renderer: the smoothness spec §5.1) ----
@@ -695,6 +709,7 @@ function close(id) {
 function patch(p) {
   const size = data.ui.villagerSize, font = data.ui.fontSize, mini = data.layout.collapsed, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates;
   applyPatch(data, p);
+  if (data.layout.collapsed !== mini) data.layout.autoCollapsed = false; // a hand toggle: F5 never undoes it
   scheduleSave();
   // a language chosen in Opciones applies now, the AUTO pin included (the pin is the boot's): main's own words and the tray
   if (data.ui.language !== language) { lang = resolveLang(data.ui.language, app.getLocale()); setLang(lang); log(`lang ${lang} setting=${data.ui.language}`); }

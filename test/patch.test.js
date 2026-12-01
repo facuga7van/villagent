@@ -29,7 +29,7 @@ test('valid keys are applied', () => {
 test('invalid, unknown and inherited keys are dropped silently', () => {
   const d = D(), before = JSON.stringify(D());
   applyPatch(d, JSON.parse(`{
-    "layout": { "village": "top", "villageHeight": 0.5, "collapsed": 1, "window": {"x":0}, "display": "2", "places": {"2": {"x": 1}}, "__proto__": {"x":1}, "constructor": 1 },
+    "layout": { "village": "top", "villageHeight": 0.5, "collapsed": 1, "autoCollapsed": true, "window": {"x":0}, "display": "2", "places": {"2": {"x": 1}}, "__proto__": {"x":1}, "constructor": 1 },
     "ui": { "muted": "yes", "motion": null, "fontSize": 33, "active": "t9", "recentCwds": ["C:\\\\"], "toString": 1 },
     "groups": [{ "id": "g1", "name": "", "color": "#000000", "order": null, "building": "torre" }, { "id": "zz", "name": "x" }],
     "terminals": [{ "id": "t1", "label": "${'x'.repeat(61)}", "group": "g9", "order": "1", "kind": "shell", "cwd": "C:\\\\" }]

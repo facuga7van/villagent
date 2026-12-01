@@ -69,7 +69,7 @@ test('load on a directory path throws (only ENOENT means first run)', () => {
 
 test('overlay defaults: layout places per display, the new ui keys', () => {
   const d = load(tmp());
-  assert.deepEqual(d.layout, { collapsed: false, display: null, places: {} });
+  assert.deepEqual(d.layout, { collapsed: false, autoCollapsed: false, display: null, places: {} });
   const { volume, hotkey, hideFullscreen, villagerSize, updates, closeOnBlur, notify, muteFullscreen, tipsSeen, language, windowMode, pasteWarn } = d.ui;
   assert.deepEqual({ volume, hotkey, hideFullscreen, villagerSize, updates, closeOnBlur, notify, muteFullscreen, tipsSeen, language, windowMode, pasteWarn }, {
     volume: 100, hotkey: 'Ctrl+Shift+Space', hideFullscreen: true, villagerSize: 'normal', updates: true,
@@ -103,7 +103,7 @@ test('a v1 file loads without village, villageHeight and window, and keeps the r
   };
   fs.writeFileSync(f, JSON.stringify(v1));
   const d = load(f);
-  assert.deepEqual(d.layout, { collapsed: true, display: null, places: {} });
+  assert.deepEqual(d.layout, { collapsed: true, autoCollapsed: false, display: null, places: {} });
   assert.deepEqual(d.groups, [{ ...v1.groups[0], site: 0 }]); assert.deepEqual(d.terminals, [{ ...v1.terminals[0], plot: 0 }]);
   assert.deepEqual([d.ui.active, d.ui.muted, d.ui.fontSize, d.ui.projects[keyOf('D:/x')].cwd, d.ui.volume], ['a1', true, 16, 'D:/x', 100]);
 });
@@ -167,7 +167,7 @@ test('places are validated on load: a bad file never gives a NaN rect', () => {
   // places that aren't an object, and a display with no place, load as empty
   for (const layout of [{ places: [1, 2], display: '0' }, { places: 'x', display: 5 }, { places: {}, display: '9' }]) {
     fs.writeFileSync(f, JSON.stringify({ layout }));
-    assert.deepEqual(load(f).layout, { collapsed: false, display: null, places: {} });
+    assert.deepEqual(load(f).layout, { collapsed: false, autoCollapsed: false, display: null, places: {} });
   }
 });
 

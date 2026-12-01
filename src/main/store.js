@@ -10,7 +10,8 @@ const defaults = () => ({
   groups: [],
   terminals: [],
   closed: [], // the last closed terminals, newest first (shared/life.js pushClosed): Ctrl+Shift+T reopens them
-  layout: { collapsed: false, display: null, places: {} }, // places: per display key (placement.js), only setPlace writes them
+  // places: per display key (placement.js), only setPlace writes them; autoCollapsed: main hid the town itself (F5)
+  layout: { collapsed: false, autoCollapsed: false, display: null, places: {} },
   ui: {
     active: null, muted: false, motion: true, fontSize: 14, language: 'auto', volume: 100, hotkey: DEFAULT_HOTKEYS.hotkey,
     hotkeyNew: DEFAULT_HOTKEYS.hotkeyNew, // groups design 4.A: a new claude where the last active terminal is, from any app

@@ -709,6 +709,8 @@ api.on('reasons', (r) => { reasons = Array.isArray(r) ? r : []; });
 api.on('update', (on) => { updateFace = !!on; changed(); });
 // a ui value main changed by itself (the tray's window mode): the model follows, an open Opciones too
 api.on('ui', (o) => { if (snap && o && typeof o === 'object') { Object.assign(snap.ui, o); changed(); } });
+// main hid or showed the town itself (F5: a panel grown over it), before the geometry that goes with it
+api.on('layout', (o) => { if (snap && typeof o?.collapsed === 'boolean') { snap.layout.collapsed = o.collapsed; changed(); } });
 api.on('state', (r) => { signal(r); changed(r.id); });
 // the island and the panel inside the window (Task 23a); layout.js places the chrome and the scene from it (Task 24)
 const vis = { hidden: 0, shown: 0 };
