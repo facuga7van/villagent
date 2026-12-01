@@ -1125,6 +1125,7 @@ const handlers = {
   shellBusy: (id) => !!ptys.info(id)?.busy, // the close confirm: a command still running in a shell
   help: () => { log(`open help${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openExternal(HOOKS_HELP[lang] ?? HOOKS_HELP.en); return true; },
   clipRead: () => clip.readText(),
+  clipHasImage: () => !clip.readImage().isEmpty(), // F8: an image on the clipboard, no text
   pickFolder: async () => {
     const r = await ov.withFocus(() => dialog.showOpenDialog(win, { properties: ['openDirectory'] }));
     return r.canceled ? null : r.filePaths[0];
