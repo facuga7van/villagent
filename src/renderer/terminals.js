@@ -43,7 +43,9 @@ export function init(o) {
   termsEl.addEventListener('drop', (e) => {
     e.preventDefault();
     const v = views.get(activeId);
-    if (v) dropPaths(v, api.pathsOf?.(e.dataTransfer?.files) ?? []);
+    // an array of Files, never the FileList itself: the contextBridge carries File objects (Electron's own
+    // getPathForFile example), a FileList may arrive as an empty plain object -> no paths, a silent drop
+    if (v) dropPaths(v, api.pathsOf?.([...(e.dataTransfer?.files ?? [])]) ?? []);
   });
   // a press in the terminal ends a search (the keyboard goes there)
   termsEl.addEventListener('pointerdown', (e) => { if (find.isOpen() && e.target.closest('.term')) find.close(false); }, true);
