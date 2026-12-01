@@ -1066,7 +1066,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const sprite = await js(`!!document.querySelector('#msg .g-error')`); // the pixel x, not a text one
     // stream l (d3): the error in words, then its buttons in the same line (stream s: no Reintentar, the same resume fails again)
     const line = await msgLine(), tip = await js(`document.querySelector('.mark[data-id="${tf}"]').title`);
-    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line?.text === 'no se pudo retomar la sesión' && q(line.btns) === q(['Empezar de cero', 'Cerrar']) && sprite && tip.endsWith('error: no se pudo retomar la sesión') && (await focusOk()),
+    check(!!errAt && e.state === 'error' && !e.alive && e.error === RESUME_FAILED && line?.text === 'no se pudo retomar la sesión' && q(line.btns) === q(['Empezar de cero', 'Cerrar']) && sprite && tip.split('\n')[0].endsWith('error: no se pudo retomar la sesión') && (await focusOk()),
       'resume-failed', { sprite, state: `${e.state}${e.alive ? '+' : ''}`, error: e.error, line, tip, focus: await focusOk() });
     await shot('error', 'chunk2');
 

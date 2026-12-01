@@ -23,9 +23,12 @@ const LOOSE = '~plaza'; // the loose segment's data-id: menu.js opens the plaza'
 let off = new Set(); // Task 68: the villagers a panned island doesn't show (scene.js): their marks carry a top bar
 
 const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
-// replaceChildren only when the order really changed: a mark under the mouse keeps its place (and its click)
+// replaceChildren only when the order really changed: a mark under the mouse keeps its place (and its click); new ones
+// only at the end are appended (a dragged mark keeps its pointer capture)
 const place = (parent, kids) => {
-  if (kids.length !== parent.children.length || kids.some((k, i) => parent.children[i] !== k)) parent.replaceChildren(...kids);
+  const n = parent.children.length;
+  if (kids.length >= n && kids.slice(0, n).every((k, i) => parent.children[i] === k)) parent.append(...kids.slice(n));
+  else parent.replaceChildren(...kids);
 };
 
 export function init({ model, onChange, actions }) {
@@ -92,6 +95,8 @@ function all() {
   const seen = new Set();
   const gs = [...groups].sort((a, b) => a.order - b.order);
   const ids = new Set(gs.map((g) => g.id)), loose = list.filter((t) => !ids.has(t.group));
+  // "sin grupo" shows with loose ones, with no group at all (the first run) and while a mark drags: a drop target out of a group
+  const plaza = loose.length || !gs.length || (drag?.on && drag.kind === 'mark');
   const mutedKeys = M().ui?.mutedGroups ?? [];
   const seg = (id, name, color, ts) => {
     let ge = grps.get(id);
@@ -106,9 +111,9 @@ function all() {
     place(ge.el, [ge.ini, ge.more, ...(muted ? [ge.mute] : []), ...ts.map((t) => { seen.add(t.id); return mark(t.id).el; })]);
     return ge.el;
   };
-  place(row, [...gs.map((g) => seg(g.id, g.name, g.color, list.filter((t) => t.group === g.id))), ...(loose.length || !gs.length ? [seg(LOOSE, tr('group.none'), 'var(--muted)', loose)] : [])]); // no group at all: it says so (the first run)
+  place(row, [...gs.map((g) => seg(g.id, g.name, g.color, list.filter((t) => t.group === g.id))), ...(plaza ? [seg(LOOSE, tr('group.none'), 'var(--muted)', loose)] : [])]);
   for (const id of marks.keys()) if (!seen.has(id)) marks.delete(id);
-  for (const id of grps.keys()) if (!groups.some((g) => g.id === id) && !(id === LOOSE && (loose.length || !gs.length))) grps.delete(id);
+  for (const id of grps.keys()) if (!groups.some((g) => g.id === id) && !(id === LOOSE && plaza)) grps.delete(id);
   for (const id of seen) update(id);
   count();
   names();
@@ -226,6 +231,7 @@ function finish(commit) {
   root.classList.remove('dragging');
   row.style.scrollSnapType = '';
   showDrop(null);
+  if (d.kind === 'mark') all(); // the drag's "sin grupo" goes again when nothing is loose
   if (!commit || !d.at) return;
   if (d.kind === 'mark') A.reorder(d.id, d.at.group, d.at.index);
   else A.reorderGroup(d.id, d.at.index);
@@ -250,6 +256,7 @@ function dragging() {
     if (!drag.on) {
       if (!dragged(e.clientX - drag.x, e.clientY - drag.y)) return;
       drag.on = true;
+      if (drag.kind === 'mark' && !row.querySelector('.grp.loose')) all(); // "sin grupo" as a target
       try { drag.el.setPointerCapture(drag.pid); } catch {}
       drag.el.classList.add('drag');
       root.classList.add('dragging');
@@ -305,7 +312,7 @@ function update(id) {
   if (st !== m.st) { const g = svg(st); m.glyph.replaceWith(g); m.glyph = g; m.st = st; }
   m.el.className = `mark s-${st}${id === active ? ' on' : ''}${off.has(id) ? ' off' : ''}`;
   m.n.textContent = numberOf(list, id) ?? '';
-  m.el.title = markTitle(groups.find((g) => g.id === t.group)?.name ?? tr('group.none'), label(t, list), s);
+  m.el.title = `${markTitle(groups.find((g) => g.id === t.group)?.name ?? tr('group.none'), label(t, list), s)}\n${tr('strip.markHint')}`; // how it changes group (feedback: no one found "Mover a")
 }
 
 function count() {

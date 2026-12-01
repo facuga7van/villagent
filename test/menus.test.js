@@ -11,18 +11,19 @@ const D = (o = {}) => ({
 const labels = (items) => items.map((i) => i.label ?? '-');
 const eight = () => PALETTE.map((c, i) => ({ id: `g${i + 1}`, name: `G${i + 1}`, color: c, order: i, site: i }));
 
-test('group menu (a hall): its head, new terminals there, rename, color, delete (always: its terminals stay or close)', () => {
+test('group menu (a hall): its head, new terminals there, a new group, rename, color, delete (always: its terminals stay or close)', () => {
   const m = build('group', 'g1', D(), 'C:/Users/me');
-  assert.deepEqual(labels(m), ['Personal · 2 terminales', 'Nueva terminal aquí…', 'Nueva claude en y', 'Dormir el grupo', '-', 'Renombrar grupo', 'Color', 'Silenciar el grupo', '-', 'Eliminar grupo…']);
+  assert.deepEqual(labels(m), ['Personal · 2 terminales', 'Nueva terminal aquí…', 'Nueva claude en y', 'Dormir el grupo', '-', 'Nuevo grupo', 'Renombrar grupo', 'Color', 'Silenciar el grupo', '-', 'Eliminar grupo…']);
   assert.equal(m[0].enabled, false); // the head is no choice
   assert.deepEqual(pick(m, { action: 'newClaude' }), { action: 'newClaude', value: 'C:/work/y' }); // the group's last terminal's folder
   assert.deepEqual(pick(m, { action: 'newHere' }), { action: 'newHere', value: undefined });
   assert.equal(m[3].enabled, false); // nothing alive to put to sleep
-  assert.deepEqual(labels(m[6].submenu), ['Naranja', 'Celeste', 'Verde', 'Amarillo', 'Azul', 'Bermellón', 'Rosa', 'Gris']);
-  assert.equal(m[6].submenu[0].checked, true);
+  assert.deepEqual(labels(m[7].submenu), ['Naranja', 'Celeste', 'Verde', 'Amarillo', 'Azul', 'Bermellón', 'Rosa', 'Gris']);
+  assert.equal(m[7].submenu[0].checked, true);
+  assert.deepEqual(pick(m, { action: 'newGroup' }), { action: 'newGroup', value: undefined }); // the ⋯ reaches a new group too
   assert.deepEqual(pick(m, { action: 'deleteGroup' }), { action: 'deleteGroup', value: undefined }); // with terminals too
   const e = build('group', 'g2', D(), 'C:/Users/me');
-  assert.deepEqual(labels(e), ['A&&B · 0 terminales', 'Nueva terminal aquí…', 'Dormir el grupo', '-', 'Renombrar grupo', 'Color', 'Silenciar el grupo', '-', 'Eliminar grupo…']); // empty: no folder to repeat
+  assert.deepEqual(labels(e), ['A&&B · 0 terminales', 'Nueva terminal aquí…', 'Dormir el grupo', '-', 'Nuevo grupo', 'Renombrar grupo', 'Color', 'Silenciar el grupo', '-', 'Eliminar grupo…']); // empty: no folder to repeat
   assert.ok(!labels(m).includes('Nueva shell')); // the picker's Ctrl+Enter
   assert.equal(build('group', 'zz', D(), ''), null);
 });
@@ -53,8 +54,10 @@ test('the cap (groups design 3.E): with 8 groups every "Nuevo grupo" is greyed o
   assert.deepEqual([isl.label, isl.enabled], ['Nuevo grupo (8/8: el pueblo está lleno)', false]);
   const mv = build('terminal', 't1', full, '')[3].submenu.at(-1);
   assert.deepEqual([mv.label, mv.enabled], ['Nuevo grupo… (8/8)', false]);
-  const pz = build('plaza', null, full, '')[2];
-  assert.deepEqual([pz.label, pz.enabled], ['Agrupar la suelta… (8/8)', false]);
+  const pz = build('plaza', null, full, '');
+  assert.deepEqual([pz[2].label, pz[2].enabled], ['Nuevo grupo (8/8: el pueblo está lleno)', false]);
+  assert.deepEqual([pz[3].label, pz[3].enabled], ['Agrupar la suelta… (8/8)', false]);
+  assert.equal(build('group', 'g1', full, '').find((x) => x.key === 'menu.newGroup.full').enabled, false);
   assert.equal(pick(build('island', null, full, ''), { action: 'newGroup' }), null);
   // 7: allowed
   const seven = D({ groups: eight().slice(0, 7) });
@@ -64,13 +67,14 @@ test('the cap (groups design 3.E): with 8 groups every "Nuevo grupo" is greyed o
 test('plaza menu (the well\'s right-click): a new terminal, and its loose ones into a new group', () => {
   const d = D({ terminals: [{ id: 'a', group: null, order: 0, cwd: 'C:/a' }, { id: 'b', group: 'gone', order: 1, cwd: 'C:/b' }, { id: 'c', group: 'g1', order: 0, cwd: 'C:/c' }] });
   const m = build('plaza', null, d, '');
-  assert.deepEqual(labels(m), ['Plaza · 2 sin grupo', 'Nueva terminal…', 'Agrupar las 2 sueltas…', 'Dormir las sueltas', 'Silenciar las sueltas']);
+  assert.deepEqual(labels(m), ['Plaza · 2 sin grupo', 'Nueva terminal…', 'Nuevo grupo', 'Agrupar las 2 sueltas…', 'Dormir las sueltas', 'Silenciar las sueltas']);
   assert.deepEqual(pick(m, { action: 'groupLoose' }), { action: 'groupLoose', value: undefined });
-  assert.equal(m[3].enabled, false); // nothing alive to put to sleep
-  assert.equal(build('plaza', null, d, '', null, { alive: (id) => id === 'b' })[3].enabled, true); // a loose one alive
-  assert.equal(build('plaza', null, d, '', null, { alive: (id) => id === 'c' })[3].enabled, false); // a grouped one isn't the plaza's
+  assert.equal(m[4].enabled, false); // nothing alive to put to sleep
+  assert.equal(build('plaza', null, d, '', null, { alive: (id) => id === 'b' })[4].enabled, true); // a loose one alive
+  assert.equal(build('plaza', null, d, '', null, { alive: (id) => id === 'c' })[4].enabled, false); // a grouped one isn't the plaza's
   const none = build('plaza', null, D(), '');
-  assert.equal(none[2].enabled, false); // nothing loose to group
+  assert.equal(none[3].enabled, false); // nothing loose to group
+  assert.deepEqual(pick(none, { action: 'newGroup' }), { action: 'newGroup', value: undefined }); // an empty group, from the plaza too
 });
 
 test('island menu shows the other sound state; no "Aldea arriba/abajo" (the taskbar side decides, overlay spec §11)', () => {

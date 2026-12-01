@@ -71,6 +71,7 @@ export function build(target, id, data, home, screens, live = {}) {
       ...(here ? [item('menu.newClaudeIn', { args: [amp(base(here))], action: 'newClaude', value: here })] : []),
       item('menu.sleepGroup', { action: 'sleepGroup', enabled: mine.some((t) => alive(t.id)) }),
       sep,
+      newGroup(data, 'menu.newGroup', 'newGroup'), // the ⋯ opens this menu: a new group must be one click from the strip
       item('menu.renameGroup', { action: 'renameGroup' }),
       item('menu.color', { submenu: PALETTE.map((c, i) => item(`color.${i}`, { type: 'radio', checked: c === g.color, action: 'color', value: c })) }),
       muteItem(data, id, 'menu.muteGroup', 'menu.unmuteGroup'),
@@ -106,6 +107,7 @@ export function build(target, id, data, home, screens, live = {}) {
     return [
       head('menu.plazaHead', n),
       item('menu.newTerminal', { action: 'newPick' }),
+      newGroup(data, 'menu.newGroup', 'newGroup'),
       townFull(data.groups) ? item('menu.groupLoose.full', { args: [n, SITES], enabled: false }) : item('menu.groupLoose', { args: [n], action: 'groupLoose', enabled: n > 0 }),
       item('menu.sleepLoose', { action: 'sleepGroup', enabled: ls.some((t) => alive(t.id)) }), // stream l's Dormir, for the loose ones
       muteItem(data, PLAZA, 'menu.muteLoose', 'menu.unmuteLoose'),
