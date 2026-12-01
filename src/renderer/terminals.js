@@ -157,7 +157,7 @@ function pasteClip(v) { v.pasteGuard = Date.now(); api.invoke('clipRead').then(a
   // no text but an image: claude reads the clipboard itself on Alt+V (chat:imagePaste on Windows); a shell has nothing to do
   if (!clean(txt) && v.kind === 'claude' && await api.invoke('clipHasImage')) return api.send('write', v.id, '\x1bv');
   paste(v, txt);
-}); }
+}).catch((e) => console.error(e)); }
 
 // every paste (Ctrl+V, right click, a drop): no trailing newline, so it never submits (the reference terminal app
 // 4e88a58). Always bracketed for claude: xterm's ?2004h tracking can desync (minimize/restore) and a raw CRLF would

@@ -114,7 +114,7 @@ const logErr = (s) => { log(s); console.error(s); };
 // AUTO never touches the author's clipboard (the spike overwrote it 3 times)
 let fakeClip = '';
 const clip = AUTO
-  ? { readText: async () => fakeClip, writeText: async (s) => { fakeClip = s; } }
+  ? { readText: async () => fakeClip, writeText: async (s) => { fakeClip = s; }, readImage: () => ({ isEmpty: () => true }), readBuffer: () => Buffer.alloc(0) }
   : clipboard;
 
 let data;              // aldea.json contents
