@@ -42,6 +42,11 @@ export function nextNeedsYou(list, states, activeId = null) {
 }
 // how many others wait (the title's "3 más esperan")
 export const waiting = (list, states, activeId) => list.filter((t) => t.id !== activeId && waits(states[t.id])).length;
+// a click on a group's sign: its terminal that asks for you, else its first one in the bar's order; null if it has none
+export function groupTarget(list, states, gid) {
+  const mine = list.filter((t) => t.group === gid);
+  return (mine.find((t) => states[t.id]?.state === 'attn') ?? mine[0])?.id ?? null;
+}
 // the summon hotkey's candidate (audit power item 3): the oldest attn, never a listo, other than `skip`
 export function oldestAttn(list, states, skip = null) {
   return list.filter((t) => t.id !== skip && states[t.id]?.state === 'attn').sort((a, b) => states[a.id].since - states[b.id].since)[0]?.id ?? null;

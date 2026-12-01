@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ordered, numberOf, label, nextNeedsYou, cycle, goTarget, waiting, oldestAttn } from '../src/shared/order.js';
+import { ordered, numberOf, label, nextNeedsYou, cycle, goTarget, waiting, oldestAttn, groupTarget } from '../src/shared/order.js';
 
 const groups = [{ id: 'g2', order: 1 }, { id: 'g1', order: 0 }];
 const terms = [
@@ -90,4 +90,11 @@ test('label: manual label equal to derived name takes the first slot', () => {
 });
 test('label tolerates a missing cwd', () => {
   assert.equal(label({ id: 'z', cwd: null }, [{ id: 'z', cwd: null }]), '');
+});
+
+test('groupTarget: the one that asks for you, else the first of the group, else null', () => {
+  const l = [{ id: 'a', group: 'g' }, { id: 'b', group: 'g' }, { id: 'c', group: 'h' }];
+  assert.equal(groupTarget(l, { b: { state: 'attn' }, c: { state: 'attn' } }, 'g'), 'b');
+  assert.equal(groupTarget(l, { a: { state: 'listo' } }, 'g'), 'a');
+  assert.equal(groupTarget(l, {}, 'none'), null);
 });

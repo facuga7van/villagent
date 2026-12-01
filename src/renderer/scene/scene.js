@@ -21,7 +21,7 @@ import * as mask from '../../shared/mask.js';
 import * as B from '../../shared/villagers.js';
 import { markTitle, BANG_BUBBLE } from '../glyphs.js';
 import { BUBBLE, FEET, FIGURE, boxAt } from '../../shared/village/geom.js';
-import { label, numberOf } from '../../shared/order.js';
+import { label, numberOf, groupTarget } from '../../shared/order.js';
 import * as menu from '../menu.js';
 import * as sprites from './sprites.js';
 import { createHold } from '../plates.js';
@@ -123,7 +123,7 @@ export async function init({ model, onChange, actions }) {
   // the scene never takes focus itself (spec §8): a villager click is an action (app.js: it opens, switches, closes or
   // focuses the panel)
   // the well (groups design 2.F): a click opens the project picker, sin grupo by default
-  wrap.addEventListener('click', (e) => { const v = hit(e.clientX, e.clientY); if (v?.kind === 'terminal') A.pick(v.id); else if (v?.kind === 'well') A.newPick('well'); });
+  wrap.addEventListener('click', (e) => { const v = hit(e.clientX, e.clientY); if (v?.kind === 'terminal') A.pick(v.id); else if (v?.kind === 'well') A.newPick('well'); else if (v?.kind === 'group') { const id = groupTarget(M().list, M().states, v.id); if (id) A.pick(id); } });
   // hover comes from hit.js (one scene hit per mouse move, shared with click-through)
   wrap.addEventListener('mouseleave', () => { press(null); if (wellHover) { wellHover = false; redraw(); refreshTip(); } });
   wrap.addEventListener('pointerdown', (e) => { const v = e.button === 0 && hit(e.clientX, e.clientY); press(v?.kind === 'terminal' ? v.id : null); });
