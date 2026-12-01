@@ -39,7 +39,6 @@ export function init({ model, onChange, actions }) {
   ind = el('span', 'ind'); // the active mark's line while it slides to a new one (spec §5.3)
   plus = el('span', 'plus');
   plus.append(svg('plus'));
-  plus.title = tr('strip.new');
   // the isla mini's visible way back (audit first-run item 10): a pixel ▲ at the strip's end, only folded (app.css)
   show = el('span', 'show');
   show.append(svg('up'));
@@ -47,8 +46,8 @@ export function init({ model, onChange, actions }) {
   upd = el('span', 'upd');
   upd.append(el('i', ''));
   // the overflow cue: an arrow over each cut edge (a click pages that way) and the scrollbar on the bottom row
-  edgeL = el('span', 'edge l'); edgeL.append(svg('left')); edgeL.title = tr('strip.left');
-  edgeR = el('span', 'edge r'); edgeR.append(svg('right')); edgeR.title = tr('strip.right');
+  edgeL = el('span', 'edge l'); edgeL.append(svg('left'));
+  edgeR = el('span', 'edge r'); edgeR.append(svg('right'));
   sbar = el('span', 'sbar'); thumb = el('span', 'thumb'); sbar.append(thumb);
   dropEl = el('span', 'drop'); dropEl.hidden = true;
   root.replaceChildren(row, plus, upd, pend, show, ind, edgeL, edgeR, sbar, dropEl);
@@ -101,7 +100,8 @@ function all() {
   const seg = (id, name, color, ts) => {
     let ge = grps.get(id);
     if (!ge) { ge = { el: el('span', `grp${id === LOOSE ? ' loose' : ''}`), ini: el('span', 'gname'), more: el('span', 'gmore'), mute: el('span', 'gmute') }; ge.mute.append(svg('mute')); ge.more.append(el('i', ''));
-      ge.more.firstChild.append(svg('dots')); ge.more.firstChild.title = tr('strip.groupMore'); ge.el.dataset.id = id; grps.set(id, ge); } // data-id: menu.js's group target
+      ge.more.firstChild.append(svg('dots')); ge.el.dataset.id = id; grps.set(id, ge); } // data-id: menu.js's group target
+    ge.more.firstChild.title = tr('strip.groupMore');
     ge.ini.dataset.name = name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch; squeezed: names())
     ge.ini.style.color = color; // group color is data (Okabe-Ito); sin grupo is the chrome's muted
     ge.ini.title = `${name} · ${tr('strip.groupMore')}`; // the whole name: the strip cuts it
@@ -120,7 +120,10 @@ function all() {
   // folded, the strip says how it comes back (its marks and the count keep their own titles)
   const mini = !!M().layout.collapsed;
   root.title = mini ? tr('strip.mini') : '';
+  // every title here, not once at init: a language change redraws through all()
   show.title = tr('strip.show');
+  plus.title = tr('strip.new');
+  edgeL.title = tr('strip.left'); edgeR.title = tr('strip.right');
   upd.hidden = !M().update;
   upd.title = tr('strip.update');
   const { active } = M();
