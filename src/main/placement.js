@@ -196,7 +196,7 @@ export function panelRect(d, island, panel, town = null) {
   return { rect: inside(bottomX(island) - width, island.y, width, height), side: 'right', over: true };
 }
 
-// feedback F5: a panel over most of the town hides it (layout.collapsed, Ctrl+Alt+H's) and one shrunk well below that
+// feedback F5: a panel over most of the town hides it (layout.collapsed, Ctrl+Shift+H's) and one shrunk well below that
 // shows it again: hidden at >= 2/3 of the island under the panel, shown at <= 1/2 (the gap: no flicker at the edge), and
 // only a town it hid itself (auto) comes back. island, panel = the geometry with the town shown. A panel beside the
 // island covers none of it. -> the new collapsed, or null = leave it as it is
