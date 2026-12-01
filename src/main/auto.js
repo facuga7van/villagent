@@ -1117,7 +1117,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const labels = (target, id) => menus.build(target, id, s, os.homedir()).map((i) => i.label ?? '-');
     const withG = { ...s, groups: [{ id: 'gx', name: 'X', color: '#E69F00', order: 0, site: 0 }] };
     const island = labels('island', null), group = menus.build('group', 'gx', withG, os.homedir()).map((i) => i.label ?? '-');
-    check(q(island) === q(['New group', 'Reopen the last closed', '-', 'Size', 'Adjust size', 'Move to', 'Back to the default place', 'Mini island', '-', 'Mute', 'Settings…', '-', 'Hide', 'Quit']) && group[1] === 'New terminal here…' && group.at(-1) === 'Delete group…', 'en-menus', { island, group });
+    check(q(island) === q(['New group', 'Reopen the last closed', '-', 'Size', 'Adjust size', 'Move to', 'Back to the default place', 'Hide village', '-', 'Mute', 'Settings…', '-', 'Hide', 'Quit']) && group[1] === 'New terminal here…' && group.at(-1) === 'Delete group…', 'en-menus', { island, group });
     const r = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
     const word = (await waitFor(`document.querySelector('#titlebar .tb-word')?.textContent === 'idle'`, 10000))
       ? 'idle' : await js(`document.querySelector('#titlebar .tb-word')?.textContent ?? null`);

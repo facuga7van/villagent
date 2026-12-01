@@ -74,7 +74,7 @@ test('plaza menu (the well\'s right-click): a new terminal, and its loose ones i
 });
 
 test('island menu shows the other sound state; no "Aldea arriba/abajo" (the taskbar side decides, overlay spec §11)', () => {
-  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Reabrir la última cerrada', '-', 'Tamaño', 'Ajustar tamaño', 'Mover a', 'Volver al lugar por defecto', 'Isla mini',
+  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Reabrir la última cerrada', '-', 'Tamaño', 'Ajustar tamaño', 'Mover a', 'Volver al lugar por defecto', 'Ocultar aldea',
     '-', 'Silenciar', 'Opciones…', '-', 'Ocultar', 'Salir']);
   assert.deepEqual(build('island', null, D(), '').filter((x) => x.action).map((x) => x.action), ['newGroup', 'reopen', 'frame', 'resetPlace', 'mini', 'mute', 'settings', 'hide', 'quit']);
   assert.equal(build('island', null, D({ layout: { collapsed: true } }), '').find((x) => x.key === 'menu.mini').checked, true);
