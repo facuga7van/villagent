@@ -176,6 +176,7 @@ test('a yard holds one prop of each kind (variants are one, every hearth is one)
   const kind = (n) => (/forge|campfire/.test(n) ? 'fire' : n.replace(/(\d+|[A-Z][a-z]*)+$/, ''));
   for (const seed of SEEDS) for (const site of all(8)) for (const type of ['forja', 'taller', 'posada', 'torre']) {
     const { props } = closing(seed, site, [0, 1, 2], catalog, measure, type), ks = props.map((p) => kind(p.name));
+    assert.ok(props.every((p) => !/forge|ore|campfire|anvil|trough|shelf|table|ladder|pallet|stall|sign|well|bucket/.test(p.name)), `${seed} ${site} ${type}: a trade piece loose in a yard: ${props.map((p) => p.name)}`);
     assert.ok(props.length >= 2 && new Set(ks).size === ks.length, `${seed} ${site} ${type}: ${props.map((p) => p.name)}`);
     const art = (p) => { const s = measure.size(p.name); return { x: p.x - (s.w >> 1), y: p.y - s.foot, w: s.w, h: s.h }; };
     props.forEach((p, i) => props.slice(i + 1).forEach((q) => assert.ok(!hit(art(p), art(q)), `${seed} ${site} ${type}: ${p.name} / ${q.name}`)));

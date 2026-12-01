@@ -22,7 +22,7 @@ function run(secs, e, fn = () => {}) {
 test('nothing is on for a group with nobody working; its chimney smokes and its forge burns while someone does', () => {
   const off = ambient(setup(L, measure, 7), 5, env()).state;
   assert.ok(off.actors.filter((a) => a.kind === 'smoke' || a.kind === 'fire').every((a) => !a.on));
-  assert.ok(off.actors.some((a) => a.kind === 'smoke') && off.actors.some((a) => a.kind === 'fire'), 'the author has a chimney and a forge');
+  assert.ok(off.actors.some((a) => a.kind === 'smoke'), 'the author has a chimney');   // no loose forge in a yard any more (F15): a fire burns only where a house brings one
   const smokeGroup = off.actors.find((a) => a.kind === 'smoke').group;
   const on = ambient(setup(L, measure, 7), 5, env({ working: (g) => g === smokeGroup })).state;
   for (const a of on.actors.filter((q) => q.kind === 'smoke' || q.kind === 'fire')) assert.equal(a.on, a.group === smokeGroup, `${a.kind} ${a.group}`);

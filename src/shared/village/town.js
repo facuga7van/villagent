@@ -269,7 +269,7 @@ export function closing(seed, site, plots, catalog, measure, type) {
   // a yard: the type's loose props in two rows, as many as fit, one of each kind (F14: a forge, a forgeB and a campfire
   // side by side read as two stone columns by a fire): the variants of a prop are one kind, and so is every hearth. A
   // front-row prop never covers a back-row one (their art never overlaps)
-  const names = [...new Set(catalog.filter((q) => q.type === type).flatMap((q) => q.parts.filter((p) => p.on === undefined && /^prop\.(?!well)/.test(p.name)).map((p) => p.name)))];   // the well is the plaza's
+  const names = [...new Set(catalog.filter((q) => q.type === type).flatMap((q) => q.parts.filter((p) => p.on === undefined && /^prop\.(?!well|forge|ore|campfire|anvil|trough|shelf|table|ladder|pallet|stall|sign|bucket)/.test(p.name)).map((p) => p.name)))];   // only props that read alone on grass: no trade piece (forge, ore, fire, anvil, shelf...) without its house; no well (the plaza's)
   const kind = (name) => (FIRES[name] ? 'fire' : name.replace(/(\d+|[A-Z][a-z]*)+$/, '')), kinds = new Set(), props = [], arts = [];   // prop.oreIron, prop.oreGold -> prop.ore
   let x = rect.x + 2, row = 0;
   for (const name of names.sort((p, q) => H(seed, site, p) - H(seed, site, q))) {
