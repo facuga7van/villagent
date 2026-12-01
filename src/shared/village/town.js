@@ -13,11 +13,12 @@
 // A plot's reserve is its whole box: sprite (a hall's wing too, + a label's headroom over it), stub or spur, its villager's spot (body,
 // bubble, bench) and sleep spot. The reserves of all 8 x 12 plots never overlap each other, a street or the plaza
 // (test/village/town.test.js): whatever grows later is legal where it lands.
-import { boxAt, place, BODY, BUBBLE, BENCH } from './geom.js';
+import { boxAt, hit, place, BODY, BUBBLE, BENCH } from './geom.js';
 import { chimneyCol, wallCol, colX } from './sizes.js';
 import { pen, stock } from './pens.js';
 import { PALETTE } from '../palette.js';
 import { hash } from '../villagers.js';
+import { FIRES } from './ambient.js';
 
 export const PLAZA = { x: -24, y: -24, w: 48, h: 48 };
 const STREET = 16, HALF = STREET / 2, GAP = 2, SIDE = 4, LABEL = 8;   // GAP: between two reserves; SIDE: a house off a vertical street
@@ -265,15 +266,21 @@ export function closing(seed, site, plots, catalog, measure, type) {
   const pens = lead(catalog, type, (q) => q.pens.length > 0);
   if (!pens && s.axis === 'v') link = null;   // a yard needs no way in: it sits beside the street
   if (pens) return { kind: 'pen', id, pen: { id, x: rect.x, y: rect.y, cols: 3, rows: 3, gate: { side: gate, col: 1 }, animals: [...pens.pens[0].animals] }, ...(link && { path: link }), reserve: link ? bbox([rect, link]) : rect };
-  // a yard: the type's loose props in two rows, as many as fit
+  // a yard: the type's loose props in two rows, as many as fit, one of each kind (F14: a forge, a forgeB and a campfire
+  // side by side read as two stone columns by a fire): the variants of a prop are one kind, and so is every hearth. A
+  // front-row prop never covers a back-row one (their art never overlaps)
   const names = [...new Set(catalog.filter((q) => q.type === type).flatMap((q) => q.parts.filter((p) => p.on === undefined && /^prop\.(?!well)/.test(p.name)).map((p) => p.name)))];   // the well is the plaza's
-  const props = [];
+  const kind = (name) => (FIRES[name] ? 'fire' : name.replace(/(\d+|[A-Z][a-z]*)+$/, '')), kinds = new Set(), props = [], arts = [];   // prop.oreIron, prop.oreGold -> prop.ore
   let x = rect.x + 2, row = 0;
   for (const name of names.sort((p, q) => H(seed, site, p) - H(seed, site, q))) {
-    const { w } = measure.size(name);
+    if (kinds.has(kind(name))) continue;
+    const { w, h, foot } = measure.size(name);
     if (x + w > rect.x + rect.w - 2) { if (row) continue; row = 1; x = rect.x + 2; }   // two rows, as many as fit
     if (x + w > rect.x + rect.w - 2) continue;
-    props.push({ name, x: x + (w >> 1), y: rect.y + 22 + 20 * row });
+    const q = { name, x: x + (w >> 1), y: rect.y + 22 + 20 * row }, art = { x, y: q.y - foot, w, h };
+    if (arts.some((a) => hit(a, art))) continue;
+    props.push(q); arts.push(art);
+    kinds.add(kind(name));
     x += w + 2;
   }
   return { kind: 'yard', id, props, reserve: rect };

@@ -33,7 +33,7 @@ const HOP = 0.1, HOPS = 3;          // a hop: 3 steps of 0.1 s, lifted 2 px in t
 const GUST = 2;                     // a gust's sweep, s
 const SMOKES = ['smoke', 'smoke.2', 'smoke.3', 'smoke.4', 'smoke.5'];
 // where a fire sits on its prop, from the prop's foot: the forge's mouth, the campfire's ring
-const FIRES = { 'prop.forge': { name: 'fire.1', dx: -4, dy: -2 }, 'prop.forgeB': { name: 'fire.1', dx: -3, dy: -2 }, 'prop.campfire': { name: 'fire.2', dx: 0, dy: -7 } };
+export const FIRES = { 'prop.forge': { name: 'fire.1', dx: -4, dy: -2 }, 'prop.forgeB': { name: 'fire.1', dx: -3, dy: -2 }, 'prop.campfire': { name: 'fire.2', dx: 0, dy: -7 } };
 const SWAYS = new Set(['tree.oak', 'tree.fir']);   // the trees with a strip (the pines are one sprite)
 const ORES = new Set(['prop.ore', 'prop.oreGold', 'prop.oreIron']);
 

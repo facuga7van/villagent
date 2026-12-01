@@ -74,7 +74,7 @@ test('winter: lamps stand at the road crossings first; pines come mirrored and i
 // mirror, and the walk regions cut around them)
 test('golden: dark fantasy decorates exactly as on mvp', () => {
   const out = towns(6).map(({ seed, T }) => { const D = decorate(T, 'dark-fantasy', seed, measure); return [D.objects.map((o) => [o.name, o.x, o.y, o.kind, o.lift ?? 0, o.z ?? null, o.flip ?? false]), Object.values(D.walkAreas).map((a) => a.rects)]; });
-  assert.equal(createHash('sha1').update(JSON.stringify(out)).digest('hex').slice(0, 16), '4a1daff006be053f');
+  assert.equal(createHash('sha1').update(JSON.stringify(out)).digest('hex').slice(0, 16), '3b4cabc3a8379620');
 });
 
 test('deterministic per seed; classic and an unknown theme decorate nothing', () => {
