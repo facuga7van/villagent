@@ -806,6 +806,9 @@ const tray = createTray({
 function summon(why) {
   if (!win || win.isDestroyed() || !data) return;
   if (why === 'hotkey' || why === 'tray') userNow(); // never 'second-instance': another process, not this person's press here
+  // F1: a person's summon over a fullscreen app (a game) shows the island anyway; the watcher (fullscreen.js) hides it
+  // again once that app is in front again
+  if (why !== 'second-instance' && ov.hiddenFor('fullscreen')) setHidden('fullscreen', false);
   if (ov.mode() === 'window' && win.isMinimized() && !ov.hiddenFor('tray')) win.restore(); // minimized by its own button
   const list = ordered(data.groups, data.terminals), states = Object.fromEntries(live);
   const last = list.some((t) => t.id === data.ui.active) ? data.ui.active : list[0]?.id ?? null;
