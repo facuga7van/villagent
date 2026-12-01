@@ -103,7 +103,7 @@ test('Task 70: two background subagents, as probed: launched, both outlive the p
   assert.deepEqual(t.apprentices.map((a) => [a.id, a.agent, a.desc]), [['u1', 'a1', 'probe one'], ['u2', 'a2', 'probe two']]);
   t = run(t, [hook('Stop', { background_tasks: [bg('a1'), bg('a2')] })]);
   assert.deepEqual(ids(t), ['u1', 'u2']);
-  assert.equal(t.state, 'listo');
+  assert.equal(t.state, 'working'); // F18: its subagents still work
   t = run(t, [stop('a2')]);
   assert.deepEqual(ids(t), ['u1']);
   t = run(t, [stop('a1')]);
@@ -163,6 +163,77 @@ test('Task 70: nothing changed = the same object (no apprentices field added by 
   const w = run(T('working'), [pre('u1')]);
   assert.equal(reduce(w, hook('SubagentStop', { agent_id: 'nope' }), ctx), w);
   assert.equal(reduce(w, hook('Stop', { background_tasks: [] }), { ...ctx, isActive: false }).apprentices.length, 0);
+});
+
+// ---- F18: a terminal with subagents still running shows working, not listo/idle; one notice when it is really done
+const launched = (n = 1) => run(T('idle'), [hook('UserPromptSubmit')], ...Array.from({ length: n }, (_, i) => [[pre(`u${i}`)], [start(`a${i}`)], [post(`u${i}`, `a${i}`)]]).flat());
+const states = (t, evs) => { const out = []; for (const [e, now = 100, c = ctx] of evs) { t = reduce(t, e, { ...c, now }); out.push(t.state); } return { t, out }; };
+
+test('F18: a background subagent outliving the Stop keeps the terminal working (counted nowhere as pending)', () => {
+  const t = run(launched(), [hook('Stop', { background_tasks: [bg('a0')] })]);
+  assert.equal(t.state, 'working'); assert.equal(t.held, true);
+  // no background_tasks: the background ones stay, so does working
+  assert.equal(run(launched(), [hook('Stop')]).state, 'working');
+  // active and focused it would be idle: still working
+  assert.equal(reduce(launched(), hook('Stop', { background_tasks: [bg('a0')] }), { ...ctx, isActive: true }).state, 'working');
+  // its own tool hooks after the Stop change nothing
+  assert.equal(reduce(t, hook('PreToolUse', { agent_id: 'a0', tool_name: 'Bash', tool_use_id: 'x' }), ctx), t);
+  // Esc with the main turn over stops nothing
+  assert.equal(reduce(t, { type: 'interrupt' }, ctx), t);
+});
+
+test('F18: the last SubagentStop waits for the parent wake; its Stop says listo once (two sounds never)', () => {
+  const t0 = run(launched(2), [hook('Stop', { background_tasks: [bg('a0'), bg('a1')] })]);
+  // as probed: SubagentStop a1, SubagentStop a0, the parent wakes (report-back prompt) and Stops
+  const { t, out } = states(t0, [[stop('a1'), 200], [stop('a0'), 300], [hook('UserPromptSubmit'), 310], [hook('Stop', { background_tasks: [] }), 400]]);
+  assert.deepEqual(out, ['working', 'working', 'working', 'listo']);
+  assert.equal(t.held, undefined); assert.equal(t.since, 400);
+  // without the report-back prompt (claude -p): the Stop alone settles it
+  assert.deepEqual(states(t0, [[stop('a1')], [stop('a0')], [hook('Stop', { background_tasks: [] })]]).out, ['working', 'working', 'listo']);
+  // the wake while one is still out: held again, working until that one ends
+  const w = states(t0, [[stop('a1')], [hook('UserPromptSubmit')], [hook('Stop', { background_tasks: [bg('a0')] })]]);
+  assert.deepEqual(w.out, ['working', 'working', 'working']); assert.equal(w.t.held, true);
+});
+
+test('F18: a wake that never comes: the minute tick settles it after GRACE, listo or idle as the Stop would', () => {
+  const t = run(launched(), [hook('Stop', { background_tasks: [bg('a0')] })], [stop('a0'), 1000]);
+  assert.equal(t.state, 'working'); assert.equal(t.held, 1000);
+  assert.equal(reduce(t, { type: 'tick' }, { ...ctx, now: 1000 + 60e3 }), t);
+  const r = reduce(t, { type: 'tick' }, { ...ctx, now: 1000 + 120e3 });
+  assert.equal(r.state, 'listo'); assert.equal(r.held, undefined);
+  assert.equal(reduce(t, { type: 'tick' }, { ...ctx, isActive: true, now: 1000 + 120e3 }).state, 'idle');
+  // a tick with nothing held changes nothing
+  const i = T('idle'); assert.equal(reduce(i, { type: 'tick' }, ctx), i);
+});
+
+test('F18: attention wins over working; answered, it works on, and listo comes when everything ended', () => {
+  const t = run(launched(), [hook('Stop', { background_tasks: [bg('a0')] })]);
+  const { out } = states(t, [[hook('PermissionRequest', { agent_id: 'a0', tool_name: 'Bash' })], [{ type: 'input' }], [stop('a0')], [hook('Stop', { background_tasks: [] })]]);
+  assert.deepEqual(out, ['attn', 'working', 'working', 'listo']);
+  // the subagent asks right as the parent stops: still attn
+  const a = run(launched(), [hook('PermissionRequest', { agent_id: 'a0', tool_name: 'Bash' })], [hook('Stop', { background_tasks: [bg('a0')] })]);
+  assert.equal(a.state, 'attn'); assert.equal(a.held, true);
+  // the main session's own question while subagents run: attn too
+  assert.equal(reduce(launched(), hook('PreToolUse', { tool_name: 'AskUserQuestion' }), ctx).state, 'attn');
+});
+
+test('F18: a lost SubagentStop never hangs it: SessionStart startup/clear/resume clears them and settles; compact keeps them', () => {
+  const t = run(launched(), [hook('Stop', { background_tasks: [bg('a0')] })]);
+  for (const source of ['startup', 'clear', 'resume']) {
+    const r = reduce(t, hook('SessionStart', { source, session_id: 's' }), ctx);
+    assert.deepEqual([r.state, ids(r), r.held], ['listo', [], undefined], source);
+  }
+  const c = reduce(t, hook('SessionStart', { source: 'compact' }), ctx);
+  assert.deepEqual([c.state, ids(c), c.held], ['working', ['u0'], true]);
+  // nothing held: a fresh start only drops a stale crew, the state stays
+  const s = reduce(launched(), hook('SessionStart', { source: 'clear' }), ctx);
+  assert.deepEqual([s.state, ids(s)], ['working', []]);
+  // no SessionStart either: the 2 h CREW_AGE ages it out on the tick, and it settles at once
+  const old = reduce(t, { type: 'tick' }, { ...ctx, now: 100 + 2 * 3600e3 });
+  assert.deepEqual([old.state, ids(old), old.held], ['listo', [], undefined]);
+  // the process went away: nothing held
+  assert.equal(reduce(t, { type: 'exit', code: 0 }, ctx).held, undefined);
+  assert.equal(reduce(t, { type: 'sleep' }, ctx).held, undefined);
 });
 
 test('stream l: sleep (Dormir, auto-sleep) -> dormido from any state, its apprentices gone; a dormido one is untouched', () => {

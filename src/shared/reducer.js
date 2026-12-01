@@ -49,8 +49,24 @@ function crew(a, name, p, now) {
   return n.length === a.length && n.every((x, k) => x === a[k]) ? a : n;
 }
 const noCrew = (t) => (t.apprentices?.length ? { ...t, apprentices: NONE } : t);
-// the PTY went away (exit, sleep, a respawn): no compaction runs any more
-const rest = (t) => { const n = noCrew(t); return n.compacting ? { ...n, compacting: false } : n; };
+// the PTY went away (exit, sleep, a respawn): no compaction runs any more, no subagent either
+const rest = (t) => { const n = unheld(noCrew(t)); return n.compacting ? { ...n, compacting: false } : n; };
+
+// F18: a terminal whose subagents still run is working, not done. held = its main turn ended (Stop) with apprentices out:
+// true while they run; once the last one ends, the time it did. The parent then wakes to read their reports (docs
+// sub-agents: "A background subagent's results reach Claude as a completion notification in a later turn"), so that
+// turn's own Stop says listo, ONE notice. GRACE: that wake never came (a stopped subagent, a lost hook): main's minute
+// tick settles it. ponytail: 2 min covers a report-back turn that answers in text alone; a longer one just says listo twice
+const GRACE = 120e3;
+const FRESH = new Set(['startup', 'resume', 'clear']); // a SessionStart whose old subagents are gone (not compact, fork)
+const MOVES = new Set(['UserPromptSubmit', 'PreToolUse', 'Stop', 'StopFailure']); // the main turn runs (or ended) again
+const unheld = (t) => { if (t.held === undefined) return t; const { held, ...r } = t; return r; };
+const done = (t, ctx) => to(t, ctx.isActive && ctx.windowFocused ? 'idle' : 'listo', ctx, null);
+// held, nobody left, still showing working (attn wins: it waits for the person) -> what its Stop would have said
+function settle(t, ctx) {
+  if (!t.held || t.apprentices?.length || t.state !== 'working' || (t.held !== true && ctx.now - t.held < GRACE)) return t;
+  return done(unheld(t), ctx);
+}
 
 // the aging feature (shared/aging.js): ctx = the context % (main's 'context' event, read from the transcript; null = not
 // known), compacting while a compaction runs, compactions = how many this conversation went through. PreCompact opens a
@@ -85,7 +101,7 @@ function onHook(t, name, p, ctx) {
     case 'PermissionRequest': return to(t, 'attn', ctx, p.tool_name ?? t.tool);
     case 'PostToolUse': case 'PostToolUseFailure': return to(t, 'working', ctx, p.tool_name ?? t.tool);
     case 'Notification': return ATTN_NOTIF.has(p.notification_type) ? to(t, 'attn', ctx) : t;
-    case 'Stop': return to(t, ctx.isActive && ctx.windowFocused ? 'idle' : 'listo', ctx, null);
+    case 'Stop': return done(t, ctx);
     case 'StopFailure': return to(t, 'error', ctx, null, p.error ?? 'StopFailure');
     default: return t; // SessionStart, SessionEnd (fires on /clear too), unknown
   }
@@ -98,17 +114,29 @@ export function reduce(t, ev, ctx) {
       if (t.kind === 'shell' || t.state === 'dormido' || (t.state === 'error' && t.error?.startsWith('exit '))) return t;
       const p = ev.payload ?? {}, a = t.apprentices ?? NONE, n = crew(a, ev.name, p, ctx.now), c = n === a ? t : { ...t, apprentices: n };
       // a subagent's own hooks (agent_id) run past the parent's Stop: they never move it, but its permission prompt
-      // surfaces in the main session (attn)
-      if (p.agent_id) return ev.name !== 'PermissionRequest' && ev.name !== 'Notification' ? c : onHook(c, ev.name, p, ctx);
-      return onHook(compaction(c, ev.name, p), ev.name, p, ctx);
+      // surfaces in the main session (attn). F18: the last one's SubagentStop starts the wait for the parent's wake
+      if (p.agent_id) {
+        const r = ev.name !== 'PermissionRequest' && ev.name !== 'Notification' ? c : onHook(c, ev.name, p, ctx);
+        return ev.name === 'SubagentStop' && r.held === true && !r.apprentices.length ? { ...r, held: ctx.now } : settle(r, ctx);
+      }
+      const m = compaction(c, ev.name, p);
+      // F18: the main turn ended with subagents still out: it keeps working (a pending permission prompt stays attn)
+      if (ev.name === 'Stop' && m.apprentices?.length) return { ...to(m, m.state === 'attn' ? 'attn' : 'working', ctx, null), held: true };
+      const r = onHook(m, ev.name, p, ctx);
+      // a new conversation (or the same one in a new process): its old subagents are gone, a held one settles now
+      if (ev.name === 'SessionStart' && FRESH.has(p.source)) { const n = noCrew(r); return n.held ? settle({ ...n, held: true }, ctx) : n; }
+      return MOVES.has(ev.name) ? unheld(r) : settle(r, ctx);
     }
+    // main's minute tick for a held terminal: a missed end ages out (CREW_AGE), the GRACE runs out
+    case 'tick': { const a = t.apprentices ?? NONE, n = crew(a, ev.type, {}, ctx.now); return settle(n === a ? t : { ...t, apprentices: n }, ctx); }
     case 'despertar': return to(rest(t), 'idle', ctx, null);
     // main read the transcript (pct: a number, or null); compactEnd: a compaction that never said it ended (main's timer)
     case 'context': return t.ctx === ev.pct || (t.ctx == null && ev.pct == null) ? t : { ...t, ctx: ev.pct };
     case 'compactEnd': return t.compacting ? { ...t, compacting: false } : t;
     case 'focus': return t.state === 'listo' ? to(t, 'idle', ctx, null) : t;
-    case 'input': return t.state === 'attn' ? to(t, 'working', ctx) : t;
-    case 'interrupt': { const n = t.compacting ? { ...t, compacting: false } : t; return n.state === 'working' ? to(n, 'idle', ctx, null) : n; } // Esc also cancels a compaction
+    case 'input': return t.state === 'attn' ? settle(to(t, 'working', ctx), ctx) : t;
+    // Esc also cancels a compaction; with the main turn over and subagents out (held) it stops nothing
+    case 'interrupt': { const n = t.compacting ? { ...t, compacting: false } : t; return n.state === 'working' && n.held !== true ? to(unheld(n), 'idle', ctx, null) : n; }
     case 'exit': return t.kind === 'shell' || ev.code === 0 ? to(rest(t), 'dormido', ctx, null) : to(rest(t), 'error', ctx, null, `exit ${ev.code}`);
     case 'spawnError': return to(rest(t), 'error', ctx, null, ev.message);
     case 'sleep': return to(rest(t), 'dormido', ctx, null); // Dormir / auto-sleep (stream l): main killed the PTY, the record stays

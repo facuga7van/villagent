@@ -685,6 +685,7 @@ function sleepTerms(ids) {
 // once a minute: every live terminal idle past ui.autoSleep (sleepDue: never working, attn, the active one, nor a claude
 // without its sessionId or any shell: a wake can't give those back)
 setInterval(() => {
+  for (const [id, r] of live) if (r.held) apply(id, { type: 'tick' }); // F18: a held one whose subagents' end never came
   const minutes = data?.ui.autoSleep;
   if (!minutes || closing) return;
   for (const id of ptys.ids()) {
