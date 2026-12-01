@@ -1341,9 +1341,16 @@ function createAnchor() {
     resizable: false, minimizable: false, maximizable: false, fullscreenable: false, icon: fs.existsSync(ico) ? ico : undefined,
     webPreferences: { sandbox: true },
   });
+  // another of our windows (a reply card, the island) closing, or losing the foreground to one of ours: Windows may have
+  // activated the next in z-order, the anchor. A blur to another process doesn't count: a click on the taskbar button
+  // first hands the foreground to the taskbar (explorer), then focuses the anchor
+  let handed = 0;
+  app.on('browser-window-blur', (_e, w) => { const f = win32.foreground(); if (w !== anchor && f && (!f.hwnd || f.pid === process.pid)) handed = Date.now(); });
+  app.on('browser-window-created', (_e, w) => w.on('closed', () => { handed = Date.now(); }));
   anchor.on('focus', () => {
     // the island just let the foreground go (a panel closing) and Windows activated the next window, the anchor: no summon
     if (ov.releasedAgo() < 500) return log('anchor focus after release');
+    if (Date.now() - handed < 500) return log('anchor focus after own window');
     // the app in front before the button (the probe's last read, if recent): closing the panel hands the focus back to it
     if (lastApp && Date.now() - lastApp.at < 1000) ov.remember(lastApp.hwnd);
     summon('taskbar');
