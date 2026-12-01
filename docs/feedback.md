@@ -30,10 +30,10 @@ El autor no entendió el modo mini: la aldea desaparece entera y queda solo la b
 ### F7. Ctrl+Espacio: nueva claude en la misma carpeta — hecho (`dad4b3d`)
 Como en Warp. Ya existe con `Ctrl+Shift+N` (`beside()` en `src/renderer/app.js:242`: mismo grupo, la carpeta real de la shell activa), pero nadie lo encuentra. Decisión del autor: `Ctrl+Espacio` hace eso y `Ctrl+Shift+N` queda como alias. Sin choques: el idioma del teclado de Windows es `Win+Espacio` y Claude Code no usa `Ctrl+Espacio` (verificado en https://code.claude.com/docs/en/keybindings). Costo aceptado: en PowerShell `Ctrl+Espacio` deja de abrir la lista de autocompletado (`MenuComplete`; `Tab` sigue andando).
 
-### F8. Ctrl+V no pega imágenes — hecho, a probar (HASH): copiar una captura, Ctrl+V y clic derecho en una claude (debe aparecer [Image #1]); en una shell no hace nada
+### F8. Ctrl+V no pega imágenes — hecho, a probar (61d5caf): copiar una captura, Ctrl+V y clic derecho en una claude (debe aparecer [Image #1]); en una shell no hace nada
 La terminal intercepta Ctrl+V (`pasteClip` en `src/renderer/terminals.js`) y pide `clipRead`, que es solo `clip.readText()` (`src/main/main.js` ~1127): con una imagen viene vacío y no pasa nada. Arreglo: si el portapapeles no tiene texto pero sí una imagen, mandarle a la terminal la tecla con la que Claude Code pega imágenes, para que él lea el portapapeles (verificar en la doc de Claude Code cuál es en Windows: `Ctrl+V` crudo, `\x16`, o `Alt+V`).
 
-### F9. Arrastrar un archivo desde el Explorador no pega su ruta — pendiente
+### F9. Arrastrar un archivo desde el Explorador no pega su ruta — hecho, a probar (750c791): arrastrar una imagen del Explorador sobre la terminal abierta (con la ventana sin foco y viniendo desde afuera de la aldea); debe pegar la ruta. Si sigue el cursor de prohibido, probar con Villagent y Explorador sin administrador (integridad distinta)
 El código existe (`src/renderer/terminals.js` ~41: `dragover`/`drop` sobre `#terms`; `webUtils.getPathForFile` en `src/preload.cjs`; `dropPaths` la pega entre comillas, sin Enter), pero el autor arrastró una imagen desde el Explorador y no lo dejó. Sospechas: la zona de la aldea deja pasar el mouse (`setIgnoreMouseEvents` en `overlay.js`) y se come el arrastre; Villagent corriendo como administrador y el Explorador no (Windows bloquea el arrastre entre niveles de integridad). Si anda, sumar una pista visual al arrastrar encima.
 
 ### F10. Cerrar una terminal con la ruedita (botón del medio) — hecho (`9732a07`)
