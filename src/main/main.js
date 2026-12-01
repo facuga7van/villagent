@@ -1266,14 +1266,18 @@ async function createWindow() {
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, onScreen);
   // F9: a drag from Explorer (OLE) sends no mouse moves to the page, so click-through's cache is stale and the drop would go
   // to the window under the panel. While a button is down over the open panel the window takes the mouse; on release it re-decides.
-  // Only when it was passing the mouse through: a plain click on the panel (already ours) is left alone (no rearm per click)
+  // Only when it was passing the mouse through: a plain click on the panel (already ours) is left alone (no rearm per click).
+  // The panel closing or the mode changing mid-drag ends it too: a stale flag would skip the next drag's hit (its drop lost)
   if (!AUTO) {
     let ext = false;
-    setInterval(() => {
-      if (!win || win.isDestroyed() || !lastG || drag || !panelState.open || ov.mode() !== 'overlay') return;
+    const overPanel = () => {
+      if (!win || win.isDestroyed() || !lastG || drag || !panelState.open || ov.mode() !== 'overlay') return false;
       const c = screen.getCursorScreenPoint(), p = lastG.panel, w = lastG.want;
-      const over = c.x >= w.x + p.x && c.x < w.x + p.x + p.width && c.y >= w.y + p.y && c.y < w.y + p.y + p.height;
-      if (over && win32.leftButtonDown()) { if (!ext && ov.ignoring()) { ext = true; ov.hit(true); } } else if (ext) { ext = false; ov.rearm('ext-drag'); }
+      return c.x >= w.x + p.x && c.x < w.x + p.x + p.width && c.y >= w.y + p.y && c.y < w.y + p.y + p.height;
+    };
+    setInterval(() => {
+      if (overPanel() && win32.leftButtonDown()) { if (!ext && ov.ignoring()) { ext = true; ov.hit(true); } }
+      else if (ext) { ext = false; if (!drag) ov.rearm('ext-drag'); } // an island drag's end rearms itself
     }, 100);
   }
   win.on('page-title-updated', (e) => e.preventDefault()); // the title carries the pending count
