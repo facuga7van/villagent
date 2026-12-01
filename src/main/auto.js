@@ -134,9 +134,9 @@
 // always wins: the panel's grip reaches its maximum even where that cuts the town, and the cut town pans by hand. Real
 // input (sendInputEvent) on the grip, the ground and the villagers; shots pan-<name>.png in the log dir, pan.json:
 //   grow-max-vertical-normal (vertical Normal: the default is the room beside the island, the town whole; the grip dragged
-//   past the 70 % makes it the 70 %, fit false, over the island: the scene's box is the band it leaves, the town cut and
-//   panned there), pan-drag-<o> (a drag on the ground moves the view by the drag, whole px, clamped; never the window, never
-//   the focus, nothing picked), pan-wheel-<o> (the wheel pans up and down, Shift sideways, to the town's edges and no
+//   to 70 % of the work area makes it that tall (F4: the cap is the work area but the strip's row), fit false, over the
+//   island: the scene's box is the band it leaves, the town cut and panned there), pan-drag-<o> (a drag on the ground
+//   moves the view by the drag, whole px, clamped; never the window, never the focus, nothing picked), pan-wheel-<o> (the wheel pans up and down, Shift sideways, to the town's edges and no
 //   further), pan-drag-clamp (a drag past the edge stops at it), pan-held (a pan by hand survives a model change),
 //   pan-click-<o> (a villager clicked after the pan opens it; the pan is let go), grow-max-landscape-full (landscape full:
 //   the default is already the maximum; shrunk by the grip, then grown back past it: the maximum, the town cut),
@@ -2593,8 +2593,8 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       // the panel open at its own size: the gap between the panel's rect and what the town draws (its client rect), along
       // the axis that separates them, is the panel's GAP (8) at most, plus a px of rounding. gap-<orientation>-<preset>.png
       // A fake display at another scale than the real screen draws the town at the screen's (smaller or bigger than the box
-      // main sized for it): there the gap is to the island's box. Full vertical: the panel stops at its 70 % (stream v, the
-      // owner's cap), so a small town leaves room under it: measured, not asserted
+      // main sized for it): there the gap is to the island's box. Full vertical: the auto panel comes down to the town's top but
+      // never under a usable terminal (placement.panelRect: a tall town is cut there and pans): measured, not asserted
       const gaps = {}, sep = (pr, t) => t && Math.round(Math.max(pr.x - (t.x + t.width), t.x - (pr.x + pr.width), pr.y - (t.y + t.height), t.y - (pr.y + pr.height)));
       for (const d of ds.slice(0, 2)) {
         await pickSize({ action: 'moveTo', value: d.id });
