@@ -62,6 +62,21 @@ test('takeFocus puts skipTaskbar back after setFocusable(true)', () => {
   assert.deepEqual(win.calls.slice(5), [['setFocusable', false]]);
 });
 
+test('taskbar anchor: remember() is the app a release hands back to; releasedAgo only after a focused island let go', () => {
+  const { win, ov, flush, steal } = make(false, process.pid); // the anchor (ours) in front: takeFocus saves nothing
+  ov.remember(42);
+  ov.takeFocus();
+  ov.releaseFocus({ restore: true });
+  assert.deepEqual(win.calls.filter((c) => c[0] === 'setForeground'), [['setForeground', 42]]);
+  flush();
+  assert.ok(ov.releasedAgo() > 1e9, 'the app took it back: no deactivation to guard');
+  ov.takeFocus(); ov.releaseFocus({ restore: false }); flush();
+  assert.ok(ov.releasedAgo() < 500, 'the island let go while in front');
+  const b = make(false);
+  b.ov.takeFocus(); b.steal(); b.ov.releaseFocus({ restore: false }); b.flush();
+  assert.ok(b.ov.releasedAgo() > 1e9, 'a blur: another window already had it');
+});
+
 test('AUTO: the dangerous calls are logged, never made', () => {
   const { win, ov, lines } = make(true);
   ov.hit(true); ov.takeFocus(); ov.setMode('window'); ov.takeFocus(); ov.setMode('overlay'); ov.hit(true); ov.hit(false);

@@ -77,7 +77,7 @@ export function probe(ourHwnd) {
   return {
     quns, ours: me,
     fg: {
-      pid: pid[0], cls: className(hwnd),
+      hwnd, pid: pid[0], cls: className(hwnd),
       visible: !!u.IsWindowVisible(hwnd), iconic: !!u.IsIconic(hwnd), zoomed: !!u.IsZoomed(hwnd),
       cloaked: u.DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, cloak, 4) === 0 && cloak[0] !== 0,
       caption: (Number(u.GetWindowLongPtrW(hwnd, GWL_STYLE)) & WS_CAPTION) === WS_CAPTION,

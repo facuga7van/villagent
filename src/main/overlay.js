@@ -188,6 +188,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   let mode = 'overlay', saved = 0, gen = 0, again = 0; // gen: a takeFocus cancels a pending release; again: see releaseFocus
   let through = false; // window mode that passes clicks through where nothing is drawn (a full island: setMode)
   let busy = 0; // withFocus calls in progress
+  let released = 0; // when a release last made the focused island unfocusable (Windows may then activate the taskbar anchor)
   const hidden = new Set(); // the reasons the island is hidden now (tray, fullscreen): hidden while any is set. Never saved
   apply('ignore', true); // click-through from the first frame
 
@@ -251,6 +252,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     later(() => {
       if (g !== gen || dead()) return;
       const before = w32.foreground()?.hwnd;
+      if (onIsland()) released = Date.now(); // only a deactivation that may hand the foreground on
       apply('focusable', false);
       const b = again; again = 0; // kept past the blur's own release, which comes before this timer
       // only what this very call's deactivation moved (synchronous: no click lands inside it), wherever it went (the
@@ -403,7 +405,9 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     win.setShape(rs);
   }
 
-  return { hit, rearm, takeFocus, move, shape, veil, fadeOut, releaseFocus, setMode, mode: () => mode, ignoring: () => !!state.ignore, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
+  return { hit, rearm, takeFocus, move, shape, veil, fadeOut, releaseFocus, setMode, mode: () => mode, ignoring: () => !!state.ignore,
+    // the taskbar anchor's summon: the app in front before it (main's fullscreen probe) is the one a release hands back to
+    remember: (hwnd) => { if (hwnd) saved = hwnd; }, releasedAgo: () => Date.now() - released, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
     hiddenFor: (reason) => hidden.has(reason), withFocus, onTop };
 }
 

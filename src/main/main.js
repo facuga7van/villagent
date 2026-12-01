@@ -1320,7 +1320,13 @@ function createAnchor() {
     resizable: false, minimizable: false, maximizable: false, fullscreenable: false, icon: fs.existsSync(ico) ? ico : undefined,
     webPreferences: { sandbox: true },
   });
-  anchor.on('focus', () => summon('taskbar'));
+  anchor.on('focus', () => {
+    // the island just let the foreground go (a panel closing) and Windows activated the next window, the anchor: no summon
+    if (ov.releasedAgo() < 500) return log('anchor focus after release');
+    // the app in front before the button (the probe's last read, if recent): closing the panel hands the focus back to it
+    if (lastApp && Date.now() - lastApp.at < 1000) ov.remember(lastApp.hwnd);
+    summon('taskbar');
+  });
   anchor.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } }); // the button's "Cerrar ventana": quit() asks
   win.once('closed', () => { if (!anchor.isDestroyed()) anchor.destroy(); });
   followAnchor();
@@ -1332,9 +1338,15 @@ function followAnchor() {
 
 // overlay mode only (a window-mode island is a normal window: the game covers it) and only with ui.hideFullscreen. The
 // panel state is untouched; hiding drops the focus only back to us (overlay.hideOverlay)
+// lastApp: the last other app its probe saw in front (the taskbar anchor's summon: the focus goes back there)
+let lastApp = null;
 function watchFs() {
   const h = win32.handle(win);
-  const read = AUTO ? () => fsInjected : () => { const p = win32.probe(h); return isFullscreen(p, p.ours); };
+  const read = AUTO ? () => fsInjected : () => {
+    const p = win32.probe(h);
+    if (p.fg && p.fg.pid !== process.pid && p.fg.cls !== 'Shell_TrayWnd') lastApp = { hwnd: p.fg.hwnd, at: Date.now() };
+    return isFullscreen(p, p.ours);
+  };
   fsWatch = watchFullscreen({
     read, enabled: () => ov.mode() === 'overlay' && data.ui.hideFullscreen !== false,
     onChange: (on) => { log(`fullscreen ${on ? 1 : 0}`); setHidden('fullscreen', on); }, // the renderer hears it (ui.muteFullscreen)
