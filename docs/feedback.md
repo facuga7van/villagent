@@ -48,11 +48,13 @@ El autor puso `--permission-mode bypassPermissions` en Opciones > Terminal > "Ar
 ### F12. Clic en el cartel del grupo abre su terminal — hecho (`96e461e`)
 `hit()` en `src/renderer/scene/scene.js:1074` ya devuelve `kind: 'group'` para el cartel (`:1087`), pero el listener de clic (`scene.js:126`) solo atiende `'terminal'` y `'well'`. Sumar la rama: la terminal del grupo que pide atención, si hay; si no, la primera del grupo en la barra. Después `A.pick(id)` (`app.js:463`).
 
-### F13. Un aldeano queda dibujado detrás de un arbusto — pendiente (analizado, sin arreglo)
+### F13. Un aldeano queda dibujado detrás de un arbusto — hecho (`89d1dc1`)
+Causa: las regiones de paseo recortaban el sprite entero solo de las casas; de props, árboles y cultivos solo la huella, así que un destino de paseo podía caer detrás del arte. Ahora recortan el sprite de todo objeto con huella (menos animales): puede pasar caminando por detrás, nunca quedarse ahí.
 Análisis: el orden de dibujo es correcto (aldeanos y objetos se ordenan por el pie, `scene.js` draw(); `prop.bushS` tiene foot 15 = su alto, sin error de dato). Lo que pasa: la huella de `prop.bushS` es de 7 px (`footprints.kinds.prop.maxH`) sobre 15 de arte, y un aldeano con los pies arriba de la huella queda detrás del cuerpo del arbusto, con las piernas tapadas. Probado agrandar la huella (`footprints.sprites` "prop.bushS" de 11 px): arregla eso pero rompe `test/villagers.test.js` ("a wander target...", t4 leg 1: un tramo recto que `nav.clear` no da por libre) con cualquier tamaño de 8 a 13 px, y mueve el golden y el sweep de decor (los temas reemplazan el arbusto y exigen caber en su huella). Hace falta primero entender ese tramo del nav; sin captura del caso no se tocó.
 Captura del autor: el aldeano pelirrojo, al borde de un bosquecito, tapado por un arbusto que debería quedar detrás. Orden de dibujo por profundidad. Los arbustos los pone `src/shared/village/fill.js` (`EDGES`, slot `bush:i:j`, corridos al azar dentro de la celda). Revisar con qué pie se ordenan contra los aldeanos, o si el aldeano camina por donde el arbusto debería bloquear.
 
-### F14. Piezas sueltas sin sentido junto al acantilado — pendiente
+### F14. Piezas sueltas sin sentido junto al acantilado — hecho (`19ad276`)
+Eran `prop.forge` + `prop.forgeB` apagadas (una montada sobre la otra) y una fogata: el corral de cierre del barrio (`closing()` en `town.js`) metía todos los props del tipo en dos filas. Ahora pone uno de cada clase (variantes y fuegos cuentan como uno) y ninguno de adelante tapa a otro. Efecto: el corral de torre pasa de 3 rocas a 1.
 Captura del autor: junto a una casa, al borde del acantilado, dos columnas de bloques de piedra gris y una fogata con un tronco. Ninguna regla pone piedras junto a una fogata (`prop.campfire` en `assets/stamps.json` va con `log`/`stump`/`bench`/`barrelA`), y no hay sprites de muro ni columna en `assets/manifest.json`. Hipótesis: tiles de acantilado o escalera mal recortados. Hace falta el modo debug sobre esa celda.
 
 ### F15. Sombra ajena arriba del yunque — hecho (`3e5a8bf`)
@@ -78,9 +80,9 @@ El autor: si una terminal tiene subagentes corriendo, no está libre ni terminó
 - Barra con muchos grupos: scrollbar visible y pista de desborde (`strip.js`).
 - Carrusel de la landing: flechas y rueda vertical → horizontal (`site/src/main.js`).
 
-Siguen abiertos de esa tanda, sin trabajar todavía:
-- **Espacio vacío entre la terminal y la aldea:** aprovecharlo o achicarlo. Revisar si sigue pasando después de F4.
-- **Manejo de grupos a fondo:** crear un grupo, crear una terminal dentro, mover terminales entre grupos y sacarlas de un grupo. Diseñar el flujo completo.
+También de esa tanda, resueltos el 2026-12-01:
+- **Espacio vacío entre la terminal y la aldea:** con la aldea visible ya es solo el `GAP` de 8 DIP. Con la aldea oculta la barra se separaba del panel (reporte del autor del 2026-12-01): ahora el panel se apoya sobre la barra sin hueco, a cualquier alto (`placement.miniPanel`, `9d879e3`).
+- **Manejo de grupos:** las cuatro acciones existían; se hicieron descubribles (`cd0449d`): "Nuevo grupo" en el ⋯ del grupo y en la plaza, tooltip en cada marca ("arrastrá a otro grupo"), destino "sin grupo" al arrastrar aunque no haya terminales sueltas, párrafo de Grupos en el README.
 
 ## Ideas (no son bugs)
 
