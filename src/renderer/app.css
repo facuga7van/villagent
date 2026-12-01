@@ -185,6 +185,11 @@ body.collapsed #strip { --strip-top: calc(2 * var(--px)); }
 .gname { flex: 0 1 auto; min-width: calc-size(max-content, min(size, 5ch));
   align-self: flex-start; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding: calc(var(--strip-top) + var(--cap-in)) calc(3 * var(--px)) calc(2 * var(--px) + var(--cap-out)) 0; text-box: trim-both cap alphabetic; }
+/* a group's "⋯" (strip.js): a zero-width item (the gap it adds is taken back) whose dots sit over the name's end, only on
+   hover: no layout, no width, the row's scroll and snap stay as they were */
+.gmore { flex: none; position: relative; width: 0; margin-left: calc(-1 * var(--px)); }
+.gmore i { display: none; position: absolute; top: 0; right: 0; z-index: 1; padding: var(--strip-top) calc(2 * var(--px)) 0; background: var(--surface); color: var(--text-strong); cursor: pointer; }
+.gname:hover + .gmore i, .gmore:hover i { display: flex; }
 .mark { flex: none; position: relative; display: flex; align-items: flex-start; gap: calc(2 * var(--px)); padding: var(--strip-top) calc(3 * var(--px)) 0; cursor: pointer; }
 .mark .n, .pend b, .pend .w { text-box: trim-both cap alphabetic; padding: var(--cap-in) 0 var(--cap-out); }
 .mark:hover { background: var(--surface); }

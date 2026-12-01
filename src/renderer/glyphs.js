@@ -23,6 +23,8 @@ export const SPRITES = {
   plus: ['...#...', '...#...', '...#...', '#######', '...#...', '...#...', '...#...'],
   // the isla mini's way back (audit first-run item 10): the island rises out of the strip
   up: ['.......', '.......', '...#...', '..###..', '.#####.', '#######', '.......'],
+  // a group's "⋯" in the strip (opens its menu): three dots on the middle row
+  dots: ['.....', '.....', '.....', '#.#.#', '.....', '.....', '.....'],
   // the strip's overflow cue (Facu's feedback item 9): more groups that way; 3x7, a 3x5 triangle on the caps' rows
   left: ['...', '..#', '.##', '###', '.##', '..#', '...'],
   right: ['...', '#..', '##.', '###', '##.', '#..', '...'],

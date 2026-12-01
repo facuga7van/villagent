@@ -60,6 +60,10 @@ export function init({ model, onChange, actions }) {
   root.addEventListener('click', (e) => {
     const m = e.target.closest('.mark');
     if (m) actions.pick(m.dataset.id); // open / switch / close / focus, like its villager (spec §7)
+    else if (e.target.closest('.gmore i')) { // the group's "⋯": the same menu as its right click, under it
+      const id = e.target.closest('.grp').dataset.id, r = e.target.closest('.gmore i').getBoundingClientRect();
+      actions.menu(id === LOOSE ? 'plaza' : 'group', id === LOOSE ? null : id, r.left, r.bottom);
+    }
     else if (e.target.closest('.plus')) actions.newPick('well');
     else if (e.target.closest('.pend.some')) actions.next(); // the count never scrolls away: it reaches hidden attn marks too
     else if (e.target.closest('.show')) actions.toggleCollapse();
@@ -91,14 +95,15 @@ function all() {
   const mutedKeys = M().ui?.mutedGroups ?? [];
   const seg = (id, name, color, ts) => {
     let ge = grps.get(id);
-    if (!ge) { ge = { el: el('span', `grp${id === LOOSE ? ' loose' : ''}`), ini: el('span', 'gname'), mute: el('span', 'gmute') }; ge.mute.append(svg('mute')); ge.el.dataset.id = id; grps.set(id, ge); } // data-id: menu.js's group target
+    if (!ge) { ge = { el: el('span', `grp${id === LOOSE ? ' loose' : ''}`), ini: el('span', 'gname'), more: el('span', 'gmore'), mute: el('span', 'gmute') }; ge.mute.append(svg('mute')); ge.more.append(el('i', ''));
+      ge.more.firstChild.append(svg('dots')); ge.more.firstChild.title = tr('strip.groupMore'); ge.el.dataset.id = id; grps.set(id, ge); } // data-id: menu.js's group target
     ge.ini.dataset.name = name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch; squeezed: names())
     ge.ini.style.color = color; // group color is data (Okabe-Ito); sin grupo is the chrome's muted
-    ge.ini.title = name;
+    ge.ini.title = tr('strip.groupMore');
     // "Silenciar el grupo" (stream s): the speaker with an x after its name
     const muted = mutedKeys.includes(id === LOOSE ? PLAZA : id);
     ge.mute.title = tr('strip.groupMuted');
-    place(ge.el, [ge.ini, ...(muted ? [ge.mute] : []), ...ts.map((t) => { seen.add(t.id); return mark(t.id).el; })]);
+    place(ge.el, [ge.ini, ge.more, ...(muted ? [ge.mute] : []), ...ts.map((t) => { seen.add(t.id); return mark(t.id).el; })]);
     return ge.el;
   };
   place(row, [...gs.map((g) => seg(g.id, g.name, g.color, list.filter((t) => t.group === g.id))), ...(loose.length || !gs.length ? [seg(LOOSE, tr('group.none'), 'var(--muted)', loose)] : [])]); // no group at all: it says so (the first run)
