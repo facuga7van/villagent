@@ -65,6 +65,9 @@ export function init({ model, onChange, actions }) {
     else if (e.target.closest('.show')) actions.toggleCollapse();
     else if (e.target.closest('.upd')) actions.settings('about');
   });
+  // middle click on a mark closes it (like a browser tab); the mousedown stops Chromium's autoscroll. close() asks first if busy
+  root.addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('.mark')) e.preventDefault(); });
+  root.addEventListener('auxclick', (e) => { const m = e.button === 1 && e.target.closest('.mark'); if (m) actions.close(m.dataset.id); });
   // the isla mini (Task 26c): a double click on the strip (not on a mark: those are clicks) goes back to the island
   root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some, .show, .plus, .edge, .sbar')) actions.toggleCollapse(); });
   // overflow: the vertical wheel scrolls sideways (deltaX is native); a mouse notch eases (the platform's smooth scroll),
