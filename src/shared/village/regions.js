@@ -1,5 +1,6 @@
 // Walk regions and workspots (spec §5.5). A group's region is its lot's column of the island, 6 px in from the edge,
-// minus footprints (grown by 2), whole building sprites and pens, as a union of rectangles. A villager walks a straight
+// minus footprints (grown by 2), whole sprites (a building's, a prop's, a tree's: feet stopped behind one get their legs
+// drawn under its art, F13) and pens, as a union of rectangles. A villager walks a straight
 // segment only when it stays inside (sampled every 4 px): no pathfinder. Pure.
 import { hit, grow, boxAt, BODY, BUBBLE, FEET } from './geom.js';
 import { inside } from './island.js';
@@ -27,7 +28,7 @@ function subtract(runs, cuts) {
 // points. keepOff: more rects nobody walks on (the fields' soil)
 export function region(lot, sil, objects, pens, measure, keepOff = []) {
   const x0 = lot.x, x1 = lot.x + lot.w;
-  const block = [...objects.filter((o) => o.footprint).map((o) => grow(o.footprint, 2)), ...objects.filter((o) => o.kind === 'building' || o.wing).map((o) => sprite(o, measure)), ...pens.map((p) => p.rect), ...keepOff]
+  const block = [...objects.filter((o) => o.footprint).map((o) => grow(o.footprint, 2)), ...objects.filter((o) => o.kind === 'building' || o.wing || (o.footprint && o.kind !== 'animal')).map((o) => sprite(o, measure)), ...pens.map((p) => p.rect), ...keepOff]
     .filter((r) => r.x < x1 && r.x + r.w > x0);
   const c0 = Math.max(0, Math.floor((x0 - sil.x0) / CELL)), c1 = Math.min(sil.cols - 1, Math.floor((x1 - 1 - sil.x0) / CELL));
   const span = new Map();

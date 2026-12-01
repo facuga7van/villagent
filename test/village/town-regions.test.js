@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { townWorld, all } from './town-world.js';
+import { townWorld, withFill, all } from './town-world.js';
 import { measure } from './measure.js';
 import { territory, contains, segmentInside } from '../../src/shared/village/regions.js';
 import { PLAZA, sites } from '../../src/shared/village/town.js';
@@ -82,4 +82,20 @@ test('anti-corridor: the author\'s 9 villagers stand at 5+ different heights ove
     const L = townWorld(seed, [5, 1, 2, 1]), ys = Object.values(L.walkAreas).flatMap((w) => w.spots.map((s) => s.y));
     assert.ok(new Set(ys).size >= 5 && Math.max(...ys) - Math.min(...ys) > 150, `${seed}: ${ys}`);
   }
+});
+
+// F13: feet that stop behind a bush, a tree or a crate get their legs drawn under its art (depth by the foot): a region
+// keeps off every sprite with a footprint, as it does off a house's (a road through the region may still pass one)
+test('no region ground under the art of a prop or a tree: nobody stops with its legs behind one', () => {
+  let bushes = 0;
+  for (const seed of SEEDS) {
+    const L = withFill(townWorld(seed, [5, 1, 2, 1]), seed), roads = (r) => L.paths.some((p) => p.x === r.x && p.y === r.y && p.w === r.w && p.h === r.h);
+    const arts = L.objects.filter((o) => o.footprint && o.kind !== 'animal').map((o) => { const s = measure.size(o.name); return { o, r: { x: o.x - (s.w >> 1), y: o.y - s.foot - (o.lift ?? 0), w: s.w, h: s.h } }; });
+    bushes += arts.filter(({ o }) => o.name === 'prop.bushS').length;
+    for (const [g, w] of Object.entries(L.walkAreas)) for (const r of w.rects.filter((q) => !roads(q))) {
+      const a = arts.find(({ r: s }) => hit(r, s));
+      assert.ok(!a, `${seed} ${g}: region ${JSON.stringify(r)} under ${a?.o.name}`);
+    }
+  }
+  assert.ok(bushes > 0, 'a bush to test');
 });
