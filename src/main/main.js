@@ -1361,7 +1361,7 @@ function watchFs() {
   const h = win32.handle(win);
   const read = AUTO ? () => fsInjected : () => {
     const p = win32.probe(h);
-    if (p.fg && p.fg.pid !== process.pid && p.fg.cls !== 'Shell_TrayWnd') lastApp = { hwnd: p.fg.hwnd, at: Date.now() };
+    if (p.fg && p.fg.pid !== process.pid && !/^Shell_(Secondary)?TrayWnd$/.test(p.fg.cls)) lastApp = { hwnd: p.fg.hwnd, at: Date.now() };
     return isFullscreen(p, p.ours);
   };
   fsWatch = watchFullscreen({
