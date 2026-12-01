@@ -22,12 +22,12 @@ Hoy el panel topa en ~70 % del alto (`Math.round(a.height * 0.7)` / `island.heig
 ### F5. Ocultar la aldea sola al agrandar mucho la terminal — pendiente
 Con F4: pasado cierto alto, la aldea se oculta sola (lo mismo que `Ctrl+Alt+H`, `layout.collapsed`) y vuelve al achicar. Con histéresis para que no titile en el límite, y sin pisar lo que el usuario eligió a mano: si la ocultó con `Ctrl+Alt+H`, achicar la terminal no la vuelve a mostrar.
 
-### F6. "Mini" pasa a llamarse "Ocultar aldea" — pendiente
+### F6. "Mini" pasa a llamarse "Ocultar aldea" — hecho (`329322c`)
 El autor no entendió el modo mini: la aldea desaparece entera y queda solo la barra. Decisión del autor: se llama **Ocultar aldea** / **Mostrar aldea** en menús, tooltips, ayuda y en el `▲` de la barra. El comportamiento no cambia. Revisar además, con la aldea oculta, la franja de ~150 px entre la barra y la taskbar donde se veía otra ventana de atrás.
 
 ## Terminal
 
-### F7. Ctrl+Espacio: nueva claude en la misma carpeta — pendiente
+### F7. Ctrl+Espacio: nueva claude en la misma carpeta — hecho (`dad4b3d`)
 Como en Warp. Ya existe con `Ctrl+Shift+N` (`beside()` en `src/renderer/app.js:242`: mismo grupo, la carpeta real de la shell activa), pero nadie lo encuentra. Decisión del autor: `Ctrl+Espacio` hace eso y `Ctrl+Shift+N` queda como alias. Sin choques: el idioma del teclado de Windows es `Win+Espacio` y Claude Code no usa `Ctrl+Espacio` (verificado en https://code.claude.com/docs/en/keybindings). Costo aceptado: en PowerShell `Ctrl+Espacio` deja de abrir la lista de autocompletado (`MenuComplete`; `Tab` sigue andando).
 
 ### F8. Ctrl+V no pega imágenes — pendiente
@@ -36,7 +36,7 @@ La terminal intercepta Ctrl+V (`pasteClip` en `src/renderer/terminals.js`) y pid
 ### F9. Arrastrar un archivo desde el Explorador no pega su ruta — pendiente
 El código existe (`src/renderer/terminals.js` ~41: `dragover`/`drop` sobre `#terms`; `webUtils.getPathForFile` en `src/preload.cjs`; `dropPaths` la pega entre comillas, sin Enter), pero el autor arrastró una imagen desde el Explorador y no lo dejó. Sospechas: la zona de la aldea deja pasar el mouse (`setIgnoreMouseEvents` en `overlay.js`) y se come el arrastre; Villagent corriendo como administrador y el Explorador no (Windows bloquea el arrastre entre niveles de integridad). Si anda, sumar una pista visual al arrastrar encima.
 
-### F10. Cerrar una terminal con la ruedita (botón del medio) — pendiente
+### F10. Cerrar una terminal con la ruedita (botón del medio) — hecho (`9732a07`)
 Como las pestañas de Chrome, sobre las marcas de la barra (`src/renderer/strip.js`). Misma confirmación que el cierre normal si la sesión está ocupada. Cancelar el autoscroll de Chromium (`preventDefault` en `mousedown` con `button === 1`).
 
 ### F11. Permisos al abrir claude — hecho (por configuración)
@@ -44,7 +44,7 @@ El autor puso `--permission-mode bypassPermissions` en Opciones > Terminal > "Ar
 
 ## Aldea
 
-### F12. Clic en el cartel del grupo abre su terminal — pendiente
+### F12. Clic en el cartel del grupo abre su terminal — hecho (`96e461e`)
 `hit()` en `src/renderer/scene/scene.js:1074` ya devuelve `kind: 'group'` para el cartel (`:1087`), pero el listener de clic (`scene.js:126`) solo atiende `'terminal'` y `'well'`. Sumar la rama: la terminal del grupo que pide atención, si hay; si no, la primera del grupo en la barra. Después `A.pick(id)` (`app.js:463`).
 
 ### F13. Un aldeano queda dibujado detrás de un arbusto — pendiente
@@ -53,12 +53,12 @@ Captura del autor: el aldeano pelirrojo, al borde de un bosquecito, tapado por u
 ### F14. Piezas sueltas sin sentido junto al acantilado — pendiente
 Captura del autor: junto a una casa, al borde del acantilado, dos columnas de bloques de piedra gris y una fogata con un tronco. Ninguna regla pone piedras junto a una fogata (`prop.campfire` en `assets/stamps.json` va con `log`/`stump`/`bench`/`barrelA`), y no hay sprites de muro ni columna en `assets/manifest.json`. Hipótesis: tiles de acantilado o escalera mal recortados. Hace falta el modo debug sobre esa celda.
 
-### F15. Sombra ajena arriba del yunque — pendiente
+### F15. Sombra ajena arriba del yunque — hecho (`3e5a8bf`)
 En la animación de `Bash` (`assets/manifest.json:336`, `strike` sobre `prop.anvil`). Confirmado mirando la hoja: el recorte de `prop.anvil` (`manifest.json:137`, y 286, alto 18) se trae 2 filas de la sombra de la pieza de arriba. Arreglo: `y: 288, h: 16, foot: 13`. Verificar que el aldeano siga alineado al golpear.
 
 ## Barra de abajo
 
-### F16. Nada indica que un grupo tiene menú con clic derecho — pendiente
+### F16. Nada indica que un grupo tiene menú con clic derecho — hecho (`ea792a6`)
 El menú existe (`src/renderer/menu.js`), pero no se descubre. Hacer: un "⋯" que aparece al pasar el mouse sobre el grupo y abre el mismo menú con clic izquierdo, más un tooltip.
 
 ## Del 2026-11-28, ya resueltos en código
