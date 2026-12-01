@@ -44,7 +44,7 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
   input.type = 'text'; input.spellcheck = false; input.autocomplete = 'off';
   input.dataset.k = 'pick';
   input.placeholder = tr('pk.search');
-  input.addEventListener('input', () => { query = input.value; sel = 0; pickedGroup = undefined; checkDir(); draw(); });
+  input.addEventListener('input', () => { query = input.value; sel = 0; checkDir(); draw(); });
   input.addEventListener('keydown', onKey);
 
   function show(o = {}) {
@@ -78,7 +78,8 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
     const m = M(), src = merge({ open: m.terminals, own: m.ui.projects ?? {}, claude }, now());
     return rank(src, query, now());
   }
-  // the group a new terminal in `cwd` goes to: the one picked in the dropdown, else the rule (2.E)
+  // the group a new terminal in `cwd` goes to: the one picked in the dropdown, else the rule (2.E). A pick sticks until
+  // the picker closes: moving the mouse over the rows on the way to a click, typing or the arrows never undo it
   const groupOf = (cwd) => {
     if (pickedGroup !== undefined) return pickedGroup;
     const m = M();
@@ -152,7 +153,7 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
       e.append(nm, pa, ...(embedded ? [] : [gr]), ag);
       e.title = r.cwd;
     }
-    e.addEventListener('mousemove', () => { if (sel !== i) { sel = i; pickedGroup = undefined; mark(); } });
+    e.addEventListener('mousemove', () => { if (sel !== i) { sel = i; mark(); } });
     e.addEventListener('click', () => { sel = i; choose(kind); });
     return e;
   }
@@ -256,7 +257,7 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
       if (k === 'Escape' || (k === 'Tab' && e.shiftKey)) { stop(); closeDrop(); return; }
       if (k === 'Tab') { stop(); return; }
     }
-    if (k === 'ArrowDown' || k === 'ArrowUp') { stop(); sel = (sel + (k === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length; pickedGroup = undefined; draw(); return; }
+    if (k === 'ArrowDown' || k === 'ArrowUp') { stop(); sel = (sel + (k === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length; draw(); return; }
     if (k === 'Enter') { stop(); choose(e.ctrlKey ? 'shell' : kind); return; }
     if (k === 'Escape') { stop(); if (!embedded) onCancel?.(); return; }
     if ((e.code === 'KeyO' || k === 'o' || k === 'O') && e.ctrlKey && !e.shiftKey && !e.altKey) { stop(); sel = rows.length - 1; choose(kind); return; }
