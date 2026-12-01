@@ -134,7 +134,7 @@
     "cap.orange": { "sheet": "tiles", "x": 520, "y": 405, "w": 32, "h": 11 },
     "cap.red": { "sheet": "tiles", "x": 520, "y": 533, "w": 32, "h": 11 },
     "cap.purple": { "sheet": "tiles", "x": 520, "y": 661, "w": 32, "h": 11 },
-    "prop.anvil": { "sheet": "tiles", "x": 595, "y": 286, "w": 29, "h": 18, "foot": 15 },
+    "prop.anvil": { "sheet": "tiles", "x": 595, "y": 288, "w": 29, "h": 16, "foot": 13 },
     "prop.table": { "sheet": "tiles", "x": 797, "y": 574, "w": 22, "h": 27, "foot": 25 },
     "prop.shelf": { "sheet": "tiles", "x": 720, "y": 530, "w": 16, "h": 22, "foot": 20 },
     "prop.barrel": { "sheet": "tiles", "x": 641, "y": 256, "w": 14, "h": 16, "foot": 15 },
