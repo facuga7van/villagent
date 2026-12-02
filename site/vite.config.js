@@ -4,6 +4,7 @@
 // fails the build, so an app refactor can't ship a broken landing silently.
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 const SWAPS = [
   ["const ASSETS = new URL('../../../assets/', import.meta.url);",
@@ -38,8 +39,23 @@ const engine = {
   },
 };
 
+// dist/version.json names the commit this build came from, so the wampaland ops panel can tell whether the live landing
+// is current (panel decisiones.md §19.6). A dirty tree (in what the landing builds from) still names HEAD, with
+// sucio: true. public/_headers keeps it out of every cache.
+const version = {
+  name: 'villagent-version',
+  apply: 'build',
+  generateBundle() {
+    const git = (...a) => execFileSync('git', a, { cwd: fileURLToPath(new URL('.', import.meta.url)), encoding: 'utf8' }).trim();
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({
+      commit: git('rev-parse', 'HEAD'), mensaje: git('log', '-1', '--format=%s'), fecha: new Date().toISOString(),
+      sucio: git('status', '--porcelain', '--', '.', '../src', '../assets') !== '',
+    }) });
+  },
+};
+
 export default defineConfig({
-  plugins: [engine],
+  plugins: [engine, version],
   server: { fs: { allow: [fileURLToPath(new URL('..', import.meta.url))] } },
   build: { target: 'es2022', assetsInlineLimit: 0 },
 });
