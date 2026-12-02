@@ -2,7 +2,7 @@
    pixel grid, theme.css colors, square and flat. The reading text is Atkinson Hyperlegible Next (OFL, the landing's
    letter): smooth, so it scales by any step and reflows cleanly while Windows resizes the window. Nothing here runs on a
    resize: the text is laid out once, CSS reflows it, Chromium's scroll anchoring keeps the paragraph being read in place */
-@font-face { font-family: 'Atkinson Hyperlegible Next'; src: url('../../assets/fonts/AtkinsonHyperlegibleNext-wght.ttf') format('truetype'); font-weight: 200 800; font-display: block; }
+/* Atkinson's @font-face: theme.css (Opciones and the picker read in it too) */
 
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
 body { box-sizing: border-box; display: flex; flex-direction: column; border: var(--px) solid var(--border); font: var(--ui-font); cursor: default; user-select: none; }

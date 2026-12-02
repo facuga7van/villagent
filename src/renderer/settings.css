@@ -1,5 +1,5 @@
-/* Opciones (settings.js, Task 33a): a pixel HUD in the terminal's place. The chrome letter (theme.css: one font pixel = one
-   device px; the frame and gaps on the art's --px). Colors only from theme.css. Square, flat (it fades in and out:
+/* Opciones (settings.js, Task 33a): a pixel HUD in the terminal's place. Its letter is smooth and bigger than the chrome's
+   (theme.css: Atkinson at 8 art px; the frame, gaps and rows on the art's --px). Colors only from theme.css. Square, flat (it fades in and out:
    settings.js), no system
    control showing: every control is a button or a div drawn here */
 
@@ -12,8 +12,8 @@
 #settings :focus-visible { outline: var(--px) solid var(--text-strong); outline-offset: var(--px); }
 
 /* the tab bar: the chosen one in the strong color with a --px line under it (the strip's .mark.on), the rest muted.
-   13 rows (39 px at 125 %), the caps on the band's rows 3..9, the line on row 11 */
-.st-tabs { flex: none; display: flex; align-items: stretch; gap: calc(2 * var(--px)); height: calc(13 * var(--px)); padding: 0 calc(4 * var(--px));
+   15 rows (30 px at 100 %), the caps centered, the line on row 13 (the descenders clear it) */
+.st-tabs { flex: none; display: flex; align-items: stretch; gap: calc(2 * var(--px)); height: calc(15 * var(--px)); padding: 0 calc(4 * var(--px));
   border-bottom: var(--px) solid var(--border); }
 #settings .st-tab { position: relative; padding: var(--cap-in) calc(4 * var(--px)) var(--cap-out); color: var(--muted); text-box: trim-both cap alphabetic; }
 #settings .st-tab:hover { color: var(--text-strong); background: var(--surface); }
@@ -26,15 +26,14 @@
 
 /* the rows: the label (and its note) on the left, the control on the right; they wrap when the panel is narrow.
    Scrolls when the panel is short; no scrollbar shows (the focused row scrolls into view). Every text box in a row is
-   trimmed to the caps (7 px) and every control is odd (15, 11, 7): centered in the label's odd height (15, or 25 with a
-   note), the label's caps and the button's land on the same rows at every DPR (an untrimmed 9 px line sat ~1 px low) */
+   trimmed to the caps and centered in the row like every control (13, 11): the label's caps and the button's share a
+   middle at every DPR (an untrimmed line sat low: its descender space counts) */
 .st-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: calc(4 * var(--px)) calc(8 * var(--px)); }
 .st-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: calc(8 * var(--px));
-  row-gap: calc(2 * var(--px)); max-width: calc(380 * var(--px)); min-height: calc(13 * var(--px)); padding: 0; }
-/* the design pass (125 %: art px 3): name and note on the tight band (the caps, rounded up to whole art px), 3 art px
-   apart (9 px gap, 18 px caps to caps); 4 art px over and under the label: 13 art px rows with one line (39 px, the
-   label centered), 17 with a note (51 px); from one row's last baseline to the next row's caps 24 to 30 px */
-.st-label { display: flex; flex-direction: column; gap: calc(3 * var(--px)); min-width: 0; padding: calc(4 * var(--px)) 0; }
+  row-gap: calc(2 * var(--px)); max-width: calc(380 * var(--px)); min-height: calc(15 * var(--px)); padding: 0; }
+/* name and note on the tight band (the caps in 6 art px), 5 art px apart (the name's descenders clear the note's caps);
+   4 art px over and under the label: 15 art px rows with one line (30 px at 100 %, the label centered), 25 with a note */
+.st-label { display: flex; flex-direction: column; gap: calc(5 * var(--px)); min-width: 0; padding: calc(4 * var(--px)) 0; }
 .st-num, .st-esc { text-box: trim-both cap alphabetic; padding-top: var(--cap-in); padding-bottom: var(--cap-out); }
 .st-name, .st-note { text-box: trim-both cap alphabetic; padding-top: var(--capt-in); padding-bottom: var(--capt-out); }
 .st-note { color: var(--muted); }
@@ -54,7 +53,7 @@
 
 /* a choice: segments in one --px frame, the chosen one filled */
 .st-choice { display: flex; border: var(--px) solid var(--border); }
-#settings .st-opt { padding: var(--capt-in) calc(4 * var(--px)) var(--capt-out); height: calc(9 * var(--px)); color: var(--muted); text-box: trim-both cap alphabetic; }
+#settings .st-opt { padding: var(--capt-in) calc(4 * var(--px)) var(--capt-out); height: calc(11 * var(--px)); color: var(--muted); text-box: trim-both cap alphabetic; }
 #settings .st-opt + .st-opt { border-left: var(--px) solid var(--border); }
 #settings .st-opt:hover { background: var(--surface); color: var(--text-strong); }
 #settings .st-opt[aria-checked='true'] { background: var(--border); color: var(--text-strong); }
@@ -72,9 +71,8 @@
 .st-num { min-width: calc(15 * var(--px)); text-align: right; color: var(--text-strong); }
 
 /* the hotkey (Task 33b): the combination in a --px frame; listening = the frame and the word strong */
-/* 11 art px with its frame, as a choice (33 px at 125 %: the 9 px caps, 12 over and under): the text box trimmed to
-   the tight band, the button centers it */
-#settings .st-key, #settings .st-btn { height: calc(11 * var(--px)); padding: var(--capt-in) calc(4 * var(--px)) var(--capt-out); border: var(--px) solid var(--border); color: var(--text-strong);
+/* 13 art px with its frame, as a choice (26 px at 100 %): the text box trimmed to the tight band, the button centers it */
+#settings .st-key, #settings .st-btn { height: calc(13 * var(--px)); padding: var(--capt-in) calc(4 * var(--px)) var(--capt-out); border: var(--px) solid var(--border); color: var(--text-strong);
   text-box: trim-both cap alphabetic; }
 #settings .st-key:hover, #settings .st-btn:hover:not(:disabled) { background: var(--surface); }
 #settings .st-key.rec { border-color: var(--text-strong); background: var(--surface); }
@@ -85,7 +83,7 @@
 #settings .st-step { display: flex; padding: calc(2 * var(--px)); color: var(--muted); }
 #settings .st-step:hover:not(:disabled) { background: var(--surface); color: var(--text-strong); }
 #settings .st-step:disabled { color: var(--dim); cursor: default; }
-.st-stepper .st-num { min-width: calc(10 * var(--px)); text-align: center; }
+.st-stepper .st-num { min-width: calc(12 * var(--px)); text-align: center; }
 
 /* Acerca de: text rows (credits, the non-affiliation line muted), the release notes as they come */
 .st-row.k-text { min-height: 0; }
@@ -94,14 +92,14 @@
 
 /* Enviar comentarios (the feedback page): two text boxes in the controls' --px frame, the strong text on --bg, no system
    look (square, no resize grip, no scrollbar: the count says how much there is). The message box takes the row's width
-   under its label, 6 lines of 9 px plus 3 px over and under; the email box sits beside its label, 15 px tall like a button */
+   under its label, 6 lines plus 3 px over and under; the email box sits beside its label, 15 px tall */
 #settings .st-field { box-sizing: border-box; margin: 0; border: var(--px) solid var(--border); border-radius: 0; background: var(--bg);
   color: var(--text-strong); font: inherit; caret-color: var(--text-strong); padding: 0 calc(4 * var(--px)); }
 #settings .st-field:focus-visible { outline: none; } /* the frame turns strong instead */
 #settings .st-field:hover { border-color: var(--muted); }
 #settings .st-field:focus { border-color: var(--text-strong); }
 #settings .st-field::selection { background: var(--border); color: var(--text-strong); }
-#settings .st-textarea { flex: 1 0 100%; height: calc(62 * var(--px)); padding-top: calc(3 * var(--px)); padding-bottom: calc(3 * var(--px));
+#settings .st-textarea { flex: 1 0 100%; height: calc(6 * var(--ui-line) + 8 * var(--px)); padding-top: calc(3 * var(--px)); padding-bottom: calc(3 * var(--px));
   resize: none; overflow-y: auto; scrollbar-width: none; }
 #settings .st-input { width: calc(180 * var(--px)); max-width: 100%; height: calc(15 * var(--px)); }
 /* the send row: what is sent (and how the last send went) beside the button, which stays on the right, its caps on the
@@ -112,5 +110,5 @@
 /* Atajos (b1): one compact row per key, the keys in the hotkey's --px frame (read-only: never lit on hover) */
 .st-row.k-key { min-height: 0; padding: 0; }
 .st-row.k-key .st-label { padding: calc(3 * var(--px)) 0; }
-.st-keys { height: calc(11 * var(--px)); padding: var(--cap-in) calc(3 * var(--px)) var(--cap-out); border: var(--px) solid var(--border); color: var(--text-strong); box-sizing: border-box;
+.st-keys { height: calc(13 * var(--px)); padding: var(--cap-in) calc(3 * var(--px)) var(--cap-out); border: var(--px) solid var(--border); color: var(--text-strong); box-sizing: border-box;
   display: flex; align-items: center; white-space: nowrap; text-box: trim-both cap alphabetic; }

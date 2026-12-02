@@ -14,7 +14,19 @@
    over whatever its ancestors paint. Any pixel font, any color, at every whole --px (layout.js). The town canvas
    thresholds its own text (sprites.js) and xterm has its own renderer: neither is touched */
 #crisp-defs { position: absolute; width: 0; height: 0; }
-body :not(:has(> *)):not(canvas, svg, svg *, .xterm, .xterm *), .pk-nm { filter: url(#crisp); } /* .pk-nm: words and <u> hits, no background */
+body :not(:has(> *)):not(canvas, svg, svg *, .xterm, .xterm *, #settings *, #picker *), .pk-nm:not(#picker *) { filter: url(#crisp); } /* .pk-nm: words and <u> hits, no background */
+/* Opciones and the new-terminal picker (the owner's call, 2026-12-01): read, not glanced at, so their letter is the reply
+   card's Atkinson Hyperlegible Next, smooth and bigger, never cut by #crisp (above). 8 art px (16 px at 100 %): its caps are
+   0.668 em, ~5.3 art px, so the bands below center them in 7 (--cap-*) and 6 (--capt-*, the tight one) at every scale.
+   Paths and shortcuts in a smooth mono, 0.9 em (its x-height on Atkinson's). The frames and rows stay on --px. Its own
+   layer (will-change): grayscale text, never ClearType's colored fringes. The welcome card's picker and the switcher keep
+   the chrome's letter (they live among pixel text) */
+@font-face { font-family: 'Atkinson Hyperlegible Next'; src: url('../../assets/fonts/AtkinsonHyperlegibleNext-wght.ttf') format('truetype'); font-weight: 200 800; font-display: block; }
+:is(#settings, #picker) { --chrome-font: 'Atkinson Hyperlegible Next', 'Segoe UI', sans-serif; --mono-font: 'Cascadia Mono', Consolas, monospace;
+  --ui-size: calc(8 * var(--px)); --ui-line: calc(11 * var(--px)); --ui-font: var(--ui-size) / var(--ui-line) var(--chrome-font);
+  --cap-in: calc((7 * var(--px) - 0.668 * var(--ui-size)) / 2); --cap-out: var(--cap-in);
+  --capt-in: calc((6 * var(--px) - 0.668 * var(--ui-size)) / 2); --capt-out: var(--capt-in); will-change: transform; }
+:is(#picker .pk-pa, #picker .pk-k, #settings .st-key, #settings .st-keys) { font-size: 0.9em; font-weight: 350; } /* Cascadia's 400 reads bold beside Atkinson's */
 /* paths in columns and shortcuts in Pixel Operator Mono (the title bar's path stays proportional): a column of keys and a cut path line up (the ids: over the HUDs' `font: inherit`) */
 :is(.ask-line.path, .picker .pk-pa, .picker .pk-k, #settings .st-key, #settings .st-keys) { font-family: var(--mono-font); }
 :root {
