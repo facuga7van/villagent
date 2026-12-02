@@ -1,52 +1,55 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trayGrid, TRAY_SIZES, TRAY, DIGITS, ART, rows, badgeText, badgeBox } from '../src/shared/icon.js';
+import { trayGrid, TRAY_SIZES, TRAY, DIGITS, rows, badgeText, badgeBox } from '../src/shared/icon.js';
 
-// ENDESGA 32, the pack's palette (visual-direction §4.1): the one truth the faces are checked against
-const ENDESGA = new Set(['#be4a2f', '#d77643', '#ead4aa', '#e4a672', '#b86f50', '#733e39', '#3e2731', '#a22633', '#e43b44', '#f77622',
-  '#feae34', '#fee761', '#63c74d', '#3e8948', '#265c42', '#193c3e', '#124e89', '#0099db', '#2ce8f5', '#ffffff', '#c0cbdc', '#8b9bb4',
-  '#5a6988', '#3a4466', '#262b44', '#181425', '#ff0044', '#68386c', '#b55088', '#f6757a', '#e8b796', '#c28569']);
-const INK = '#181425';
+const INK = '#181425', HEX = /^#[0-9a-f]{6}([0-9a-f]{2})?$/;
 const FACES = [['normal', 0], ...Array.from({ length: 12 }, (_, i) => ['count', i + 1]), ['muted', 0], ['update', 0]];
+const OVERLAY = new Set(['#0099db', '#ffffff', '#e43b44']); // the update arrow, the muted mark's speaker and x
 
-test('icon: a hand-drawn grid at every tray size (20 too: no padded 16)', () => {
-  for (const s of TRAY_SIZES) assert.equal(rows(s).length, s);
-  assert.deepEqual(Object.keys(ART).map(Number), TRAY_SIZES);
+test('icon: the rendered base at every tray size, opaque in the middle', () => {
+  for (const s of TRAY_SIZES) {
+    const g = rows(s);
+    assert.equal(g.length, s);
+    for (const r of g) { assert.equal(r.length, s); for (const c of r) assert.ok(c === null || HEX.test(c), `@${s}: ${c}`); }
+    assert.equal(g[s >> 1][s >> 1]?.length, 7, `@${s}: the middle is opaque`);
+    assert.notDeepEqual(rows(s, true), g, `@${s}: the bare base leaves the cursor out`);
+  }
 });
 
-test('tray faces: exact sizes, only ENDESGA 32 colors', () => {
+test('tray faces: exact sizes, hex colors', () => {
   for (const [face, n] of FACES) for (const s of TRAY_SIZES) {
     const g = trayGrid(face, s, n);
     assert.equal(g.length, s, `${face} ${n} @${s}`);
     for (const r of g) {
       assert.equal(r.length, s, `${face} ${n} @${s}`);
-      for (const c of r) assert.ok(c === null || ENDESGA.has(c), `${face} ${n} @${s}: ${c}`);
+      for (const c of r) assert.ok(c === null || HEX.test(c), `${face} ${n} @${s}: ${c}`);
     }
   }
 });
 
-// the light taskbar: every pixel that touches the outside (a transparent 4-neighbour or the edge) is dark, so the shape
-// always has its rim: the ink, or (the 16 px island's tip, on the image's edge) a dirt shadow at 4.5:1 or more. The dark
-// taskbar: most of the fill is about 3:1 or more against #1f1f1f (2.9: muted's grey #5a6988, theme.css --dim, is 2.99:1)
-const lum = (hex) => {
-  const ch = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
-};
-const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-
-test('tray faces: an ink rim for the light taskbar, fills that read on the dark one', () => {
-  for (const [face, n] of FACES) for (const s of TRAY_SIZES) {
-    const g = trayGrid(face, s, n), out = (x, y) => !g[y]?.[x];
-    let fill = 0, reads = 0;
-    g.forEach((r, y) => r.forEach((c, x) => {
-      if (!c) return;
-      if (out(x - 1, y) || out(x + 1, y) || out(x, y - 1) || out(x, y + 1)) assert.ok(c === INK || contrast(c, '#f3f3f3') >= 4.5, `${face} ${n} @${s}: rim ${x},${y} ${c}`);
-      else if (c !== INK) { fill++; if (contrast(c, '#1f1f1f') >= 2.9) reads++; }
-    }));
-    assert.ok(contrast(INK, '#f3f3f3') > 15);
-    assert.ok(reads / fill >= 0.75, `${face} ${n} @${s}: ${reads}/${fill} fill pixels at 3:1 on the dark taskbar`);
+// the overlays sit on the orange body: each is ringed in ink (the pill's edge; the arrow's and the mark's 4-neighbours)
+test('tray faces: every overlay is ringed in ink', () => {
+  for (const s of TRAY_SIZES) {
+    for (const face of ['muted', 'update']) {
+      const g = trayGrid(face, s);
+      g.forEach((r, y) => r.forEach((c, x) => {
+        if (!OVERLAY.has(c)) return;
+        for (const [i, j] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+          const d = g[j]?.[i];
+          assert.ok(d === undefined || d === INK || OVERLAY.has(d), `${face} @${s}: ${i},${j} next to the mark is ${d}`);
+        }
+      }));
+    }
+    for (const n of [1, 10]) {
+      const g = trayGrid('count', s, n), { w, h } = badgeBox(s, badgeText(n).length);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1, corner = (x === 0 || x === w - 1) && (y === 0 || y === h - 1);
+        if (edge && !corner) assert.equal(g[s - h + y][s - w + x], INK, `count ${n} @${s}: pill edge ${x},${y}`);
+      }
+    }
   }
 });
+
 
 // reads the badge back: the digit-colored pixels inside its box (ink on attn; attn on ink for a tight one), cut into
 // glyphs and matched against the digit set
@@ -71,7 +74,7 @@ test('tray count badge: 1-9 read back as themselves, 10 and up as 9+, at every s
   for (const set of Object.values(DIGITS)) assert.equal(new Set(Object.values(set).map((g) => g.join())).size, 11); // no two glyphs alike
 });
 
-test('tray count badge: 9+ at 16 px is a tight pill, at most 9x7 (the attn one covered half the cottage)', () => {
+test('tray count badge: 9+ at 16 px is a tight pill, at most 9x7 (the attn one covered half the icon)', () => {
   const b = badgeBox(16, 2);
   assert.ok(b.w <= 9 && b.h <= 7, `${b.w}x${b.h}`);
   const g = trayGrid('count', 16, 10), box = g.slice(16 - b.h).map((r) => r.slice(16 - b.w));
@@ -80,7 +83,7 @@ test('tray count badge: 9+ at 16 px is a tight pill, at most 9x7 (the attn one c
   assert.equal(badgeBox(16, 1).fill, '#feae34', '1-9 at 16 keep the attn pill');
 });
 
-test('tray faces: muted greys the cottage out with a speaker-and-x mark, update adds a blue mark, normal is the icon itself', () => {
+test('tray faces: muted greys the icon out with a speaker-and-x mark, update adds a blue mark, normal is the icon itself', () => {
   for (const s of TRAY_SIZES) {
     const normal = trayGrid('normal', s), muted = trayGrid('muted', s), upd = trayGrid('update', s).flat();
     // the mark: the white and red pixels, all in the bottom-right corner; outside its box the silhouette is the icon's
@@ -89,7 +92,7 @@ test('tray faces: muted greys the cottage out with a speaker-and-x mark, update 
     assert.ok(muted.flat().includes('#e43b44') && muted.flat().includes('#ffffff'), `muted @${s}: speaker and x`);
     const x0 = Math.min(...mark.map((p) => p[0])) - 1, y0 = Math.min(...mark.map((p) => p[1])) - 1;
     muted.forEach((r, y) => r.forEach((c, x) => { if (x < x0 || y < y0) assert.equal(!!c, !!normal[y][x], `muted @${s}: ${x},${y}`); }));
-    assert.ok(!muted.flat().some((c) => ['#feae34', '#f77622', '#63c74d', '#fee761'].includes(c)), `muted @${s} keeps no warm color`);
+    muted.forEach((r, y) => r.forEach((c, x) => { if (c && (x < x0 || y < y0)) { const [R, , B] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); assert.ok(B >= R, `muted @${s}: ${x},${y} ${c} is warm`); } }));
     assert.ok(upd.includes('#0099db') && !normal.flat().includes('#0099db'));
   }
 });

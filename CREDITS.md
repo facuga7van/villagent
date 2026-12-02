@@ -24,7 +24,7 @@ All four ship in `assets/fonts/`.
 
 ## Icon
 
-The app icon is original pixel art made for Villagent in the pack's palette (ENDESGA 32). The grids live in `tools/icon.mjs`.
+The app icon is an original vector design made for Villagent. Its sources live in `build/icon/` (rendered by `tools/icon.mjs`).
 
 ## World themes
 

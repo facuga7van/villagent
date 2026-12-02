@@ -1,27 +1,27 @@
-// The app icon (plan Task 36): the cottage grids of src/shared/icon.js (16, 20, 24 and 32 px, the pack's palette).
-// Every size in the .ico is one of them at a WHOLE scale, never resampled: 16, 20, 24, 32, 48 = 24 x2, 64 = 32 x2,
-// 128 = 32 x4, 256 = 32 x8. No dependencies (zlib only).
-//   node tools/icon.mjs            -> build/icon.ico
-//   node tools/icon.mjs <dir>      -> also <dir>/icon-<size>.png, a contact sheet and the tray faces' sheet, for review
+// The app icon: build/icon/*.svg (16, 20, 24 and 32.svg pixel-snapped on their own grids, full.svg on a 48 grid for
+// 48 px and up), rasterized once by Chromium (tools/icon-render.cjs, through the repo's Electron), every size natively.
+// From those pixels: build/icon.ico (PNG entries), src/shared/icon-art.js (the tray faces' base at 16, 20, 24 and 32),
+// site/public/icon-{16,24,32,256}.png and docs/screens/brand-icon.png. PNG/ICO writer: zlib only.
+//   node tools/icon.mjs            -> all of the above
+//   node tools/icon.mjs <dir>      -> also <dir>/sheet.png: the tray faces and the .ico sizes, for review
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { PAL, rows, trayGrid, TRAY_SIZES } from '../src/shared/icon.js';
+import electron from 'electron'; // in node: the path to the binary
 
-const rgba = (hex) => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), 255];
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const at = (...p) => path.join(root, ...p);
 
-// a cottage grid at a whole scale -> { w, h, px: RGBA bytes }
-const render = (n, k) => paint(rows(n).map((r) => [...r].map((c) => PAL[c])), k);
+// '#rrggbb' or '#rrggbbaa' -> [r, g, b, a]
+const rgba = (hex) => [1, 3, 5, 7].map((i) => (hex.length > i ? parseInt(hex.slice(i, i + 2), 16) : 255));
 
-// rows of hex colors (null = transparent) at a whole scale -> { w, h, px: RGBA bytes }
-function paint(grid, k) {
-  const n = grid.length, w = n * k, px = Buffer.alloc(w * w * 4);
-  grid.forEach((r, y) => r.forEach((hex, x) => {
-    if (!hex) return;
-    const v = rgba(hex);
-    for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) v.forEach((b, o) => { px[((y * k + j) * w + x * k + i) * 4 + o] = b; });
-  }));
+// rows of hex colors (null = transparent) -> { w, h, px: RGBA bytes }
+function paint(grid) {
+  const w = grid.length, px = Buffer.alloc(w * w * 4);
+  grid.forEach((r, y) => r.forEach((hex, x) => { if (hex) px.set(rgba(hex), (y * w + x) * 4); }));
   return { w, h: w, px };
 }
 
@@ -55,71 +55,68 @@ function ico(images) {
   return Buffer.concat([head, ...images.map((i) => i.data)]);
 }
 
-export const SIZES = { 16: [16, 1], 20: [20, 1], 24: [24, 1], 32: [32, 1], 48: [24, 2], 64: [32, 2], 128: [32, 4], 256: [32, 8] };
-
-// a review sheet: every size on the dark --bg and on white, at 4x (whole pixels), side by side
-function sheet(imgs) {
-  const k = 2, gap = 8, W = imgs.reduce((n, i) => n + i.w * k + gap, gap), H = (256 * k + gap) * 2 + gap;
-  const px = Buffer.alloc(W * H * 4);
-  const fill = (y0, y1, c) => { for (let y = y0; y < y1; y++) for (let x = 0; x < W; x++) c.forEach((b, o) => { px[(y * W + x) * 4 + o] = b; }); };
-  fill(0, H / 2, rgba('#181425')); fill(H / 2, H, rgba('#ffffff'));
-  for (const [band, y0] of [[0, gap], [1, H / 2 + gap]]) {
-    let x0 = gap;
-    for (const i of imgs) {
-      for (let y = 0; y < i.h * k; y++) for (let x = 0; x < i.w * k; x++) {
-        const s = ((y / k | 0) * i.w + (x / k | 0)) * 4;
-        if (i.px[s + 3]) for (let o = 0; o < 4; o++) px[((y0 + y) * W + x0 + x) * 4 + o] = i.px[s + o];
-      }
-      x0 += i.w * k + gap;
-    }
-    void band;
+// sheets: an opaque canvas, images alpha-blended onto it at a whole scale (nearest)
+const canvas = (w, h) => ({ w, h, px: Buffer.alloc(w * h * 4) });
+const fill = (c, x0, y0, w, h, hex) => { const v = rgba(hex); for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) c.px.set(v, (y * c.w + x) * 4); };
+function blit(c, img, x0, y0, k = 1) {
+  for (let y = 0; y < img.h * k; y++) for (let x = 0; x < img.w * k; x++) {
+    const s = ((y / k | 0) * img.w + (x / k | 0)) * 4, a = img.px[s + 3] / 255, d = ((y0 + y) * c.w + x0 + x) * 4;
+    if (a) for (let o = 0; o < 3; o++) c.px[d + o] = Math.round(img.px[s + o] * a + c.px[d + o] * (1 - a));
   }
-  return { w: W, h: H, px };
 }
+const BANDS = ['#202020', '#f3f3f3'], GAP = 16;
+// a row of images, bottom-aligned on `base`, at scale k; returns the x after it
+const row = (c, imgs, x, base, k = 1) => { for (const i of imgs) { blit(c, i, x, base - i.h * k, k); x += i.w * k + GAP; } return x; };
 
-// the tray faces' sheet: two bands side by side, the dark taskbar (#1f1f1f) and the light one (#f3f3f3). A row per face
-// (normal, 1, 7 and 10 pending, muted, update): its 16, 20, 24 and 32 px at x8, then the same at 1:1. Below, 1-9 and 10
-// pending at every size at x2 and 1:1
-const TRAY_ROWS = [['normal', 0], ['count', 1], ['count', 7], ['count', 10], ['muted', 0], ['update', 0]];
-function traySheet() {
-  const gap = 16, M = 8, sum = TRAY_SIZES.reduce((a, s) => a + s, 0);
-  const big = Math.max(...TRAY_SIZES), digitsW = gap + 10 * (big * 3 + 8) + gap * 2;
-  const bandW = Math.max(gap + sum * M + TRAY_SIZES.length * gap + gap * 2 + sum + TRAY_SIZES.length * gap, digitsW);
-  const digitsH = TRAY_SIZES.reduce((a, s) => a + s * 2 + gap, 0);
-  const W = bandW * 2, H = gap + TRAY_ROWS.length * (32 * M + gap) + digitsH + gap;
-  const px = Buffer.alloc(W * H * 4);
-  const fill = (x0, x1, c) => { for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) c.forEach((b, o) => { px[(y * W + x) * 4 + o] = b; }); };
-  const blit = (img, x0, y0) => { for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) { const s = (y * img.w + x) * 4; if (img.px[s + 3]) img.px.copy(px, ((y0 + y) * W + x0 + x) * 4, s, s + 4); } };
-  fill(0, bandW, rgba('#1f1f1f')); fill(bandW, W, rgba('#f3f3f3'));
-  for (const bx of [0, bandW]) {
-    let y = gap;
-    for (const [face, n] of TRAY_ROWS) {
-      let x = bx + gap;
-      for (const s of TRAY_SIZES) { blit(paint(trayGrid(face, s, n), M), x, y + (32 - s) * M); x += s * M + gap; }
-      x += gap;
-      for (const s of TRAY_SIZES) { blit(paint(trayGrid(face, s, n), 1), x, y + 32 * M - s); x += s + gap; }
-      y += 32 * M + gap;
-    }
-    for (const s of TRAY_SIZES) {
-      let x = bx + gap;
-      for (let n = 1; n <= 10; n++) { blit(paint(trayGrid('count', s, n), 2), x, y); x += s * 2 + 4; }
-      x = bx + gap + 10 * (big * 2 + 4) + gap;
-      x += gap;
-      for (let n = 1; n <= 10; n++) { blit(paint(trayGrid('count', s, n), 1), x, y + s); x += big + 4; }
-      y += s * 2 + gap;
-    }
-  }
-  return { w: W, h: H, px };
-}
+// 1. rasterize
+const tmp = path.join(os.tmpdir(), `villagent-icon-${process.pid}.json`);
+execFileSync(electron, [at('tools', 'icon-render.cjs'), tmp], { stdio: 'inherit' });
+const raw = JSON.parse(fs.readFileSync(tmp, 'utf8'));
+fs.rmSync(tmp);
+const bySize = Object.fromEntries(Object.entries(raw).map(([key, px]) => { const s = parseInt(key, 10); return [key, { size: s, w: s, h: s, px: Buffer.from(px) }]; }));
+const imgs = Object.entries(bySize).filter(([key]) => !key.endsWith('b')).map(([, i]) => i).sort((a, b) => a.size - b.size);
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const imgs = Object.entries(SIZES).map(([size, [n, k]]) => ({ size: +size, ...render(n, k) }));
-fs.writeFileSync(path.join(root, 'build', 'icon.ico'), ico(imgs.map((i) => ({ size: i.size, data: png(i) }))));
+// 2. the .ico, the site's icons
+fs.writeFileSync(at('build', 'icon.ico'), ico(imgs.map((i) => ({ size: i.size, data: png(i) }))));
+for (const s of [16, 24, 32, 256]) fs.writeFileSync(at('site', 'public', `icon-${s}.png`), png(bySize[s]));
+
+// 3. the tray faces' base: per row, 8 hex digits (rrggbbaa) per pixel
+const hexRows = ({ w, px }) => Array.from({ length: w }, (_, y) => Array.from({ length: w }, (_, x) => {
+  const p = px.subarray((y * w + x) * 4, (y * w + x) * 4 + 4);
+  return p[3] ? Buffer.from(p).toString('hex') : '00000000';
+}).join(''));
+fs.writeFileSync(at('src', 'shared', 'icon-art.js'), `// GENERATED by tools/icon.mjs from build/icon/*.svg (Chromium's rasterization): do not edit, regenerate.
+// The icon's pixels at the tray sizes: per row, 8 hex digits (rrggbbaa) per pixel, 00000000 = transparent. BARE: the
+// same without the \`_\` cursor, for the faces with a badge in its corner.
+${['ART', 'BARE'].map((name) => `export const ${name} = {
+${[16, 20, 24, 32].map((s) => `  ${s}: [\n${hexRows(bySize[name === 'BARE' ? `${s}b` : s]).map((r) => `    '${r}',`).join('\n')}\n  ],`).join('\n')}
+};
+`).join('')}`);
+
+// 4. the brand sheet (docs): every .ico size natively, on the dark and the light taskbar
+const icoW = imgs.reduce((n, i) => n + i.w + GAP, GAP), icoH = 256 + 2 * GAP;
+const brand = canvas(icoW, icoH * 2);
+BANDS.forEach((bg, b) => { fill(brand, 0, b * icoH, icoW, icoH, bg); row(brand, imgs, GAP, b * icoH + GAP + 256); });
+fs.writeFileSync(at('docs', 'screens', 'brand-icon.png'), png(brand));
+
+// 5. the review sheet: per band (dark, light) a row per tray face at 4x and natively, then the .ico sizes
 const out = process.argv[2];
 if (out) {
+  const { trayGrid, TRAY_SIZES } = await import('../src/shared/icon.js'); // after step 3: the fresh base
+  const FACES = [['normal', 0], ['count', 1], ['count', 7], ['count', 10], ['muted', 0], ['update', 0]];
+  const B = icoW + GAP, H = GAP + FACES.length * (32 * 4 + GAP) + icoH, sheet = canvas(B * 2, H);
+  BANDS.forEach((bg, b) => {
+    const x0 = b * B;
+    fill(sheet, x0, 0, B, H, bg);
+    let y = GAP;
+    for (const [face, n] of FACES) {
+      const faces = TRAY_SIZES.map((s) => paint(trayGrid(face, s, n)));
+      row(sheet, faces, row(sheet, faces, x0 + GAP, y + 128, 4) + GAP, y + 128);
+      y += 128 + GAP;
+    }
+    row(sheet, imgs, x0 + GAP, y + 256);
+  });
   fs.mkdirSync(out, { recursive: true });
-  for (const i of imgs) fs.writeFileSync(path.join(out, `icon-${i.size}.png`), png(i));
-  fs.writeFileSync(path.join(out, 'icon-sheet.png'), png(sheet(imgs)));
-  fs.writeFileSync(path.join(out, 'tray-sheet.png'), png(traySheet()));
+  fs.writeFileSync(path.join(out, 'sheet.png'), png(sheet));
 }
-console.log(`icon: ${imgs.map((i) => i.size).join(', ')} -> build/icon.ico${out ? ` + ${out}` : ''}`);
+console.log(`icon: ${imgs.map((i) => i.size).join(', ')} -> build/icon.ico, src/shared/icon-art.js, site/public, docs/screens/brand-icon.png${out ? ` + ${out}/sheet.png` : ''}`);

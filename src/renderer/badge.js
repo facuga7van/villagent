@@ -1,7 +1,7 @@
 // Taskbar overlay badge (spec §4.3): a plain dot, no count (the number on the taskbar button was a nag; the tray and
 // the title still carry it). An 8x8 pixel-art dot in the 16x16 overlay's bottom-right corner, every pixel placed by hand
 // with fillRect on whole coordinates (no arc: nothing gets smoothed), the ink outline so it reads on a light taskbar too.
-// Colors from theme.css. The tray's faces are the icon's cottage (src/shared/icon.js), drawn here into PNGs for main.
+// Colors from theme.css. The tray's faces are the icon (src/shared/icon.js), drawn here into PNGs for main.
 import { trayGrid, TRAY_SIZES } from '../shared/icon.js';
 
 // the dot; its border pixels (a 4-neighbour outside) become the ink outline
