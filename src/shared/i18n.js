@@ -211,7 +211,7 @@ export const TABLE = {
     'set.tips': 'Tips de primera vez',
     'set.tips.again': 'Volver a mostrarlos',
     'set.credit.art': 'Arte: Sunnyside World, de Daniel Diggle',
-    'set.credit.font': 'Letra: Pixel Operator, de Jayvee Enaguas; en la aldea, m5x7, de Daniel Linssen (ambas CC0)',
+    'set.credit.font': 'Letra: Pixel Operator, de Jayvee Enaguas; en la aldea, m5x7, de Daniel Linssen (ambas CC0); en Opciones y las tarjetas, Atkinson Hyperlegible Next, del Braille Institute (OFL)',
     'set.affiliation': 'Proyecto independiente. No está afiliado, respaldado ni patrocinado por Anthropic. Claude y Claude Code son marcas de Anthropic.',
     // the feedback page (settings.js; shared/feedback.js)
     'fb.about': '¿Un error o una idea?',
@@ -577,7 +577,7 @@ export const TABLE = {
     'set.tips': 'First-time tips',
     'set.tips.again': 'Show them again',
     'set.credit.art': 'Art: Sunnyside World, by Daniel Diggle',
-    'set.credit.font': 'Font: Pixel Operator, by Jayvee Enaguas; in the village, m5x7, by Daniel Linssen (both CC0)',
+    'set.credit.font': 'Font: Pixel Operator, by Jayvee Enaguas; in the village, m5x7, by Daniel Linssen (both CC0); in Settings and the cards, Atkinson Hyperlegible Next, by the Braille Institute (OFL)',
     'set.affiliation': 'Independent project. Not affiliated with, endorsed or sponsored by Anthropic. Claude and Claude Code are trademarks of Anthropic.',
     'fb.about': 'A bug or an idea?',
     'fb.open': 'Send feedback',
