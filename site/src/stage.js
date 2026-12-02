@@ -231,9 +231,8 @@ export function renderStrip() {
   const had = strip.contains(document.activeElement) ? document.activeElement.dataset.id : null;
   strip.replaceChildren(...kids);
   if (had) strip.querySelector(`button[data-id="${had}"]`)?.focus({ preventScroll: true });
-  // the taskbar's tray icon: the pending count on the house, like the app's tray face
-  const c = document.getElementById('tb-count');
-  c.textContent = pending > 9 ? '9+' : String(pending); c.hidden = !pending;
+  // the taskbar's tray icon: a plain dot on the house when anyone waits, like the app's tray face (the count is in the label)
+  document.getElementById('tb-count').hidden = !pending;
   document.getElementById('tb-tray').setAttribute('aria-label', t('strip.pending', pending));
 }
 const stateLabel = (st) => ({ en: { attn: 'needs you', listo: 'done', working: 'working', idle: 'free', dormido: 'asleep', error: 'error', gone: 'closed, walked home' }, es: { attn: 'te necesita', listo: 'terminó', working: 'trabajando', idle: 'libre', dormido: 'dormido', error: 'error', gone: 'cerrada, volvió a casa' } })[current()][st] ?? st;

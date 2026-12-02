@@ -51,7 +51,6 @@ p { margin: 0; }
 /* ---- nav: over the sky, scrolls away ---- */
 .nav { position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-nav); height: 72px; display: flex; align-items: center; gap: 28px; padding: 0 var(--gut); max-width: 1440px; margin: 0 auto; }
 .brand { display: inline-flex; align-items: center; gap: 12px; color: var(--white); text-decoration: none; font: 32px/1 var(--pix); margin-right: auto; }
-.brand img { image-rendering: pixelated; }
 .nav nav { display: flex; gap: 24px; }
 .nav nav a { font: 32px/1 var(--pix); color: var(--text); text-decoration: none; }
 .nav nav a:hover { color: var(--white); }
@@ -106,7 +105,7 @@ p { margin: 0; }
 @keyframes nudge { 50% { translate: -2px 0; } }
 
 /* the taskbar at the bottom of the story: the island docks on it, like on a real desktop. The strip of terminals, time
-   of day (and seasons in the last chapter), the tray icon with its pending count and the visitor's clock */
+   of day (and seasons in the last chapter), the tray icon with its pending dot and the visitor's clock */
 .dock { position: sticky; bottom: 0; z-index: 3; margin-top: -52px; }
 .tb { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--ink); border-top: var(--u) solid var(--line); }
 .tb-start { display: grid; grid-template-columns: 8px 8px; gap: 2px; padding: 8px; margin-right: 4px; }
@@ -117,8 +116,8 @@ p { margin: 0; }
 @media (max-width: 1359px) { .tb-app { display: none; } }
 .tb-right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
 .tb-tray { position: relative; display: inline-flex; }
-.tb-tray img { image-rendering: pixelated; display: block; }
-.tb-tray b { position: absolute; right: -8px; bottom: -4px; min-width: 18px; padding: 0 3px 3px; font: 400 32px/0.6 var(--pix); color: var(--ink); background: var(--attn); box-shadow: 0 0 0 var(--u) var(--ink); text-align: center; }
+.tb-tray img { display: block; }
+.tb-tray b { position: absolute; right: -2px; bottom: -2px; width: 14px; height: 14px; border-radius: 50%; background: var(--attn); box-shadow: 0 0 0 var(--u) var(--ink); }
 .tb-tray b[hidden] { display: none; }
 .tb-clock { font: 32px/1 var(--pix); color: var(--text); min-width: 56px; text-align: right; }
 .seg { display: inline-flex; border: var(--u) solid var(--line); background: var(--ink); }
@@ -241,9 +240,9 @@ p { margin: 0; }
 .bento p { font-size: 17px; color: var(--text); max-width: 42ch; }
 .b-tray { grid-column: span 2; background: var(--ink) !important; border: var(--u) solid var(--line); }
 .b-tray .tray-demo { margin-bottom: auto; display: grid; gap: 16px; justify-items: start; width: 100%; }
-.b-tray .tray-demo > img { width: 218px; image-rendering: pixelated; }
+.b-tray .tray-demo > img { width: 224px; image-rendering: pixelated; } /* true pixel renders, 2x */
 .tray-bar { display: flex; align-items: center; gap: 10px; background: var(--surface); border-top: var(--u) solid var(--line); padding: 8px 12px; font: 32px/1 var(--pix); color: var(--text); width: 100%; }
-.tray-bar img { width: 32px; image-rendering: pixelated; }
+.tray-bar img { width: 32px; }
 .tray-bar span { margin-left: auto; }
 .b-keys { grid-column: span 4; background: var(--blue) !important; }
 .b-size { grid-column: span 2; }
@@ -266,7 +265,7 @@ kbd.wide { min-width: 180px; }
 /* each size's label under its icon (m5x7 at 16 px: the four fit side by side in both languages) */
 .sizes { list-style: none; padding: 0; margin: 0 0 auto; display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 0 18px; }
 .sizes li { display: grid; grid-template-rows: 96px auto; justify-items: center; gap: 8px; }
-.sizes img { image-rendering: pixelated; display: block; align-self: end; }
+.sizes img { display: block; align-self: end; }
 .sizes span { font: 16px/1 var(--pix); color: var(--white); text-align: center; max-width: 9ch; }
 .hookline { margin: 0 0 auto; font: 13px/1.6 'Cascadia Mono', Consolas, ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; background: var(--ink); padding: 12px 14px; border: var(--u) solid var(--line); }
 .hookline b { color: var(--ok); font-weight: 400; }

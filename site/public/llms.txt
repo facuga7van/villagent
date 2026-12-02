@@ -7,7 +7,7 @@
 - Requirements: Claude Code 2.1.78 or newer, the native build (claude.exe on PATH). If it was installed with npm, run `claude install` once.
 - How it knows what Claude does: for each terminal it starts `claude --settings <its own file>` with http hooks that post to a server on 127.0.0.1 on a random port. It never edits ~/.claude/settings.json, never approves or denies anything, and sends no telemetry. The only network request is the update check against GitHub Releases.
 - Village: groups of terminals become neighborhoods with their own hall (granja, depósito, forja, correo, molino, taller, posada, torre). The town grows around a plaza and a well; growth never moves an existing house. Subagents appear as goblin apprentices next to their villager. Time of day and seasons follow the system clock.
-- Controls: tray icon with the count of terminals that need you, Ctrl+Shift+Space opens the next one that needs you, Ctrl+1..9 jump to a terminal. Clicks pass through everything that is not the island, in full screen too. Sizes: Small, Normal, Large and full screen; vertical monitors supported. Updates itself from GitHub Releases.
+- Controls: tray icon with an orange dot when a terminal needs you (hover says how many), Ctrl+Shift+Space opens the next one that needs you, Ctrl+1..9 jump to a terminal. Clicks pass through everything that is not the island, in full screen too. Sizes: Small, Normal, Large and full screen; vertical monitors supported. Updates itself from GitHub Releases.
 - Feedback: https://github.com/facuga7van/villagent/issues
 - Art: Sunnyside World by Daniel Diggle (https://danieldiggle.itch.io/sunnyside). Font: m5x7 by Daniel Linssen.
 - Independent project, not affiliated with Anthropic. Claude and Claude Code are trademarks of Anthropic.
