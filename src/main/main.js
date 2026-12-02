@@ -1352,13 +1352,27 @@ function createAnchor() {
   // another of our windows (a reply card, the island) closing, or losing the foreground to one of ours: Windows may have
   // activated the next in z-order, the anchor. A blur to another process doesn't count: a click on the taskbar button
   // first hands the foreground to the taskbar (explorer), then focuses the anchor
-  let handed = 0;
-  app.on('browser-window-blur', (_e, w) => { const f = win32.foreground(); if (w !== anchor && f && (!f.hwnd || f.pid === process.pid)) handed = Date.now(); });
+  let handed = 0, toTaskbar = 0;
+  app.on('browser-window-blur', (_e, w) => {
+    const f = win32.foreground();
+    if (w !== anchor && f && (!f.hwnd || f.pid === process.pid)) handed = Date.now();
+    // the island losing the foreground to the taskbar itself: a press on our button with the island in front, Windows' minimize
+    if (w === win && f?.hwnd && /^Shell_(Secondary)?TrayWnd$/.test(win32.className(f.hwnd))) toTaskbar = Date.now();
+  });
   app.on('browser-window-created', (_e, w) => w.on('closed', () => { handed = Date.now(); }));
   anchor.on('focus', () => {
     // the island just let the foreground go (a panel closing) and Windows activated the next window, the anchor: no summon
     if (ov.releasedAgo() < 500) return log('anchor focus after release');
     if (Date.now() - handed < 500) return log('anchor focus after own window');
+    // the button pressed with the island in front (its panel had the keyboard): it hides, like any app's button minimizes
+    // its window, and the foreground goes back to the app before it. Hidden or behind, the press brings it (summon)
+    if (Date.now() - toTaskbar < 1000 && !ov.isHidden()) {
+      toTaskbar = 0;
+      log('anchor press hides');
+      setHidden('tray', true);
+      if (lastApp && Date.now() - lastApp.at < 60000) win32.setForeground(lastApp.hwnd);
+      return;
+    }
     // the app in front before the button (the probe's last read, if recent): closing the panel hands the focus back to it
     if (lastApp && Date.now() - lastApp.at < 1000) ov.remember(lastApp.hwnd);
     summon('taskbar');
