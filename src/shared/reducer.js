@@ -49,8 +49,17 @@ function crew(a, name, p, now) {
   return n.length === a.length && n.every((x, k) => x === a[k]) ? a : n;
 }
 const noCrew = (t) => (t.apprentices?.length ? { ...t, apprentices: NONE } : t);
-// the PTY went away (exit, sleep, a respawn): no compaction runs any more, no subagent either
-const rest = (t) => { const n = unheld(noCrew(t)); return n.compacting ? { ...n, compacting: false } : n; };
+// F19: shells = how many background tasks that are not subagents still run (Bash run_in_background, Monitor): they live
+// only as long as this claude, so auto-sleep leaves it awake. Stop and SubagentStop bring the session's list; a shell that
+// ends says nothing until the next of those. ponytail: a stale count only keeps it awake (RAM), never kills work
+function shells(t, p) {
+  if (!Array.isArray(p.background_tasks)) return t;
+  const n = p.background_tasks.filter((b) => b && b.type !== 'subagent' && !DONE.test(b.status ?? '')).length;
+  return n === (t.shells ?? 0) ? t : n ? { ...t, shells: n } : noShells(t);
+}
+const noShells = (t) => { if (t.shells === undefined) return t; const { shells: _, ...r } = t; return r; };
+// the PTY went away (exit, sleep, a respawn): no compaction runs any more, no subagent or background shell either
+const rest = (t) => { const n = noShells(unheld(noCrew(t))); return n.compacting ? { ...n, compacting: false } : n; };
 
 // F18: a terminal whose subagents still run is working, not done. held = its main turn ended (Stop) with apprentices out:
 // true while they run; once the last one ends, the time it did. The parent then wakes to read their reports (docs
@@ -112,7 +121,8 @@ export function reduce(t, ev, ctx) {
     // shell: no hooks; dormido / crashed (error 'exit N'): no live claude, so late hooks are stale
     case 'hook': {
       if (t.kind === 'shell' || t.state === 'dormido' || (t.state === 'error' && t.error?.startsWith('exit '))) return t;
-      const p = ev.payload ?? {}, a = t.apprentices ?? NONE, n = crew(a, ev.name, p, ctx.now), c = n === a ? t : { ...t, apprentices: n };
+      const p = ev.payload ?? {}, a = t.apprentices ?? NONE, n = crew(a, ev.name, p, ctx.now), c0 = n === a ? t : { ...t, apprentices: n };
+      const c = ev.name === 'Stop' || ev.name === 'SubagentStop' ? shells(c0, p) : c0;
       // a subagent's own hooks (agent_id) run past the parent's Stop: they never move it, but its permission prompt
       // surfaces in the main session (attn). F18: the last one's SubagentStop starts the wait for the parent's wake
       if (p.agent_id) {
@@ -124,7 +134,7 @@ export function reduce(t, ev, ctx) {
       if (ev.name === 'Stop' && m.apprentices?.length) return { ...to(m, m.state === 'attn' ? 'attn' : 'working', ctx, null), held: true };
       const r = onHook(m, ev.name, p, ctx);
       // a new conversation (or the same one in a new process): its old subagents are gone, a held one settles now
-      if (ev.name === 'SessionStart' && FRESH.has(p.source)) { const n = noCrew(r); return n.held ? settle({ ...n, held: true }, ctx) : n; }
+      if (ev.name === 'SessionStart' && FRESH.has(p.source)) { const n = noShells(noCrew(r)); return n.held ? settle({ ...n, held: true }, ctx) : n; }
       return MOVES.has(ev.name) ? unheld(r) : settle(r, ctx);
     }
     // main's minute tick for a held terminal: a missed end ages out (CREW_AGE), the GRACE runs out

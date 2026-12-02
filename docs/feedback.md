@@ -44,10 +44,11 @@ Como las pestañas de Chrome, sobre las marcas de la barra (`src/renderer/strip.
 ### F11. Permisos al abrir claude — hecho (por configuración)
 El autor puso `--permission-mode bypassPermissions` en Opciones > Terminal > "Argumentos de claude" y le alcanza (la doc dice que equivale a `--dangerously-skip-permissions`). Mejora menor que queda: que ese campo sea más fácil de encontrar.
 
-### F19. El autodormir mata las tareas Bash en segundo plano — pendiente (2026-12-02)
+### F19. El autodormir mataba las tareas Bash en segundo plano — hecho (0.5.2)
 El autor preguntó cuánto consumen las terminales dormidas; al medir apareció el riesgo. Una sesión de claude con tareas Bash en segundo plano (`run_in_background`: un dev server, un watcher, un Monitor) puede estar sin entrada ni salida en la PTY durante 60 min; el autodormir la mata (`ptys.kill`) y las tareas mueren con ella, sin aviso. Medido: `dardo` tenía ~12 `bash.exe` colgando de su claude.
 Dónde: `sleepDue` en `src/shared/life.js` mira solo el estado del aldeano (`working`/`attn`/activa/`sessionId`); el tick de `src/main/main.js` (~689) no mira nada más. El reducer (`src/shared/reducer.js:42`) lee `background_tasks` del `Stop`, pero se queda solo con `type === 'subagent'`: las de Bash se descartan.
 Hacer: no dormir una terminal con tareas en segundo plano vivas. Dos fuentes posibles: guardar en el registro las de `background_tasks` que no son subagentes (ver qué `type` y `status` trae Claude Code para Bash, no están documentados), o mirar si el proceso de claude tiene hijos `bash.exe` vivos (más robusto, cuesta un listado de procesos por tick). Al despertar una sesión dormida, esas tareas no vuelven: si igual se duerme, que el tooltip o la línea de dormido lo diga.
+**Hecho:** el reducer cuenta en `shells` las `background_tasks` vivas que no son subagentes (`Stop` y `SubagentStop` traen la lista; un proceso nuevo o muerto las borra) y `sleepDue` no duerme a una terminal con alguna. Si un shell termina sin que llegue otro `Stop`, la cuenta queda vieja y solo la mantiene despierta (gasta RAM, no corta trabajo). Queda sin hacer: el aviso al dormirla a mano con Dormir.
 
 ## Aldea
 

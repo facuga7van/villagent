@@ -22,9 +22,9 @@ export const validCount = (v) => (Number.isInteger(v) && v > 0 ? v : undefined);
 export const AUTO_SLEEP = [0, 30, 60, 120];
 // a live terminal with no input and no output for `minutes` sleeps; never one working or waiting on you, never the active
 // one, and only one a wake gives back (resumable: a claude with its sessionId; a shell's process can't come back, and a
-// quiet dev server is still work)
+// quiet dev server is still work; F19: so is a claude's background shell, which dies with it)
 export function sleepDue(r, { active, idleMs, minutes, resumable }) {
-  if (!minutes || !resumable || !r?.alive || r.id === active || r.state === 'working' || r.state === 'attn') return false;
+  if (!minutes || !resumable || !r?.alive || r.id === active || r.state === 'working' || r.state === 'attn' || r.shells) return false;
   return idleMs >= minutes * 60e3;
 }
 

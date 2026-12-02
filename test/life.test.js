@@ -38,6 +38,8 @@ test('sleepDue: idle long enough, never working / attn / the active one / an alr
   assert.equal(sleepDue(r('idle', false), { active: 't2', idleMs: 10 * H, minutes: 30, resumable: true }), false);
   assert.equal(sleepDue(r('idle'), { active: 't2', idleMs: 10 * H, minutes: 0, resumable: true }), false);
   assert.equal(sleepDue(r('idle'), { active: 't2', idleMs: NaN, minutes: 30, resumable: true }), false);
+  // F19: a claude with background shells running (a dev server, a watcher) keeps them only while it lives
+  assert.equal(sleepDue({ ...r('idle'), shells: 2 }, { active: 't2', idleMs: 10 * H, minutes: 30, resumable: true }), false);
 });
 
 test('errorText: exit codes in words, the common Windows ones named, anything else through t()', () => {

@@ -137,6 +137,22 @@ test('Task 70: Stop reconciles with background_tasks: ended ones go, unknown run
   assert.deepEqual(ids(run(t0, [hook('Stop')])), ['u1']);
 });
 
+test('F19: Stop / SubagentStop count the running background tasks that are not subagents (shells, monitors); a fresh process has none', () => {
+  const t = run(T('working'), [hook('Stop', { background_tasks: [bg('s1', 'shell'), bg('m1', 'monitor'), bg('s2', 'shell', 'completed'), bg('a1')] })]);
+  assert.equal(t.shells, 2);
+  assert.equal(t.state, 'working'); // a1 is an apprentice (F18)
+  // no array (registry unreachable): what it knew stays
+  assert.equal(run(t, [hook('UserPromptSubmit')], [hook('Stop')]).shells, 2);
+  // the subagent's end brings the parent's list
+  assert.equal(run(t, [hook('SubagentStop', { agent_id: 'a1', background_tasks: [bg('s1', 'shell')] })]).shells, 1);
+  const none = run(t, [hook('Stop', { background_tasks: [] })]);
+  assert.equal(none.shells, undefined);
+  assert.equal(reduce(none, hook('Stop', { background_tasks: [] }), ctx), none); // no change, same object
+  for (const ev of [{ type: 'exit', code: 0 }, { type: 'sleep' }, { type: 'despertar' }, { type: 'spawnError', message: 'x' }]) assert.equal(reduce(t, ev, ctx).shells, undefined, ev.type);
+  for (const source of ['startup', 'resume', 'clear']) assert.equal(run(t, [hook('SessionStart', { source })]).shells, undefined, source);
+  assert.equal(run(t, [hook('SessionStart', { source: 'compact' })]).shells, 2);
+});
+
 test('Task 70: exit, a spawn error and a wake clear them; a stale one is dropped after 2 h; the list is capped', () => {
   const t = run(T('working'), [pre('u1')], [start('a1')], [post('u1', 'a1')]);
   assert.deepEqual(ids(reduce(t, { type: 'exit', code: 0 }, ctx)), []);
