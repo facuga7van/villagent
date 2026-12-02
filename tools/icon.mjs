@@ -103,7 +103,7 @@ fs.writeFileSync(at('docs', 'screens', 'brand-icon.png'), png(brand));
 const out = process.argv[2];
 if (out) {
   const { trayGrid, TRAY_SIZES } = await import('../src/shared/icon.js'); // after step 3: the fresh base
-  const FACES = [['normal', 0], ['count', 1], ['count', 7], ['count', 10], ['muted', 0], ['update', 0]];
+  const FACES = [['normal', 0], ['count', 1], ['muted', 0], ['update', 0]];
   const B = icoW + GAP, H = GAP + FACES.length * (32 * 4 + GAP) + icoH, sheet = canvas(B * 2, H);
   BANDS.forEach((bg, b) => {
     const x0 = b * B;

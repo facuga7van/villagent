@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trayGrid, TRAY_SIZES, TRAY, DIGITS, rows, badgeText, badgeBox } from '../src/shared/icon.js';
+import { trayGrid, TRAY_SIZES, TRAY, rows, inDot } from '../src/shared/icon.js';
 
 const INK = '#181425', HEX = /^#[0-9a-f]{6}([0-9a-f]{2})?$/;
 const FACES = [['normal', 0], ...Array.from({ length: 12 }, (_, i) => ['count', i + 1]), ['muted', 0], ['update', 0]];
@@ -40,47 +40,21 @@ test('tray faces: every overlay is ringed in ink', () => {
         }
       }));
     }
-    for (const n of [1, 10]) {
-      const g = trayGrid('count', s, n), { w, h } = badgeBox(s, badgeText(n).length);
-      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1, corner = (x === 0 || x === w - 1) && (y === 0 || y === h - 1);
-        if (edge && !corner) assert.equal(g[s - h + y][s - w + x], INK, `count ${n} @${s}: pill edge ${x},${y}`);
-      }
+  }
+});
+
+test('tray count face: a plain attn dot ringed in ink in the corner, the same for any count', () => {
+  for (const s of TRAY_SIZES) {
+    const g = trayGrid('count', s, 1), d = TRAY[s].dot, x0 = s - d;
+    assert.deepEqual(trayGrid('count', s, 12), g, `@${s}: no number`);
+    for (let y = 0; y < d; y++) for (let x = 0; x < d; x++) {
+      if (!inDot(d, x, y)) continue;
+      const inner = inDot(d, x - 1, y) && inDot(d, x + 1, y) && inDot(d, x, y - 1) && inDot(d, x, y + 1);
+      assert.equal(g[x0 + y][x0 + x], inner ? '#feae34' : INK, `@${s}: ${x},${y}`);
     }
+    assert.ok(d <= s / 2 + 1, `@${s}: a dot, not a badge (${d})`);
+    rows(s, true).forEach((r, y) => r.forEach((c, x) => { if (!(x >= x0 && y >= x0 && inDot(d, x - x0, y - x0))) assert.equal(g[y][x], c, `@${s}: ${x},${y} is the icon`); }));
   }
-});
-
-
-// reads the badge back: the digit-colored pixels inside its box (ink on attn; attn on ink for a tight one), cut into
-// glyphs and matched against the digit set
-function readBadge(s, n) {
-  const g = trayGrid('count', s, n), { digits, k } = TRAY[s], set = DIGITS[digits], chars = badgeText(n).length;
-  const { w, h, pad, gw, ink } = badgeBox(s, chars), x0 = s - w + pad, y0 = s - h + pad;
-  let text = '';
-  for (let i = 0; i < chars; i++) {
-    const glyph = Array.from({ length: set[0].length }, (_, y) => Array.from({ length: digits }, (_, x) => {
-      const px = Array.from({ length: k * k }, (_, j) => g[y0 + y * k + (j / k | 0)][x0 + i * (gw + k) + x * k + (j % k)]);
-      assert.ok(px.every((c) => c === px[0]), `${n} @${s}: a scaled digit pixel is whole`);
-      return px[0] === ink ? '#' : '.';
-    }).join(''));
-    text += Object.keys(set).find((ch) => set[ch].join() === glyph.join()) ?? '?';
-  }
-  return text;
-}
-
-test('tray count badge: 1-9 read back as themselves, 10 and up as 9+, at every size', () => {
-  assert.deepEqual([1, 9, 10, 99].map(badgeText), ['1', '9', '9+', '9+']);
-  for (const s of TRAY_SIZES) for (let n = 1; n <= 12; n++) assert.equal(readBadge(s, n), badgeText(n), `${n} @${s}`);
-  for (const set of Object.values(DIGITS)) assert.equal(new Set(Object.values(set).map((g) => g.join())).size, 11); // no two glyphs alike
-});
-
-test('tray count badge: 9+ at 16 px is a tight pill, at most 9x7 (the attn one covered half the icon)', () => {
-  const b = badgeBox(16, 2);
-  assert.ok(b.w <= 9 && b.h <= 7, `${b.w}x${b.h}`);
-  const g = trayGrid('count', 16, 10), box = g.slice(16 - b.h).map((r) => r.slice(16 - b.w));
-  assert.ok(box.flat().includes('#feae34'), 'the digits stay attn');
-  for (const s of [20, 24, 32]) assert.deepEqual([badgeBox(s, 2).fill, badgeBox(s, 1).fill], ['#feae34', '#feae34'], `${s}: the attn pill`);
-  assert.equal(badgeBox(16, 1).fill, '#feae34', '1-9 at 16 keep the attn pill');
 });
 
 test('tray faces: muted greys the icon out with a speaker-and-x mark, update adds a blue mark, normal is the icon itself', () => {
