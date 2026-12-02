@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ordered, numberOf, label, nextNeedsYou, cycle, goTarget, waiting, oldestAttn, groupTarget } from '../src/shared/order.js';
+import { ordered, numberOf, label, nextNeedsYou, cycle, goTarget, waiting, oldestAttn, groupTarget, foldSummary } from '../src/shared/order.js';
 
 const groups = [{ id: 'g2', order: 1 }, { id: 'g1', order: 0 }];
 const terms = [
@@ -97,4 +97,13 @@ test('groupTarget: the one that asks for you, else the first of the group, else 
   assert.equal(groupTarget(l, { b: { state: 'attn' }, c: { state: 'attn' } }, 'g'), 'b');
   assert.equal(groupTarget(l, { a: { state: 'listo' } }, 'g'), 'a');
   assert.equal(groupTarget(l, {}, 'none'), null);
+});
+
+test('foldSummary: one asking for you first, then an error, then one done; asleep only when all are; null when empty', () => {
+  const l = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  assert.deepEqual(foldSummary(l, { a: { state: 'listo' }, b: { state: 'working' }, c: { state: 'attn' } }), { state: 'attn', id: 'c' });
+  assert.deepEqual(foldSummary(l, { a: { state: 'listo' }, b: { state: 'error' } }), { state: 'error', id: 'b' });
+  assert.deepEqual(foldSummary(l, { a: { state: 'working' }, c: { state: 'listo' } }), { state: 'listo', id: 'c' });
+  assert.deepEqual(foldSummary(l, {}), { state: 'dormido', id: 'a' });
+  assert.equal(foldSummary([], {}), null);
 });

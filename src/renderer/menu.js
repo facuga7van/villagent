@@ -7,7 +7,7 @@ export function init({ model, actions }) {
   document.addEventListener('contextmenu', (e) => {
     box?.blur(); // an open rename ends (cancelled) before another menu opens
     e.preventDefault(); // no Chromium menu anywhere (and no stray "Inspect")
-    const mark = e.target.closest('.mark'), grp = e.target.closest('.gname, .gmore');
+    const mark = e.target.closest('.mark:not(.sum)'), grp = e.target.closest('.gname, .gmore, .sum'); // a folded group's mark: the group's menu
     if (mark) openMenu('terminal', mark.dataset.id, e.clientX, e.clientY);
     else if (grp) { const id = grp.parentElement.dataset.id; openMenu(id === '~plaza' ? 'plaza' : 'group', id === '~plaza' ? null : id, e.clientX, e.clientY); } // "sin grupo": the plaza's
     else if (e.target.closest('#strip')) openMenu('island', null, e.clientX, e.clientY);

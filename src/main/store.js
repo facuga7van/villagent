@@ -24,7 +24,7 @@ const defaults = () => ({
     autoSleep: 0, // minutes without input or output before a terminal sleeps (shared/life.js AUTO_SLEEP); 0 = nunca
     // stream s: Opciones > Terminal (shared/term-opts.js), Sonido > Sonar por, the groups "Silenciar el grupo" muted
     termFont: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: false, scrollback: 5000, copyOnSelect: false, shell: 'auto', claudeArgs: '',
-    soundOn: 'attn', mutedGroups: [],
+    soundOn: 'attn', mutedGroups: [], foldedGroups: [], // F21: groups folded in the strip (same keys)
     theme: 'classic', // stream x: the world theme (shared/themes.js THEME_IDS)
     feedback: emptyDraft(), // the feedback page's draft (kind, message, email) until a send works
   },

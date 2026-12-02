@@ -5,8 +5,8 @@
 // The navigation batch (stream n): a squeezed group shows its short name (a3); a mark drags to reorder or into another
 // group, a group's name drags to reorder the groups (a4 + groups design 3.D); past the row's width a thin pixel scrollbar
 // and an arrow at each cut edge say there's more (Facu's feedback item 9).
-import { svg, stateOf, markTitle } from './glyphs.js';
-import { label, numberOf } from '../shared/order.js';
+import { svg, stateOf, stateWord, markTitle } from './glyphs.js';
+import { label, numberOf, foldSummary } from '../shared/order.js';
 import { shortName } from '../shared/groups.js';
 import { dragged } from '../shared/pan.js';
 import { t as tr } from '../shared/i18n.js';
@@ -20,6 +20,8 @@ const grps = new Map();  // group id -> { el, ini }
 let M, A, row, pend, ind, plus, show, upd, lastActive = null;
 let edgeL, edgeR, sbar, thumb, dropEl; // the overflow cue and a drag's insertion line
 const LOOSE = '~plaza'; // the loose segment's data-id: menu.js opens the plaza's menu on it
+const foldOf = new Map(); // F21: a folded group's terminal id -> its group's one mark (the active one shows there)
+const shown = (id) => foldOf.get(id) ?? marks.get(id)?.el;
 let off = new Set(); // Task 68: the villagers a panned island doesn't show (scene.js): their marks carry a top bar
 
 const el = (tag, cls) => { const e = document.createElement(tag); e.className = cls; return e; };
@@ -53,7 +55,7 @@ export function init({ model, onChange, actions }) {
   root.replaceChildren(row, plus, upd, pend, show, ind, edgeL, edgeR, sbar, dropEl);
   // the row's width changes (the isla mini is narrower, its ▲ takes room, the box follows the town a moment later): the
   // active mark stays in view; the names and the cue follow the new width
-  new ResizeObserver(() => { names(); reveal(marks.get(M().active)?.el); cue(); }).observe(row);
+  new ResizeObserver(() => { names(); reveal(shown(M().active)); cue(); }).observe(row);
   edgeL.addEventListener('click', () => page(-1));
   edgeR.addEventListener('click', () => page(1));
   scrollbar();
@@ -66,14 +68,15 @@ export function init({ model, onChange, actions }) {
       const id = e.target.closest('.grp').dataset.id, r = e.target.closest('.gmore i').getBoundingClientRect();
       actions.menu(id === LOOSE ? 'plaza' : 'group', id === LOOSE ? null : id, r.left, r.bottom);
     }
+    else if (e.target.closest('.gname')) { const id = e.target.closest('.grp').dataset.id; actions.foldGroup(id === LOOSE ? PLAZA : id); } // F21
     else if (e.target.closest('.plus')) actions.newPick('well');
     else if (e.target.closest('.pend.some')) actions.next(); // the count never scrolls away: it reaches hidden attn marks too
     else if (e.target.closest('.show')) actions.toggleCollapse();
     else if (e.target.closest('.upd')) actions.settings('about');
   });
   // middle click on a mark closes it (like a browser tab); the mousedown stops Chromium's autoscroll. close() asks first if busy
-  root.addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('.mark')) e.preventDefault(); });
-  root.addEventListener('auxclick', (e) => { const m = e.button === 1 && e.target.closest('.mark'); if (m) actions.close(m.dataset.id); });
+  root.addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('.mark:not(.sum)')) e.preventDefault(); });
+  root.addEventListener('auxclick', (e) => { const m = e.button === 1 && e.target.closest('.mark:not(.sum)'); if (m) actions.close(m.dataset.id); });
   // the isla mini (Task 26c): a double click on the strip (not on a mark: those are clicks) goes back to the island
   root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some, .show, .plus, .edge, .sbar')) actions.toggleCollapse(); });
   // overflow: the vertical wheel scrolls sideways (deltaX is native); a mouse notch eases (the platform's smooth scroll),
@@ -85,18 +88,19 @@ export function init({ model, onChange, actions }) {
     if (Math.abs(e.deltaY) >= 50 && !motion.reduced()) row.scrollBy({ left: e.deltaY, behavior: 'smooth' });
     else row.scrollLeft += e.deltaY;
   }, { passive: true });
-  onChange((id) => { if (id && marks.has(id)) { update(id); count(); } else all(); });
+  onChange((id) => { if (id && marks.has(id) && !foldOf.has(id)) { update(id); count(); } else all(); }); // folded: its group's mark sums it
   all();
 }
 
 function all() {
-  const { groups, list } = M(), was = marks.get(lastActive)?.el;
+  const { groups, list } = M(), was = shown(lastActive);
+  foldOf.clear();
   const seen = new Set();
   const gs = [...groups].sort((a, b) => a.order - b.order);
   const ids = new Set(gs.map((g) => g.id)), loose = list.filter((t) => !ids.has(t.group));
   // "sin grupo" shows with loose ones, with no group at all (the first run) and while a mark drags: a drop target out of a group
   const plaza = loose.length || !gs.length || (drag?.on && drag.kind === 'mark');
-  const mutedKeys = M().ui?.mutedGroups ?? [];
+  const mutedKeys = M().ui?.mutedGroups ?? [], foldKeys = M().ui?.foldedGroups ?? [];
   const seg = (id, name, color, ts) => {
     let ge = grps.get(id);
     if (!ge) { ge = { el: el('span', `grp${id === LOOSE ? ' loose' : ''}`), ini: el('span', 'gname'), more: el('span', 'gmore'), mute: el('span', 'gmute') }; ge.mute.append(svg('mute')); ge.more.append(el('i', ''));
@@ -104,11 +108,27 @@ function all() {
     ge.more.firstChild.title = tr('strip.groupMore');
     ge.ini.dataset.name = name; // spec §4.3: groups always carry their name (CSS cuts it at 10ch; squeezed: names())
     ge.ini.style.color = color; // group color is data (Okabe-Ito); sin grupo is the chrome's muted
-    ge.ini.title = `${name} · ${tr('strip.groupMore')}`; // the whole name: the strip cuts it
+    const key = id === LOOSE ? PLAZA : id, folded = foldKeys.includes(key);
+    ge.el.classList.toggle('folded', folded);
+    ge.ini.title = `${name} · ${tr(folded ? 'strip.unfold' : 'strip.fold')} · ${tr('strip.groupMore')}`; // the whole name: the strip cuts it
     // "Silenciar el grupo" (stream s): the speaker with an x after its name
-    const muted = mutedKeys.includes(id === LOOSE ? PLAZA : id);
+    const muted = mutedKeys.includes(key);
     ge.mute.title = tr('strip.groupMuted');
-    place(ge.el, [ge.ini, ge.more, ...(muted ? [ge.mute] : []), ...ts.map((t) => { seen.add(t.id); return mark(t.id).el; })]);
+    for (const t of ts) seen.add(t.id);
+    // F21: folded, one mark for the whole group (its most urgent state); its data-id is the terminal a click opens
+    const sum = folded && foldSummary(ts, M().states);
+    if (sum) {
+      ge.sum ??= { el: el('span', 'mark sum'), glyph: svg('dormido'), st: 'dormido' };
+      if (ge.sum.st !== sum.state) { const g = svg(sum.state); ge.sum.glyph.replaceWith(g); ge.sum.glyph = g; ge.sum.st = sum.state; }
+      if (ge.sum.glyph.parentNode !== ge.sum.el) ge.sum.el.append(ge.sum.glyph);
+      const on = ts.some((t) => t.id === M().active);
+      ge.sum.el.className = `mark sum s-${sum.state}${on ? ' on' : ''}`;
+      ge.sum.el.dataset.id = sum.id;
+      ge.sum.el.title = `${name} · ${tr('strip.folded', ts.length)} · ${stateWord(M().states[sum.id])}
+${tr('strip.foldedHint')}`;
+      for (const t of ts) foldOf.set(t.id, ge.sum.el);
+    }
+    place(ge.el, [ge.ini, ge.more, ...(muted ? [ge.mute] : []), ...(sum ? [ge.sum.el] : ts.map((t) => mark(t.id).el))]);
     return ge.el;
   };
   place(row, [...gs.map((g) => seg(g.id, g.name, g.color, list.filter((t) => t.group === g.id))), ...(plaza ? [seg(LOOSE, tr('group.none'), 'var(--muted)', loose)] : [])]);
@@ -129,7 +149,7 @@ function all() {
   const { active } = M();
   if (active !== lastActive) {
     lastActive = active;
-    const to = marks.get(active)?.el;
+    const to = shown(active);
     slide(was, to);
     reveal(to, !motion.reduced()); // overflow: a new active mark scrolls into view
   }
@@ -200,12 +220,12 @@ function nearest(els, x) {
 // where a drop at client x lands: { group, index, x } for a mark (x: the line's client x); { index, x } for a group
 function spot(x) {
   if (drag.kind === 'mark') {
-    const items = segs().flatMap((g) => [g.querySelector('.gname'), ...g.querySelectorAll('.mark')]).filter((e) => e && e !== drag.el);
+    const items = segs().flatMap((g) => [g.querySelector('.gname'), ...g.querySelectorAll('.mark:not(.sum)')]).filter((e) => e && e !== drag.el);
     const e = nearest(items, x);
     if (!e) return null;
     const seg = e.closest('.grp'), r = e.getBoundingClientRect();
     if (e.classList.contains('gname')) return { group: gidOf(seg), index: 0, x: r.right };
-    const ms = [...seg.querySelectorAll('.mark')].filter((m) => m !== drag.el), i = ms.indexOf(e), before = x < r.left + r.width / 2;
+    const ms = [...seg.querySelectorAll('.mark:not(.sum)')].filter((m) => m !== drag.el), i = ms.indexOf(e), before = x < r.left + r.width / 2;
     return { group: gidOf(seg), index: before ? i : i + 1, x: before ? r.left : r.right };
   }
   const gs = segs().filter((g) => g.dataset.id !== LOOSE && g.dataset.id !== drag.id);
@@ -242,6 +262,7 @@ function finish(commit) {
 function dragging() {
   row.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || drag) return;
+    if (e.target.closest('.sum')) return; // F21: a folded group's mark is a click, never a drag
     const m = e.target.closest('.mark'), g = m ? null : e.target.closest('.gname'), gid = g?.parentElement.dataset.id;
     if (!m && !(g && gid !== LOOSE)) return;
     drag = { kind: m ? 'mark' : 'group', id: m ? m.dataset.id : gid, el: m ?? g, x: e.clientX, y: e.clientY, pid: e.pointerId, on: false, at: null, cx: e.clientX };
@@ -337,7 +358,7 @@ export function offView(ids) {
 export function state() {
   const r = (e) => { if (!e || e.hidden) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; };
   return {
-    groups: segs().map((g) => ({ id: g.dataset.id, name: g.querySelector('.gname').dataset.name, shown: g.querySelector('.gname').textContent, marks: [...g.querySelectorAll('.mark')].map((m) => m.dataset.id) })),
+    groups: segs().map((g) => ({ id: g.dataset.id, name: g.querySelector('.gname').dataset.name, shown: g.querySelector('.gname').textContent, folded: g.classList.contains('folded'), marks: [...g.querySelectorAll('.mark:not(.sum)')].map((m) => m.dataset.id) })),
     numbers: Object.fromEntries([...marks].map(([id, m]) => [id, m.n.textContent])),
     scroll: { left: row.scrollLeft, width: row.scrollWidth, client: row.clientWidth }, cut: root.classList.contains('cut'),
     row: r(row), edgeL: r(edgeL), edgeR: r(edgeR), bar: r(sbar), thumb: sbar.hidden ? null : r(thumb),

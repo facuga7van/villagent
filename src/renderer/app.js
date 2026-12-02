@@ -16,7 +16,7 @@ import * as strip from './strip.js'; // only its state() for the driver: layout.
 import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
 import * as layout from './layout.js';
-import { decideSound, pendingCount, groupMuted, groupKey } from '../shared/signals.js';
+import { decideSound, pendingCount, groupMuted, groupKey, PLAZA } from '../shared/signals.js';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import { svg } from './glyphs.js';
 import * as sound from './sound.js';
@@ -449,9 +449,17 @@ const choose = {
   reopen: () => raw.reopen(),
   mute: () => raw.toggleMute(),
   // "Silenciar el grupo" / "Silenciar las sueltas" (stream s): in or out of ui.mutedGroups (key: the group's id, or 'plaza')
-  muteGroup: (_id, key) => { const m = snap.ui.mutedGroups ?? []; return setUi({ mutedGroups: m.includes(key) ? m.filter((x) => x !== key) : [...m, key] }); },
+  muteGroup: (_id, key) => toggleKey('mutedGroups', key),
+  // F21: a click on a group's name in the strip folds it to one mark, another unfolds it (ui.foldedGroups, the same keys)
+  foldGroup: (key) => toggleKey('foldedGroups', key),
   // the island menu's Ocultar: the first time its tip shows before the island goes (Task 34); main hides it
   hide: async () => { await tips.beforeHide(); api.send('hideIsland'); },
+};
+
+// in or out of a ui list of group keys; a deleted group's key drops on the way (main's patch rejects unknown ids)
+const toggleKey = (k, key) => {
+  const m = (snap.ui[k] ?? []).filter((x) => x === PLAZA || snap.groups.some((g) => g.id === x));
+  return setUi({ [k]: m.includes(key) ? m.filter((x) => x !== key) : [...m, key] });
 };
 
 const raw = {

@@ -79,6 +79,12 @@ El autor eligió el grupo Westock abajo en el selector de nueva terminal y la te
 ### F18. Terminal con subagentes corriendo se veía libre o lista — hecho (`a72ba29`)
 El autor: si una terminal tiene subagentes corriendo, no está libre ni terminó, está trabajando. Causa: el `Stop` del turno principal llega aunque sigan subagentes en segundo plano (`background_tasks` del propio `Stop`), y `src/shared/reducer.js` lo pasaba a listo/libre: sonaba, contaba como pendiente y el aldeano paraba con sus aprendices trabajando al lado. Ahora un `Stop` con aprendices vivos deja al aldeano trabajando (`held`); al terminar el último (`SubagentStop`) espera a que el principal se despierte a leer los resultados (la doc de sub-agents dice que llegan en un turno siguiente) y es ese `Stop` el que dice listo, una sola vez. Una pregunta de permiso gana (atención). Si nada llega: a los 2 min del último fin lo resuelve el tick de cada minuto de `main.js`; un fin perdido lo limpia `SessionStart` startup/clear/resume, el cierre del proceso o el vencimiento de 2 h que ya tenían los aprendices. Esc con el turno terminado ya no lo pasa a libre.
 
+### F20. La bolita de una marca sin número no quedaba centrada — hecho
+Con 10 o más terminales, las que no tienen atajo Ctrl+número (de la 9ª a la anteúltima de la barra; `numberOf` en `src/shared/order.js`, decidido así, como los navegadores) quedaban con la bolita corrida: el `.n` vacío seguía sumando el `gap` de la marca. Ahora `.mark .n:empty` no se muestra (`src/renderer/app.css`).
+
+### F21. Un grupo se puede plegar — hecho, a probar
+El autor: un grupo debería poder plegarse en la barra y mostrar un estado general, sobre todo si alguna terminal lo necesita o si terminó alguna. Clic en el nombre del grupo (en la barra) lo pliega y otro clic lo despliega; arrastrar el nombre sigue reordenando. Plegado muestra una sola marca con el estado más urgente: te necesita, después error, terminó, trabajando, libre, dormido (`foldSummary` en `src/shared/order.js`). Un clic en esa marca abre la terminal de ese estado; clic derecho da el menú del grupo; no se arrastra ni se cierra con la ruedita. Si la activa está en un grupo plegado, la marca lleva la línea de activa. Los Ctrl+número siguen igual. Se guarda en `ui.foldedGroups` (como `ui.mutedGroups`; "sin grupo" también se pliega). A probar: plegar, que llegue un "!" y que la marca lo muestre; reordenar arrastrando el nombre sin que se pliegue.
+
 ## Del 2026-11-28, ya resueltos en código
 
 - La aldea no volvía a su lugar: superado, hoy el problema es el imán (F2).

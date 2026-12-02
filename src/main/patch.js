@@ -13,6 +13,8 @@ const bool = (v) => typeof v === 'boolean';
 const order = (v) => Number.isInteger(v) && v >= 0;
 const str = (v) => typeof v === 'string' && v.length <= 60;
 const oneOf = (...vs) => (v) => vs.includes(v);
+// ui.mutedGroups / ui.foldedGroups: group ids, PLAZA for the loose ones, no repeats
+const groupKeys = (v, d) => Array.isArray(v) && v.length <= 20 && new Set(v).size === v.length && v.every((x) => x === PLAZA || d.groups.some((g) => g.id === x));
 
 // only keys with a validator are editable
 const RULES = {
@@ -30,7 +32,8 @@ const RULES = {
     // stream s: Opciones > Terminal (claudeArgs parsed again at every spawn), Sonar por, Silenciar el grupo
     termFont: oneOf(...FONTS), cursorStyle: oneOf(...CURSORS), cursorBlink: bool, scrollback: oneOf(...SCROLLBACK), copyOnSelect: bool,
     shell: oneOf(...SHELL_CHOICES), claudeArgs: (v) => typeof v === 'string' && !parseClaudeArgs(v).error, soundOn: oneOf('attn', 'both'),
-    mutedGroups: (v, d) => Array.isArray(v) && v.length <= 20 && new Set(v).size === v.length && v.every((x) => x === PLAZA || d.groups.some((g) => g.id === x)),
+    mutedGroups: groupKeys,
+    foldedGroups: groupKeys,
   },
   groups: { name: (v) => str(v) && v.length > 0, color: (v) => PALETTE.includes(v), order },
   terminals: { label: (v) => v === null || str(v), group: (v, d) => v === null || d.groups.some((g) => g.id === v), order }, // null: "sin grupo"

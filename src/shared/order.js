@@ -47,6 +47,13 @@ export function groupTarget(list, states, gid) {
   const mine = list.filter((t) => t.group === gid);
   return (mine.find((t) => states[t.id]?.state === 'attn') ?? mine[0])?.id ?? null;
 }
+// a folded group's one mark in the strip (feedback F21): its most urgent state (one asks for you, then an error, then one
+// done) and the terminal a click opens, the first in that state; null for an empty group
+const URGENCY = ['attn', 'error', 'listo', 'working', 'idle'];
+export function foldSummary(ts, states) {
+  for (const s of URGENCY) { const t = ts.find((x) => states[x.id]?.state === s); if (t) return { state: s, id: t.id }; }
+  return ts.length ? { state: 'dormido', id: ts[0].id } : null;
+}
 // the summon hotkey's candidate (audit power item 3): the oldest attn, never a listo, other than `skip`
 export function oldestAttn(list, states, skip = null) {
   return list.filter((t) => t.id !== skip && states[t.id]?.state === 'attn').sort((a, b) => states[a.id].since - states[b.id].since)[0]?.id ?? null;

@@ -183,8 +183,10 @@ body.collapsed #strip { --strip-top: calc(2 * var(--px)); }
 .gmore { flex: none; position: relative; width: 0; margin-left: calc(-1 * var(--px)); }
 .gmore i { display: none; position: absolute; top: 0; right: 0; z-index: 1; padding: var(--strip-top) calc(2 * var(--px)) 0; background: var(--surface); color: var(--text-strong); cursor: pointer; }
 .gname:hover + .gmore i, .gmore:hover i { display: flex; }
+.gname { cursor: pointer; } /* F21: a click folds the group, another unfolds it */
 .mark { flex: none; position: relative; display: flex; align-items: flex-start; gap: calc(2 * var(--px)); padding: var(--strip-top) calc(3 * var(--px)) 0; cursor: pointer; }
 .mark .n, .pend b, .pend .w { text-box: trim-both cap alphabetic; padding: var(--cap-in) 0 var(--cap-out); }
+.mark .n:empty { display: none; } /* no Ctrl+digit (the 9th..second-to-last): no gap, the dot alone and centered */
 .mark:hover { background: var(--surface); }
 .mark.on .n { color: var(--text-strong); }
 .mark.on::after { content: ''; position: absolute; left: var(--px); right: var(--px); bottom: calc(2 * var(--px)); height: var(--px); background: var(--text-strong); }
