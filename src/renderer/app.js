@@ -552,6 +552,7 @@ actions.run = async (fn) => { if (!snap) return null; flash = null; try { return
 let bootDone;
 window.__t = {
   idoc, // the island's document (island.js): the driver reads the town's nodes there
+  $: (sel) => document.querySelector(sel) ?? idoc.querySelector(sel), // a selector in this page, else in the island's
   ready: new Promise((r) => { bootDone = r; }),
   active: () => T.active(),
   dump: (id) => T.dump(id),

@@ -13,6 +13,8 @@ export const idoc = opened?.document ?? document.implementation.createHTMLDocume
 // the window to read DPR, sizes, frames and listeners from: the island's own, or (no window) this one
 export const isle = iwin ?? window;
 
+// a standards-mode page (about:blank is quirks mode: no doctype; line boxes, heights and scrolling differ from this page's)
+if (opened) { idoc.open(); idoc.write('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>'); idoc.close(); }
 idoc.title = 'Villagent';
 for (const l of document.querySelectorAll('link[rel=stylesheet]')) {
   const c = idoc.createElement('link');

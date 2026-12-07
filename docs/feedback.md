@@ -25,6 +25,9 @@ Con F4: pasado cierto alto, la aldea se oculta sola (lo mismo que `Ctrl+Shift+H`
 ### F6. "Mini" pasa a llamarse "Ocultar aldea" — hecho (`329322c`)
 El autor no entendió el modo mini: la aldea desaparece entera y queda solo la barra. Decisión del autor: se llama **Ocultar aldea** / **Mostrar aldea** en menús, tooltips, ayuda y en el `▲` de la barra. El comportamiento no cambia. Revisar además, con la aldea oculta, la franja de ~150 px entre la barra y la taskbar donde se veía otra ventana de atrás.
 
+### F22. La terminal se mueve como una ventana normal; modo sin aldea — hecho, a probar (`9f2d541`, `c746dec`; spec `docs/internal/superpowers/specs/2026-12-07-terminal-window-design.md`): arrastrar desde la barra de título (fluido, queda donde se suelta), Aero Snap contra un borde, doble clic maximiza, agrandar desde los bordes, pasarla a otro monitor con otra escala; la × la esconde y vuelve con un aldeano, el atajo, la bandeja o la barra de tareas, en el mismo lugar y tamaño (también después de reiniciar); Ctrl+Shift+H u Opciones > General > Mostrar la aldea apaga y prende la aldea
+Probando con un amigo (2026-12-07): mover la terminal daba trompicones, se acomodaba donde no quería, al cambiar de monitor se rompía, la barra de abajo igual. Causa: el panel vivía dentro de la ventana transparente de la isla (una ventana transparente no se redimensiona ni maximiza en Windows). Ahora la terminal es su propia ventana (la dueña del JS) y la isla una ventana hija transparente. Se fueron la isla mini (F5, F6 quedan obsoletos), los agarres del panel (F4) y el cierre al perder el foco por defecto (sigue en Opciones).
+
 ## Terminal
 
 ### F7. Ctrl+Espacio: nueva claude en la misma carpeta — hecho (`dad4b3d`)

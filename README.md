@@ -10,13 +10,14 @@
 
 ## What it does
 
-- Each terminal is a real terminal (a Windows pseudo console) running `claude` or a shell. Villagent shows one at a time, in a panel that opens next to the island.
+- Each terminal is a real terminal (a Windows pseudo console) running `claude` or a shell. Villagent shows one at a time, in its own window: a normal Windows window you can move, resize, snap to an edge, maximize or take to another monitor. Its × hides it and the terminals keep running; it comes back with a click on a villager, the shortcut, the tray or its taskbar button, where you left it.
 - Each villager shows its terminal's state: working, needs you (a `!` when Claude asks for a permission or a question), done (`✓`), error, or asleep (exited, resumed when you open it).
 - Terminals are grouped by project; each group is a house in the village.
 - The island is transparent and lets clicks through around it, in full screen too. It hides by itself while another app is fullscreen on its monitor (Settings > Island can turn that off).
 - **Ctrl+Shift+Space** from any app brings the panel back on the terminal you were in, or on one waiting with a `!` (Settings > General can make it always go back to the last one); press it again to close it, or to go to the next one waiting. Change the combination in Settings > General.
-- The tray icon shows how many terminals need you, and a click on it does what the shortcut does. Its menu: Show or Hide the island, Mute, Settings, Send feedback, Window mode, Open the data folder and Quit, plus the update when there is one.
+- The tray icon shows how many terminals need you, and a click on it does what the shortcut does. Its menu: Show or Hide the island, Show the village, Mute, Settings, Send feedback, Window mode, Open the data folder and Quit, plus the update when there is one.
 - The terminal works like Windows Terminal: **Ctrl+click** opens a URL in your browser, or a file or folder path (Claude's `D:/tmp/shot.png`, `src/main.js:120`) in its Windows app after a confirmation in the panel (programs and scripts are only shown in their folder). Right click copies the selection or pastes, **Ctrl+Shift+C** / **Ctrl+Shift+V** copy and paste, dropping files pastes their paths, and **Ctrl+Shift+F** searches the scrollback. Pasting several lines into a shell asks first.
+- **No village:** turn off **Show the village** (Settings > General, the tray, the island menu or **Ctrl+Shift+H**) and Villagent is just the terminals window. Turn it on again whenever you like.
 - If the island shows up gray or black (some graphics drivers can't do transparency), turn on **Window mode (no transparency)** in Settings > General or in the tray menu: the island becomes a normal window.
 
 Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/docs/en/overview) 2.1.78 or newer, the native build (`claude.exe` on your `PATH`). If you installed it with npm, run `claude install` once.
@@ -116,13 +117,14 @@ The code is MIT licensed ([LICENSE](LICENSE)). The Sunnyside art bundled in the 
 
 ### Qué hace
 
-- Cada terminal es una terminal real (una pseudoconsola de Windows) que corre `claude` o una shell. Villagent muestra una por vez, en un panel que se abre al lado de la isla.
+- Cada terminal es una terminal real (una pseudoconsola de Windows) que corre `claude` o una shell. Villagent muestra una por vez, en su propia ventana: una ventana normal de Windows que se mueve, se agranda desde los bordes, se acomoda contra un borde, se maximiza o se lleva a otro monitor. Su × la esconde y las terminales siguen corriendo; vuelve con un clic en un aldeano, el atajo, la bandeja o su botón en la barra de tareas, donde la dejaste.
 - Cada aldeano muestra el estado de su terminal: trabajando, necesita atención (un `!` cuando Claude pide un permiso o hace una pregunta), listo (`✓`), error o dormido (la terminal se cerró y se retoma al abrirla).
 - Las terminales se agrupan por proyecto; cada grupo es una casa de la aldea.
 - La isla es transparente y deja pasar los clics a su alrededor, también en pantalla completa. Se oculta sola mientras otra aplicación está en pantalla completa en su monitor (se puede desactivar en Opciones > Isla).
 - **Ctrl+Shift+Space** desde cualquier aplicación vuelve a abrir el panel en la terminal donde se estaba, o en una que espera con `!` (en Opciones > General se puede hacer que vuelva siempre a la última); otra vez lo cierra, o va a la próxima que espera. La combinación se cambia en Opciones > General.
-- El ícono de la bandeja muestra cuántas terminales necesitan atención, y un clic en él hace lo mismo que el atajo. Su menú: Mostrar u Ocultar la isla, Silenciar, Opciones, Enviar comentarios, Modo ventana, Abrir carpeta de datos y Salir, más la actualización cuando hay una.
+- El ícono de la bandeja muestra cuántas terminales necesitan atención, y un clic en él hace lo mismo que el atajo. Su menú: Mostrar u Ocultar la isla, Mostrar la aldea, Silenciar, Opciones, Enviar comentarios, Modo ventana, Abrir carpeta de datos y Salir, más la actualización cuando hay una.
 - La terminal funciona como Windows Terminal: **Ctrl+clic** abre una URL en el navegador, o una ruta de archivo o carpeta (el `D:/tmp/captura.png` o `src/main.js:120` que nombra Claude) con su programa de Windows después de confirmar en el panel (los programas y scripts solo se muestran en su carpeta). El clic derecho copia la selección o pega, **Ctrl+Shift+C** / **Ctrl+Shift+V** copian y pegan, soltar archivos pega sus rutas y **Ctrl+Shift+F** busca en el historial. Pegar varias líneas en una shell pregunta antes.
+- **Sin aldea:** desactivar **Mostrar la aldea** (Opciones > General, la bandeja, el menú de la isla o **Ctrl+Shift+H**) y Villagent queda como la ventana de las terminales, nada más. Se vuelve a activar cuando se quiera.
 - Si la isla se ve gris o negra (algunos drivers de video no manejan la transparencia), activar **Modo ventana (sin transparencia)** en Opciones > General o en el menú de la bandeja: la isla pasa a ser una ventana normal.
 
 Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com/docs/en/overview) 2.1.78 o más nuevo, la versión nativa (`claude.exe` en el `PATH`). Si se instaló con npm, correr `claude install` una vez.
