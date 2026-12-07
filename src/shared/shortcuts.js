@@ -19,6 +19,7 @@ export const SHIFTED = [
   { code: 'KeyF', action: 'search', label: 'key.search' },
   { code: 'KeyR', action: 'card', label: 'key.card', menu: 'card' }, // the reply card (R: respuesta, reply)
   { code: 'KeyH', action: 'toggleTown', label: 'key.town', menu: 'town' }, // the town on or off (spec 2026-12-07 phase 2)
+  { code: 'KeyD', action: 'toggleSplit', label: 'key.side', menu: 'side' }, // the split (spec 2026-12-07-worktree-split)
   { code: 'KeyM', action: 'toggleMute', label: 'key.mute', menu: 'mute' },
   { code: 'Comma', action: 'settings', label: 'key.settings', menu: 'settings' },
 ];

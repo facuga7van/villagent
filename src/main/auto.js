@@ -375,6 +375,7 @@ const NAV = process.env.ALDEA_AUTO_PHASE === 'nav'; // stream n: the switcher, C
 const NOTIFY = process.env.ALDEA_AUTO_PHASE === 'notify'; // stream s: sound, toasts, Opciones > Terminal, the welcome card, updates
 const CARD = process.env.ALDEA_AUTO_PHASE === 'card'; // the reply card: Claude's last reply in its own window (main/card.js)
 const TERMWIN = process.env.ALDEA_AUTO_PHASE === 'termwin'; // the terminal's own window (spec 2026-12-07-terminal-window)
+const PANES = process.env.ALDEA_AUTO_PHASE === 'panes'; // worktrees and the split (spec 2026-12-07-worktree-split)
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -5942,6 +5943,106 @@ ${extra}`)); await post('t1', 'Stop');
     completed = true;
   }
 
+  // ---- worktrees and the split (ALDEA_AUTO_PHASE=panes, spec 2026-12-07-worktree-split; a fresh first run). A git repo in
+  // the sandbox: wt-create (a shell in a new worktree under the home's villagent-worktrees, its branch, git knows it),
+  // wt-close-clean (closing it with "delete" removes the folder and the branch), wt-close-dirty (a changed one closed with
+  // no answer is kept), wt-not-repo (a folder with no repo says so, nothing made). Then the split: split-on (Ctrl+Shift+D:
+  // the previous one beside, both shown, each PTY its own size), split-keys (typed text lands in the active pane only),
+  // split-click (a press in the other pane makes it the active one), split-ratio (the bar's share resizes both), split-ctrl
+  // (Ctrl+click on a third mark puts it in the other pane), split-menu (the menu's "Quitar la división" and "Abrir al lado"),
+  // split-close-pane (closing a pane's terminal leaves the other one whole), split-off (Ctrl+Shift+D again: one, the shared
+  // size for every PTY). Shot: panes-split.png ----
+  async function phasePanes() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(500);
+    const { execFileSync } = await import('node:child_process');
+    const wtmod = await import('./worktree.js');
+    const repo = path.join(SANDBOX, `wtrepo${Date.now().toString(36)}`); // its own each run: a shell of an earlier run may still hold one
+    fs.mkdirSync(repo, { recursive: true });
+    const g = (...a) => execFileSync('git', a, { cwd: repo, stdio: 'pipe' }).toString();
+    g('init', '-q'); g('config', 'user.email', 'auto@aldea'); g('config', 'user.name', 'auto');
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'a'); g('add', '.'); g('commit', '-qm', 'a');
+    const prompt = (id) => waitFor(`/PS /.test(__t.dump(${q(id)}) || '')`, 20000);
+    const mk = async (o) => js(`__t.create(${q({ group: null, kind: 'shell', ...o })})`);
+    const home = os.homedir(), root = wtmod.rootOf(home);
+
+    // ---- worktrees ----
+    let t0 = Date.now();
+    const r1 = await mk({ cwd: repo, worktree: true }), w1 = r1?.terminal?.worktree;
+    const branches = () => g('branch', '--list', 'villagent/*').split('\n').map((s) => s.replace(/^[*+ ]+/, '').trim()).filter(Boolean);
+    check(!!w1 && wtmod.inside(root, w1.path) && r1.terminal.cwd === w1.path && fs.existsSync(path.join(w1.path, 'a.txt')) && branches().includes(w1.branch)
+      && g('worktree', 'list').toLowerCase().includes(path.basename(w1.path)) && (await prompt(r1.terminal.id)), 'wt-create', { worktree: w1, error: r1?.error, branches: branches() });
+    t0 = Date.now(); confirmQueue.push(true);
+    await js(`__t.close(${q(r1.terminal.id)})`);
+    const del = await waitLog(/ worktree removed /, t0, 15000);
+    check(!!del && !fs.existsSync(w1.path) && !branches().includes(w1.branch) && since(t0).some((l) => / worktree delete /.test(l)), 'wt-close-clean', { removed: !!del, exists: fs.existsSync(w1.path), branches: branches() });
+    const r2 = await mk({ cwd: repo, worktree: true }), w2 = r2?.terminal?.worktree;
+    if (!w2) throw new Error(`the second worktree: ${r2?.error}`);
+    await prompt(r2.terminal.id);
+    fs.writeFileSync(path.join(w2.path, 'b.txt'), 'b');
+    t0 = Date.now();
+    await js(`__t.close(${q(r2.terminal.id)})`); // the confirm queue is empty: AUTO keeps it
+    await waitLog(/ worktree (keep|delete) /, t0, 15000);
+    check(fs.existsSync(path.join(w2.path, 'b.txt')) && since(t0).some((l) => / worktree keep .* dirty=1 /.test(l)), 'wt-close-dirty', { exists: fs.existsSync(w2.path), log: since(t0).filter((l) => / worktree /.test(l)) });
+    await wtmod.remove(w2, { home }); // the driver's own cleanup
+    const plain = path.join(SANDBOX, 'not-a-repo');
+    fs.mkdirSync(plain, { recursive: true });
+    const r3 = await mk({ cwd: plain, worktree: true });
+    check(!r3?.terminal && /git/.test(r3?.error ?? '') && !fs.existsSync(path.join(root, 'not-a-repo')), 'wt-not-repo', { error: r3?.error });
+
+    // ---- the split ----
+    const ids = [];
+    for (let k = 0; k < 3; k++) { const r = await mk({ cwd: repo }); ids.push(r.terminal.id); await prompt(r.terminal.id); }
+    const [a, b, c] = ids;
+    await js(`__t.panel(true)`); await sleep(300);
+    await js(`__t.goId ? __t.goId(${q(a)}) : null`);
+    press(String(1), ['control']); await sleep(300); // Ctrl+1 = a (the first loose one)
+    press(String(2), ['control']); await sleep(300); // b active, a the previous one
+    t0 = Date.now();
+    press('D', ['control', 'shift']); await sleep(800);
+    const s1 = await js('__t.split()');
+    const rs = since(t0).filter((l) => / resize t/.test(l));
+    check(s1.panes.length === 2 && s1.panes.includes(a) && s1.panes.includes(b) && s1.shown.every(Boolean) && (await active()) === a
+      && rs.some((l) => l.includes(`resize ${a} `)) && rs.some((l) => l.includes(`resize ${b} `)), 'split-on', { split: s1, resizes: rs });
+    try { fs.writeFileSync(path.join(logDir, 'panes-split.png'), (await wc.capturePage()).toPNG()); } catch (e) { log(`auto shot-error panes ${e.message}`); }
+    await type('echo pane-a\r');
+    const onlyA = await waitFor(`/^pane-a/m.test(__t.dump(${q(a)}) || '') && !/^pane-a/m.test(__t.dump(${q(b)}) || '')`, 6000);
+    check(onlyA, 'split-keys', { a: (await dump(a)).split('\n').filter(Boolean).slice(-2), b: (await dump(b)).split('\n').filter(Boolean).slice(-2) });
+    const pb = await js(`__t.cell(${q(b)}, 2, 1)`);
+    if (pb) { ev({ type: 'mouseDown', x: pb.x, y: pb.y, button: 'left', clickCount: 1 }); ev({ type: 'mouseUp', x: pb.x, y: pb.y, button: 'left', clickCount: 1 }); }
+    await sleep(400);
+    check(!!pb && (await active()) === b && q((await js('__t.split()')).panes.slice().sort()) === q([a, b].sort()), 'split-click', { at: pb, active: await active() });
+    const before = (await js('__t.split()')).sizes;
+    t0 = Date.now();
+    await js('__t.setRatio(0.3)'); await sleep(500);
+    const after = await js('__t.split()');
+    check(after.ratio === 0.3 && q(after.sizes) !== q(before) && since(t0).some((l) => / resize t/.test(l)), 'split-ratio', { before, after: after.sizes });
+    await js('__t.setRatio(0.5)'); await sleep(300);
+    const mc = await rect(`.mark[data-id="${c}"]`);
+    ev({ type: 'mouseDown', x: mc.x, y: mc.y, button: 'left', clickCount: 1, modifiers: ['control'] }); ev({ type: 'mouseUp', x: mc.x, y: mc.y, button: 'left', clickCount: 1, modifiers: ['control'] });
+    await sleep(800);
+    const s2 = await js('__t.split()');
+    check(s2.panes.includes(c) && s2.panes.includes(b) && !s2.panes.includes(a) && (await active()) === c && s2.shown.every(Boolean), 'split-ctrl', { split: s2, active: await active() });
+    menuQueue.push({ action: 'unsplit' });
+    await js(`__t.menu('terminal', ${q(c)})`); await sleep(500);
+    const s3 = await js('__t.split()');
+    menuQueue.push({ action: 'side' });
+    await js(`__t.menu('terminal', ${q(a)})`); await sleep(800);
+    const s4 = await js('__t.split()');
+    check(!s3.panes.length && s4.panes.includes(a) && s4.panes.includes(c), 'split-menu', { off: s3, on: s4 });
+    confirmQueue.push(true);
+    await js(`__t.close(${q(a)})`); await sleep(800);
+    const s5 = await js('__t.split()');
+    check(!s5.panes.length && (await active()) === c && !(await fromMain()).terminals.some((t) => t.id === a), 'split-close-pane', { split: s5, active: await active() });
+    press('D', ['control', 'shift']); await sleep(800); // on again (with b, the previous one)
+    t0 = Date.now();
+    press('D', ['control', 'shift']); await sleep(800);
+    const s6 = await js('__t.split()');
+    check(!s6.panes.length && since(t0).some((l) => / resizeAll /.test(l)), 'split-off', { split: s6, log: since(t0).filter((l) => /resize/.test(l)) });
+    completed = true;
+  }
+
   async function finish() {
     if (finished) return;
     finished = true;
@@ -5973,7 +6074,7 @@ ${extra}`)); await post('t1', 'Stop');
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (TERMWIN ? phaseTermwin : CARD ? phaseCard : AGING_REAL ? phaseAgingReal : AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (PANES ? phasePanes : TERMWIN ? phaseTermwin : CARD ? phaseCard : AGING_REAL ? phaseAgingReal : AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

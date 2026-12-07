@@ -53,7 +53,8 @@ const subs = new Set();
 const showMs = []; // the last 50 show() durations; read and cleared by __t.showMs()
 const openMs = []; // the same for openPanel() (closed -> open, until the next frame), read and cleared by __t.openMs()
 
-const model = () => ({ ...snap, list, states, active: T.active(), update: updateFace }); // update: the strip's dot
+// update: the strip's dot; split: the two terminals the split shows (spec 2026-12-07-worktree-split), or none
+const model = () => ({ ...snap, list, states, active: T.active(), update: updateFace, split: T.panes() });
 function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
 function changed(id = null) { if (!snap) return; welcome.sync(); renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); settings.refresh(); pushPanel(); }
 // where the keyboard goes back after anything: Opciones while it shows, the welcome card while there's no terminal (Task
@@ -176,12 +177,14 @@ function pushPanel() {
 // switch to `id` and wake it; open = the panel opens on it too (every action that ends in a terminal, spec §7)
 // wake: false = show it as it is (stream l: the next one after a close, never woken by it); fresh: true / false overrides
 // the failed-resume rule (the error line's Empezar de cero / Reintentar)
+let prevActive = null; // the terminal active before the last switch
 async function goId(id, { open = true, wake = true, fresh: fresh0 } = {}) {
   if (!snap.terminals.some((t) => t.id === id)) return;
   if (open) { settings.hide(); hidePicker(); hideSwitcher(); } // going to a terminal leaves Opciones, the picker and the switcher
   const fresh = !T.view(id); // a new view on a live PTY (after a renderer crash) needs the program to repaint
   T.ensureView(id, snap.terminals.find((t) => t.id === id).kind);
   const t0 = performance.now();
+  if (T.active() && T.active() !== id) prevActive = T.active(); // Ctrl+Shift+D splits with it
   T.show(id);
   if (open) openPanel(); // after show: the context goes straight to the new active view
   // spec risk 5: the driver checks every switch < 50 ms, until the next frame (registered after show: after xterm's draw)
@@ -333,7 +336,7 @@ const chosen = (c) => actions.run(async () => {
   hidePicker();
   let group = c.group ?? null, g = null;
   if (c.newGroup) { g = await newGroup(c.newGroup); if (!g) return; group = g.id; }
-  await create({ group, cwd: c.cwd, kind: c.kind });
+  await create({ group, cwd: c.cwd, kind: c.kind, ...(c.worktree ? { worktree: true } : {}) });
   if (g) await nameIt(g);
 });
 // the terminals of no group (the plaza's)
@@ -344,6 +347,10 @@ const choose = {
   // a hall (groups design 3.x): the picker with that group fixed (Tab still changes it), or a claude in its last folder
   newHere: (g) => openPicker({ fixed: g }),
   newClaude: (g, cwd) => create({ group: g, cwd, kind: 'claude' }),
+  // a terminal's menu: beside the active one, the split off, a claude in a new worktree of its repo
+  side: (id) => raw.side(id),
+  unsplit: () => raw.unsplit(),
+  worktree: (id) => { const t = snap.terminals.find((x) => x.id === id); return t && create({ group: t.group, cwd: t.worktree?.repo ?? t.cwd, kind: 'claude', worktree: true }); },
   // the plaza (the well's right-click): the picker, sin grupo; its loose ones into a new group, named at once
   newPick: () => openPicker({ context: null }),
   groupLoose: async () => {
@@ -455,6 +462,23 @@ const raw = {
   // a strip drag (a4 + groups design 3.D): a mark dropped in a group (null: sin grupo) at an index; a group label at an index
   reorder: (id, group, index) => setItems('terminals', dropTo(snap.terminals, id, group, index)),
   reorderGroup: (id, index) => setItems('groups', reorderGroups(snap.groups, id, index)),
+  // the split (spec 2026-12-07-worktree-split): `id` beside the active one (it takes the keyboard, woken like a switch);
+  // with none active, just a switch
+  side: async (id) => {
+    const t = snap.terminals.find((x) => x.id === id);
+    if (!t || id === T.active()) return null;
+    T.ensureView(id, t.kind);
+    if (T.active()) T.openSide(id);
+    return goId(id);
+  },
+  unsplit: () => { T.unsplit(); changed(); },
+  // Ctrl+Shift+D: the split off, or on with the terminal active before (else the next one)
+  toggleSplit: () => {
+    if (T.panes().length) return raw.unsplit();
+    const a = T.active(), ok = (id) => id && id !== a && snap.terminals.some((t) => t.id === id);
+    const other = ok(prevActive) ? prevActive : list.find((t) => t.id !== a)?.id;
+    return other ? raw.side(other) : null;
+  },
   newSame: () => { const t = activeTerm(); return t ? beside(t) : raw.newPick(); },
   // the picker (groups design 2.1): Ctrl+Shift+O with the active terminal's group as the fallback; 'well' (a click on
   // the well or the strip's "+") with none
@@ -462,7 +486,7 @@ const raw = {
   create,
   close: async (id = T.active()) => {
     if (!id || !(await closeOk(id))) return;
-    await api.invoke('close', id); // the view goes away on 'removed'
+    await modalInvoke('close', id); // the view goes away on 'removed'; a worktree's question may show (a dialog: the blur set aside)
   },
   // Ctrl+Shift+T (stream l): the last closed one again, in its group, resumed (main's reopen)
   reopen: async () => {
@@ -534,7 +558,7 @@ const raw = {
   choose: (c) => choose[c?.action]?.(c.id, c.value),
   // cancel included, it ends in the wrapper's focusActive (a rename resolves first: Enter / Esc / click away)
   menu: async (target, id, x, y, where = 'term') => {
-    const c = await modalInvoke('menu', { target, id, x, y, where });
+    const c = await modalInvoke('menu', { target, id, x, y, where, split: T.panes() });
     return c && choose[c.action]?.(c.id, c.value);
   },
 };
@@ -554,6 +578,10 @@ window.__t = {
   idoc, // the island's document (island.js): the driver reads the town's nodes there
   $: (sel) => document.querySelector(sel) ?? idoc.querySelector(sel), // a selector in this page, else in the island's
   ready: new Promise((r) => { bootDone = r; }),
+  // the split (spec 2026-12-07-worktree-split): its panes, direction, share, each pane's cols x rows and whether it shows
+  split: () => { const p = T.panes(); return { panes: p, dir: T.splitDir(), ratio: T.splitRatio(), sizes: p.map((id) => [T.view(id)?.term.cols, T.view(id)?.term.rows]), shown: p.map((id) => T.view(id)?.el.style.display !== 'none') }; },
+  setRatio: (r) => T.setRatio(r),
+  side: (id) => actions.side(id),
   active: () => T.active(),
   dump: (id) => T.dump(id),
   select: (id, col, row, len) => T.view(id)?.term.select(col, row, len),
@@ -710,7 +738,9 @@ api.on('removed', ({ id }) => {
   // closed: no next one (it would open the panel); the next click picks one. Open: the next awake one, else the next in
   // order as it is (stream l: never woken by a close, never an empty panel); the last one leaves the empty state
   const i = list.findIndex((t) => t.id === id), rest = list.filter((t) => t.id !== id);
-  const was = T.active() === id && panelOpen, next = was ? nextAwake(list, states, id, 1) : null; // never wakes a dormido
+  // the split (spec 2026-12-07-worktree-split): the other pane, already on screen, takes over
+  const pane = T.panes().includes(id) ? T.panes().find((p) => p !== id) : null;
+  const was = T.active() === id && panelOpen, next = was ? pane ?? nextAwake(list, states, id, 1) : null; // never wakes a dormido
   const near = was && !next ? rest[Math.min(Math.max(i, 0), rest.length - 1)]?.id : null;
   snap.terminals = snap.terminals.filter((t) => t.id !== id);
   delete states[id];
@@ -789,7 +819,7 @@ try {
   updateFace = !!boot.update; // a reloaded renderer keeps the tray's update face
   setLang(boot.lang); // before anything renders a word
   hotkeyOk = boot.hotkey?.ok !== false;
-  T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run, intercept: deadKey, ui: () => snap?.ui ?? {}, setUi,
+  T.init({ api, build: boot.build, fontSize: boot.ui.fontSize, onAction: run, intercept: deadKey, ui: () => snap?.ui ?? {}, setUi, onPane: (id) => actions.goId(id),
     done: (err) => { if (err) flash = err; focusBack(); changed(); } }); // a link or a paste confirm ended: its error, the keyboard back
   for (const r of boot.states) states[r.id] = r;
   snap = { groups: boot.groups, terminals: boot.terminals, layout: boot.layout, ui: boot.ui, geometry: lastGeo ?? boot.geometry, art: boot.art, villageDebug: !!boot.villageDebug, clock: boot.clock ?? null };

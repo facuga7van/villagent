@@ -45,6 +45,7 @@ Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/d
 | Ctrl+Shift+F | Search the scrollback |
 | Ctrl+Shift+R | Show the last reply in a card |
 | Ctrl+Shift+H | Show or hide the village |
+| Ctrl+Shift+D | Split with the previous one, or remove the split |
 | Ctrl+Shift+M | Mute |
 | Ctrl+Shift+, | Settings |
 | Ctrl+Space | Another claude in the same folder |
@@ -152,6 +153,7 @@ Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com
 | Ctrl+Shift+F | Buscar en el historial |
 | Ctrl+Shift+R | Ver la última respuesta en una tarjeta |
 | Ctrl+Shift+H | Mostrar u ocultar la aldea |
+| Ctrl+Shift+D | Dividir con la anterior o quitar la división |
 | Ctrl+Shift+M | Silenciar |
 | Ctrl+Shift+, | Opciones |
 | Ctrl+Space | Otra claude en la misma carpeta |

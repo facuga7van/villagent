@@ -30,20 +30,24 @@ test('group menu (a hall): its head, new terminals there, a new group, rename, c
 
 test('terminal menu: Mover a = the other groups (with their color), sin grupo (plaza), Nuevo grupo…', () => {
   const m = build('terminal', 't1', D(), '');
-  assert.deepEqual(labels(m), ['x · Personal', 'Ver respuesta en tarjeta', 'Renombrar', 'Mover a', '-', 'Dormir', 'Reiniciar', 'Cerrar', '-', 'Reabrir la última cerrada']);
+  assert.deepEqual(labels(m), ['x · Personal', 'Ver respuesta en tarjeta', 'Abrir al lado', 'Nueva claude en un worktree', 'Renombrar', 'Mover a', '-', 'Dormir', 'Reiniciar', 'Cerrar', '-', 'Reabrir la última cerrada']);
   assert.equal(m[1].enabled, false); // the reply card: a claude's only
-  assert.equal(m[5].enabled, false); // no process: nothing to put to sleep
-  assert.equal(m[9].enabled, false); // nothing closed yet
-  assert.deepEqual(m[3].submenu.map((i) => [i.label ?? '-', i.value, i.color]), [['A&&B', 'g2', PALETTE[1]], ['-', undefined, undefined], ['sin grupo (plaza)', null, undefined], ['-', undefined, undefined], ['Nuevo grupo…', undefined, undefined]]);
+  assert.equal(m[7].enabled, false); // no process: nothing to put to sleep
+  assert.equal(m[11].enabled, false); // nothing closed yet
+  // the split (spec 2026-12-07-worktree-split): shown in it, the entry takes it away instead
+  assert.equal(build('terminal', 't1', D(), '', null, { split: ['t1', 't2'] })[2].action, 'unsplit');
+  assert.equal(m[2].action, 'side');
+  assert.equal(m[3].action, 'worktree');
+  assert.deepEqual(m.find((x) => x.key === 'menu.moveTo').submenu.map((i) => [i.label ?? '-', i.value, i.color]), [['A&&B', 'g2', PALETTE[1]], ['-', undefined, undefined], ['sin grupo (plaza)', null, undefined], ['-', undefined, undefined], ['Nuevo grupo…', undefined, undefined]]);
   assert.deepEqual(pick(m, { action: 'move', value: null }), { action: 'move', value: null });
   assert.deepEqual(pick(m, { action: 'moveNew' }), { action: 'moveNew', value: undefined });
   // a loose one: no "sin grupo"; its head says so
   const loose = D({ terminals: [{ id: 't9', group: null, order: 0, cwd: 'D:/horno' }] });
   const l = build('terminal', 't9', loose, '');
   assert.equal(l[0].label, 'horno · sin grupo');
-  assert.deepEqual(labels(l[3].submenu), ['Personal', 'A&&B', '-', 'Nuevo grupo…']);
+  assert.deepEqual(labels(l.find((x) => x.key === 'menu.moveTo').submenu), ['Personal', 'A&&B', '-', 'Nuevo grupo…']);
   const alone = build('terminal', 't9', { ...loose, groups: [] }, '');
-  assert.deepEqual(labels(alone[3].submenu), ['Nuevo grupo…']);
+  assert.deepEqual(labels(alone.find((x) => x.key === 'menu.moveTo').submenu), ['Nuevo grupo…']);
   assert.equal(build('terminal', 'zz', D(), ''), null);
   assert.equal(build('nope', null, D(), ''), null);
 });
@@ -52,7 +56,7 @@ test('the cap (groups design 3.E): with 8 groups every "Nuevo grupo" is greyed o
   const full = D({ groups: eight(), terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'C:/x' }, { id: 'l', group: null, order: 0, cwd: 'C:/y' }] });
   const isl = build('island', null, full, '')[0];
   assert.deepEqual([isl.label, isl.enabled], ['Nuevo grupo (8/8: el pueblo está lleno)', false]);
-  const mv = build('terminal', 't1', full, '')[3].submenu.at(-1);
+  const mv = build('terminal', 't1', full, '').find((x) => x.key === 'menu.moveTo').submenu.at(-1);
   assert.deepEqual([mv.label, mv.enabled], ['Nuevo grupo… (8/8)', false]);
   const pz = build('plaza', null, full, '');
   assert.deepEqual([pz[2].label, pz[2].enabled], ['Nuevo grupo (8/8: el pueblo está lleno)', false]);
@@ -147,7 +151,7 @@ test('stream l (f2) + groups: a hall "Nueva claude en" opens in the active termi
 test('accelerators: the items with a key show it, never registered', () => {
   const acc = (items) => Object.fromEntries(items.filter((i) => i.accelerator).map((i) => [i.action, [i.accelerator, i.registerAccelerator]]));
   assert.deepEqual(acc(build('island', null, D(), '')), { reopen: ['Ctrl+Shift+T', false], town: ['Ctrl+Shift+H', false], mute: ['Ctrl+Shift+M', false], settings: ['Ctrl+Shift+,', false] });
-  assert.deepEqual(acc(build('terminal', 't1', D(), '')), { card: ['Ctrl+Shift+R', false], close: ['Ctrl+Shift+W', false], reopen: ['Ctrl+Shift+T', false] });
+  assert.deepEqual(acc(build('terminal', 't1', D(), '')), { card: ['Ctrl+Shift+R', false], side: ['Ctrl+Shift+D', false], close: ['Ctrl+Shift+W', false], reopen: ['Ctrl+Shift+T', false] });
   // the reply card's entry: on for a claude, its pick is the card action
   const c = build('terminal', 't1', D({ terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'C:/x', kind: 'claude' }] }), '');
   assert.deepEqual(pick(c, { action: 'card' }), { action: 'card', value: undefined });

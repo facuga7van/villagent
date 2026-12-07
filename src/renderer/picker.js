@@ -224,8 +224,9 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
     closeDrop();
   }
 
-  // Enter (claude) / Ctrl+Enter (shell) / a click: the row's folder, or the folder dialog
-  async function choose(k) {
+  // Enter (claude) / Ctrl+Enter (shell) / Alt+Enter (a claude in a new git worktree of that folder's repo) / a click: the
+  // row's folder, or the folder dialog
+  async function choose(k, worktree = false) {
     const r = current();
     if (!r) return;
     let cwd = r.cwd;
@@ -234,8 +235,9 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
       if (!cwd) { focus(); return; }
     }
     const group = groupOf(cwd);
-    if (group === NEW) onChoose?.({ cwd, kind: k, group: null, newGroup: baseName(cwd) });
-    else onChoose?.({ cwd, kind: k, group });
+    const wt = worktree ? { worktree: true } : {};
+    if (group === NEW) onChoose?.({ cwd, kind: k, group: null, newGroup: baseName(cwd), ...wt });
+    else onChoose?.({ cwd, kind: k, group, ...wt });
   }
 
   async function forget() {
@@ -258,7 +260,7 @@ export function create({ model: M, api, embedded = false, onChoose, onCancel }) 
       if (k === 'Tab') { stop(); return; }
     }
     if (k === 'ArrowDown' || k === 'ArrowUp') { stop(); sel = (sel + (k === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length; draw(); return; }
-    if (k === 'Enter') { stop(); choose(e.ctrlKey ? 'shell' : kind); return; }
+    if (k === 'Enter') { stop(); choose(e.ctrlKey ? 'shell' : e.altKey ? 'claude' : kind, e.altKey && !e.ctrlKey); return; }
     if (k === 'Escape') { stop(); if (!embedded) onCancel?.(); return; }
     if ((e.code === 'KeyO' || k === 'o' || k === 'O') && e.ctrlKey && !e.shiftKey && !e.altKey) { stop(); sel = rows.length - 1; choose(kind); return; }
     if (k === 'Tab') { stop(); if (!embedded && !e.shiftKey) openDrop(); return; }

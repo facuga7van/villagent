@@ -3,6 +3,7 @@ import { SIZES } from './placement.js';
 import { emptyDraft } from '../shared/feedback.js';
 import { keyOf } from '../shared/projects.js';
 import { DEFAULT_HOTKEYS } from '../shared/shortcuts.js';
+import { isWorktree } from './worktree.js';
 
 const defaults = () => ({
   version: 2, // 2: the terminal has its own window (spec 2026-12-07-terminal-window): migrate() below
@@ -45,6 +46,8 @@ export function load(file, info = {}) {
     if (!Array.isArray(out.closed)) out.closed = []; // a hand-edited file: the reopen list is checked again on use
     // the aging feature's saved compaction count: a positive integer or nothing
     for (const t of Array.isArray(out.terminals) ? out.terminals : []) if (t && typeof t === 'object' && 'compactions' in t && !(Number.isInteger(t.compactions) && t.compactions > 0)) delete t.compactions;
+    // a terminal's own worktree (worktree.js): its four strings or nothing
+    for (const t of Array.isArray(out.terminals) ? out.terminals : []) if (t && typeof t === 'object' && 'worktree' in t && !isWorktree(t.worktree)) delete t.worktree;
     out.layout.display = typeof display === 'string' && Object.hasOwn(out.layout.places, display) ? display : null;
     return town(out);
   } catch {

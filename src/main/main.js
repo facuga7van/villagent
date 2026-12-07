@@ -9,6 +9,7 @@ import { scan as scanProjects, dirsFor } from './projects.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { readContext, burst } from './context.js';
 import { createCards, placeCard, fontOf, FONT, BG } from './card.js';
+import * as wtree from './worktree.js';
 import { autocompactOf } from '../shared/aging.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE, detectShells } from './pty.js';
 import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
@@ -617,7 +618,11 @@ const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { retu
 // folder's count, date and group, groups design 2.B/2.E). from (stream l, a reopen): the closed terminal's label and
 // sessionId; it starts through wake (its --resume)
 // run (stream s, the welcome card): 'install' | 'update' types `claude install` / `claude update` into a new PowerShell
-function create({ group = null, cwd, kind, run = null } = {}, cols, rows, from = null) {
+// git sees the PATH the user has now (installing git never needs a restart of Villagent)
+const gitEnv = () => ({ ...process.env, PATH: freshPath() });
+// worktree: true = in a new git worktree of the repo `cwd` is in (spec 2026-12-07-worktree-split): its folder is the
+// terminal's cwd, the worktree is kept on the record (main's alone: patch.js has no rule for it)
+async function create({ group = null, cwd, kind, run = null, worktree = false } = {}, cols, rows, from = null) {
   if (run !== null && (kind !== 'shell' || !Object.hasOwn(RUN, run))) return { error: tr('err.badKind', kind) };
   if (group !== null && !data.groups.some((g) => g.id === group)) return { error: tr('err.noGroup', group) };
   if (kind !== 'claude' && kind !== 'shell') return { error: tr('err.badKind', kind) };
@@ -625,7 +630,14 @@ function create({ group = null, cwd, kind, run = null } = {}, cols, rows, from =
   // stream l (d4): what can't start never becomes a villager (a broken one, saved, per try)
   if (!isDir(cwd)) return { error: tr('err.noFolder', cwd) };
   if (kind === 'claude') { const c = claudeNow(); if (c.status !== 'ok') return { error: tr(c.status === 'cmd' ? 'err.claudeCmd' : 'err.noClaude') }; }
-  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: from?.label ?? null, sessionId: from?.sessionId ?? null, ...(from?.compactions ? { compactions: from.compactions } : {}) };
+  let wt = from?.worktree && wtree.isWorktree(from.worktree) ? from.worktree : null;
+  if (worktree === true && !wt) {
+    wt = await wtree.create({ cwd, home: os.homedir(), env: gitEnv() });
+    log(`worktree ${wt.error ? `error ${wt.error}` : `add ${wt.branch}`}`);
+    if (wt.error) return { error: wt.error === 'not-repo' ? tr('err.notRepo', cwd) : tr('err.worktree', (wt.detail || '').split('\n')[0].slice(0, 160)) };
+    cwd = wt.path;
+  }
+  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: from?.label ?? null, sessionId: from?.sessionId ?? null, ...(from?.compactions ? { compactions: from.compactions } : {}), ...(wt ? { worktree: wt } : {}) };
   data.ui.projects = recordProject(data.ui.projects, cwd, group, Date.now());
   data.terminals.push(t);
   live.set(t.id, record(t));
@@ -649,13 +661,14 @@ function typeWhenReady(id, cmd, t0 = Date.now()) {
 // group is gone, groups design 1.A: there may be no group at all), with its label, resumed with --resume <sessionId>.
 // One whose folder is gone is dropped
 const SESSION = /^[\w-]{1,100}$/;
-function reopen(cols, rows) {
+async function reopen(cols, rows) {
   const list = Array.isArray(data.closed) ? data.closed : [], c = list[0];
   if (!c || typeof c !== 'object') { data.closed = []; return { error: tr('err.noClosed') }; }
   const group = data.groups.some((g) => g.id === c.group) ? c.group : null;
   const from = { label: typeof c.label === 'string' && c.label.length <= 60 ? c.label : null, sessionId: c.kind === 'claude' && SESSION.test(c.sessionId ?? '') ? c.sessionId : null };
   if (from.sessionId && validCount(c.compactions)) from.compactions = c.compactions;   // the aging feature: its feathers, with its conversation
-  const r = create({ group, cwd: c.cwd, kind: c.kind }, cols, rows, from);
+  if (wtree.isWorktree(c.worktree)) from.worktree = c.worktree; // a kept worktree comes back with its terminal
+  const r = await create({ group, cwd: c.cwd, kind: c.kind }, cols, rows, from);
   if (!r.error || !isDir(c.cwd)) { data.closed = list.slice(1); saveNow(); }
   log(`reopen ${r.terminal?.id ?? r.error}${from.sessionId ? ' resume' : ''}`);
   return r;
@@ -685,8 +698,9 @@ setInterval(() => {
   }
 }, 60e3).unref();
 
-function close(id) {
+async function close(id) {
   if (!term(id)) return { error: tr('err.noTerm', id) };
+  const wt = wtree.isWorktree(term(id).worktree) ? term(id).worktree : null;
   data.closed = pushClosed(data.closed, term(id)); // stream l: Ctrl+Shift+T brings it back, conversation included
   ptys.kill(id); spawned.delete(id);
   data.terminals = data.terminals.filter((t) => t.id !== id);
@@ -698,7 +712,27 @@ function close(id) {
   send('removed', { id });
   updatePending();
   try { fs.rmSync(path.join(HOOKS_DIR, `${id}.json`), { force: true }); } catch {} // best effort: a stale file is harmless
+  if (wt) await closeWorktree(wt);
   return { ok: true };
+}
+
+// a closed terminal's worktree (spec 2026-12-07-worktree-split, Facu: ask): clean (no change, no commit past its start)
+// -> delete the worktree and its branch is the default; anything in it -> keep it is the default, "delete anyway" the other
+// button. Never while another terminal still works in it. AUTO answers from the confirm queue (empty: keep)
+async function closeWorktree(wt) {
+  if (data.terminals.some((x) => x.worktree?.path === wt.path)) return;
+  const st = await wtree.status(wt, gitEnv());
+  if (st.missing) return;
+  const clean = st.dirty === 0 && st.ahead === 0, name = path.basename(wt.path);
+  const detail = clean ? tr('wt.clean', wt.branch) : tr('wt.dirty', Math.max(0, st.dirty), Math.max(0, st.ahead), wt.branch);
+  const buttons = clean ? [tr('wt.delete'), tr('wt.keep')] : [tr('wt.keep'), tr('wt.deleteAnyway')];
+  const yes = AUTO ? confirmQueue.shift() ?? false : (await withHost((w) => dialog.showMessageBox(w, { type: 'question', buttons, defaultId: 0, cancelId: clean ? 1 : 0, noLink: true, message: tr('wt.ask', name), detail }))).response === (clean ? 0 : 1);
+  log(`worktree ${yes ? 'delete' : 'keep'} ${name} dirty=${st.dirty} ahead=${st.ahead}`);
+  if (!yes) return;
+  await new Promise((r) => setTimeout(r, 400)); // the PTY's process lets go of its files
+  const r = await wtree.remove(wt, { home: os.homedir(), env: gitEnv() });
+  log(`worktree removed ${name} ${r.ok ? 'ok' : r.error}`);
+  if (!r.ok) toast('worktree', tr('wt.failTitle'), tr('wt.fail', wt.path), () => shell.showItemInFolder(wt.path));
 }
 
 function patch(p) {
@@ -861,10 +895,11 @@ function newKey(why) {
 // the user's choice from the native menu; AUTO answers from the driver's queue and never pops a real one (it takes focus)
 // where: the window the point is in ('term' = the terminal's, 'island'): the menu pops over that one. The island can't
 // be focused by itself, so its menus go through withFocus (a click outside closes them)
-async function menu({ target, id, x, y, where } = {}) {
+// split: the terminals the split shows now (the renderer's: main never knows it otherwise)
+async function menu({ target, id, x, y, where, split } = {}) {
   if (!data) return null;
   const { list, primary } = displays(), { r } = computeGeometry();
-  const items = menus.build(target, id, data, os.homedir(), { list, primary, current: r.key, preset: r.place.preset }, { alive: (x) => ptys.has(x), cwd: liveCwd });
+  const items = menus.build(target, id, data, os.homedir(), { list, primary, current: r.key, preset: r.place.preset }, { alive: (x) => ptys.has(x), cwd: liveCwd, split: Array.isArray(split) ? split.filter((s) => typeof s === 'string').slice(0, 2) : [] });
   if (!items) return null;
   const c = AUTO ? menus.pick(items, menuQueue.shift()) : where === 'island' && islandOk() ? await ov.withFocus(() => menus.popup(isle, items, x, y)) : await menus.popup(win, items, x, y);
   log(`menu ${target} ${id} ${c?.action ?? 'null'}`);
@@ -1150,6 +1185,7 @@ ipcMain.handle('feedback:send', async (_e, draft) => {
 
 ipcMain.on('write', (_e, id, d) => ptys.write(id, d));
 ipcMain.on('resizeAll', (_e, cols, rows) => ptys.resizeAll(cols, rows));
+ipcMain.on('resize', (_e, id, cols, rows) => { if (typeof id === 'string') ptys.resize(id, cols, rows); }); // a pane of the split
 ipcMain.on('ack', (_e, id, n) => ptys.ack(id, n));
 // the renderer just made a fresh view for a live PTY (after a crash): repaint it (Task 23b)
 ipcMain.on('nudge', (_e, id) => ptys.nudge(id));

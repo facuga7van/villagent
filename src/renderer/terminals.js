@@ -1,4 +1,6 @@
-// xterm views (ported from the spike renderer): one visible at a time, ONE WebGL context, one shared cols x rows.
+// xterm views (ported from the spike renderer): one visible at a time, one shared cols x rows, its WebGL context; or,
+// split (spec 2026-12-07-worktree-split), two side by side (a row) or one over the other (a column), each its own size
+// and context, the active one the one with the keyboard.
 import { aldeaKey, fires } from './keys.js';
 import { clean, quotePaths, askPaste, preview } from '../shared/paste.js';
 import { t as tr } from '../shared/i18n.js';
@@ -11,9 +13,15 @@ const termsEl = document.getElementById('terms');
 const views = new Map(); // id -> { id, term, fit, search, el, webgl, lastSel, lastSelTs, pasteGuard }
 let api, opts, onAction, intercept, ui = () => ({}), setUi = async () => {}, done = () => {};
 let activeId = null, shared = null, fitted = false, dragging = false, sent = '', rt = 0;
+// the split: { panes: [first, second] (left/top, right/bottom), dir: 'row' | 'col', ratio: the first one's share }, or
+// null. sentFor = each pane's size as main last heard it (its PTY alone: 'resize')
+let split = null, onPane = () => {};
+const sentFor = new Map();
+let bar = null;
 
 export function init(o) {
   ({ api, onAction, intercept } = o); // intercept(id, data) -> true: app.js took a key typed into a terminal without a process (stream l)
+  if (o.onPane) onPane = o.onPane; // a press in the other pane of a split: app.js makes it the active one
   if (o.ui) ({ ui, setUi, done } = o); // the paste confirm reads ui.pasteWarn and its check writes it; done(error?) = the keyboard back
   links.init({ api, done: (e) => done(e) });
   find.init({ back: () => views.get(activeId)?.term.focus() });
@@ -47,9 +55,82 @@ export function init(o) {
     // getPathForFile example), a FileList may arrive as an empty plain object -> no paths, a silent drop
     if (v) dropPaths(v, api.pathsOf?.([...(e.dataTransfer?.files ?? [])]) ?? []);
   });
-  // a press in the terminal ends a search (the keyboard goes there)
-  termsEl.addEventListener('pointerdown', (e) => { if (find.isOpen() && e.target.closest('.term')) find.close(false); }, true);
+  // a press in the terminal ends a search (the keyboard goes there); in the other pane of a split, it becomes the active one
+  termsEl.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.term');
+    if (find.isOpen() && el) find.close(false);
+    if (split && el) { const id = split.panes.find((p) => views.get(p)?.el === el); if (id && id !== activeId) onPane(id); }
+  }, true);
+  splitBar();
 }
+
+// ---- the split ----
+export const panes = () => (split ? [...split.panes] : []);
+export const splitDir = () => split?.dir ?? null;
+// a row beside a wide window, a column in a tall one
+const autoDir = () => (termsEl.clientWidth >= termsEl.clientHeight * 1.2 ? 'row' : 'col');
+// `id` beside the active one: a new split, or in the other pane of the one there is (its old view hidden). The new one
+// takes the keyboard (app.js's goId shows it). Never the active one itself
+export function openSide(id) {
+  const v = views.get(id);
+  if (!v || !activeId || id === activeId) return false;
+  if (split) {
+    const i = split.panes.indexOf(activeId), old = split.panes[1 - i];
+    if (old === id) return true;
+    hideView(views.get(old));
+    split.panes[1 - i] = id;
+  } else split = { panes: [activeId, id], dir: autoDir(), ratio: 0.5 };
+  v.el.style.display = '';
+  if (gl) load(v);
+  place();
+  fitVisible();
+  return true;
+}
+// back to one: the active one stays, the other hides; every PTY gets the shared size again
+export function unsplit() {
+  if (!split) return;
+  const other = split.panes.find((p) => p !== activeId);
+  split = null;
+  hideView(views.get(other));
+  place();
+  sentFor.clear(); sent = ''; // main gets the shared size for everyone again, the two panes' own sizes included
+  fitVisible();
+}
+function hideView(v) { if (v && v.id !== activeId) { v.el.style.display = 'none'; unload(v); } }
+// the panes' boxes and the bar between them: inline lengths over app.css's .term (inset 4px), the active one marked
+function place() {
+  termsEl.classList.toggle('split', !!split);
+  for (const v of views.values()) { for (const k of ['left', 'right', 'top', 'bottom']) v.el.style[k] = ''; v.el.classList.remove('pane-on'); }
+  if (!split) { bar.hidden = true; return; }
+  termsEl.dataset.dir = split.dir;
+  const [a, b] = split.panes.map((p) => views.get(p)), cut = `${split.ratio * 100}%`, rest = `${(1 - split.ratio) * 100}%`;
+  const [near, far] = split.dir === 'row' ? ['right', 'left'] : ['bottom', 'top'];
+  if (a) a.el.style[near] = `calc(${rest} + 3px)`;
+  if (b) b.el.style[far] = `calc(${cut} + 3px)`;
+  views.get(activeId)?.el.classList.add('pane-on');
+  bar.hidden = false;
+  Object.assign(bar.style, split.dir === 'row' ? { left: `calc(${cut} - 3px)`, top: '0', width: '6px', height: '100%' } : { top: `calc(${cut} - 3px)`, left: '0', height: '6px', width: '100%' });
+}
+// the bar: a drag moves the boundary (the fits held until the release: one resize per pane), a double click centers it
+function splitBar() {
+  bar = document.createElement('div');
+  bar.className = 'split-bar'; bar.hidden = true;
+  termsEl.appendChild(bar);
+  let drag = null;
+  bar.addEventListener('pointerdown', (e) => { if (!split || e.button !== 0) return; e.preventDefault(); bar.setPointerCapture(e.pointerId); drag = e.pointerId; setDragging(true, 'split'); });
+  bar.addEventListener('pointermove', (e) => {
+    if (drag !== e.pointerId || !split) return;
+    const r = termsEl.getBoundingClientRect(), at = split.dir === 'row' ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
+    split.ratio = Math.min(0.8, Math.max(0.2, at));
+    place();
+  });
+  const end = (e) => { if (drag !== e.pointerId) return; drag = null; setDragging(false, 'split'); views.get(activeId)?.term.focus(); };
+  bar.addEventListener('pointerup', end);
+  bar.addEventListener('pointercancel', end);
+  bar.addEventListener('dblclick', () => { if (!split) return; split.ratio = 0.5; place(); fitVisible(); views.get(activeId)?.term.focus(); });
+}
+export const splitRatio = () => split?.ratio ?? null; // the driver
+export function setRatio(r) { if (!split) return; split.ratio = Math.min(0.8, Math.max(0.2, r)); place(); fitVisible(); } // the driver
 
 export const active = () => activeId;
 export const view = (id) => views.get(id);
@@ -240,8 +321,8 @@ function unload(v) { v?.webgl?.dispose(); if (v) v.webgl = null; }
 // never recreates it, so open/close call these directly. Then a fit: a view first fitted with the DOM renderer (panel
 // closed at boot) has cell metrics WebGL rounds differently; fitVisible() is idempotent and sends resizeAll only when
 // cols x rows really change, so this corrects that once and every later open sends nothing
-export function attachGL(id = activeId) { gl = true; load(views.get(id)); fitVisible(); }
-export function detachGL() { gl = false; unload(views.get(activeId)); }
+export function attachGL(id = activeId) { gl = true; load(views.get(id)); if (split) for (const p of split.panes) load(views.get(p)); fitVisible(); }
+export function detachGL() { gl = false; unload(views.get(activeId)); if (split) for (const p of split.panes) unload(views.get(p)); }
 export const glCount = () => [...views.values()].filter((v) => v.webgl).length;
 // what a fit would make the active view now, without fitting (the live grip's plate)
 export const propose = () => views.get(activeId)?.fit.proposeDimensions() ?? null;
@@ -258,10 +339,15 @@ export function show(id) {
   if (activeId !== id) {
     find.close(false); // a search belongs to its view
     const a = views.get(activeId);
-    if (a) { a.el.style.display = 'none'; unload(a); }
-    activeId = id;
-    v.el.style.display = '';
-    if (gl) load(v);
+    if (split && split.panes.includes(id)) activeId = id; // the other pane: the keyboard moves, nothing hides
+    else {
+      if (split) split.panes[split.panes.indexOf(activeId)] = id; // the active pane shows another one
+      if (a) { a.el.style.display = 'none'; unload(a); }
+      activeId = id;
+      v.el.style.display = '';
+      if (gl) load(v);
+    }
+    if (split) { place(); fitVisible(); }
     api.send('focus', id);
   }
   // the first size was measured with a throwaway xterm; fit once for real (attachGL fits again with WebGL metrics)
@@ -275,6 +361,21 @@ export function fitVisible() {
   if (!v) { fitted = false; return; } // no view left: the next show() fits again
   if (!termsEl.clientWidth || !termsEl.clientHeight) return; // minimized/collapsed: FitAddon would say 2x1 and shrink every PTY
   fitted = true;
+  // split: each pane fits its own box and its PTY alone gets that size; the hidden views keep the shared one
+  if (split) {
+    const sizes = [];
+    for (const id of split.panes) {
+      const p = views.get(id);
+      if (!p) continue;
+      const c0 = p.term.cols, r0 = p.term.rows;
+      p.fit.fit();
+      if (c0 !== p.term.cols || r0 !== p.term.rows) p.webgl?.clearTextureAtlas();
+      sizes.push([id, p.term.cols, p.term.rows]);
+    }
+    clearTimeout(rt);
+    rt = setTimeout(() => { for (const [id, c, r] of sizes) if (sentFor.get(id) !== `${c}x${r}`) { sentFor.set(id, `${c}x${r}`); api.send('resize', id, c, r); } }, 80);
+    return;
+  }
   v.fit.fit();
   const { cols, rows } = v.term;
   if (shared?.cols !== cols || shared?.rows !== rows) v.webgl?.clearTextureAtlas();
@@ -293,6 +394,13 @@ export function dispose(id) {
   v.term.dispose();
   v.el.remove();
   views.delete(id);
+  if (split?.panes.includes(id)) { // its pane goes: the other one is the whole view again
+    const other = split.panes.find((p) => p !== id);
+    split = null; sentFor.clear(); sent = '';
+    if (activeId === id) activeId = other;
+    place();
+    fitVisible();
+  }
   if (activeId === id) activeId = null;
 }
 

@@ -60,7 +60,8 @@ export function init({ model, onChange, actions }) {
   // non-focusable spans; app.js's document mousedown guard keeps the keyboard in the terminal
   root.addEventListener('click', (e) => {
     const m = e.target.closest('.mark');
-    if (m) actions.pick(m.dataset.id); // open / switch / close / focus, like its villager (spec §7)
+    // Ctrl+click: beside the active one (the split); a plain click opens / switches / closes / focuses, like its villager (spec §7)
+    if (m) { if (e.ctrlKey && !m.classList.contains('sum')) actions.side(m.dataset.id); else actions.pick(m.dataset.id); }
     else if (e.target.closest('.gmore i')) { // the group's "⋯": the same menu as its right click, under it
       const id = e.target.closest('.grp').dataset.id, r = e.target.closest('.gmore i').getBoundingClientRect();
       actions.menu(id === LOOSE ? 'plaza' : 'group', id === LOOSE ? null : id, r.left, r.bottom);
@@ -245,6 +246,8 @@ function finish(commit) {
   row.style.scrollSnapType = '';
   showDrop(null);
   if (d.kind === 'mark') all(); // the drag's "sin grupo" goes again when nothing is loose
+  // a mark dropped on the terminal: beside the active one (the split)
+  if (commit && d.kind === 'mark' && document.elementFromPoint(d.cx, d.cy ?? -1)?.closest('#terms')) { A.side(d.id); return; }
   if (!commit || !d.at) return;
   if (d.kind === 'mark') A.reorder(d.id, d.at.group, d.at.index);
   else A.reorderGroup(d.id, d.at.index);
@@ -266,7 +269,7 @@ function dragging() {
   };
   addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.pid) return;
-    drag.cx = e.clientX;
+    drag.cx = e.clientX; drag.cy = e.clientY;
     if (!drag.on) {
       if (!dragged(e.clientX - drag.x, e.clientY - drag.y)) return;
       drag.on = true;
@@ -319,12 +322,13 @@ function mark(id) {
 }
 
 function update(id) {
-  const { groups, list, states, active } = M();
+  const { groups, list, states, active, split = [] } = M();
   const t = list.find((x) => x.id === id), m = marks.get(id);
   if (!t || !m) return;
   const s = states[id], st = stateOf(s);
   if (st !== m.st) { const g = svg(st); m.glyph.replaceWith(g); m.glyph = g; m.st = st; }
-  m.el.className = `mark s-${st}${id === active ? ' on' : ''}${off.has(id) ? ' off' : ''}`;
+  // beside: the other pane of the split (spec 2026-12-07-worktree-split), shown but without the keyboard
+  m.el.className = `mark s-${st}${id === active ? ' on' : split.includes(id) ? ' beside' : ''}${off.has(id) ? ' off' : ''}`;
   m.n.textContent = numberOf(list, id) ?? '';
   m.el.title = `${markTitle(groups.find((g) => g.id === t.group)?.name ?? tr('group.none'), label(t, list), s)}\n${tr('strip.markHint')}`; // how it changes group (feedback: no one found "Mover a")
 }

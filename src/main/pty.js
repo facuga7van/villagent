@@ -203,6 +203,15 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     }
   }
 
+  // one PTY alone (a pane of the split, spec 2026-12-07-worktree-split: its own box); the rest keep the shared size
+  function resize(id, cols, rows) {
+    const t = terms.get(id);
+    if (!t || !validSize(cols, rows) || (t.cols === cols && t.rows === rows)) return;
+    log(`resize ${id} ${cols}x${rows}`);
+    t.cols = cols; t.rows = rows;
+    try { t.proc.resize(cols, rows); } catch {} // a PTY exiting right now
+  }
+
   // a fresh xterm on a live PTY (after a renderer crash): a size change and back makes the program (Claude's TUI)
   // repaint into it. The size main keeps (t.cols) never changes
   function nudge(id) {
@@ -254,5 +263,5 @@ export function createPtyManager({ send, onExit, onInput, log }) {
     return { cwd: t.cwd, busy: t.kind === 'shell' && t.promptAt > 0 && t.ranAt > t.promptAt, idleMs: Date.now() - t.last };
   }
 
-  return { spawn, write, resizeAll, nudge, resetFlow, ack, kill, killAll, info, has: (id) => terms.has(id), ids: () => [...terms.keys()] };
+  return { spawn, write, resizeAll, resize, nudge, resetFlow, ack, kill, killAll, info, has: (id) => terms.has(id), ids: () => [...terms.keys()] };
 }
