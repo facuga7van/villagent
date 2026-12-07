@@ -6,7 +6,7 @@ import { PALETTE } from '../src/shared/palette.js';
 const D = () => ({
   groups: [{ id: 'g1', name: 'Personal', color: PALETTE[0], order: 0 }, { id: 'g2', name: 'W', color: PALETTE[1], order: 1 }],
   terminals: [{ id: 't1', group: 'g1', order: 0, label: null }],
-  layout: { collapsed: false, display: null, places: {} },
+  layout: { display: null, places: {} },
   ui: { active: null, muted: false, motion: true, fontSize: 14, recentCwds: [] },
 });
 
@@ -18,7 +18,7 @@ test('valid keys are applied', () => {
     groups: [{ id: 'g2', name: 'Colmena', color: PALETTE[2], order: 5 }],
     terminals: [{ id: 't1', label: 'api', group: 'g2', order: 3 }],
   });
-  assert.deepEqual(d.layout, { collapsed: true, display: null, places: {} });
+  assert.deepEqual(d.layout, { display: null, places: {} });
   assert.deepEqual([d.ui.muted, d.ui.motion, d.ui.fontSize, d.ui.active, d.ui.pasteWarn], [true, false, 16, 't1', false]);
   assert.deepEqual(d.groups[1], { id: 'g2', name: 'Colmena', color: PALETTE[2], order: 5 });
   assert.deepEqual(d.terminals[0], { id: 't1', group: 'g2', order: 3, label: 'api', plot: 0 });   // a move takes a plot there

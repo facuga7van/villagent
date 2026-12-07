@@ -8,14 +8,14 @@ import { record as recordProject, hide as hideProject } from '../shared/projects
 import { scan as scanProjects, dirsFor } from './projects.js';
 import { writeHookSettings, startHookServer } from './hooks.js';
 import { readContext, burst } from './context.js';
-import { createCards, placeCard, fontOf, FONT } from './card.js';
+import { createCards, placeCard, fontOf, FONT, BG } from './card.js';
 import { autocompactOf } from '../shared/aging.js';
 import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CLAUDE, detectShells } from './pty.js';
 import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
 import { applyPatch } from './patch.js';
 import { resolveLink, isExec, isUnc } from './open.js';
-import { createOverlay, geometry, forRenderer, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
-import { reconcile, defaultPlace, stepPreset, autoFold, key as keyOf, SIZES } from './placement.js';
+import { islandOptions, adoptIsland, geometry, forRenderer, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
+import { reconcile, defaultPlace, stepPreset, key as keyOf, SIZES } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
 import { createUpdates, updatedTo, freeInstallDir, RELEASES_URL } from './updates.js';
@@ -120,18 +120,26 @@ const clip = AUTO
 let data;              // aldea.json contents
 const live = new Map(); // id -> reducer record, one per terminal (dormido until woken)
 const spawned = new Map(); // id -> { nonce, resumed, started }: the live spawn of each PTY
-let win = null, ov = null, hook = null, pending = 0, saveTimer = null, closing = false, lang = 'es';
+// win = the terminal's own window (spec 2026-12-07-terminal-window): it loads the page, owns the JS and is the app's;
+// isle = the island's window, the page's window.open child (overlay.js adoptIsland); ov = the island's setters' door
+let win = null, isle = null, hook = null, pending = 0, saveTimer = null, closing = false, lang = 'es';
+// no island window (not yet opened, or gone with a crash): the door does nothing and says the island is plain overlay
+const NO_ISLAND = { hit() {}, rearm() {}, takeFocus() {}, move() {}, shape() {}, veil() {}, fadeOut: (_ms, done) => done(), releaseFocus() {}, setMode() {},
+  mode: () => 'overlay', ignoring: () => true, remember() {}, releasedAgo: () => Infinity, hideOverlay() {}, showOverlay() {}, isHidden: () => false,
+  hiddenFor: () => false, withFocus: (fn) => fn(), onTop() {} };
+let ov = NO_ISLAND;
+const ISLAND = 'villagent-island'; // the page's window.open name (renderer/island.js)
+const islandOk = () => !!isle && !isle.isDestroyed();
 // the overlay's geometry (Task 23a): the renderer's need (its layout's minWidth/minHeight, logical px; a constant until
 // the first report), the fake displays (AUTO only), the last geometry sent
 let need = { ...NEED0 }, fake = null, geo = null, lastG = null, screenTimer = null;
 // Task 68: where the box sits off its place's spot after it grew toward the side the town grows (overlay.nudgeFor)
 let nudge = null;
-// the renderer's panel (Task 26a), cached: main can't ask it. Tasks 23b and 28a read it
+// the renderer's panel (the terminal's window: open = shown by the page), cached: main can't ask it. Task 28a reads it
 let panelState = { open: false, active: null, focused: false, closing: false };
 // another app fullscreen on the island's monitor (Task 29). AUTO never probes the real screen (a real fullscreen app on
 // the test monitor broke the reference game's self-test): the value is ALDEA_FS at boot, then the driver's __t.fs()
 let fsWatch = null, fsInjected = process.env.ALDEA_FS === '1';
-let gripping = false; // a panel grip drag in progress (renderer's gripDrag): the clip makes room for the biggest panel
 let framing = false; // the island's size frame is on screen (Task 27b): the window spans the work area
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
 const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empty = yes: AUTO never asks)
@@ -175,13 +183,13 @@ function updatePending(force = false) {
   const grew = n > pending;
   pending = n;
   refreshTray(); // its tooltip carries the count
-  // the taskbar button: the island's own in window mode, the anchor's in overlay mode (none in AUTO)
+  // the taskbar button: the terminal window's own while it shows, the anchor's while it is hidden (none in AUTO)
   const b = button();
   if (AUTO || !b) return;
   b.setTitle(n ? `Villagent (${n})` : 'Villagent');
   if (grew && !win.isFocused()) b.flashFrame(true);
 }
-const button = () => { const b = ov?.mode() === 'window' ? win : anchor; return b && !b.isDestroyed() ? b : null; };
+const button = () => { const b = win && !win.isDestroyed() && win.isVisible() ? win : anchor; return b && !b.isDestroyed() ? b : null; };
 
 // ---- geometry (overlay spec §2, §4) ----
 const displays = () => (fake ? { list: fake, primary: fake[0].id } : { list: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
@@ -206,18 +214,15 @@ let union = null, unionTimer = 0;
 function applyGeometry() {
   if (drag) return null;
   const g = computeGeometry(), prev = lastG;
-  const want = target(g), moves = g.stage && win && !win.isDestroyed() && !sameRect(win.getBounds(), want);
+  const want = target(g), moves = g.stage && islandOk() && !sameRect(isle.getBounds(), want);
   if (moves) veil(true);
-  const got = win && !win.isDestroyed() ? setRect(win, want) : null;
+  const got = islandOk() ? setRect(isle, want) : null;
   const was = ov?.mode();
-  // spec §2, §6: a full-screen island is a normal window; so is any size with ui.windowMode, the transparency fallback
-  // (Task 33a: ~5% of GPUs paint a transparent window gray or black, electron#40515): opaque, no click-through. A full
-  // island without it is transparent around the island and passes clicks through there (stream u)
-  ov?.setMode(g.window ? 'window' : 'overlay', { through: !g.opaque });
-  followAnchor();
-  // the other taskbar button now (the island's or the anchor's): its title and badge carry the count again (a button
-  // Windows just recreated lost its overlay icon). Window mode drops the fullscreen reason (overlay.setMode)
-  if (ov && was !== ov.mode()) { updatePending(true); paintBadge(); sendReasons(); }
+  // spec §2, §6: a full-screen island is not on top (apps cover it); so is any size with ui.windowMode, the transparency
+  // fallback (Task 33a: ~5% of GPUs paint a transparent window gray or black, electron#40515): opaque, no click-through.
+  // A full island without it is transparent around the island and passes clicks through there (stream u)
+  ov.setMode(g.window ? 'window' : 'overlay', { through: !g.opaque });
+  if (was !== ov.mode()) sendReasons(); // window mode drops the fullscreen reason (overlay.setMode)
   log(`geometry want=${fmt(g.want)} got=${got ? fmt(got) : 'none'}`);
   lastG = g;
   const clip = clipOf(g);
@@ -242,35 +247,16 @@ function veil(on) {
   if (!on) veilFade = false;
 }
 // display-added / -removed / -metrics-changed come in bursts (a dock, a scale change)
-function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) { foldByPanel(); applyGeometry(); } refitCards(); }, 200); }
+function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) { applyGeometry(); refitTerm(); } refitCards(); }, 200); }
 
 // the renderer's only way to change a place (presets, custom size, panel size): the whole place goes to r.key
 function placeIpc(partial) {
   if (!partial || typeof partial !== 'object' || Array.isArray(partial)) return { error: tr('err.badPlace') };
-  const { r, full } = computeGeometry();
-  // the renderer's panel size goes to the slot of the island it lands on: over a full one, panelFull
-  const toFull = Object.hasOwn(partial, 'preset') ? partial.preset === 'full' && !data.layout.collapsed : full;
-  if (toFull && partial.panel) { const { panel, ...rest } = partial; partial = { ...rest, panelFull: panel }; }
+  const { r } = computeGeometry();
   setPlace(data, r.key, placeFor(r, partial));
-  foldByPanel();
   saveNow();
   applyGeometry();
   return geo;
-}
-// feedback F5, at a grip's release (a panel height), a preset, a drop or a move to another monitor, a display change (DPI,
-// a monitor added or gone): the town hides under a panel that covers most of it and comes back
-// when it shrinks (placement.autoFold), measured on the geometry with the town shown. Never in window mode or full (the
-// panel's own slot there, no fold). layout.autoCollapsed = main hid it: only then it shows it again; a hand toggle
-// (patch) clears it. The renderer hears it as 'layout'
-function foldByPanel() {
-  const g = computeGeometry(nudge, false, { ...data.layout, collapsed: false });
-  if (g.window) return;
-  const fold = autoFold(g.island, g.panel, !!data.layout.collapsed, !!data.layout.autoCollapsed);
-  if (fold === null) return;
-  data.layout.collapsed = data.layout.autoCollapsed = fold;
-  log(`auto-collapse ${fold}`);
-  send('layout', { collapsed: fold });
-  scheduleSave(); // a screen event saves nothing else
 }
 
 // ---- the island drag (overlay spec §4, Task 25; paced by the renderer: the smoothness spec §5.1) ----
@@ -287,7 +273,7 @@ const reducedMotion = () => data?.ui.motion === false || !!systemPreferences.get
 function dragStart(offset) {
   const ok = (v) => Number.isFinite(v) && Math.abs(v) <= 100000;
   // a full island has nowhere to go; a window-mode one at another size moves like the overlay (frameless: no title to drag)
-  if (drag || !win || win.isDestroyed() || lastG?.full || !ok(offset?.x) || !ok(offset?.y)) return;
+  if (drag || !islandOk() || lastG?.full || !ok(offset?.x) || !ok(offset?.y)) return;
   const g = computeGeometry();
   // the stage (spec §5.1 P2): inside the monitor the window never moves, the page follows the pointer (the renderer);
   // box = the stage's rect: a cursor out of it carries the window across (carry())
@@ -307,7 +293,7 @@ const dropAt = (d) => {
 };
 function dragTo(pt) {
   if (!drag) return;
-  if (!win || win.isDestroyed()) return dragEnd();
+  if (!islandOk()) return dragEnd();
   if (!Number.isFinite(pt?.x) || !Number.isFinite(pt?.y)) return;
   const x = Math.round(pt.x - drag.offset.x), y = Math.round(pt.y - drag.offset.y);
   if (drag.at?.x === x && drag.at?.y === y) return;
@@ -324,7 +310,7 @@ function carry() {
   d.island = gt.island; d.stage = false;
   log('drag carry');
   veil(true);
-  setRect(win, target({ want: { ...gt.want, x: gt.want.x + dx, y: gt.want.y + dy } }));
+  setRect(isle, target({ want: { ...gt.want, x: gt.want.x + dx, y: gt.want.y + dy } }));
   send('geometry', forRenderer(gt));
   veilFor = true; veilTimer = setTimeout(() => veil(false), 500);
   d.at = { x: gt.want.x + dx, y: gt.want.y + dy };
@@ -334,12 +320,12 @@ function dragEnd() {
   const d = drag;
   clearInterval(d.timer);
   drag = null;
-  if (!win || win.isDestroyed()) return; // closing: nothing to place or tell
+  if (!islandOk()) return; // closing: nothing to place or tell
   // click-through again until the renderer re-decides at the pointer: a renderer that hung mid-drag leaves no dead zone
   // once the button is up (main's failsafe ends the drag)
   ov.rearm('drag end');
   const p = d.at && dropAt(d); // never moved: nothing to store
-  if (p) { setPlace(data, p.key, p.place); foldByPanel(); saveNow(); }
+  if (p) { setPlace(data, p.key, p.place); saveNow(); }
   log(`drag end ${p ? `${p.key} ${p.place.docked ? `docked ${p.edge}` : `${p.place.x},${p.place.y}`}` : 'still'}`);
   applyGeometry(); // the clip comes back too
   // an in-stage drop: the renderer lands the island from where it shows (a drop past the work area: back inside):
@@ -359,11 +345,10 @@ function placeOn(id, reset) {
   if (!d) return;
   const r = reconcile({ ...data.layout, display: keyOf(d) }, list, primary);
   setPlace(data, r.key, placeFor(r, reset ? defaultPlace() : {}));
-  foldByPanel();
   saveNow();
   // a person's move (spec §5.10): out in 80 ms, the re-stage behind the veil, in again in 140 ms once the renderer drew it
   // (a move inside the monitor: in again at once, the stage animates it). Reduced motion: the veil alone
-  if (reducedMotion() || !ov) { applyGeometry(); return; }
+  if (reducedMotion() || !islandOk()) { applyGeometry(); return; }
   ov.fadeOut(80, () => { veilFade = true; applyGeometry(); if (!veilFor) { veilFade = false; ov.veil(true); ov.veil(false, { fade: true }); } });
 }
 let veilFade = false;
@@ -715,17 +700,15 @@ function close(id) {
 }
 
 function patch(p) {
-  const size = data.ui.villagerSize, font = data.ui.fontSize, mini = data.layout.collapsed, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates;
+  const size = data.ui.villagerSize, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates;
   applyPatch(data, p);
-  if (data.layout.collapsed !== mini) data.layout.autoCollapsed = false; // a hand toggle: F5 never undoes it
   scheduleSave();
   // a language chosen in Opciones applies now, the AUTO pin included (the pin is the boot's): main's own words and the tray
   if (data.ui.language !== language) { lang = resolveLang(data.ui.language, app.getLocale()); setLang(lang); log(`lang ${lang} setting=${data.ui.language}`); }
   for (const id of cards.ids()) cards.send(id, { title: cardTitle(id), lang }); // a rename, a move, the language
   refreshTray(); // Silenciar / Activar sonido, the window mode check, the language
-  // the preset floor scale follows the villager size; the isla mini is the strip's rect (Task 26c); window mode (Task 33a);
-  // the font size sets the smallest panel a full vertical island's town may leave (placement.termMin)
-  if (data.ui.villagerSize !== size || data.ui.fontSize !== font || data.layout.collapsed !== mini || data.ui.windowMode !== wm) applyGeometry();
+  // the preset floor scale follows the villager size; window mode (Task 33a)
+  if (data.ui.villagerSize !== size || data.ui.windowMode !== wm) applyGeometry();
   // the opt-out (Acerca de, Task 33b): off stops the 4 h checks now; on starts them (packaged, not portable)
   // ponytail: the updater can't be made twice (electron-updater is one object: its listeners would double), so an opt-in
   // after an opt-out in the same session checks once and the 4 h poll comes back on the next launch
@@ -784,7 +767,8 @@ function toast(kind, title, body, onClick) {
 // toast for everyone waiting ("3 esperan: api, web, infra", oldest first), replacing the last. Its click brings the island
 // back on the first of them, or on the next one waiting if that one was answered meanwhile
 let attnTimer = 0;
-const toastOk = () => !!ov?.isHidden() && data.ui.notify && (ov.hiddenFor('tray') || !data.ui.muteFullscreen);
+// the island hidden and the terminal's window not in front (its strip shows the "!" there)
+const toastOk = () => ov.isHidden() && !win?.isFocused() && data.ui.notify && (ov.hiddenFor('tray') || !data.ui.muteFullscreen);
 function notifyAttn() {
   if (!toastOk() || attnTimer) return;
   attnTimer = setTimeout(() => {
@@ -817,13 +801,13 @@ function summon(why) {
   // F1: a person's summon over a fullscreen app (a game) shows the island anyway; the watcher (fullscreen.js) hides it
   // again once that app is in front again
   if (why !== 'second-instance' && ov.hiddenFor('fullscreen')) setHidden('fullscreen', false);
-  if (ov.mode() === 'window' && win.isMinimized() && !ov.hiddenFor('tray')) win.restore(); // minimized by its own button
   const list = ordered(data.groups, data.terminals), states = Object.fromEntries(live);
   const last = list.some((t) => t.id === data.ui.active) ? data.ui.active : list[0]?.id ?? null;
   // r1: an attn may win over the last one, never the one the open panel shows (a listo never wins)
   const attn = oldestAttn(list, states, panelState.open ? panelState.active : null);
-  // the taskbar anchor never closes the panel: its own focus just took the panel's, and the focus must end on the island
-  const steps = summonSteps({ hidden: ov.hiddenFor('tray'), panelOpen: panelState.open, focused: panelState.focused && why !== 'taskbar', attn, last, prefer: data.ui.summonTo });
+  // the taskbar anchor never closes the panel: it only shows while the terminal's window is hidden. A minimized window is
+  // not focused: the summon brings it back (the page's termShow restores it)
+  const steps = summonSteps({ hidden: ov.hiddenFor('tray'), panelOpen: panelState.open, focused: panelState.focused && why !== 'taskbar' && !win.isMinimized(), attn, last, prefer: data.ui.summonTo });
   log(`summon ${why} ${steps.join(' ')}`);
   if (steps[0] === 'show') setHidden('tray', false);
   send('summon', steps);
@@ -866,35 +850,38 @@ function newKey(why) {
   lastNew = now;
   log(`newkey ${why} ${steps.join(' ') || 'guard'}`);
   if (!steps.length) return;
-  if (ov.mode() === 'window' && win.isMinimized() && !ov.hiddenFor('tray')) win.restore();
   if (steps[0] === 'show') setHidden('tray', false);
   send('summon', steps.filter((x) => x !== 'show'));
 }
 
 // the user's choice from the native menu; AUTO answers from the driver's queue and never pops a real one (it takes focus)
-async function menu({ target, id, x, y } = {}) {
+// where: the window the point is in ('term' = the terminal's, 'island'): the menu pops over that one. The island can't
+// be focused by itself, so its menus go through withFocus (a click outside closes them)
+async function menu({ target, id, x, y, where } = {}) {
   if (!data) return null;
   const { list, primary } = displays(), { r } = computeGeometry();
   const items = menus.build(target, id, data, os.homedir(), { list, primary, current: r.key, preset: r.place.preset }, { alive: (x) => ptys.has(x), cwd: liveCwd });
   if (!items) return null;
-  const c = AUTO ? menus.pick(items, menuQueue.shift()) : await ov.withFocus(() => menus.popup(win, items, x, y));
+  const c = AUTO ? menus.pick(items, menuQueue.shift()) : where === 'island' && islandOk() ? await ov.withFocus(() => menus.popup(isle, items, x, y)) : await menus.popup(win, items, x, y);
   log(`menu ${target} ${id} ${c?.action ?? 'null'}`);
   // the place actions are main's (it holds the displays); the renderer has nothing to do for them
   if (c?.action === 'moveTo') placeOn(c.value, false);
   if (c?.action === 'resetPlace') placeOn(primary, true);
-  if (c?.action === 'size') placeIpc({ preset: c.value }); // full = window mode (applyGeometry's setMode)
+  if (c?.action === 'size') placeIpc({ preset: c.value }); // full = not on top (applyGeometry's setMode)
   if (c?.action === 'card') openCard(id);
   // 'hide' is the renderer's (Task 34: the first time, its tip plate shows before the island goes): it sends 'hideIsland'
   if (c?.action === 'quit') quit();
   return c && { ...c, id };
 }
 
+// a dialog's window: the terminal's while it shows; else the island's, which must take the focus first (withFocus)
+const withHost = (fn) => (win.isVisible() || !islandOk() ? fn(win) : ov.withFocus(() => fn(isle)));
 // every yes/no question (spec §2: never a sync dialog, it stalls the mouse hook): the key's question, its own yes button
 const CONFIRM = { 'confirm.close': 'close.ok', 'confirm.restart': 'confirm.restartOk', 'close.busy': 'close.ok', 'close.busyAttn': 'close.ok',
   'confirm.closeAttn': 'close.ok', 'confirm.closeShell': 'close.ok', 'confirm.sleep': 'confirm.sleepOk', 'confirm.sleepGroup': 'confirm.sleepOk' };
 async function confirm(key) {
   if (!Object.hasOwn(CONFIRM, key)) return false;
-  const yes = AUTO ? confirmQueue.shift() ?? true : (await ov.withFocus(() => dialog.showMessageBox(win, {
+  const yes = AUTO ? confirmQueue.shift() ?? true : (await withHost((w) => dialog.showMessageBox(w, {
     type: 'question', buttons: [tr(CONFIRM[key]), tr('close.cancel')], defaultId: 1, cancelId: 1, message: tr(key),
   }))).response === 0;
   log(`confirm ${key} ${yes}`);
@@ -951,7 +938,7 @@ async function askDelete(id) {
   if (!g) return null;
   if (!n) return 'loose';
   const choices = ['loose', 'close', null];
-  const r = AUTO ? confirmQueue.shift() ?? 'loose' : choices[(await ov.withFocus(() => dialog.showMessageBox(win, {
+  const r = AUTO ? confirmQueue.shift() ?? 'loose' : choices[(await withHost((w) => dialog.showMessageBox(w, {
     type: 'question', buttons: [tr('del.loose', n), tr('del.close', n), tr('close.cancel')], defaultId: 0, cancelId: 2, noLink: true,
     message: tr('del.ask', n, g.name), detail: tr('del.note'),
   }))).response];
@@ -1129,7 +1116,7 @@ const handlers = {
     return u ? fileURLToPath(u) : null;
   },
   pickFolder: async () => {
-    const r = await ov.withFocus(() => dialog.showOpenDialog(win, { properties: ['openDirectory'] }));
+    const r = await withHost((w) => dialog.showOpenDialog(w, { properties: ['openDirectory'] }));
     return r.canceled ? null : r.filePaths[0];
   },
   menu, createGroup, deleteGroup, askDelete, confirm,
@@ -1198,27 +1185,33 @@ ipcMain.on('need', (_e, n) => {
   }
   if (need.fullW) log(`needfull ${need.fullW}x${need.fullH}`); // before the need line: AUTO reads both (auto.js needOf)
   log(`need ${need.minW}x${need.minH}`);
-  if (win && !win.isDestroyed()) applyGeometry();
+  applyGeometry();
 });
-// a press in the open panel or on a villager takes the keyboard; false hands it back to the app that had it (spec §8)
-// on: false | true | 'press' (the renderer's own pointerdown or the size frame's menu entry: a person's input right now)
-ipcMain.on('panelFocus', (_e, on) => { log(`panelFocus ${on ? 1 : 0}${on === 'press' ? ' press' : ''}`); if (on) ov?.takeFocus({ force: on === 'press' || fresh() }); else ov?.releaseFocus({ restore: true }); });
-// the panel's state on every change (open/close, switch, window focus/blur). The clip follows open/close (not during a
-// drag: there is no clip until its drop)
+// the size frame's menu mode takes the island's keyboard (Enter, Esc); false hands it back to the app that had it
+// on: false | 'press' (a person's menu pick: their input right now)
+ipcMain.on('islandFocus', (_e, on) => { log(`islandFocus ${on ? 1 : 0}`); if (on) ov.takeFocus({ force: true }); else ov.releaseFocus({ restore: true }); });
+// a press on the island: a person's input right now (the terminal it opens may force its foreground: showTerm)
+ipcMain.on('press', () => userNow());
+// the page opens / hides its own window (the panel: app.js openPanel / closePanel); focus false = shown, the keyboard
+// left where it is (the first run's welcome at boot)
+ipcMain.on('termShow', (_e, o) => showTerm(o?.focus !== false));
+ipcMain.on('termHide', () => hideTerm());
+// the title bar's _ and □ (the window is frameless: its buttons are the page's)
+ipcMain.on('termWin', (_e, what) => {
+  if (!win || win.isDestroyed()) return;
+  if (what === 'min') win.minimize();
+  else if (what === 'max') { if (win.isMaximized()) win.unmaximize(); else win.maximize(); }
+});
+// the panel's state on every change (open/close, switch, window focus/blur)
 ipcMain.on('panelState', (_e, s) => {
   if (!s || typeof s !== 'object') return;
-  const was = shown();
-  // closing: the drawer still retracts (spec §5.2), so the clip keeps the panel until it's in (the mouse already passes)
-  panelState = { open: !!s.open, active: typeof s.active === 'string' ? s.active : null, focused: !!s.focused, closing: !s.open && !!s.closing };
-  log(`panel ${panelState.open ? 'open' : panelState.closing ? 'closing' : 'closed'} ${panelState.active ?? '-'} ${panelState.focused ? 'focused' : 'unfocused'}`);
-  if (shown() !== was) reshape();
+  panelState = { open: !!s.open, active: typeof s.active === 'string' ? s.active : null, focused: !!s.focused, closing: false };
+  log(`panel ${panelState.open ? 'open' : 'closed'} ${panelState.active ?? '-'} ${panelState.focused ? 'focused' : 'unfocused'}`);
 });
-// the panel draws: open, or retracting
-const shown = () => panelState.open || panelState.closing;
-// the clip: the island and the panel (overlay.shapeOf), plus the plates up (stream w: a first-time tip past the town's
-// box, tips.report; window-relative like the rest). A whole-window clip needs nothing more
+// the clip: the island (overlay.shapeOf), plus the plates up (stream w: a first-time tip past the town's box, tips.report;
+// window-relative like the rest). A whole-window clip needs nothing more
 let plates = [];
-const clipOf = (g) => { const c = shapeOf(g, shown(), gripping); return g.full || g.window || g.framing ? c : [...c, ...plates]; };
+const clipOf = (g) => { const c = shapeOf(g); return g.full || g.window || g.framing ? c : [...c, ...plates]; };
 ipcMain.on('plates', (_e, rs) => {
   const ok = (r) => r && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k]) && Math.abs(r[k]) <= 100000) && r.width > 0 && r.height > 0;
   if (!Array.isArray(rs) || rs.length > 2 || !rs.every(ok)) return;
@@ -1230,13 +1223,11 @@ function reshape() { if (lastG && !drag && !union) ov?.shape(clipOf(lastG), last
 // the island's size frame shows / goes (Task 27b): the window spans the work area while it shows, so its guide can go
 // anywhere there (a corner box's window is barely bigger than the island)
 ipcMain.on('frame', (_e, on) => {
-  if (!!on === framing || (on && (drag || data.layout.collapsed))) return;
+  if (!!on === framing || (on && drag)) return;
   framing = !!on;
   log(`frame ${framing ? 1 : 0}`);
   applyGeometry();
 });
-// a panel grip drag starts / ends: room for the guide past the panel's current edge while it lasts
-ipcMain.on('gripDrag', (_e, on) => { if (!!on === gripping) return; gripping = !!on; log(`grip ${gripping ? 'start' : 'end'}`); reshape(); });
 ipcMain.on('focus', (_e, id) => {
   if (!live.has(id)) return;
   if (data.ui.active !== id) { data.ui.active = id; scheduleSave(); }
@@ -1262,51 +1253,112 @@ function paintBadge() {
   const b = button(), [dataUrl, dataUrl2x] = badgeUrls;
   if (!b || !win || win.isDestroyed()) return;
   if (!isImg(dataUrl)) { b.setOverlayIcon(null, ''); return; }
-  const hi = isImg(dataUrl2x) && screen.getDisplayMatching(win.getBounds()).scaleFactor >= 2;
+  const hi = isImg(dataUrl2x) && screen.getDisplayMatching(b.getBounds()).scaleFactor >= 2;
   b.setOverlayIcon(nativeImage.createFromDataURL(hi ? dataUrl2x : dataUrl), tr('pending.count', pending));
 }
 
-// ---- window ----
-async function createWindow() {
-  ov = await createOverlay({ preload: path.join(here, '..', 'preload.cjs'), bounds: target(computeGeometry()), auto: AUTO && !REAL, log, ramp: () => !reducedMotion() });
-  win = ov.win;
-  applyGeometry(); // read back: a window born on a monitor with another DPI may not get the rect it asked for
-  for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, onScreen);
-  // F9: a drag from Explorer (OLE) sends no mouse moves to the page, so click-through's cache is stale and the drop would go
-  // to the window under the panel. While a button is down over the open panel the window takes the mouse; on release it re-decides.
-  // Only when it was passing the mouse through: a plain click on the panel (already ours) is left alone (no rearm per click).
-  // The panel closing or the mode changing mid-drag ends it too: a stale flag would skip the next drag's hit (its drop lost)
-  if (!AUTO) {
-    let ext = false;
-    const overPanel = () => {
-      if (!win || win.isDestroyed() || !lastG || drag || !panelState.open || ov.mode() !== 'overlay') return false;
-      const c = screen.getCursorScreenPoint(), p = lastG.panel, w = lastG.want;
-      return c.x >= w.x + p.x && c.x < w.x + p.x + p.width && c.y >= w.y + p.y && c.y < w.y + p.y + p.height;
-    };
-    setInterval(() => {
-      if (overPanel() && win32.leftButtonDown()) { if (!ext && ov.ignoring()) { ext = true; ov.hit(true); } }
-      else if (ext) { ext = false; if (!drag) ov.rearm('ext-drag'); } // an island drag's end rearms itself
-    }, 100);
+// ---- the windows (spec 2026-12-07-terminal-window) ----
+// The terminal's own window loads the page and owns the JS: a normal frameless window with the system's resize borders
+// (thickFrame: Windows moves, snaps, maximizes and crosses monitors natively; the title bar is the page's, app.css
+// -webkit-app-region), in the taskbar, never on top. Born hidden: the page shows it (termShow). The page opens the island
+// (renderer/island.js) with window.open: main allows that one name only and adopts it (overlay.adoptIsland)
+const TERM_MIN = { width: 480, height: 320 };
+// where it opens: its saved rect on the display it overlaps most (a monitor that's gone: the island's), inside that work
+// area (card.js placeCard); none saved: 60 % x 70 % of the island's work area, centered. Fake displays (AUTO): the primary
+function termRect() {
+  const home = fake ? screen.getPrimaryDisplay() : computeGeometry().r.display, a = home.workArea;
+  const width = Math.min(1000, Math.max(TERM_MIN.width, Math.round(a.width * 0.6))), height = Math.min(680, Math.max(TERM_MIN.height, Math.round(a.height * 0.7)));
+  const def = { x: a.x + Math.round((a.width - width) / 2), y: a.y + Math.round((a.height - height) / 2), width, height };
+  return placeCard({ saved: data.ui.termWindow, last: def, displays: screen.getAllDisplays(), primary: home.id });
+}
+// the displays changed: back inside a work area, as it is (a maximized one: Windows keeps it on its monitor)
+function refitTerm() {
+  if (!win || win.isDestroyed() || win.isMaximized()) return;
+  const b = win.getBounds(), r = placeCard({ saved: b, displays: screen.getAllDisplays(), primary: screen.getPrimaryDisplay().id });
+  if (!sameRect(b, r)) win.setBounds(r);
+}
+// its rect (the restored one when maximized) and whether it is maximized, saved after a move or a resize settles
+let termSaveTimer = 0;
+function saveTerm() {
+  clearTimeout(termSaveTimer);
+  termSaveTimer = setTimeout(() => {
+    if (!win || win.isDestroyed() || win.isMinimized()) return;
+    const r = win.getNormalBounds();
+    data.ui.termWindow = { x: r.x, y: r.y, width: r.width, height: r.height, max: win.isMaximized() };
+    log(`term-bounds ${fmt(r)}${data.ui.termWindow.max ? ' max' : ''}`);
+    scheduleSave();
+  }, 400);
+}
+// shown and, with focus, the keyboard: a person's press (fresh) may force the foreground past Windows' lock (the
+// island's old takeFocus rule). AUTO never takes the author's focus: shown inactive, logged
+function showTerm(focus = true) {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  const was = win.isVisible();
+  if (!focus || (AUTO && !REAL)) { if (!was) win.showInactive(); if (focus) log('focus auto-skip'); }
+  else {
+    win.show(); win.focus();
+    if (fresh() && win32.forceForeground && win32.foreground()?.pid !== process.pid) {
+      const r = win32.forceForeground(win32.handle(win));
+      if (r !== null) log(`focus forced ${r ? 'ok' : 'refused'}`);
+    }
   }
+  if (!was) { log('term show'); followAnchor(); updatePending(true); paintBadge(); }
+}
+// hidden, the terminals go on (the X, Alt+F4, close-on-blur): Windows hands the foreground to the window before it
+function hideTerm() {
+  if (!win || win.isDestroyed() || !win.isVisible()) return;
+  win.hide();
+  log('term hide');
+  followAnchor(); updatePending(true); paintBadge();
+}
+
+async function createWindow() {
+  const ico = path.join(here, '..', '..', 'build', 'icon.ico'); // dev only: packaged, a window takes the exe's own icon
+  win = new BrowserWindow({
+    ...termRect(), title: 'Villagent', show: false, frame: false, thickFrame: true, resizable: true, minimizable: true, maximizable: true,
+    fullscreenable: false, minWidth: TERM_MIN.width, minHeight: TERM_MIN.height, backgroundColor: BG, icon: fs.existsSync(ico) ? ico : undefined,
+    // AUTO: never focusable (it would take the author's focus); the driver's input is sendInputEvent
+    focusable: !AUTO || REAL,
+    // backgroundThrottling off is mandatory: hidden xterms must keep parsing and acking, or flow control stalls claude
+    webPreferences: { preload: path.join(here, '..', 'preload.cjs'), sandbox: true, backgroundThrottling: false },
+  });
+  if (data.ui.termWindow?.max) win.maximize(); // hidden still: shown maximized by the page's first open
+  // move / resize: every change, by hand, Aero Snap or code (moved / resized only end a drag by hand); saveTerm settles them
+  for (const e of ['move', 'resize', 'maximize', 'unmaximize']) win.on(e, saveTerm);
+  for (const e of ['maximize', 'unmaximize', 'restore']) win.on(e, () => send('termWin', { maximized: win.isMaximized() }));
+  // the island: only the page's window.open by its name, made the overlay (bounds: main's geometry); every other open
+  // (a link's window.open, xterm's OSC 8) is denied: links go out through linkOpen
+  win.webContents.setWindowOpenHandler((d) => (d.frameName === ISLAND && d.url === 'about:blank' && !islandOk()
+    ? { action: 'allow', overrideBrowserWindowOptions: islandOptions(target(computeGeometry()), AUTO && !REAL) } : { action: 'deny' }));
+  win.webContents.on('did-create-window', (w) => {
+    if (islandOk()) return; // the handler lets one island through at a time
+    isle = w;
+    ov = adoptIsland(w, { auto: AUTO && !REAL, log, ramp: () => !reducedMotion(), send });
+    // a hung renderer can't say "pass through": back to ignoring. Nothing closes it but a quit or a crash (main's)
+    w.on('unresponsive', () => ov.rearm('unresponsive'));
+    w.on('close', (e) => { if (!closing && !islandGoing) e.preventDefault(); });
+    w.on('closed', () => { isle = null; ov = NO_ISLAND; dragEnd(); fsWatch?.stop(); fsWatch = null; });
+    log('island open');
+    applyGeometry(); // read back: a window born on a monitor with another DPI may not get the rect it asked for
+    watchFs();
+  });
+  for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, onScreen);
   win.on('page-title-updated', (e) => e.preventDefault()); // the title carries the pending count
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('console-message', (e) => { if (e.level === 'error') logErr(`renderer: ${e.message}`); });
-  // Page Visibility is useless with throttling off: tell the renderer to pause the scene. Overlay mode hides through
-  // hideOverlay (it sends the same two); window mode can be minimized
-  win.on('minimize', () => send('hidden'));
-  win.on('restore', () => send('shown'));
-  // a crashed renderer: its unacked data is gone (flow control starts over), then a reload, at most 3 a minute (a
-  // renderer that dies on boot must not loop). The fresh views ask for a repaint ('nudge') as they are shown
+  win.webContents.on('did-start-loading', () => ov.rearm('did-start-loading'));
+  // a crashed renderer: its unacked data is gone (flow control starts over), the island it drew goes with it (its DOM was
+  // the page's), then a reload, at most 3 a minute (a renderer that dies on boot must not loop). The page opens a new island
+  // and the fresh views ask for a repaint ('nudge') as they are shown
   const crashes = [];
-  // a renderer that can't say "drop" anymore never leaves the window glued to the cursor
-  win.on('unresponsive', dragEnd);
+  win.on('unresponsive', () => { dragEnd(); ov.rearm('unresponsive'); });
   win.on('closed', () => { dragEnd(); });
   win.webContents.on('render-process-gone', (_e, d) => {
     dragEnd();
-    if (gripping) { gripping = false; reshape(); } // a dead renderer never sends the grip drag's end
     logErr(`renderer-gone ${d?.reason}`);
     ptys.resetFlow();
+    closeIsland();
     const now = Date.now();
     while (crashes.length && now - crashes[0] > 60000) crashes.shift();
     if (AUTO || closing || crashes.length >= 3) return;
@@ -1320,14 +1372,14 @@ async function createWindow() {
     if (anchor && !anchor.isDestroyed()) anchor.flashFrame(false);
     if (data.ui.active) apply(data.ui.active, { type: 'focus' });
   });
-  // nothing closes the window but quit(): Alt+F4 on the focused panel or in window mode asks it, never closes on its own
-  win.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } });
+  // the X (the page's), Alt+F4 or the taskbar's "Cerrar ventana": hidden, the terminals go on (Facu, 2026-12-07); the page
+  // hears it as a close so its panel state follows. Quitting is the tray's or the island menu's
+  win.on('close', (e) => { if (closing) return; e.preventDefault(); send('summon', ['close']); });
   if (!AUTO) createAnchor();
-  watchFs();
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
   const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
-  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov, drag: { to: (pt) => { autoCursor = pt; }, active: () => !!drag, at: () => drag?.at ?? null, real: (want) => target({ want }) }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
+  if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov: new Proxy({}, { get: (_t, k) => ov[k] }), island: () => (islandOk() ? isle : null), drag: { to: (pt) => { autoCursor = pt; }, active: () => !!drag, at: () => drag?.at ?? null, real: (want) => target({ want }) }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
     // the reply card phase: the cards' windows, and a terminal's hook address (the driver posts real hooks to it)
     cards, openCard, onResume, onScreen, hookOf: (id) => (spawned.get(id) ? { port: hook.port, nonce: spawned.get(id).nonce } : null),
     tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; }, newKey: () => newKey('hotkey'), keys: () => ({ ...keys }),
@@ -1336,11 +1388,14 @@ async function createWindow() {
     setFakeDisplays: (spec) => { fake = spec ? fakeDisplays(spec) : null; log(`fake-displays ${JSON.stringify(fake)}`); applyGeometry(); } });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
+// the island's window closed by main itself (a crash: the page that drew it is gone)
+let islandGoing = false;
+function closeIsland() { if (!islandOk()) return; islandGoing = true; try { isle.destroy(); } finally { islandGoing = false; } }
 
-// F1, the taskbar anchor: overlay mode has no taskbar button (skipTaskbar), so a second window carries one: 1x1, off every
-// monitor, no content, the app's icon. Its button or Alt+Tab focuses it, and that is a summon ('taskbar': the island shows
-// and the panel takes the focus back). Hidden in window mode (the island's own button there). Never in AUTO.
-// ponytail: a whole BrowserWindow for a button; this commit reverts alone if Windows treats it badly
+// F1, the taskbar anchor: while the terminal's window is hidden there is no taskbar button (the island never has one), so
+// a second window carries one: 1x1, off every monitor, no content, the app's icon. Its button or Alt+Tab focuses it, and
+// that is a summon ('taskbar': the terminal's window shows with the keyboard). Hidden while the terminal's window shows
+// (its own button). Never in AUTO. ponytail: a whole BrowserWindow for a button
 let anchor = null;
 function createAnchor() {
   const ico = path.join(here, '..', '..', 'build', 'icon.ico'); // dev only: packaged, a window takes the exe's own icon
@@ -1349,32 +1404,20 @@ function createAnchor() {
     resizable: false, minimizable: false, maximizable: false, fullscreenable: false, icon: fs.existsSync(ico) ? ico : undefined,
     webPreferences: { sandbox: true },
   });
-  // another of our windows (a reply card, the island) closing, or losing the foreground to one of ours: Windows may have
-  // activated the next in z-order, the anchor. A blur to another process doesn't count: a click on the taskbar button
-  // first hands the foreground to the taskbar (explorer), then focuses the anchor
-  let handed = 0, toTaskbar = 0;
+  // another of our windows (the terminal's hiding, a reply card, the island) closing, or losing the foreground to one of
+  // ours: Windows may have activated the next in z-order, the anchor. A blur to another process doesn't count: a click on
+  // the taskbar button first hands the foreground to the taskbar (explorer), then focuses the anchor
+  let handed = 0;
   app.on('browser-window-blur', (_e, w) => {
     const f = win32.foreground();
     if (w !== anchor && f && (!f.hwnd || f.pid === process.pid)) handed = Date.now();
-    // the island losing the foreground to the taskbar itself: a press on our button with the island in front, Windows' minimize
-    if (w === win && f?.hwnd && /^Shell_(Secondary)?TrayWnd$/.test(win32.className(f.hwnd))) toTaskbar = Date.now();
   });
   app.on('browser-window-created', (_e, w) => w.on('closed', () => { handed = Date.now(); }));
+  anchor.on('show', () => { handed = Date.now(); }); // it shows as the terminal hides: never a summon by itself
   anchor.on('focus', () => {
-    // the island just let the foreground go (a panel closing) and Windows activated the next window, the anchor: no summon
+    // the island just let the foreground go (a menu closing) and Windows activated the next window, the anchor: no summon
     if (ov.releasedAgo() < 500) return log('anchor focus after release');
     if (Date.now() - handed < 500) return log('anchor focus after own window');
-    // the button pressed with the island in front (its panel had the keyboard): it hides, like any app's button minimizes
-    // its window, and the foreground goes back to the app before it. Hidden or behind, the press brings it (summon)
-    if (Date.now() - toTaskbar < 1000 && !ov.isHidden()) {
-      toTaskbar = 0;
-      log('anchor press hides');
-      setHidden('tray', true);
-      if (lastApp && Date.now() - lastApp.at < 60000) win32.setForeground(lastApp.hwnd);
-      return;
-    }
-    // the app in front before the button (the probe's last read, if recent): closing the panel hands the focus back to it
-    if (lastApp && Date.now() - lastApp.at < 1000) ov.remember(lastApp.hwnd);
     summon('taskbar');
   });
   anchor.on('close', (e) => { if (!closing) { e.preventDefault(); quit(); } }); // the button's "Cerrar ventana": quit() asks
@@ -1383,26 +1426,20 @@ function createAnchor() {
 }
 function followAnchor() {
   if (!anchor || anchor.isDestroyed()) return;
-  if (ov?.mode() !== 'window') { if (!anchor.isVisible()) anchor.showInactive(); } else if (anchor.isVisible()) anchor.hide();
+  if (!win?.isVisible()) { if (!anchor.isVisible()) anchor.showInactive(); } else if (anchor.isVisible()) anchor.hide();
 }
 
-// overlay mode only (a window-mode island is a normal window: the game covers it) and only with ui.hideFullscreen. The
-// panel state is untouched; hiding drops the focus only back to us (overlay.hideOverlay)
-// lastApp: the last other app its probe saw in front (the taskbar anchor's summon: the focus goes back there)
-let lastApp = null;
+// overlay mode only (a window-mode island is not on top: the game covers it) and only with ui.hideFullscreen. Hiding
+// drops the focus only back to us (overlay.hideOverlay). The island's own window: its monitor is the one probed
 function watchFs() {
-  const h = win32.handle(win);
-  const read = AUTO ? () => fsInjected : () => {
-    const p = win32.probe(h);
-    if (p.fg && p.fg.pid !== process.pid && !/^Shell_(Secondary)?TrayWnd$/.test(p.fg.cls)) lastApp = { hwnd: p.fg.hwnd, at: Date.now() };
-    return isFullscreen(p, p.ours);
-  };
+  fsWatch?.stop();
+  const h = win32.handle(isle);
+  const read = AUTO ? () => fsInjected : () => { const p = win32.probe(h); return isFullscreen(p, p.ours); };
   fsWatch = watchFullscreen({
     read, enabled: () => ov.mode() === 'overlay' && data.ui.hideFullscreen !== false,
     onChange: (on) => { log(`fullscreen ${on ? 1 : 0}`); setHidden('fullscreen', on); }, // the renderer hears it (ui.muteFullscreen)
     onError: (e) => logErr(`fullscreen off ${e.message}`),
   });
-  win.on('closed', () => fsWatch.stop());
 }
 
 // AUTO only: __t.fs(v), the driver's stand-in for another app going fullscreen

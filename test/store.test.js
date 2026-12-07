@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { load, save, newId, setPlace, townFull, freeSite, freePlot } from '../src/main/store.js';
 import { keyOf } from '../src/shared/projects.js';
-import { reconcile, islandBox, panelRect, windowRect } from '../src/main/placement.js';
+import { reconcile, islandBox } from '../src/main/placement.js';
 
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-')), 'aldea.json');
 
@@ -57,7 +57,7 @@ test('townFull: 8 sites taken, no ninth group', () => {
 test('missing keys are filled from defaults', () => {
   const f = tmp(); fs.writeFileSync(f, JSON.stringify({ groups: [{ id: 'z', name: 'Z', color: '#fff', building: 'forja', order: 0 }] }));
   const d = load(f);
-  assert.equal(d.groups[0].id, 'z'); assert.equal(d.groups[0].site, 0); assert.equal(d.layout.collapsed, false); assert.equal(d.ui.fontSize, 14);
+  assert.equal(d.groups[0].id, 'z'); assert.equal(d.groups[0].site, 0); assert.equal(d.version, 2); assert.equal(d.ui.fontSize, 14);
 });
 test('newId is [a-z0-9] with prefix', () => {
   assert.match(newId('t'), /^t[a-z0-9]+$/);
@@ -69,19 +69,38 @@ test('load on a directory path throws (only ENOENT means first run)', () => {
 
 test('overlay defaults: layout places per display, the new ui keys', () => {
   const d = load(tmp());
-  assert.deepEqual(d.layout, { collapsed: false, autoCollapsed: false, display: null, places: {} });
+  assert.deepEqual(d.layout, { display: null, places: {} });
   const { volume, hotkey, hideFullscreen, villagerSize, updates, closeOnBlur, notify, muteFullscreen, tipsSeen, language, windowMode, pasteWarn } = d.ui;
   assert.deepEqual({ volume, hotkey, hideFullscreen, villagerSize, updates, closeOnBlur, notify, muteFullscreen, tipsSeen, language, windowMode, pasteWarn }, {
     volume: 100, hotkey: 'Ctrl+Shift+Space', hideFullscreen: true, villagerSize: 'normal', updates: true,
-    closeOnBlur: 'auto', notify: true, muteFullscreen: false, tipsSeen: [], language: 'auto', windowMode: false, pasteWarn: true,
+    closeOnBlur: 'never', notify: true, muteFullscreen: false, tipsSeen: [], language: 'auto', windowMode: false, pasteWarn: true,
   });
 });
 
-test('stream w: the old closeOnBlur toggle loads as the choice (on = always, the default off = auto)', () => {
-  for (const [was, now] of [[true, 'always'], [false, 'auto'], ['never', 'never']]) {
+test('the old closeOnBlur toggle loads as the choice (on = always, off = never)', () => {
+  for (const [was, now] of [[true, 'always'], [false, 'never'], ['never', 'never'], ['always', 'always']]) {
     const f = tmp(); fs.writeFileSync(f, JSON.stringify({ version: 1, groups: [], terminals: [], ui: { closeOnBlur: was } }));
     assert.equal(load(f).ui.closeOnBlur, now);
   }
+});
+
+test('migration v2: a version 1 file with closeOnBlur "auto" becomes "never"; a version 2 file keeps "auto"', () => {
+  const f = tmp();
+  fs.writeFileSync(f, JSON.stringify({ version: 1, groups: [], terminals: [], ui: { closeOnBlur: 'auto' } }));
+  assert.equal(load(f).ui.closeOnBlur, 'never');
+  fs.writeFileSync(f, JSON.stringify({ groups: [], terminals: [], ui: { closeOnBlur: 'auto' } })); // no version = 1
+  assert.equal(load(f).ui.closeOnBlur, 'never');
+  fs.writeFileSync(f, JSON.stringify({ version: 2, groups: [], terminals: [], ui: { closeOnBlur: 'auto' } }));
+  assert.equal(load(f).ui.closeOnBlur, 'auto');
+  fs.writeFileSync(f, JSON.stringify({ version: 1, groups: [], terminals: [], ui: { closeOnBlur: 'always' } }));
+  assert.equal(load(f).ui.closeOnBlur, 'always');
+  assert.equal(load(f).version, 2);
+});
+
+test('migration v2: the isla mini keys (layout.collapsed, autoCollapsed) are dropped on load', () => {
+  const f = tmp();
+  fs.writeFileSync(f, JSON.stringify({ version: 1, layout: { collapsed: true, autoCollapsed: true, display: '2', places: {} } }));
+  assert.deepEqual(load(f).layout, { display: null, places: {} });
 });
 
 test('stream x: the town starts in the classic theme', () => {
@@ -103,7 +122,7 @@ test('a v1 file loads without village, villageHeight and window, and keeps the r
   };
   fs.writeFileSync(f, JSON.stringify(v1));
   const d = load(f);
-  assert.deepEqual(d.layout, { collapsed: true, autoCollapsed: false, display: null, places: {} });
+  assert.deepEqual(d.layout, { display: null, places: {} });
   assert.deepEqual(d.groups, [{ ...v1.groups[0], site: 0 }]); assert.deepEqual(d.terminals, [{ ...v1.terminals[0], plot: 0 }]);
   assert.deepEqual([d.ui.active, d.ui.muted, d.ui.fontSize, d.ui.projects[keyOf('D:/x')].cwd, d.ui.volume], ['a1', true, 16, 'D:/x', 100]);
 });
@@ -111,32 +130,30 @@ test('a v1 file loads without village, villageHeight and window, and keeps the r
 test('setPlace merges a valid place into layout.places[key] and makes that display current', () => {
   const d = load(tmp());
   const bounds = { x: -1920, y: 0, width: 1920, height: 1080 };
-  assert.deepEqual(setPlace(d, '7', { docked: false, x: 10.5, y: 20, preset: 'grande', panel: { w: 0.5 }, bounds }),
-    { docked: false, x: 10.5, y: 20, preset: 'grande', panel: { w: 0.5 }, bounds });
+  assert.deepEqual(setPlace(d, '7', { docked: false, x: 10.5, y: 20, preset: 'grande', bounds }), { docked: false, x: 10.5, y: 20, preset: 'grande', bounds });
   assert.equal(d.layout.display, '7');
-  // a partial place merges (panel too); null = centered / back to the preset
-  const p = setPlace(d, '7', { x: null, preset: null, w: 0.6, h: 0.3, panel: { h: 1 } });
-  assert.deepEqual(p, { docked: false, x: null, y: 20, preset: null, w: 0.6, h: 0.3, panel: { w: 0.5, h: 1 }, bounds });
+  // a partial place merges; null = centered / back to the preset
+  const p = setPlace(d, '7', { x: null, preset: null, w: 0.6, h: 0.3 });
+  assert.deepEqual(p, { docked: false, x: null, y: 20, preset: null, w: 0.6, h: 0.3, bounds });
   assert.equal(d.layout.places['7'], p);
   setPlace(d, '2', { preset: 'full' });
   assert.equal(d.layout.display, '2'); assert.equal(d.layout.places['7'], p);
-  // the full screen's panel slot (panelFull) is validated and merged apart; a file from before it keeps panel as it was
-  assert.deepEqual(setPlace(d, '7', { panelFull: { h: 0.4, w: 'x' } }).panelFull, { h: 0.4 });
-  assert.deepEqual(d.layout.places['7'].panel, { w: 0.5, h: 1 });
-  assert.equal(setPlace(d, '3', { panelFull: 'big', panel: { h: 0.3 } }).panelFull, undefined);
+  // the panel slots are gone: the terminal has its own window
+  assert.equal('panel' in setPlace(d, '7', { panel: { w: 0.5 }, panelFull: { h: 0.4 } }), false);
+  assert.equal('panelFull' in d.layout.places['7'], false);
 });
 
 test('setPlace drops every invalid field, never stores it', () => {
   const d = load(tmp());
-  setPlace(d, '1', { docked: true, x: 5, y: 6, preset: 'normal', w: 0.5, h: 0.5, panel: { w: 1, h: 1 }, bounds: { x: 0, y: 0, width: 10, height: 10 } });
+  setPlace(d, '1', { docked: true, x: 5, y: 6, preset: 'normal', w: 0.5, h: 0.5, bounds: { x: 0, y: 0, width: 10, height: 10 } });
   const before = JSON.stringify(d.layout.places['1']);
   const back = setPlace(d, '1', JSON.parse(`{
     "docked": "yes", "x": "5", "y": null, "preset": "huge", "w": 1.5, "h": 0,
-    "panel": { "w": -0.1, "h": "1", "z": 1 }, "bounds": { "x": 0, "y": 0, "width": -5, "height": 10 },
+    "bounds": { "x": 0, "y": 0, "width": -5, "height": 10 },
     "extra": 1, "__proto__": { "polluted": 1 }
   }`));
   assert.deepEqual(back, { ...JSON.parse(before), y: null }); // only y (null is valid) changed
-  setPlace(d, '1', { x: Infinity, panel: 'big', bounds: null });
+  setPlace(d, '1', { x: Infinity, bounds: null });
   assert.equal(JSON.stringify(d.layout.places['1']), JSON.stringify(back));
   assert.equal({}.polluted, undefined);
   // a bad key or a non-object place stores nothing
@@ -150,24 +167,23 @@ test('places are validated on load: a bad file never gives a NaN rect', () => {
     layout: {
       display: '2',
       places: {
-        2: { docked: 'yes', x: 'left', y: null, preset: 'huge', w: 7, h: -1, panel: { w: 'x', h: 0.5, q: 1 }, bounds: { x: 0 }, extra: 1 },
+        2: { docked: 'yes', x: 'left', y: null, preset: 'huge', w: 7, h: -1, panel: { w: 0.5 }, bounds: { x: 0 }, extra: 1 },
         3: { preset: null, w: 0.5, h: 0.4, bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
         'bad key!': { x: 1 }, 4: 'nope',
       },
     },
   }).replace('"bad key!"', '"__proto__":{"x":1},"bad key!"')); // a real own __proto__ key, as JSON.parse makes it
   const d = load(f);
-  assert.deepEqual(d.layout.places, { 2: { y: null, panel: { h: 0.5 } }, 3: { preset: null, w: 0.5, h: 0.4, bounds: { x: 0, y: 0, width: 1920, height: 1080 } } });
+  assert.deepEqual(d.layout.places, { 2: { y: null }, 3: { preset: null, w: 0.5, h: 0.4, bounds: { x: 0, y: 0, width: 1920, height: 1080 } } });
   assert.equal(d.layout.display, '2');
   const disp = { id: 2, scaleFactor: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1032 } };
   const r = reconcile(d.layout, [disp], 2);
   const island = islandBox(r.display, r.place, { minW: 360, minH: 176 }, { figureH: 18, size: 'normal' });
-  const w = windowRect(r.display, island, panelRect(r.display, island, r.place.panel).rect);
-  assert.ok([w.rect, w.island, w.panel].every((q) => Object.values(q).every(Number.isFinite)), JSON.stringify(w));
+  assert.ok(Object.values(island).filter((v) => typeof v === 'number').every(Number.isFinite), JSON.stringify(island));
   // places that aren't an object, and a display with no place, load as empty
   for (const layout of [{ places: [1, 2], display: '0' }, { places: 'x', display: 5 }, { places: {}, display: '9' }]) {
     fs.writeFileSync(f, JSON.stringify({ layout }));
-    assert.deepEqual(load(f).layout, { collapsed: false, autoCollapsed: false, display: null, places: {} });
+    assert.deepEqual(load(f).layout, { display: null, places: {} });
   }
 });
 

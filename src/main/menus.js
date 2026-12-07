@@ -46,10 +46,9 @@ export function build(target, id, data, home, screens, live = {}) {
     reopen,
     sep,
     size(screens?.preset),
-    item('menu.frame', { action: 'frame', enabled: !data.layout.collapsed }), // the isla mini has no island to frame
+    item('menu.frame', { action: 'frame' }),
     sub('menu.moveTo', (screens?.list ?? []).map((d, i) => screen(d, i, screens))),
     item('menu.resetPlace', { action: 'resetPlace' }),
-    item('menu.mini', { type: 'checkbox', checked: !!data.layout.collapsed, action: 'mini' }),
     sep,
     item(data.ui.muted ? 'menu.unmute' : 'menu.mute', { action: 'mute' }),
     item('menu.settings', { action: 'settings' }),

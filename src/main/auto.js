@@ -335,13 +335,13 @@ import { ordered } from '../shared/order.js';
 import { PALETTE, BUILDINGS } from '../shared/palette.js';
 import * as menus from './menus.js';
 import * as win32 from './win32.js';
-import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, MAX, stageRect } from './overlay.js';
+import { fakeDisplays, geometry, forRenderer, shapeOf, NEED0, stageRect } from './overlay.js';
 import { pickScale, floorScale, ladderFit } from '../shared/scale.js';
 import { boxAt, hit, FIGURE, MINI } from '../shared/village/geom.js';
-import { reconcile, islandBox, panelRect, miniPanel, windowRect, defaultPlace, stripBox, termMin } from './placement.js';
+import { reconcile, islandBox, defaultPlace } from './placement.js';
 import { xtermOptions } from '../shared/term-opts.js';
-import { sceneBox } from '../shared/panel-rule.js';
 import { themeOf } from '../shared/themes.js';
+import { t as tr } from '../shared/i18n.js';
 
 // the terminals' folder: ALDEA_SANDBOX, else villagent-sandbox in the temp folder (not aldea-auto-*: every AUTO start deletes those)
 const SANDBOX = process.env.ALDEA_SANDBOX || path.join(os.tmpdir(), 'villagent-sandbox');
@@ -374,6 +374,7 @@ const GROUPS = process.env.ALDEA_AUTO_PHASE === 'groups'; // the groups design: 
 const NAV = process.env.ALDEA_AUTO_PHASE === 'nav'; // stream n: the switcher, Ctrl+Tab, Ctrl+Shift+A, the summon rule, Atajos, the strip
 const NOTIFY = process.env.ALDEA_AUTO_PHASE === 'notify'; // stream s: sound, toasts, Opciones > Terminal, the welcome card, updates
 const CARD = process.env.ALDEA_AUTO_PHASE === 'card'; // the reply card: Claude's last reply in its own window (main/card.js)
+const TERMWIN = process.env.ALDEA_AUTO_PHASE === 'termwin'; // the terminal's own window (spec 2026-12-07-terminal-window)
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -384,7 +385,7 @@ export const PAN_DISPLAYS = '1080x1920@1.25,top;1366x768@1,bottom';
 const DSF = Number(process.env.ALDEA_DSF) || 1;
 // the primary's place phase 1 saves and phase 2 must get back (place-restored): x, y are work-area offsets
 // Chica: landscape Grande is the work area's full height (Task 27a), so a loose one can't sit at y 40
-const PLACE2 = { docked: false, x: 40, y: 40, preset: 'chica', panel: { w: 0.8, h: 0.6 } };
+const PLACE2 = { docked: false, x: 40, y: 40, preset: 'chica' };
 const FAKE_SESSION = '00000000-0000-4000-8000-000000000000'; // a valid uuid no claude ever had: its --resume fails
 
 // the picker's Claude Code projects under AUTO (groups design 2.B): a fake ~/.claude/projects, never the real one. Four
@@ -414,8 +415,14 @@ function projectsFixture() {
   return root;
 }
 
-export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, ov, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys, fakeLogin, toastClick, fakeUpdater, setFakeDisplays, cards, openCard, onResume, onScreen, hookOf }) {
-  const wc = win.webContents;
+// term = the terminal's own window (it loads the page: js() and the keyboard go there); island() = the island's window,
+// the page's window.open child (its clicks: iev). `win` below stands for the island's window (the overlay the older
+// phases measure); a phase that means the terminal's window says term
+export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, ov, island, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys, fakeLogin, toastClick, fakeUpdater, setFakeDisplays, cards, openCard, onResume, onScreen, hookOf }) {
+  const wc = term.webContents;
+  const isle = () => island?.() ?? null;
+  const win = new Proxy({}, { get: (_t, k) => { const w = isle(); const v = w?.[k]; return typeof v === 'function' ? v.bind(w) : v; } });
+  const iev = (o) => isle()?.webContents.sendInputEvent(o); // input into the island's window (its client points)
   fs.mkdirSync(SANDBOX, { recursive: true });
   process.env.ALDEA_CLAUDE_PROJECTS = projectsFixture(); // before main's first scan (it runs after the window loads)
   const T0 = Date.now(); // this boot: phase 2 shares events.log with phase 1
@@ -502,7 +509,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
   // (measured once its pop-in landed: the smoothness spec's plates rise 3 --px into place)
   const plateFit = (sel) => js(`(async () => {
     await Promise.all(document.querySelector(${q(sel)}).getAnimations().map((a) => a.finished.catch(() => {})));
-    const t = document.querySelector(${q(sel)}).getBoundingClientRect(), cv = document.querySelector('#scene canvas'), r = cv.getBoundingClientRect(), d = devicePixelRatio;
+    const t = document.querySelector(${q(sel)}).getBoundingClientRect(), cv = __t.idoc.querySelector('#scene canvas'), r = cv.getBoundingClientRect(), d = devicePixelRatio;
     const px = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')), i = __t.geometry().island;
     const a = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
     let top = null, covered = 0, below = Infinity;
@@ -669,104 +676,30 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     await sleep(500);
     check((await active()) === t2 && (await focusOk()), 'focus-strip-click', { active: await active(), focus: await focusOk() });
 
-    // ---- AUTO safety (Task 20a): over the terminal block and a press on it, the setters are logged, never made ----
+    // ---- AUTO safety (Task 20a; spec 2026-12-07-terminal-window): over island ground the island's setters are logged,
+    // never made (ignore 0 skipped; out to a transparent pixel, ignore 1 is made: the safe direction). A press on the
+    // terminal window's title bar asks nothing of the island (its own window: no focusable 1 anywhere in this boot)
+    const ground = await js('__t.island()'), gap = await js('__t.clear()');
+    if (!ground || !gap) throw new Error('no island ground or transparent pixel to move to');
+    iev({ type: 'mouseMove', x: gap.x, y: gap.y }); await sleep(100); // a known start: earlier steps may have left the pointer on us
     t0 = Date.now();
+    iev({ type: 'mouseMove', x: ground.x, y: ground.y }); await sleep(150);
+    iev({ type: 'mouseMove', x: gap.x, y: gap.y }); await sleep(300);
     const tbar = await rect('#titlebar .tb-fill');
-    // the title bar (-> ignore 0, skipped), a press on it (-> focusable 1, skipped), then out to a scene pixel where
-    // nothing is drawn (-> ignore 1, really made: it's the safe direction)
-    const gap = await js('__t.clear()');
-    if (!gap) throw new Error('no transparent scene pixel to move to');
-    ev({ type: 'mouseMove', x: gap.x, y: gap.y }); await sleep(100); // a known start: earlier steps may have left the pointer on us
-    t0 = Date.now();
-    ev({ type: 'mouseMove', x: tbar.x, y: tbar.y });
     ev({ type: 'mouseDown', x: tbar.x, y: tbar.y, button: 'left', clickCount: 1 });
     ev({ type: 'mouseUp', x: tbar.x, y: tbar.y, button: 'left', clickCount: 1 });
-    await sleep(100);
-    ev({ type: 'mouseMove', x: gap.x, y: gap.y });
-    await sleep(500);
+    await sleep(400);
     const set = since(t0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(ignore|focusable|skipTaskbar|alwaysOnTop|focus) /.test(l));
     // a dangerous setter logged WITHOUT auto-skip, anywhere in this boot, means it was really called
     const boot = since(T0).map((l) => l.split(' ').slice(1).join(' '));
     const made = boot.filter((l) => /^(ignore 0|focusable [01]|skipTaskbar 0|alwaysOnTop [01])/.test(l) && !/auto-skip$/.test(l));
-    const ex = win32.exStyle(win32.handle(win)) ?? 0;
+    const ex = win32.exStyle(win32.handle(isle())) ?? 0;
     const real = { focusable: win.isFocusable(), onTop: win.isAlwaysOnTop(), focused: win.isFocused(),
-      clickThrough: !!(ex & 0x20), noActivate: !!(ex & 0x08000000), topmost: !!(ex & 0x8) }; // WS_EX_TRANSPARENT, NOACTIVATE, TOPMOST
-    // focusable 1: the first-run panel already asked at boot (deduped since), so it's looked for in the whole boot
-    check(set.includes('ignore 1') && set.includes('ignore 0 auto-skip') && boot.includes('focusable 1 auto-skip') && !made.length && win32.available
-      && !real.focusable && !real.onTop && !real.focused && real.clickThrough && real.noActivate && !real.topmost,
+      clickThrough: !!(ex & 0x20), noActivate: !!(ex & 0x08000000), topmost: !!(ex & 0x8), termFocusable: term.isFocusable(), termFocused: term.isFocused() }; // WS_EX_TRANSPARENT, NOACTIVATE, TOPMOST
+    check(set.includes('ignore 1') && set.includes('ignore 0 auto-skip') && !boot.some((l) => /^focusable 1/.test(l)) && !made.length && win32.available
+      && !real.focusable && !real.onTop && !real.focused && real.clickThrough && real.noActivate && !real.topmost && !real.termFocusable && !real.termFocused,
       'auto-setters-logged', { logged: set, made, real, ex: `0x${(ex >>> 0).toString(16)}` });
     await sleep(300);
-
-    // ---- 3c (Task 26b): the panel's grips. A drag of the far edge shows a guide and applies on release: one setPlace,
-    // one PTY resize, the keyboard back in xterm. Double click: the maximum <-> the size chosen. Landscape: a side edge
-    // sets the width (symmetric) ----
-    const placeNow = async () => { const sn = await fromMain(); return sn.layout.places[sn.layout.display ?? ''] ?? null; };
-    // the smoothness spec §5.4: the panel's edge follows the pointer live (no guide line), xterm's cols x rows held until the
-    // release; mid-drag: the panel's moving edge against gripSize's line, the scene's bakes, the resizes so far, the plate
-    const panelRect = () => js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }; })()`);
-    const gripDrag = async (sel, dx, dy) => {
-      const g = await rect(sel), s1 = Date.now(), p0 = await panelRect(), bakes0 = (await js('__t.scene()')).bakes;
-      ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: 1 });
-      for (let k = 1; k <= 10; k++) { ev({ type: 'mouseMove', x: g.x + (dx * k) / 10, y: g.y + (dy * k) / 10, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
-      await sleep(100);
-      const mid = { panel: await panelRect(), bakes: (await js('__t.scene()')).bakes - bakes0, resizes: since(s1).filter((l) => / resizeAll /.test(l)).length,
-        guide: await js(`!!document.getElementById('guide')`), plate: await js(`(() => { const e = document.getElementById('grip-plate'); return e.hidden ? null : e.textContent; })()`) };
-      ev({ type: 'mouseUp', x: g.x + dx, y: g.y + dy, button: 'left', clickCount: 1 });
-      await sleep(900); // setPlace, the geometry, then the refit's resizeAll (80 ms debounce)
-      return { p0, mid, resizes: since(s1).filter((l) => / resizeAll /.test(l)).length, place: await placeNow(), focus: await focusOk() };
-    };
-    const geoP = await js('__t.geometry()');
-    // a column (beside a landscape corner box, Task 27a, or over a full one): the far grip sets the width
-    const hs = geoP.side === 'left' || geoP.side === 'right', ax = hs ? 'w' : 'h';
-    const far = hs ? (geoP.side === 'right' && !geoP.over ? -60 : 60) : (geoP.side === 'down' && !geoP.over ? -60 : 60); // toward the island: smaller
-    const along = (d) => (hs ? [d, 0] : [0, d]);
-    const gr = await gripDrag('#grip', ...along(far));
-    check(gr.resizes === 1 && gr.mid.resizes === 0 && gr.place?.panel?.[ax] < 1 && gr.focus && (await active()) === t2,
-      'panel-grip-release', { ...gr, side: geoP.side });
-    // the moving edge is where the pointer put it (the island side stays), the town never re-baked, a plate says cols x rows
-    {
-      const px = await js(`parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px'))`);
-      const edge = (r) => (hs ? (geoP.side === 'right' && !geoP.over ? r.right : r.x) : (geoP.side === 'down' && !geoP.over ? r.bottom : r.y));
-      const fixed = (r) => (hs ? (geoP.side === 'right' && !geoP.over ? r.x : r.right) : (geoP.side === 'down' && !geoP.over ? r.y : r.bottom));
-      const moved = edge(gr.mid.panel) - edge(gr.p0);
-      // (the edge goes to the pointer, which pressed mid-band: up to the band's 3 --px off the drag's own distance)
-      check(Math.abs(moved - far) <= 3 * px + 1 && Math.abs(fixed(gr.mid.panel) - fixed(gr.p0)) < 1 && gr.mid.bakes === 0 && !gr.mid.guide && /^\d+x\d+$/.test(gr.mid.plate ?? ''),
-        'grip-live', { moved, far, px, before: gr.p0, mid: gr.mid });
-    }
-    const dbl = async (sel) => {
-      const g = await rect(sel);
-      for (const n of [1, 2]) { ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: n }); ev({ type: 'mouseUp', x: g.x, y: g.y, button: 'left', clickCount: n }); }
-      await sleep(700);
-      return (await placeNow())?.panel;
-    };
-    // growing it back part of the way: while the grip drags, main widens the clip to the biggest panel, so the guide past
-    // the panel's current edge is inside the clip (a rect of the last `shape` line), and the clip shrinks back after
-    {
-      const g = await rect('#grip'), s2 = Date.now(), [ux, uy] = along(-far / 2);
-      ev({ type: 'mouseDown', x: g.x, y: g.y, button: 'left', clickCount: 1 });
-      for (let k = 1; k <= 6; k++) { ev({ type: 'mouseMove', x: g.x + (ux * k) / 6, y: g.y + (uy * k) / 6, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(30); }
-      await sleep(200);
-      // the panel itself (live): its moving edge past where it was, inside the clip main widened to the biggest panel
-      const guide = await js(`(() => { const r = document.getElementById('panel').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
-      const before = await js('__t.geometry()').then((x) => x.panel);
-      const shapeOfLine = (l) => (l ?? '').split(' ').slice(2).map((t) => /(-?\d+),(-?\d+),(\d+)x(\d+)/.exec(t)).filter(Boolean).map((m) => ({ x: +m[1], y: +m[2], width: +m[3], height: +m[4] }));
-      const during = shapeOfLine(since(s2).filter((l) => / shape /.test(l)).at(-1));
-      const panelNow = { x: before.x, right: before.x + before.width, y: before.y, bottom: before.y + before.height };
-      ev({ type: 'mouseUp', x: g.x + ux, y: g.y + uy, button: 'left', clickCount: 1 });
-      await sleep(900);
-      const tail = since(s2).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(grip|shape) /.test(l));
-      const inside = !!guide && during.some((r) => guide.x >= r.x - 0.5 && guide.x + guide.width <= r.x + r.width + 0.5 && guide.y >= r.y - 0.5 && guide.y + guide.height <= r.y + r.height + 0.5);
-      const outsidePanel = !!guide && (hs ? guide.x < panelNow.x - 0.5 || guide.x + guide.width > panelNow.right + 0.5 : guide.y < panelNow.y - 0.5 || guide.y + guide.height > panelNow.bottom + 0.5);
-      check(inside && outsidePanel && tail[0] === 'grip start' && tail.includes('grip end') && /^shape /.test(tail.at(-1)), 'panel-grip-grow-visible', { guide, clip: during, panel: panelNow, log: tail });
-    }
-    const chosen = (await placeNow())?.panel?.[ax], toMax = await dbl('#grip'), backTo = await dbl('#grip'), max2 = await dbl('#grip');
-    check(toMax?.[ax] === 1 && backTo?.[ax] === chosen && max2?.[ax] === 1 && (await focusOk()), 'panel-grip-dblclick', { axis: ax, chosen, toMax, back: backTo, max2 });
-    if (!geoP.vertical && !geoP.over && !hs) {
-      const gw = await gripDrag('#grip-r', -100, 0);
-      const wBack = await dbl('#grip-r');
-      check(gw.mid.resizes === 0 && gw.resizes === 1 && gw.place?.panel?.w < 1 && gw.focus && wBack?.w === 1, 'panel-grip-width', { ...gw, back: wBack });
-    }
-    await sleep(500); // the refit's resizeAll (80 ms debounce) lands before check 5 starts counting
 
     // ---- 4: scroll kept across switches (shell) ----
     await goto(3, t3);
@@ -791,9 +724,9 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     check(ms.length === 4 && ms.every((x) => x < 50), 'show-under-50ms', { ms });
 
     // ---- 7: scrollback after a shrink and a grow (shell); KNOWN, never blocks ----
-    const [w, h] = win.getSize();
-    win.setSize(Math.round(w * 0.6), Math.round(h * 0.5)); await sleep(1500);
-    win.setSize(w, h); await sleep(1500);
+    const [w, h] = term.getSize(); // the terminal's own window (the page)
+    term.setSize(Math.round(w * 0.6), Math.round(h * 0.5)); await sleep(1500);
+    term.setSize(w, h); await sleep(1500);
     const buf = await dump(t3);
     const counts = new Map();
     for (const l of buf.split('\n')) { const m = /^\s*(\d+)\s*$/.exec(l); if (m) counts.set(+m[1], (counts.get(+m[1]) ?? 0) + 1); }
@@ -868,10 +801,11 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const leaks = (s, id) => since(s).filter((l) => l.includes(`input ${id} `) && !/"\\u001b\[[IO]"$/.test(l)); // focus reports aside
     // right-click sel with the next choice queued; -> the action main answered ('null' = cancel, or missing/disabled)
     const viaMenu = async (sel, choice) => {
-      const s = Date.now(), p = typeof sel === 'string' ? await rect(sel) : sel; // a selector, or a client point (the island's ground)
+      // a selector (the terminal's window), or a client point (the island's ground, in the island's own window)
+      const s = Date.now(), p = typeof sel === 'string' ? await rect(sel) : sel, put = typeof sel === 'string' ? ev : iev;
       menuQueue.push(choice);
-      ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'right', clickCount: 1 });
-      ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'right', clickCount: 1 });
+      put({ type: 'mouseDown', x: p.x, y: p.y, button: 'right', clickCount: 1 });
+      put({ type: 'mouseUp', x: p.x, y: p.y, button: 'right', clickCount: 1 });
       if (!(await waitLog(/^\d+ menu /, s, 5000))) { menuQueue.length = 0; throw new Error(`no menu after a right-click on ${sel}`); }
       await sleep(400); // the action and its focusActive
       return since(s).find((l) => /^\d+ menu /.test(l)).split(' ').pop();
@@ -970,19 +904,20 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     const sounds = await js('__t.sounds()');
     check(sounds.decided > 0 && sounds.played === 0, 'no-sound-in-auto', sounds);
 
-    // ---- the place phase 2 restores (place-restored): a loose Chica island near the primary's top-left, a smaller
-    // panel. Last, so nothing above runs on it. Stream w (feedback item 1): the size and the panel by setPlace, the spot
-    // by a real title-bar drag (the driver's cursor), so phase 2 proves a drop survives a relaunch ----
+    // ---- the place phase 2 restores (place-restored): a loose Chica island near the primary's top-left. Last, so
+    // nothing above runs on it. Stream w (feedback item 1): the size by setPlace, the spot by a real drag of the island's
+    // ground in its own window (the driver's cursor), so phase 2 proves a drop survives a relaunch ----
     {
-      await js(`window.api.invoke('setPlace', ${q({ preset: PLACE2.preset, panel: PLACE2.panel })})`); await sleep(500);
-      await js('__t.panel(true)'); await sleep(400);
-      const g = await js('__t.geometry()'), bar = await rect('#titlebar'), wa = screen.getPrimaryDisplay().workArea, s1 = Date.now();
-      ev({ type: 'mouseDown', x: bar.x, y: bar.y, button: 'left', clickCount: 1 });
-      ev({ type: 'mouseMove', x: bar.x + 10, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] });
+      await js(`window.api.invoke('setPlace', ${q({ preset: PLACE2.preset })})`); await sleep(800);
+      const g = await js('__t.geometry()'), gp = await js('__t.island()'), wa = screen.getPrimaryDisplay().workArea, s1 = Date.now();
+      if (!gp) throw new Error('no island ground to drag');
+      iev({ type: 'mouseDown', x: gp.x, y: gp.y, button: 'left', clickCount: 1 });
+      iev({ type: 'mouseMove', x: gp.x + 10, y: gp.y, button: 'left', modifiers: ['leftButtonDown'] });
       await waitLog(/ drag start /, s1, 3000);
-      drag.to({ x: wa.x + PLACE2.x - (g.island.x - g.area.x) + bar.x, y: wa.y + PLACE2.y - (g.island.y - g.area.y) + bar.y });
-      ev({ type: 'mouseMove', x: bar.x + 12, y: bar.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(250);
-      ev({ type: 'mouseUp', x: bar.x + 12, y: bar.y, button: 'left', clickCount: 1 });
+      // the cursor where the island's top-left lands on PLACE2 with the press point under it (island client = window rel)
+      drag.to({ x: wa.x + PLACE2.x + (gp.x - g.island.x), y: wa.y + PLACE2.y + (gp.y - g.island.y) });
+      iev({ type: 'mouseMove', x: gp.x + 12, y: gp.y, button: 'left', modifiers: ['leftButtonDown'] }); await sleep(250);
+      iev({ type: 'mouseUp', x: gp.x + 12, y: gp.y, button: 'left', clickCount: 1 });
       await waitLog(/ drag end /, s1, 3000); await sleep(600);
       const l = (await fromMain()).layout, p = l.places[l.display];
       check(p?.docked === false && p.x === PLACE2.x && p.y === PLACE2.y && p.preset === PLACE2.preset, 'drag-place2', { place: p, end: since(s1).find((x) => / drag end /.test(x)) });
@@ -1641,7 +1576,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // its box is geometry.island, its scale pickScale's (overlay spec §5)
     await waitFor('!__t.scene().pop', 2000); // the first layout's pop (stream w: it waits for the box sized to the town)
     const box = await js(`(() => { const f = (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
-      return { scene: f(document.getElementById('scene')), canvas: f(document.querySelector('#scene canvas')) }; })()`);
+      return { scene: f(__t.idoc.getElementById('scene')), canvas: f(__t.idoc.querySelector('#scene canvas')) }; })()`);
     const i0 = await js('__t.scene()');
     const p0 = await ladderOf(geo0.island.width, geo0.island.height, i0.dpr);
     const near = (a, b) => ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 1);
@@ -1660,7 +1595,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
     // the owner's decision: the island floats over the desktop, no fill behind the scene or the page)
     const c0 = { x: Math.ceil(box.canvas.x) + 1, y: Math.ceil(box.canvas.y) + 1 };
     const corner = await js(`__t.alphaAt(${c0.x}, ${c0.y})`), cornerHit = await js(`__t.hitAt(${c0.x}, ${c0.y})`);
-    const bg = () => js(`[getComputedStyle(document.getElementById('scene')).backgroundColor, getComputedStyle(document.body).backgroundColor].join(' / ')`);
+    const bg = () => js(`[getComputedStyle(__t.idoc.getElementById('scene')).backgroundColor, getComputedStyle(document.body).backgroundColor].join(' / ')`);
     const bgOverlay = await bg();
     await setGeo({ ...geo0, full: true });
     const bgFull = await bg();
@@ -1741,7 +1676,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         const p = await js('__t.villager(5)');
         if (!p) { await sleep(100); continue; }
         await move(p);
-        last = await js(`(() => { const t = document.getElementById('scene-tip'), p = __t.villager(5), h = __t.hitAt(${p.x}, ${p.y});
+        last = await js(`(() => { const t = __t.idoc.getElementById('scene-tip'), p = __t.villager(5), h = __t.hitAt(${p.x}, ${p.y});
           if (t.hidden || !p || h?.id !== ${q(ids[5])}) return { hidden: t.hidden, hit: h, p };
           const r = t.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, villager: p }; })()`);
         if (last.top !== undefined) return last;
@@ -1777,7 +1712,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const tipText = async () => {
         for (let k = 0; k < 20; k++) {
           const p = await js('__t.villager(5)');
-          if (p) { await move(p); const t = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`); if (t) return t; }
+          if (p) { await move(p); const t = await js(`(() => { const t = __t.idoc.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`); if (t) return t; }
           await sleep(100);
         }
         return null;
@@ -1804,7 +1739,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       let tipA = null;
       if (p) {
         await move(p);
-        tipA = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`);
+        tipA = await js(`(() => { const t = __t.idoc.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`);
         ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
         ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
       }
@@ -2559,7 +2494,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await pickSize({ action: 'moveTo', value: ds[1].id });
       // the island's left quarter: the open panel covers its right half (a column over it on landscape Normal)
       // (the island moves and resizes with each step: the point is taken again)
-      const quarter = () => js(`(() => { const r = document.getElementById('scene').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 4), y: Math.round(r.y + r.height / 2) }; })()`);
+      const quarter = () => js(`(() => { const r = __t.idoc.getElementById('scene').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 4), y: Math.round(r.y + r.height / 2) }; })()`);
       const wheel = (p, dy) => ev({ type: 'mouseWheel', x: p.x, y: p.y, deltaX: 0, deltaY: dy, modifiers: ['control'], canScroll: true });
       const presetNow = async () => { const l = (await fromMain()).layout; return l.places[l.display].preset; };
       const w0 = await presetNow(), p0 = await quarter();
@@ -2624,7 +2559,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const s1 = Date.now();
       menuQueue.push({ action: 'frame' }); await js(`__t.menu('island', null)`); await sleep(500); // a renderer action: the real path
       const fr0 = await js('__t.frame()'), wantF = wants(s1).at(-1);
-      const shown = await js(`[...document.querySelectorAll('.fgrip')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.dataset.edge)`);
+      const shown = await js(`[...__t.idoc.querySelectorAll('.fgrip')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.dataset.edge)`);
       await shot('27b-frame', 'geo');
       const gripAt = (edge) => js(`(() => { const r = document.querySelector('.fgrip[data-edge=${edge}]').getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
       // The window spans the real primary's work area while framing and forwards the REAL mouse's moves (forward: true):
@@ -2637,7 +2572,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
         const to = (k) => ev({ type: 'mouseMove', ...at(p.x + (dx * k) / 6, p.y + (dy * k) / 6), button: 'left', modifiers: ['leftButtonDown'] });
         ev({ type: 'mouseDown', ...at(p.x, p.y), button: 'left', clickCount: 1 });
         for (let k = 1; k <= 6; k++) to(k);
-        const read = () => js(`({ guide: getComputedStyle(document.getElementById('frame-guide')).display, plate: document.getElementById('frame-plate').textContent })`);
+        const read = () => js(`({ guide: getComputedStyle(__t.idoc.getElementById('frame-guide')).display, plate: __t.idoc.getElementById('frame-plate').textContent })`);
         let during = await read(), was = null;
         for (let i = 0; i < 25 && (during.guide !== 'block' || q(during) !== q(was)); i++) { await sleep(20); was = during; during = await read(); } // the moves land
         if (name) await shot(name, 'geo');
@@ -2658,7 +2593,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const s2 = Date.now();
       press('Escape'); await sleep(500);
       const out = await js('__t.frame()'), wantOut = wants(s2).at(-1), eOut = await expected(need0);
-      check(!out.menu && !out.expanded && !!wantOut && q(wantOut) === q(eOut) && !(await js(`document.body.classList.contains('framing')`))
+      check(!out.menu && !out.expanded && !!wantOut && q(wantOut) === q(eOut) && !(await js(`__t.idoc.body.classList.contains('framing')`))
         && !lines(s2).some((l) => l.startsWith('input ') && l.endsWith(' "\\u001b"')), 'frame-leave', { frame: out, want: wantOut, expected: eOut });
 
       // direct: resting on the left edge's 6 px band shows its grip only after 150 ms; before that the point isn't ours.
@@ -3548,7 +3483,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await sleep(3000);
       const vs = await js('__t.villagers()'), at = (i) => vs.find((v) => v.id === ids[i]);
       const crops = [3, 8, 5].map((i) => at(i)).filter(Boolean).map((v) => [v.x - 20, v.y - 52, 40, 56]);
-      png('life-markers', await js(`(() => { const src = document.querySelector('#scene canvas'), i = __t.scene(), k = 4, crops = ${q(crops)};
+      png('life-markers', await js(`(() => { const src = __t.idoc.querySelector('#scene canvas'), i = __t.scene(), k = 4, crops = ${q(crops)};
         const c = document.createElement('canvas'); c.width = crops.length * 44 * k; c.height = 56 * k;
         const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#5a6988'; g.fillRect(0, 0, c.width, c.height);
         crops.forEach(([x, y, w, h], n) => g.drawImage(src, (x - i.scroll.x) * i.S, (y - i.scroll.y) * i.S, w * i.S, h * i.S, n * 44 * k, 0, w * k, h * k));
@@ -3585,7 +3520,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const cs = crops(await js('__t.ambient()')), rows = [];
       for (let k = 0; k < 4; k++) {
         await js('__t.shot()');
-        rows.push(await js(`(() => { const src = document.querySelector('#scene canvas'), i = __t.scene(), k = 4, cs = ${q(cs)};
+        rows.push(await js(`(() => { const src = __t.idoc.querySelector('#scene canvas'), i = __t.scene(), k = 4, cs = ${q(cs)};
           const W = cs.reduce((n, c) => n + c[2] + 4, 0), H = Math.max(...cs.map((c) => c[3])), c = document.createElement('canvas'); c.width = W * k; c.height = H * k;
           const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.fillStyle = '#5a6988'; g.fillRect(0, 0, c.width, c.height);
           let x = 0; for (const [cx, cy, w, h] of cs) { g.drawImage(src, (cx - i.scroll.x) * i.S, (cy - i.scroll.y) * i.S, w * i.S, h * i.S, x * k, 0, w * k, h * k); x += w + 4; }
@@ -3918,7 +3853,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       // its house answers for it while it's in: hovering the house shows its tooltip, "compactando"
       const r = await shoot(), h = r.info.houses.find((x) => x.id === house).rect, c = await js(`__t.at(${h.x + (h.w >> 1)}, ${h.y + (h.h >> 1)})`);
       ev({ type: 'mouseMove', x: c.x, y: c.y }); await sleep(300);
-      const t = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`);
+      const t = await js(`(() => { const t = __t.idoc.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`);
       check(/(compactando|compacting)/.test(t ?? ''), 'aging-house-tip', { tip: t, at: c });
       ev({ type: 'mouseMove', x: 2, y: 2 }); await sleep(150);
     }
@@ -3954,7 +3889,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       for (let n = 0; n < 20; n++) {
         const p = await js('__t.villager(5)');
         // its own tooltip (Colmena's): one that strolled under the well's "+" (in front of everyone) answers with the well's
-        if (p) { ev({ type: 'mouseMove', x: p.x, y: p.y }); await sleep(150); const t = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`); if (/colmena/i.test(t ?? '')) return t; }
+        if (p) { ev({ type: 'mouseMove', x: p.x, y: p.y }); await sleep(150); const t = await js(`(() => { const t = __t.idoc.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`); if (/colmena/i.test(t ?? '')) return t; }
         ev({ type: 'mouseMove', x: 2, y: 2 }); await sleep(400);
       }
       return null;
@@ -3978,7 +3913,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       await sleep(1500);
       const b = await vil(L0), c = await js(`__t.at(${a.x}, ${a.y - 8})`);
       ev({ type: 'mouseMove', x: c.x, y: c.y }); await sleep(300);
-      const tip = await js(`(() => { const t = document.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`), hit = await js(`__t.hitAt(${c.x}, ${c.y})`);
+      const tip = await js(`(() => { const t = __t.idoc.getElementById('scene-tip'); return t.hidden ? null : t.textContent; })()`), hit = await js(`__t.hitAt(${c.x}, ${c.y})`);
       ev({ type: 'mouseMove', x: 2, y: 2 }); await sleep(150);
       await fake(rec(L0, 'idle', { ctx: null, compactions: 2 })); await sleep(800);
       const d = await vil(L0);
@@ -4262,14 +4197,14 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       try { await cutShot(path.join(SCREENS ?? logDir, `life2-${name}.png`), r); }
       catch (e) { log(`auto shot-error ${name} ${e.message}`); }
     };
-    const plateNow = () => js(`(() => { const p = document.getElementById('plate'), b = p.querySelector('.line-btn'), r = b?.getBoundingClientRect();
+    const plateNow = () => js(`(() => { const p = __t.idoc.getElementById('plate'), b = p.querySelector('.line-btn'), r = b?.getBoundingClientRect();
       return { shown: !p.hidden, text: p.firstChild?.textContent ?? '', btn: b?.textContent ?? null, act: p.classList.contains('act'), zone: r ? __t.decideAt(r.x + r.width / 2, r.y + r.height / 2) : null }; })()`);
     const mainState = async (id) => stateIn(await fromMain(), id) ?? {};
     const terms = async () => (await fromMain()).terminals;
 
     // config-bad-placa (d7): the corrupt file became a copy, said once on the island with "Abrir carpeta" (its click opens
     // the data folder: logged, never opened in AUTO); the plate takes the mouse only for its button (the 'tip' zone)
-    await waitFor(`!document.getElementById('plate').hidden`, 5000);
+    await waitFor(`!__t.idoc.getElementById('plate').hidden`, 5000);
     const pl = await plateNow();
     await cut('placa-config', '#plate');
     await cut('placa-config-island', '#scene');
@@ -4950,7 +4885,7 @@ export function runAuto(win, { log, logDir, shutdown, menuQueue, confirmQueue, o
       const plateIn = await timed(() => js(`__t.plate('Villagent', 700)`), 375);
       await sleep(400);
       const plateOut = await timed(async () => {}, 125);
-      const plateGone = await js(`document.getElementById('plate').hidden`);
+      const plateGone = await js(`__t.idoc.getElementById('plate').hidden`);
       check(setIn.started > 0 && !setIn.left && setOut.started > 0 && !setOut.left && setGone && plateIn.started > 0 && !plateIn.left && !plateOut.left && plateGone,
         'hud-motion', { setIn, setOut, setGone, plateIn, plateOut, plateGone });
 
@@ -6186,6 +6121,74 @@ ${extra}`)); await post('t1', 'Stop');
     completed = true;
   }
 
+  // ---- the terminal's own window (ALDEA_AUTO_PHASE=termwin, spec 2026-12-07-terminal-window; a fresh first run): two
+  // windows, one page. termwin-two (the page's window shown with the welcome, the island its window.open child, neither
+  // focusable in AUTO, the island out of the taskbar), termwin-island-clip (the island's clip is the island alone: no
+  // panel in it), termwin-type (a shell typed into in the terminal's window), termwin-x-hides (the title bar's X hides it,
+  // the shell lives on), termwin-villager-shows (a click on its villager in the island's window shows it again),
+  // termwin-max (□ maximizes and restores, the button's title follows), termwin-min-summon (_ minimizes; the summon
+  // brings it back), termwin-bounds-saved (a moved and resized window is saved in ui.termWindow), termwin-close-hides
+  // (Alt+F4's close hides it, never destroys it nor quits), termwin-blur-default (ui.closeOnBlur 'never'). Shots:
+  // termwin-term.png, termwin-island.png ----
+  async function phaseTermwin() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(800);
+    const I = isle();
+    const tb = term.getBounds(), wa = screen.getDisplayMatching(tb).workArea;
+    check(term.isVisible() && !!I && I.isVisible() && !term.isFocusable() && !I.isFocusable() && tb.width >= 480 && tb.height >= 320
+      && tb.x >= wa.x && tb.y >= wa.y && tb.x + tb.width <= wa.x + wa.width && tb.y + tb.height <= wa.y + wa.height && !!(await js('__t.welcome()')),
+    'termwin-two', { term: tb, wa, island: I?.getBounds(), visible: [term.isVisible(), I?.isVisible()], focusable: [term.isFocusable(), I?.isFocusable()] });
+    // the last clip main made: one rect (the island and its tooltips' margin), plus a plate at most
+    const shapes = since(T0).filter((l) => / shape /.test(l)), lastShape = shapes.at(-1)?.split(' shape ')[1] ?? '';
+    check(!!lastShape && lastShape.split(' ').length <= 3, 'termwin-island-clip', { last: lastShape, n: shapes.length });
+
+    const r = await js(`__t.create({ group: null, cwd: ${q(SANDBOX)}, kind: 'shell' })`);
+    const id = r?.terminal?.id;
+    if (!id || !(await waitFor(`/PS /.test(__t.dump(${q(id)}) || '')`))) throw new Error('the shell never showed the prompt');
+    await sleep(300);
+    await type('echo termwin-ok\r');
+    check(await waitFor(`/^termwin-ok/m.test(__t.dump(${q(id)}) || '')`, 8000), 'termwin-type', { tail: (await dump(id)).split('\n').filter(Boolean).slice(-3) });
+
+    const tclick = async (sel) => { const p = await rect(sel); ev({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 }); ev({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 }); await sleep(400); };
+    let t0 = Date.now();
+    await tclick('#titlebar .tb-close');
+    check(!term.isVisible() && !term.isDestroyed() && (await js(`__t.alive ? __t.alive(${q(id)}) : true`)) !== false && since(t0).some((l) => / term hide$/.test(l)),
+      'termwin-x-hides', { visible: term.isVisible(), panel: await js('__t.panel()') });
+
+    // the villager is in the island's window: its client point there, the click into its webContents
+    t0 = Date.now();
+    const v = await js('__t.villager(0)');
+    if (v) { iev({ type: 'mouseMove', x: v.x, y: v.y }); await sleep(150); iev({ type: 'mouseDown', x: v.x, y: v.y, button: 'left', clickCount: 1 }); iev({ type: 'mouseUp', x: v.x, y: v.y, button: 'left', clickCount: 1 }); }
+    await sleep(600);
+    check(!!v && term.isVisible() && (await active()) === id && since(t0).some((l) => / term show$/.test(l)), 'termwin-villager-shows', { villager: v, visible: term.isVisible(), active: await active() });
+    await sleep(300);
+    const capT = await term.webContents.capturePage(), capI = await I.webContents.capturePage();
+    try { fs.writeFileSync(path.join(logDir, 'termwin-term.png'), capT.toPNG()); fs.writeFileSync(path.join(logDir, 'termwin-island.png'), capI.toPNG()); } catch (e) { log(`auto shot-error termwin ${e.message}`); }
+
+    await tclick('#titlebar .tb-max');
+    const maxed = term.isMaximized(), titleMax = await js(`document.querySelector('#titlebar .tb-max').title`);
+    await tclick('#titlebar .tb-max');
+    check(maxed && !term.isMaximized() && titleMax === tr('tb.restore') && (await js(`document.querySelector('#titlebar .tb-max').title`)) === tr('tb.max'), 'termwin-max', { maxed, titleMax, after: term.isMaximized() });
+
+    await tclick('#titlebar .tb-min');
+    const minimized = term.isMinimized();
+    summon(); await sleep(600);
+    check(minimized && !term.isMinimized() && term.isVisible(), 'termwin-min-summon', { minimized, after: { min: term.isMinimized(), visible: term.isVisible() } });
+
+    const nb = { x: wa.x + 40, y: wa.y + 30, width: 760, height: 520 };
+    term.setBounds(nb); await sleep(900);
+    const saved = (await fromMain()).ui.termWindow;
+    check(!!saved && Math.abs(saved.x - nb.x) <= 1 && Math.abs(saved.y - nb.y) <= 1 && Math.abs(saved.width - nb.width) <= 1 && Math.abs(saved.height - nb.height) <= 1 && saved.max === false,
+      'termwin-bounds-saved', { set: nb, saved });
+
+    t0 = Date.now();
+    term.close(); await sleep(500);
+    check(!term.isDestroyed() && !term.isVisible() && !(await js('__t.panel()'))?.open && since(t0).some((l) => / term hide$/.test(l)), 'termwin-close-hides', { visible: term.isVisible() });
+    check((await fromMain()).ui.closeOnBlur === 'never', 'termwin-blur-default', (await fromMain()).ui.closeOnBlur);
+    completed = true;
+  }
+
   async function finish() {
     if (finished) return;
     finished = true;
@@ -6217,7 +6220,7 @@ ${extra}`)); await post('t1', 'Stop');
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (CARD ? phaseCard : AGING_REAL ? phaseAgingReal : AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (TERMWIN ? phaseTermwin : CARD ? phaseCard : AGING_REAL ? phaseAgingReal : AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 

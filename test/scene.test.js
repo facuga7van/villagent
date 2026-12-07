@@ -142,6 +142,9 @@ test('degenerate walk rect, dt spike, NaN and negative dt', () => {
 // sprites.js size (Task 48 Step 1): recipes and strips measured like the generator does; an unknown name never throws
 test('sprites sizeOf: a recipe, a strip, and an unknown name (16x16, one warning per name)', async () => {
   const warns = [], orig = console.warn;
+  // sprites.js imports island.js, which opens the island window at import: a stub window/document so it loads under node
+  globalThis.window ??= { open: () => null };
+  globalThis.document ??= { implementation: { createHTMLDocument: () => ({ createElement: () => ({}), head: { append() {} }, body: { append() {}, classList: { add() {} } } }) }, querySelectorAll: () => [], getElementById: () => null };
   console.warn = (m) => warns.push(m);
   try {
     const { sizeOf } = await import('../src/renderer/scene/sprites.js');

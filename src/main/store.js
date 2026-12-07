@@ -5,18 +5,18 @@ import { keyOf } from '../shared/projects.js';
 import { DEFAULT_HOTKEYS } from '../shared/shortcuts.js';
 
 const defaults = () => ({
-  version: 1,
+  version: 2, // 2: the terminal has its own window (spec 2026-12-07-terminal-window): migrate() below
   // no group on a first run (groups design 1.B): the first terminals wait on the plaza, "sin grupo"; groups come later
   groups: [],
   terminals: [],
   closed: [], // the last closed terminals, newest first (shared/life.js pushClosed): Ctrl+Shift+T reopens them
-  // places: per display key (placement.js), only setPlace writes them; autoCollapsed: main hid the town itself (F5)
-  layout: { collapsed: false, autoCollapsed: false, display: null, places: {} },
+  // places: per display key (placement.js), only setPlace writes them
+  layout: { display: null, places: {} },
   ui: {
     active: null, muted: false, motion: true, fontSize: 14, language: 'auto', volume: 100, hotkey: DEFAULT_HOTKEYS.hotkey,
     hotkeyNew: DEFAULT_HOTKEYS.hotkeyNew, // groups design 4.A: a new claude where the last active terminal is, from any app
     projects: {}, // the picker's own history (shared/projects.js record): { [keyOf(cwd)]: { cwd, at, n, group, hidden? } }
-    hideFullscreen: true, villagerSize: 'normal', ambience: true, aging: true, hemisphere: 'auto', updates: true, closeOnBlur: 'auto', notify: true, muteFullscreen: false, tipsSeen: [],
+    hideFullscreen: true, villagerSize: 'normal', ambience: true, aging: true, hemisphere: 'auto', updates: true, closeOnBlur: 'never', notify: true, muteFullscreen: false, tipsSeen: [],
     summonTo: 'attn', // r1: the summon hotkey goes back to the last one; 'attn' = a terminal waiting with "!" wins over it, 'last' = never
     pasteWarn: true, // a multi-line paste into a shell asks first (its confirm's "No volver a preguntar" turns it off)
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
@@ -36,8 +36,9 @@ export function load(file, info = {}) {
   try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return defaults(); throw e; } // only ENOENT = first run
   try {
     const p = JSON.parse(raw), d = defaults();
-    const { village, villageHeight, window, places, display, ...layout } = p.layout ?? {}; // v1 keys the overlay dropped
-    const out = { ...d, ...p, layout: { ...d.layout, ...layout }, ui: migrate({ ...d.ui, ...p.ui }) };
+    // v1 keys the overlay dropped; the isla mini's (collapsed, autoCollapsed) went with the terminal's own window
+    const { village, villageHeight, window, places, display, collapsed, autoCollapsed, ...layout } = p.layout ?? {};
+    const out = { ...d, ...p, version: d.version, layout: { ...d.layout, ...layout }, ui: migrate({ ...d.ui, ...p.ui }, p.version) };
     // places go through setPlace's validators: a hand-edited file never reaches setBounds as NaN
     if (places && typeof places === 'object' && !Array.isArray(places)) for (const [k, v] of Object.entries(places)) setPlace(out, k, v);
     if (!Array.isArray(out.closed)) out.closed = []; // a hand-edited file: the reopen list is checked again on use
@@ -59,11 +60,13 @@ export function save(file, data) {
 }
 
 // the ui's old shapes: recentCwds (newest first, before the picker) becomes ui.projects, one use each, in the same order,
-// no group remembered; closeOnBlur was a toggle until stream w: on = 'always', off was the default nobody chose, so it
-// takes the new one ('auto')
-function migrate(ui) {
+// no group remembered; closeOnBlur was a toggle until stream w: on = 'always', off was the default nobody chose. Before
+// version 2 the panel lived in the island and 'auto' (hide on blur in landscape) was the default every file saved: with
+// the terminal's own window it is 'never', a normal window's way (Facu, 2026-12-07: the option stays for who wants it)
+function migrate(ui, version = 1) {
   const { recentCwds, ...rest } = ui;
-  if (typeof rest.closeOnBlur === 'boolean') rest.closeOnBlur = rest.closeOnBlur ? 'always' : 'auto';
+  if (typeof rest.closeOnBlur === 'boolean') rest.closeOnBlur = rest.closeOnBlur ? 'always' : 'never';
+  if (version < 2 && rest.closeOnBlur === 'auto') rest.closeOnBlur = 'never';
   if (!Array.isArray(recentCwds)) return rest;
   const projects = { ...rest.projects };
   recentCwds.filter((c) => typeof c === 'string' && c).forEach((cwd, i) => { projects[keyOf(cwd)] ??= { cwd, at: recentCwds.length - i, n: 1, group: null }; });
@@ -116,14 +119,6 @@ export function setPlace(data, key, place) {
   const out = { ...(had ? places[key] : {}) };
   for (const [k, v] of Object.entries(place)) {
     if (Object.hasOwn(PLACE, k) && PLACE[k](v)) out[k] = k === 'bounds' ? { x: v.x, y: v.y, width: v.width, height: v.height } : v;
-  }
-  // panel: beside or over a box preset (a file from before panelFull keeps its size there); panelFull: over a full island
-  for (const slot of ['panel', 'panelFull']) {
-    if (!place[slot] || typeof place[slot] !== 'object') continue;
-    const panel = { ...out[slot] };
-    for (const k of ['w', 'h']) if (frac(place[slot][k])) panel[k] = place[slot][k];
-    if (typeof place[slot].fit === 'boolean') panel.fit = place[slot].fit; // false: a height the person chose (placement.panelRect's auto)
-    if (Object.keys(panel).length) out[slot] = panel;
   }
   places[key] = out;
   data.layout.display = key;

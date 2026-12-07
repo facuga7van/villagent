@@ -1,20 +1,19 @@
-// The overlay window (overlay spec §2, §3, §8) and the ONE door for the setters that touch the desktop:
+// The island's window (overlay spec §2, §3, §8) and the ONE door for the setters that touch the desktop:
 // setIgnoreMouseEvents, setFocusable, setSkipTaskbar, setAlwaysOnTop and setMinimizable are called here and nowhere else.
-// control() is pure over the window object and the win32 module (unit-tested with fakes); createOverlay() builds the real one.
+// The terminal has its own normal window (spec 2026-12-07-terminal-window): its page opens this one with window.open
+// (islandOptions) and main adopts it (adoptIsland). control() is pure over the window object and the win32 module
+// (unit-tested with fakes).
 import * as win32 from './win32.js';
-import { reconcile, islandBox, panelRect, miniPanel, windowRect, dock, placeOnDrop, stripBox, termMin, SIZES } from './placement.js';
-import { floorScale } from '../shared/scale.js';
+import { reconcile, islandBox, dock, placeOnDrop, SIZES } from './placement.js';
 import { bezier, EASE } from '../shared/motion.js';
 
 // ---- geometry (overlay spec §2, §4; Task 23a): pure, main only applies the rect ----
 // the renderer's need until it reports one (logical px): about the cut island of a 9-house town (village.js ladder)
 export const NEED0 = { minW: 384, minH: 416 };
-// the biggest panel (panelRect): the whole of each axis, never the auto height
-export const MAX = { w: 1, h: 1, fit: false };
 
-// everything for now: `want` = the window (absolute DIP: the island + the BIGGEST panel, spec §2), island, the CHOSEN
-// panel and the biggest one (panelMax: the grips size against it) relative to it, vertical = the work area's orientation
-// (landscape panels get side grips), `r` = reconcile's answer (setPlace writes to r.key). need = the renderer's minW/minH.
+// everything for now: `want` = the island's window (absolute DIP: the island and its tooltips' margin), island relative
+// to it, vertical = the work area's orientation (closeOnBlur 'auto' reads it), `r` = reconcile's answer (setPlace writes
+// to r.key). need = the renderer's minW/minH.
 // The size frame (Task 27b): area = the work area and presets = each preset's island size now (need included), both for
 // its guide; framing = a frame is on screen: the window is the whole work area (a guide may go anywhere in it)
 // nudge (Task 68): where a box that grew for the town sits off its place's own spot ({ x, y } DIP, for the place it was
@@ -27,32 +26,27 @@ export const MAX = { w: 1, h: 1, fit: false };
 // so a change inside the monitor moves nothing but CSS; never in window mode (an opaque work area would cover it all)
 export function geometry(layout, displays, primaryId, need, scale, framing = false, nudge = null, windowMode = false, stage = false) {
   const r = reconcile(layout, displays, primaryId), d = r.display, a = d.workArea;
-  // the isla mini (layout.collapsed, Task 26c): the strip alone, at the island's dock edge (placement.stripBox); the
-  // panel flush on it
   // the size frame shows the room it sizes (stream w: outside it the box is the town, placement's townBox)
-  let island = layout.collapsed ? { ...stripBox(d, r.place), full: false } : islandBox(d, r.place, need, scale, framing);
-  if (nudge && !layout.collapsed && !island.full && nudge.place === placeKey(r)) {
+  let island = islandBox(d, r.place, need, scale, framing);
+  if (nudge && !island.full && nudge.place === placeKey(r)) {
     const c = (v, lo, n) => Math.round(Math.max(lo, Math.min(lo + n, v)));
     island = { ...island, x: c(island.x + nudge.x, a.x, a.width - island.width), y: c(island.y + nudge.y, a.y, a.height - island.height) };
   }
-  // the town's height at the floor scale (DIP) and the smallest usable panel: a full vertical island's panel leaves it
-  // room (panelRect); panelMax is the whole island (F4; the grips size against it, and reach it: stream v, the terminal wins even
-  // over the town). panelFit = the auto rect (the town whole) where one differs from the max, for the grip's snap and the
-  // double click; panelAuto = the panel is at it (never resized, or snapped back)
-  const town = { h: Math.ceil(need.minH * floorScale(d.scaleFactor, scale.figureH, scale.size) / d.scaleFactor), min: termMin(scale.font, d.scaleFactor) };
-  const pr =layout.collapsed ? miniPanel : panelRect;
-  const p = pr(d, island, island.full ? r.place.panelFull : r.place.panel, town), max = pr(d, island, MAX).rect;
-  const fit = p.fit && p.fit.height !== max.height ? p.fit : null;
   const staged = stage && !island.full && !windowMode;
-  const want = framing ? { x: a.x, y: a.y, width: a.width, height: a.height } : staged ? stageRect(d) : windowRect(d, island, max).rect;
+  const want = framing || island.full ? { x: a.x, y: a.y, width: a.width, height: a.height } : staged ? stageRect(d) : windowMode ? { x: island.x, y: island.y, width: island.width, height: island.height } : grown(island, a);
   const rel = (q) => ({ x: q.x - want.x, y: q.y - want.y, width: q.width, height: q.height });
   const presets = Object.fromEntries(SIZES.map((preset) => {
     const b = islandBox(d, { ...r.place, preset }, need, scale, true);
     return [preset, { width: b.width, height: b.height }];
   }));
-  return { r, want, island: rel(island), panel: rel(p.rect), panelMax: rel(max), panelFit: fit && rel(fit), panelAuto: !!fit && !!p.auto, side: p.side, over: p.over, dock: dock(d),
+  return { r, want, island: rel(island), dock: dock(d),
     full: island.full, scaleFactor: d.scaleFactor, vertical: a.height > a.width, area: rel(a), presets, docked: !!r.place.docked, framing,
     window: !!island.full || windowMode, opaque: !!windowMode, stage: staged, sized: need.fullW > 0 }; // sized: the box knows the town (townBox)
+}
+// the tight window (no stage): the island and its tooltips' margin (TIP, TIPX), inside the work area
+function grown(i, a) {
+  const x = Math.max(a.x, i.x - TIPX), y = Math.max(a.y, i.y - TIP);
+  return { x, y, width: Math.min(a.x + a.width, i.x + i.width + TIPX) - x, height: Math.min(a.y + a.height, i.y + i.height + TIP) - y };
 }
 // the stage's rect: the work area; with an auto-hidden taskbar (work area = the monitor) 1 DIP short on the edge away from
 // the dock, so Windows never reads a focused stage as a fullscreen app (toasts held, the taskbar not showing)
@@ -76,9 +70,7 @@ export const forRenderer = ({ r, want, ...g }) => g;
 
 // what setPlace stores: the whole place it was reconciled from, the change over it, and the display's bounds (so the
 // by-bounds fallback works). Never the bare partial: found by bounds, r.key has no place of its own yet
-export const placeFor = (r, partial) => ({
-  ...r.place, ...partial, panel: { ...r.place.panel, ...partial.panel }, panelFull: { ...r.place.panelFull, ...partial.panelFull }, bounds: { ...r.display.bounds },
-});
+export const placeFor = (r, partial) => ({ ...r.place, ...partial, bounds: { ...r.display.bounds } });
 
 // a drag of the island (Task 25), at an absolute island rect: the display under it, THAT display's own place (or the
 // default: each monitor keeps its own size) moved there, exactly (no magnet, F2). edge = the dock edge it sits on, or
@@ -98,20 +90,17 @@ export const TIP = 48;
 // ponytail: a fixed 160 DIP, about half the longest tooltip (group · label · state · Ctrl+n); measure it if one grows
 export const TIPX = 160;
 
-// the clip (gate G13), relative to the window: the island grown by TIP on the tooltip's side (clamped to the window),
-// plus the panel while it is open (it covers the gap to the island beside it). The same in the `over` case: with the
-// panel closed nothing else covers a tooltip there. Full: the whole window (its click-through is per pixel). gripping = a grip drag in progress: the
-// panel's room is its maximum, or the guide line of a panel being grown is cut at the current edge
-export function shapeOf(g, open = true, gripping = false) {
-  const { island: i, panel: p } = g;
+// the clip (gate G13), relative to the window: the island grown by TIP on the tooltip's side and TIPX sideways (clamped
+// to the window). Full: the whole window (its click-through is per pixel)
+export function shapeOf(g) {
+  const { island: i } = g;
   // framing: the guide goes anywhere; window mode (full, or ui.windowMode at any size): no clip (a full island passes
   // clicks through per pixel, as the overlay does inside its clip: setMode's `through`)
   if (g.full || g.window || g.framing) return [{ x: 0, y: 0, width: g.want.width, height: g.want.height }];
   const top = g.dock === 'top' ? i.y : Math.max(0, i.y - TIP);
   const end = g.dock === 'top' ? Math.min(g.want.height, i.y + i.height + TIP) : i.y + i.height;
   const left = Math.max(0, i.x - TIPX), right = Math.min(g.want.width, i.x + i.width + TIPX);
-  const grown = { x: left, y: top, width: right - left, height: end - top };
-  return open ? [grown, gripping && g.panelMax ? g.panelMax : p] : [grown];
+  return [{ x: left, y: top, width: right - left, height: end - top }];
 }
 
 // 1 px apart is the same: at 125 % a DIP rect comes back rounded through physical px
@@ -158,7 +147,9 @@ export function fakeDisplays(s) {
 const unsafe = (name, on) => name === 'alwaysOnTop' || name === 'focusable' || (name === 'ignore' && !on) || (name === 'skipTaskbar' && !on);
 
 // ramp() -> true when a user's hide or show may fade (the smoothness spec §5.9: not reduced motion)
-export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp = () => false }) {
+// send(ch, payload): the renderer's channel. The island is a window.open child of the terminal's page: its own
+// webContents has no listeners, the page's JS lives in the terminal's (the default is the window's own, for the tests)
+export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp = () => false, send = (ch, p) => win.webContents?.send(ch, p) }) {
   // AUTO never forwards the REAL mouse to the renderer: the driver's input is sendInputEvent, and the person using the
   // PC would steer its captured drags and hover waits (seen: the size frame's guide following the author's cursor)
   const fwd = { forward: !auto };
@@ -203,7 +194,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   }
 
   // main is ignoring again: the renderer drops its cached hit and re-decides at the last pointer position
-  const resync = () => { if (!dead()) win.webContents?.send('rearm'); };
+  const resync = () => { if (!dead()) send('rearm'); };
 
   // the renderer says whether the pointer is over something of ours (a hidden island never takes the mouse)
   const hit = (on) => { if ((mode === 'overlay' || through) && !hidden.size) apply('ignore', !on); };
@@ -267,7 +258,6 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   // and Chromium answers MA_NOACTIVATEANDEAT for a window that can't activate: the left button-down is eaten. So overlay
   // mode never hides the window: it goes invisible (opacity 0) and click-through. Window mode is a normal, activatable
   // window: it minimizes (its own minimize/restore events send hidden/shown).
-  let hiddenAs = null;
   const onTop = () => { if (mode === 'overlay') apply('alwaysOnTop', true, true); };
   // the window's opacity (a DWM attribute: no repaint, no stale frame), logged. fadeTo: ~15 ms steps on a curve (timer
   // jitter is invisible on opacity at this length), the first one now; a newer fade or a jump cancels it
@@ -302,11 +292,9 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     hidden.add(reason);
     log(`hide ${reason}`);
     if (hidden.size > 1) return;
-    hiddenAs = mode;
-    if (mode === 'window') return win.minimize();
     if (state.focusable) releaseFocus({ restore: true }); // the keyboard never stays in an invisible window
     apply('ignore', true); // the mouse and the keyboard go first, then it fades (100 ms)
-    const gone = () => win.webContents?.send('hidden');
+    const gone = () => send('hidden');
     if (fades(reason)) fadeTo(0, 100, gone); else { jump(0); gone(); }
   }
 
@@ -314,12 +302,12 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     if (!hidden.delete(reason)) return;
     log(`show ${reason}`);
     if (hidden.size) return;
-    if (hiddenAs === 'window') { win.showInactive(); return rearm('shown'); } // restores a minimized window without activating it
     const fade = fades(reason);
     if (!fade) jump(1);
+    if (mode === 'window' && !through) apply('ignore', false); // ui.windowMode: all of it is ours again
     onTop();
     rearm('shown');
-    win.webContents?.send('shown'); // the renderer draws (and a summon's panel opens) while it fades in (120 ms)
+    send('shown'); // the renderer draws while it fades in (120 ms)
     if (fade) fadeTo(1, 120);
   }
 
@@ -342,10 +330,10 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     }
   }
 
-  // window mode (full-screen island) is a normal app; overlay mode floats, passes clicks through and stays out of the taskbar.
-  // through (window mode only): clicks pass through where nothing is drawn, the overlay's own per-pixel rule (a full island,
-  // transparent around it: stream u). Focusable, in the taskbar and not on top all the same: WS_EX_TRANSPARENT only changes
-  // the mouse's hit test, never the keyboard or activation. Without it (ui.windowMode, the opaque fallback) all is ours
+  // window mode (a full-screen island, or ui.windowMode) is not on top: apps cover it; overlay mode floats over them.
+  // Neither is ever focusable or in the taskbar (the terminal's own window is the app: spec 2026-12-07-terminal-window).
+  // through (window mode only): clicks pass through where nothing is drawn, the overlay's own per-pixel rule (a full
+  // island, transparent around it: stream u). Without it (ui.windowMode, the opaque fallback) all is ours
   function setMode(m, opts = {}) {
     const thru = m === 'window' && !!opts.through;
     if (m === mode && thru === through) return;
@@ -357,29 +345,16 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
       if (thru) resync();
       return;
     }
-    gen++; again = 0; // a pending release timer must not make window mode unfocusable
     log(`mode ${m}${thru ? ' through' : ''}`);
-    if (m === 'window') {
-      apply('alwaysOnTop', false); apply('ignore', thru); apply('focusable', true); apply('skipTaskbar', false); apply('minimizable', true);
-      if (thru) resync(); // the renderer decides at the pointer again: over the island or the panel it is ours at once
-    } else {
-      saved = 0;
-      apply('minimizable', false); apply('focusable', false); apply('skipTaskbar', true); apply('ignore', true); apply('alwaysOnTop', true);
-      resync();
-    }
-    // window mode is never hidden for a fullscreen app (spec §10): that reason goes
+    // an invisible island never takes the mouse: while hidden it keeps ignoring, showOverlay gives the mode its own
+    if (m === 'window') { apply('alwaysOnTop', false); apply('ignore', thru || hidden.size > 0); if (thru) resync(); } // the renderer decides at the pointer again
+    else { apply('ignore', true); apply('alwaysOnTop', true); resync(); }
+    // window mode is never hidden for a fullscreen app (spec §10): the game covers it. That reason goes
     if (m === 'window' && hidden.delete('fullscreen') && !hidden.size) {
       log('show fullscreen');
-      if (hiddenAs === 'overlay') jump(1);
-      win.webContents?.send('shown');
-      return;
-    }
-    // still hidden: the hidden form follows the mode (an invisible window mode would take every click; a minimized
-    // overlay can't be shown by opacity). ponytail: unproven on the real desktop whether a restore from minimized taints
-    // clicks like hide() does (G12); only a display change onto a full place gets here
-    if (hidden.size && hiddenAs !== m) {
-      hiddenAs = m;
-      if (m === 'window') { win.minimize(); jump(1); } else { jump(0); win.showInactive(); }
+      jump(1);
+      if (!thru) apply('ignore', false);
+      send('shown');
     }
   }
 
@@ -411,18 +386,27 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     hiddenFor: (reason) => hidden.has(reason), withFocus, onTop };
 }
 
-export async function createOverlay({ preload, bounds, auto, log, ramp }) {
-  const { BrowserWindow } = await import('electron'); // lazy: control() stays importable from node:test
-  const win = new BrowserWindow({
-    ...bounds, title: 'Villagent', show: false,
-    transparent: true, frame: false, backgroundColor: '#00000000', hasShadow: false,
-    alwaysOnTop: !auto, skipTaskbar: true, focusable: false,
-    resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
-    // backgroundThrottling off is mandatory: hidden xterms must keep parsing and acking, or flow control stalls claude
-    webPreferences: { preload, sandbox: true, backgroundThrottling: false },
-  });
-  const ov = control(win, { auto, log, ramp });
-  win.once('ready-to-show', () => win.showInactive());
+// the island's window, as main's setWindowOpenHandler hands it to the page's window.open: transparent, unfocusable, out of
+// the taskbar. backgroundThrottling off as the page's own (one renderer: the town keeps drawing, the terminals parsing)
+export const islandOptions = (bounds, auto) => ({
+  ...bounds, title: 'Villagent', show: false,
+  transparent: true, frame: false, backgroundColor: '#00000000', hasShadow: false,
+  alwaysOnTop: !auto, skipTaskbar: true, focusable: false,
+  resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
+  webPreferences: { sandbox: true, backgroundThrottling: false },
+});
+
+// main's hold on the island the page just opened (did-create-window): the setters' door, shown without activation (the
+// first paint, or 1 s: an about:blank page may never say ready), nothing navigates it nor opens from it (links are the
+// terminal's). send = the terminal page's channel
+export function adoptIsland(win, { auto, log, ramp, send, later = setTimeout }) {
+  const ov = control(win, { auto, log, ramp, send });
+  let shown = false;
+  const show = () => { if (!shown && !win.isDestroyed()) { shown = true; win.showInactive(); } };
+  win.once('ready-to-show', show);
+  later(show, 1000);
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.on('blur', () => ov.releaseFocus({ restore: false }));
   // a hung, dead or reloading renderer can't say "pass through": back to ignoring
   win.on('unresponsive', () => ov.rearm('unresponsive'));

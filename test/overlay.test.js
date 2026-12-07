@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, TIPX, setRect, clampInto, nudgeFor, placeKey, MAX, stageRect } from '../src/main/overlay.js';
-import { reconcile, islandBox, panelRect, miniPanel, windowRect, defaultPlace, stripBox } from '../src/main/placement.js';
+import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, TIPX, setRect, clampInto, nudgeFor, placeKey, stageRect } from '../src/main/overlay.js';
+import { reconcile, islandBox, defaultPlace } from '../src/main/placement.js';
 import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
 // a fake BrowserWindow that records every real call
@@ -31,7 +31,7 @@ function fg32(win, start, ok = true) {
 const make = (auto, pid = 1, ok = true) => {
   const win = fake(), lines = [], timers = [];
   const f = fg32(win, { hwnd: 42, pid }, ok);
-  const ov = control(win, { auto, log: (s) => lines.push(s), w32: f.w32, later: (fn) => timers.push(fn) });
+  const ov = control(win, { auto, log: (s) => lines.push(s), w32: f.w32, later: (fn) => timers.push(fn), send: (ch) => win.calls.push(['send', ch]) });
   return { win, lines, ov, steal: f.steal, flush: () => timers.splice(0).forEach((fn) => fn()) };
 };
 const DANGER = (c) => (c[0] === 'setIgnoreMouseEvents' && c[1] === false) || (c[0] === 'setFocusable' && c[1] === true)
@@ -171,22 +171,23 @@ test('restore: a blur in between forgets the saved window', () => {
   assert.ok(!win.calls.some((c) => c[0] === 'setForeground'));
 });
 
-test('mode window: on top off, interactive, focusable, in the taskbar, minimizable; and back', () => {
+test('mode window: not on top, interactive; never focusable, never in the taskbar, never minimizable; and back', () => {
   const { win, ov } = make(false);
   ov.setMode('window');
-  assert.deepEqual(win.calls.slice(1), [['setAlwaysOnTop', false], ['setIgnoreMouseEvents', false], ['setFocusable', true], ['setMinimizable', true]]);
+  assert.deepEqual(win.calls.slice(1), [['setAlwaysOnTop', false], ['setIgnoreMouseEvents', false]]);
   ov.hit(false); ov.rearm('x'); ov.releaseFocus({ restore: true }); // no click-through, no focus juggling in window mode
-  assert.equal(win.calls.length, 5);
+  assert.equal(win.calls.length, 3);
   ov.setMode('overlay');
-  assert.deepEqual(win.calls.slice(5), [['setMinimizable', false], ['setFocusable', false], ['setIgnoreMouseEvents', true, { forward: true }], ['setAlwaysOnTop', true], ['send', 'rearm']]);
+  assert.deepEqual(win.calls.slice(3), [['setIgnoreMouseEvents', true, { forward: true }], ['setAlwaysOnTop', true], ['send', 'rearm']]);
+  assert.ok(!win.calls.some((c) => ['setFocusable', 'setSkipTaskbar', 'setMinimizable'].includes(c[0])), 'the island window is never made a normal one');
 });
 
 // stream u (the owner's decision): a full island is transparent around the island and passes clicks through there, the
-// overlay's per-pixel rule; the rest of window mode stays (not on top, focusable, in the taskbar, minimizable)
-test('mode window through: click-through by hit and rearm, yet focusable, in the taskbar, not on top; and back', () => {
-  const { win, ov, lines, flush } = make(false);
+// overlay's per-pixel rule; the rest of window mode stays (not on top)
+test('mode window through: click-through by hit and rearm, not on top; and back', () => {
+  const { win, ov, lines } = make(false);
   ov.setMode('window', { through: true });
-  assert.deepEqual(win.calls.slice(1), [['setAlwaysOnTop', false], ['setFocusable', true], ['setMinimizable', true], ['send', 'rearm']], 'still ignoring (with forward): the renderer decides at the pointer');
+  assert.deepEqual(win.calls.slice(1), [['setAlwaysOnTop', false], ['send', 'rearm']], 'still ignoring (with forward): the renderer decides at the pointer');
   assert.ok(lines.includes('mode window through'));
   win.calls.length = 0;
   ov.hit(true); ov.hit(false); // over the island, then off it: ours, then the desktop's
@@ -194,9 +195,6 @@ test('mode window through: click-through by hit and rearm, yet focusable, in the
   win.calls.length = 0;
   ov.rearm('unresponsive'); // a hung renderer can't say "pass through" here either
   assert.deepEqual(win.calls, [['setIgnoreMouseEvents', true], ['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
-  win.calls.length = 0;
-  ov.takeFocus(); ov.releaseFocus({ restore: true }); flush(); // a normal app: focus() only, never unfocusable
-  assert.deepEqual(win.calls, [['focus']]);
   win.calls.length = 0;
   ov.setMode('window'); // ui.windowMode switched on over the full island: opaque, all ours
   assert.deepEqual(win.calls, [['setIgnoreMouseEvents', false]]);
@@ -206,19 +204,34 @@ test('mode window through: click-through by hit and rearm, yet focusable, in the
   assert.deepEqual(win.calls.slice(1), [['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
   win.calls.length = 0;
   ov.setMode('overlay');
-  assert.deepEqual(win.calls, [['setMinimizable', false], ['setFocusable', false], ['setAlwaysOnTop', true], ['send', 'rearm']]);
+  assert.deepEqual(win.calls, [['setAlwaysOnTop', true], ['send', 'rearm']]);
   ov.setMode('overlay', { through: true }); // through is window mode's only
-  assert.equal(win.calls.length, 4);
+  assert.equal(win.calls.length, 2);
 });
 
-test('mode window through, minimized and restored: hits wait while hidden, the restore rearms', () => {
-  const { win, ov } = make(false);
-  win.minimize = () => win.calls.push(['minimize']); win.showInactive = () => win.calls.push(['showInactive']);
+test('mode window through, hidden and shown: hits wait while hidden, the show rearms (opacity, never minimize)', () => {
+  const { win, ov } = fakeVis(false);
   ov.setMode('window', { through: true }); ov.hideOverlay('tray'); win.calls.length = 0;
   ov.hit(true);
   assert.deepEqual(win.calls, [], 'a hidden island never takes the mouse');
   ov.showOverlay('tray');
-  assert.deepEqual(win.calls, [['showInactive'], ['setIgnoreMouseEvents', true], ['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
+  assert.deepEqual(named(win), ['setOpacity:1', 'setIgnoreMouseEvents:true', 'setIgnoreMouseEvents:true', 'send', 'send']);
+  assert.deepEqual(sent(win), ['rearm', 'shown']);
+  assert.ok(!win.calls.some((c) => c[0] === 'minimize' || c[0] === 'showInactive' || c[0] === 'hide'));
+});
+
+test('control(): the injected send carries rearm / hidden / shown; the default is the own webContents', () => {
+  const win = fake(), got = [];
+  Object.assign(win, { setOpacity: () => {} });
+  const ov = control(win, { auto: false, log: () => {}, w32: fg32(win, { hwnd: 1, pid: 1 }).w32, later: () => {}, send: (ch, p) => got.push([ch, p]) });
+  ov.rearm('x'); ov.hideOverlay('tray'); ov.showOverlay('tray');
+  assert.deepEqual(got.map((c) => c[0]), ['rearm', 'hidden', 'rearm', 'shown']);
+  assert.ok(!win.calls.some((c) => c[0] === 'send'), 'nothing went through the own webContents');
+  const own = fake(); Object.assign(own, { setOpacity: () => {} });
+  control(own, { auto: false, log: () => {}, w32: fg32(own, { hwnd: 1, pid: 1 }).w32, later: () => {} }).rearm('x');
+  assert.deepEqual(own.calls.filter((c) => c[0] === 'send').map((c) => c[1]), ['rearm']);
+  const bare = fake(); delete bare.webContents; // a window with no webContents: send is a no-op, not a throw
+  control(bare, { auto: false, log: () => {}, w32: fg32(bare, { hwnd: 1, pid: 1 }).w32, later: () => {} }).rearm('x');
 });
 
 test('AUTO: window mode through only ever makes the safe ignore 1', () => {
@@ -293,110 +306,63 @@ test('fakeDisplays: physical px to DIP, side by side, a 48 DIP taskbar on its si
 });
 
 const SC23 = { figureH: 18, size: 'normal' }, NEED23 = { minW: 360, minH: 176 };
-const lay = (o = {}) => ({ collapsed: false, display: null, places: {}, ...o });
+const lay = (o = {}) => ({ display: null, places: {}, ...o });
 
-test('geometry: reconcile -> islandBox -> panelRect -> windowRect; rects relative to the window', () => {
+test('geometry: reconcile -> islandBox, grown by the tooltip margin (TIP up, TIPX sideways); rects relative to the window', () => {
   const ds = fakeDisplays(V2), g = geometry(lay(), ds, 1, NEED23, SC23);
   const r = reconcile(lay(), ds, 1), island = islandBox(r.display, r.place, NEED23, SC23);
-  const max = panelRect(r.display, island, MAX), w = windowRect(r.display, island, max.rect);
-  assert.deepEqual(g.want, w.rect);
-  assert.deepEqual(g.want, { x: 0, y: 0, width: 864, height: 1488 }); // vertical Normal: the island + the panel above it
-  assert.deepEqual(g.island, w.island);
-  assert.deepEqual(g.panelMax, w.panel); // the biggest one: all but the strip's row, over the island (stream v, F4)
-  // the default panel is the room above the island (auto: the town whole), anchored at the top, the grip on its inner edge
-  assert.deepEqual(g.panel, { x: 0, y: 0, width: 864, height: 766 });
-  assert.deepEqual(g.panelFit, g.panel);
-  assert.equal(g.panelAuto, true);
-  assert.deepEqual({ side: g.side, over: g.over, dock: g.dock, full: g.full, scaleFactor: g.scaleFactor, key: g.r.key },
-    { side: 'up', over: true, dock: 'bottom', full: false, scaleFactor: 1.25, key: '1' });
+  assert.deepEqual(island, { x: 0, y: 774, width: 864, height: 714, full: false });
+  // vertical Normal on a bottom dock: the island spans the work area's width, so TIPX is cut by it; TIP grows it upward
+  assert.deepEqual(g.want, { x: 0, y: 774 - TIP, width: 864, height: 714 + TIP });
+  assert.deepEqual(g.island, { x: 0, y: TIP, width: 864, height: 714 });
+  assert.deepEqual({ dock: g.dock, full: g.full, window: g.window, scaleFactor: g.scaleFactor, key: g.r.key }, { dock: 'bottom', full: false, window: false, scaleFactor: 1.25, key: '1' });
+  // the panel is not part of it any more: the terminal has its own window
+  for (const k of ['panel', 'panelMax', 'panelFit', 'panelAuto', 'side', 'over']) assert.equal(k in g, false, k);
+  // landscape, top dock: it grows downward, and sideways by TIPX (inside the work area)
+  const top = geometry(lay({ display: '2', places: { 2: { preset: null, w: 0.9, h: 0.4 } } }), ds, 1, NEED23, SC23);
+  assert.deepEqual(top.want, { x: 896, y: 48, width: 1888, height: 461 });
+  assert.deepEqual(top.island, { x: 160, y: 0, width: 1728, height: 413 });
+  assert.equal(top.dock, 'top');
 });
 
-test('geometry: panelMax = the biggest panel (what the grips size against), vertical = the work area orientation', () => {
+test('geometry: vertical = the work area orientation; old panel slots and the isla mini flag change nothing', () => {
   const ds = fakeDisplays(V2);
-  const small = geometry(lay({ display: '1', places: { 1: { panel: { w: 0.5, h: 0.5 } } } }), ds, 1, NEED23, SC23);
-  const big = geometry(lay({ display: '1', places: { 1: { panel: { w: 1, h: 1, fit: false } } } }), ds, 1, NEED23, SC23);
-  assert.deepEqual(small.panelMax, big.panel); // h 1 chosen (fit false): the biggest, all but the strip's row (stream v, F4)
-  assert.deepEqual(big.panel, { x: 0, y: 0, width: 864, height: 1488 - 28 });
-  assert.equal(big.panelAuto, false);
-  assert.ok(small.panel.height < small.panelMax.height);
-  assert.equal(big.vertical, true);
+  assert.equal(geometry(lay({ display: '1' }), ds, 1, NEED23, SC23).vertical, true);
   assert.equal(geometry(lay({ display: '2' }), ds, 1, NEED23, SC23).vertical, false);
+  const plain = geometry(lay({ display: '1' }), ds, 1, NEED23, SC23);
+  const old = geometry(lay({ display: '1', collapsed: true, places: { 1: { panel: { w: 0.5, h: 0.5 } } } }), ds, 1, NEED23, SC23);
+  assert.deepEqual(old.want, plain.want); assert.deepEqual(old.island, plain.island);
 });
 
-test('geometry: the isla mini (layout.collapsed) is the strip at the island place, the panel flush on it', () => {
-  const ds = fakeDisplays(V2);
-  for (const display of ['1', '2']) {
-    const l = lay({ display, collapsed: true }), g = geometry(l, ds, 1, NEED23, SC23);
-    const r = reconcile(l, ds, 1), strip = stripBox(r.display, r.place);
-    const w = windowRect(r.display, strip, miniPanel(r.display, strip, MAX).rect);
-    assert.deepEqual(g.want, w.rect, display);
-    assert.deepEqual(g.island, w.island, display);
-    assert.equal(g.island.height, 28);
-    assert.equal(g.full, false);
-  }
-  const big = geometry(lay({ collapsed: true, display: '1', places: { 1: { preset: 'full' } } }), ds, 1, NEED23, SC23);
-  assert.equal(big.full, false, 'a full place in mini is still a strip, overlay mode');
+test('geometry: window mode (ui.windowMode) is the island itself, opaque; a full island the work area', () => {
+  const ds = fakeDisplays(V2), w = geometry(lay(), ds, 1, NEED23, SC23, false, null, true);
+  assert.deepEqual(w.want, { x: 0, y: 774, width: 864, height: 714 });
+  assert.deepEqual(w.island, { x: 0, y: 0, width: 864, height: 714 });
+  assert.deepEqual([w.window, w.opaque], [true, true]);
+  const f = geometry(lay({ display: '1', places: { 1: { preset: 'full' } } }), ds, 1, NEED23, SC23);
+  assert.deepEqual(f.want, ds[0].workArea);
+  assert.deepEqual([f.full, f.window, f.opaque], [true, true, false]);
 });
 
-test('geometry: the chosen panel (a fraction of the max) is sent, the window still holds the biggest one', () => {
-  const ds = fakeDisplays(V2), small = geometry(lay({ display: '1', places: { 1: { panel: { w: 0.5, h: 0.5 } } } }), ds, 1, NEED23, SC23);
-  const big = geometry(lay(), ds, 1, NEED23, SC23);
-  assert.deepEqual(small.want, big.want);
-  // vertical Normal is anchored at the work area's top (stream v): a smaller one keeps its top
-  assert.ok(small.panel.height < big.panel.height && small.panel.y === big.panel.y, JSON.stringify(small.panel));
-  const inWin = (q, w) => q.x >= 0 && q.y >= 0 && q.x + q.width <= w.width && q.y + q.height <= w.height;
-  for (const d of [1, 2]) for (const preset of ['chica', 'normal', 'grande', 'full']) for (const p of [{ w: 1, h: 1 }, { w: 0.3, h: 0.2 }]) {
-    const g = geometry(lay({ display: String(d), places: { [d]: { preset, panel: p } } }), ds, 1, NEED23, SC23);
-    assert.ok(inWin(g.island, g.want) && inWin(g.panel, g.want), JSON.stringify({ d, preset, p, g }));
-  }
-});
-
-test('geometry: full vertical sends the lowered panel (the town fits below it), panelMax is the whole island (F4); landscape as before', () => {
-  const ds = fakeDisplays(V2), nine = { minW: 421, minH: 432 };
-  const v = geometry(lay({ display: '1', places: { 1: { preset: 'full' } } }), ds, 1, nine, SC23);
-  assert.deepEqual(v.panel, { x: 0, y: 0, width: 864, height: 796 });
-  assert.deepEqual(v.panelMax, { x: 0, y: 0, width: 864, height: 1488 });
-  assert.equal(v.island.height - v.panel.height, Math.ceil(432 * 2 / 1.25));
-  // the town grows: the panel follows the need; landscape full ignores it
-  assert.equal(geometry(lay({ display: '1', places: { 1: { preset: 'full' } } }), ds, 1, { minW: 421, minH: 500 }, SC23).panel.height, 1488 - 800);
-  const l = (n) => geometry(lay({ display: '2', places: { 2: { preset: 'full' } } }), ds, 1, n, SC23).panel;
-  assert.deepEqual(l(nine), l(NEED23));
-});
-
-test('geometry: the panel size per preset kind: a box resize never reaches full (auto-fit stays), a full one never the boxes', () => {
-  const ds = fakeDisplays(V2), nine = { minW: 421, minH: 432 };
-  const g = (place) => geometry(lay({ display: '1', places: { 1: place } }), ds, 1, nine, SC23).panel.height;
-  const auto = g({ preset: 'full' });
-  assert.equal(auto, 796);
-  assert.equal(g({ preset: 'full', panel: { w: 1, h: 0.5 } }), auto); // resized in Normal: full still fits the town
-  assert.equal(g({ preset: 'full', panelFull: { w: 1, h: 0.5 } }), 744); // resized in full: theirs (half the island, F4)
-  assert.equal(g({ preset: 'normal', panelFull: { w: 1, h: 0.5 } }), g({ preset: 'normal' }));
-  assert.ok(g({ preset: 'normal', panel: { w: 1, h: 0.5 } }) < g({ preset: 'normal' }));
-});
-
-test('geometry: the saved display wins over the primary; full = the work area, panel over it', () => {
+test('geometry: the saved display wins over the primary; full = the work area', () => {
   const ds = fakeDisplays(V2);
   const g = geometry(lay({ display: '2', places: { 2: { preset: 'full' } } }), ds, 1, NEED23, SC23);
   assert.deepEqual(g.want, ds[1].workArea);
   assert.deepEqual(g.island, { x: 0, y: 0, width: 1920, height: 1032 });
-  assert.deepEqual({ full: g.full, over: g.over, side: g.side, dock: g.dock, scaleFactor: g.scaleFactor }, { full: true, over: true, side: 'right', dock: 'top', scaleFactor: 1 });
+  assert.deepEqual({ full: g.full, dock: g.dock, scaleFactor: g.scaleFactor }, { full: true, dock: 'top', scaleFactor: 1 });
 });
 
 test('geometry: a bigger need grows the island and changes the window', () => {
   const ds = fakeDisplays('1920x1080@1,bottom;1080x1920@1.25,bottom');
-  // the vertical (2): the window already spans the work area's height (island + panel above): a taller island first eats
-  // the panel's room, and once no side has 320 the panel goes over it and the window is the island alone
   const v = lay({ display: '2' });
   const a = geometry(v, ds, 1, NEED23, SC23), b = geometry(v, ds, 1, { minW: 360, minH: 800 }, SC23);
-  assert.deepEqual(a.want, { x: 1920, y: 0, width: 864, height: 1488 });
-  assert.deepEqual(b.want, { x: 1920, y: 208, width: 864, height: 1280 }); // minH 800 at the floor scale S 2 / 1.25 = 1280 DIP
-  // a: anchored at the top (stream v) but at its auto size beside the island; b: over the island itself
-  const meets = (g) => g.panel.y + g.panel.height > g.island.y;
-  assert.ok(b.over && a.over && meets(b) && !meets(a));
-  // the landscape (1), Chica: a wider need widens it (720x619 in the right corner -> 1400 wide), the panel above it
+  assert.deepEqual(a.want, { x: 1920, y: 726, width: 864, height: 762 });
+  assert.deepEqual(b.want, { x: 1920, y: 160, width: 864, height: 1328 }); // minH 800 at the floor scale S 2 / 1.25 = 1280 DIP, plus TIP
+  assert.deepEqual([a.island.height, b.island.height], [714, 1280]);
+  // the landscape (1), Chica: a wider need widens it (720x619 in the right corner -> 1400 wide), TIPX on the left
   const wide = geometry(lay({ display: '1', places: { 1: { preset: 'chica' } } }), ds, 1, { minW: 700, minH: 176 }, SC23);
-  assert.equal(wide.want.width, 1400);
-  assert.equal(wide.side, 'up');
+  assert.equal(wide.island.width, 1400);
+  assert.deepEqual(wide.want, { x: 360, y: 365, width: 1560, height: 667 });
 });
 
 test('geometry while the size frame shows (Task 27b): the window is the work area, the island where it was; presets and area for the guide', () => {
@@ -406,7 +372,6 @@ test('geometry while the size frame shows (Task 27b): the window is the work are
   assert.deepEqual(f.area, { x: 0, y: 0, width: 1920, height: 1032 });
   const abs = (w, r) => ({ x: w.x + r.x, y: w.y + r.y, width: r.width, height: r.height });
   assert.deepEqual(abs(f.want, f.island), abs(g.want, g.island)); // the island never moves on screen
-  assert.deepEqual(abs(f.want, f.panel), abs(g.want, g.panel));
   assert.deepEqual(f.presets, { chica: { width: 720, height: 619 }, normal: { width: 864, height: 877 }, grande: { width: 1152, height: 1032 }, full: { width: 1920, height: 1032 } });
   assert.equal(f.framing, true);
   assert.equal(f.docked, true);
@@ -417,10 +382,10 @@ test('geometry while the size frame shows (Task 27b): the window is the work are
 test('dropPlace: the display under the island, that display\'s own place moved there, docked only on or past its dock edge (no magnet, F2)', () => {
   const ds = fakeDisplays(V2); // 1: vertical, work area 0,0 864x1488, dock bottom. 2: x 864, work area y 48 1920x1032, dock top
   const isl = (x, y, width = 600, height = 300) => ({ x, y, width, height });
-  const layout = lay({ display: '1', places: { 1: { docked: true, x: null, y: null, preset: 'grande', panel: { w: 1, h: 0.5 } } } });
-  // past the bottom edge of 1: docked, its preset and panel kept, x where it was dropped
+  const layout = lay({ display: '1', places: { 1: { docked: true, x: null, y: null, preset: 'grande' } } });
+  // past the bottom edge of 1: docked, its preset kept, x where it was dropped
   assert.deepEqual(dropPlace(layout, ds, 1, isl(100, 1488 - 290)), {
-    key: '1', edge: 'bottom', place: { docked: true, x: 100, y: 1188, preset: 'grande', panel: { w: 1, h: 0.5 }, panelFull: { w: 1, h: 1 }, bounds: ds[0].bounds },
+    key: '1', edge: 'bottom', place: { docked: true, x: 100, y: 1188, preset: 'grande', bounds: ds[0].bounds },
   });
   // the middle of 2 (nothing saved there): the default place, loose, relative to 2's work area
   assert.deepEqual(dropPlace(layout, ds, 1, isl(864 + 500, 400)), {
@@ -432,64 +397,49 @@ test('dropPlace: the display under the island, that display\'s own place moved t
   const top = dropPlace(layout, ds, 1, isl(864 + 500, 48));
   assert.equal(top.edge, 'top'); assert.equal(top.place.docked, true); assert.equal(top.place.y, 0);
   // 2's own saved place comes along (each monitor keeps its own size)
-  const both = lay({ display: '1', places: { ...layout.places, 2: { preset: 'chica', panel: { w: 0.4, h: 1 } } } });
-  assert.deepEqual(dropPlace(both, ds, 1, isl(864 + 10, 500)).place, { docked: false, x: 10, y: 452, preset: 'chica', panel: { w: 0.4, h: 1 }, panelFull: { w: 1, h: 1 }, bounds: ds[1].bounds });
+  const both = lay({ display: '1', places: { ...layout.places, 2: { preset: 'chica' } } });
+  assert.deepEqual(dropPlace(both, ds, 1, isl(864 + 10, 500)).place, { docked: false, x: 10, y: 452, preset: 'chica', bounds: ds[1].bounds });
   // a drop on no display: the nearest, clamped
-  assert.deepEqual(dropPlace(layout, ds, 1, isl(-900, -900)).place, { docked: false, x: 0, y: 0, preset: 'grande', panel: { w: 1, h: 0.5 }, panelFull: { w: 1, h: 1 }, bounds: ds[0].bounds });
+  assert.deepEqual(dropPlace(layout, ds, 1, isl(-900, -900)).place, { docked: false, x: 0, y: 0, preset: 'grande', bounds: ds[0].bounds });
 });
 
-test('shapeOf: the island grown by the tooltip margin on the side the tooltip and the settle draw (away from the dock), plus the panel while it is open; full = the window', () => {
+test('shapeOf(g): the island grown by the tooltip margin (TIP away from the dock, TIPX sideways); full, window and framing = the window', () => {
   const ds = fakeDisplays(V2);
-  const up = geometry(lay(), ds, 1, NEED23, SC23); // vertical Normal, bottom dock: the panel above the island, the tooltip above heads
-  assert.equal(up.side, 'up');
-  const i = up.island, grown = { x: i.x, y: i.y - TIP, width: i.width, height: i.height + TIP };
-  assert.ok(TIP >= 8 && grown.y < up.panel.y + up.panel.height, 'the margin covers the gap to the panel');
-  assert.deepEqual(shapeOf(up, true), [grown, up.panel]);
-  assert.deepEqual(shapeOf(up), [grown, up.panel]); // open is the default
-  assert.deepEqual(shapeOf(up, false), [grown]); // closed: the margin stays, or a tooltip over a head near the edge is cut
+  const up = geometry(lay(), ds, 1, NEED23, SC23); // vertical Normal, bottom dock: the tooltip above the heads
+  const i = up.island;
+  assert.deepEqual(shapeOf(up), [{ x: Math.max(0, i.x - TIPX), y: i.y - TIP, width: 864, height: i.height + TIP }]);
+  assert.ok(TIP >= 8 && TIPX > 0);
   // ui.windowMode (Task 33a): window mode at any size; without it only a full island is
   assert.deepEqual([up.window, geometry(lay(), ds, 1, NEED23, SC23, false, null, true).window, geometry(lay({ places: { 1: { preset: 'full' } } }), ds, 1, NEED23, SC23).window], [false, true, true]);
   // opaque = ui.windowMode alone (no transparent pixel, no click-through): a full island without it is transparent around
   // the island (stream u)
   const fullG = geometry(lay({ places: { 1: { preset: 'full' } } }), ds, 1, NEED23, SC23), fullWm = geometry(lay({ places: { 1: { preset: 'full' } } }), ds, 1, NEED23, SC23, false, null, true);
   assert.deepEqual([up.opaque, geometry(lay(), ds, 1, NEED23, SC23, false, null, true).opaque, fullG.opaque, fullWm.opaque, forRenderer(fullG).opaque], [false, true, false, true, false]);
-  // window mode at Normal (ui.windowMode, Task 33a): a normal opaque window, the whole of it, open or closed
-  for (const open of [true, false]) assert.deepEqual(shapeOf({ ...up, window: true }, open), [{ x: 0, y: 0, width: up.want.width, height: up.want.height }]);
-  const down = geometry(lay({ display: '2', places: { 2: { preset: null, w: 0.9, h: 0.4 } } }), ds, 1, NEED23, SC23); // top dock, a wide island: the panel below
-  assert.equal(down.side, 'down');
-  const d = down.island, dg = { ...d, height: d.height + TIP }; // the tooltip under the feet
-  assert.deepEqual(shapeOf(down, true), [dg, down.panel]);
-  assert.deepEqual(shapeOf(down, false), [dg]);
-  // over (no side with 320 DIP): the same margin, clamped to the window; closed, nothing covers it but the margin
-  const over = geometry(lay(), ds, 1, { minW: 360, minH: 800 }, SC23);
-  assert.ok(over.over);
-  const o = over.island, top = Math.max(0, o.y - TIP), og = { x: o.x, y: top, width: o.width, height: o.y + o.height - top };
-  assert.deepEqual(shapeOf(over, true), [og, over.panel]);
-  assert.deepEqual(shapeOf(over, false), [og]);
-  assert.ok(og.y >= 0 && og.y + og.height <= over.want.height);
-  // a grip drag in progress: the panel's room grows to its maximum, so a guide past the current edge is never cut
-  const small = geometry(lay({ display: '1', places: { 1: { panel: { w: 1, h: 0.5 } } } }), ds, 1, NEED23, SC23);
-  assert.ok(small.panel.height < small.panelMax.height);
-  assert.deepEqual(shapeOf(small, true, true)[1], small.panelMax);
-  assert.deepEqual(shapeOf(small, true, false)[1], small.panel);
-  assert.equal(shapeOf(small, false, true).length, 1, 'closed: no panel room, drag or not');
+  // window mode at Normal: a normal opaque window, the whole of it
+  assert.deepEqual(shapeOf({ ...up, window: true }), [{ x: 0, y: 0, width: up.want.width, height: up.want.height }]);
+  // top dock, a wide island: the tooltip under the feet, TIPX on the left (the right is the work area edge)
+  const down = geometry(lay({ display: '2', places: { 2: { preset: null, w: 0.9, h: 0.4 } } }), ds, 1, NEED23, SC23);
+  assert.deepEqual(shapeOf(down), [{ x: 0, y: 0, width: 1888, height: 461 }]);
+  // a tall island: the margin is clamped to the window
+  const tall = geometry(lay(), ds, 1, { minW: 360, minH: 800 }, SC23);
+  assert.deepEqual(shapeOf(tall), [{ x: 0, y: 0, width: 864, height: 1328 }]);
   const full = geometry(lay({ display: '2', places: { 2: { preset: 'full' } } }), ds, 1, NEED23, SC23);
-  for (const open of [true, false]) assert.deepEqual(shapeOf(full, open), [{ x: 0, y: 0, width: full.want.width, height: full.want.height }]);
+  assert.deepEqual(shapeOf(full), [{ x: 0, y: 0, width: full.want.width, height: full.want.height }]);
+  // a synthetic island away from the edges shows the margins on their own
+  const free = { island: { x: 400, y: 300, width: 200, height: 100 }, want: { width: 1000, height: 800 }, dock: 'bottom' };
+  assert.deepEqual(shapeOf(free), [{ x: 400 - TIPX, y: 300 - TIP, width: 200 + 2 * TIPX, height: 100 + TIP }]);
+  assert.deepEqual(shapeOf({ ...free, dock: 'top' }), [{ x: 400 - TIPX, y: 300, width: 200 + 2 * TIPX, height: 100 + TIP }]);
 });
 
-test('placeFor: setPlace writes the whole place, never the bare partial, with the display\'s bounds', () => {
+test('placeFor: setPlace writes the whole place, never the bare partial, with the display bounds', () => {
   const ds = fakeDisplays(V2);
   // saved under another key, found by bounds: r.key has no place yet, so the rest of r.place must come along
-  const saved = { docked: false, x: 10, y: 20, preset: 'grande', panel: { w: 0.5, h: 0.7 }, bounds: { ...ds[1].bounds } };
+  const saved = { docked: false, x: 10, y: 20, preset: 'grande', bounds: { ...ds[1].bounds } };
   const r = reconcile(lay({ display: '99', places: { 99: saved } }), ds, 1);
   assert.equal(r.key, '2');
-  assert.deepEqual(placeFor(r, { preset: 'chica', panel: { h: 0.4 }, bounds: { x: 1, y: 1, width: 1, height: 1 } }),
-    { docked: false, x: 10, y: 20, preset: 'chica', panel: { w: 0.5, h: 0.4 }, panelFull: { w: 1, h: 1 }, bounds: ds[1].bounds });
+  assert.deepEqual(placeFor(r, { preset: 'chica', bounds: { x: 1, y: 1, width: 1, height: 1 } }), { docked: false, x: 10, y: 20, preset: 'chica', bounds: ds[1].bounds });
   const fresh = reconcile(lay(), ds, 1);
   assert.deepEqual(placeFor(fresh, {}), { ...defaultPlace(), bounds: ds[0].bounds });
-  // the full screen's slot merges apart from the boxes' one
-  assert.deepEqual(placeFor(r, { panelFull: { h: 0.6 } }).panelFull, { w: 1, h: 0.6 });
-  assert.deepEqual(placeFor(r, { panelFull: { h: 0.6 } }).panel, { w: 0.5, h: 0.7 });
 });
 
 test('setRect: setBounds read back, re-applied at most twice when Windows changes it; 1 px is the same', () => {
@@ -523,7 +473,7 @@ function fakeVis(auto) {
   Object.assign(win, { focused: false, hide: () => win.calls.push(['hide']), showInactive: () => win.calls.push(['showInactive']),
     minimize: () => win.calls.push(['minimize']), setOpacity: (o) => win.calls.push(['setOpacity', o]), isFocused: () => win.focused });
   const f = fg32(win, { hwnd: 42, pid: 1 });
-  const ov = control(win, { auto, log: (s) => lines.push(s), w32: f.w32, later: (fn) => timers.push(fn) });
+  const ov = control(win, { auto, log: (s) => lines.push(s), w32: f.w32, later: (fn) => timers.push(fn), send: (ch) => win.calls.push(['send', ch]) });
   win.calls.length = 0; lines.length = 0;
   return { win, lines, ov, steal: f.steal, flush: () => timers.splice(0).forEach((fn) => fn()) };
 }
@@ -559,11 +509,22 @@ test('hide while focused: the saved window gets the foreground first, then focus
   assert.deepEqual(named(win).filter((n) => n !== 'send'), ['setForeground', 'setOpacity:0', 'setFocusable:false']);
 });
 
-test('hide in window mode: a normal window minimizes (its own minimize/restore events carry hidden/shown)', () => {
+test('hide in window mode: opacity like the overlay, never minimize; invisible it never takes the mouse, shown (opaque) it takes it again', () => {
   const { win, ov } = fakeVis(false);
   ov.setMode('window'); win.calls.length = 0;
   ov.hideOverlay('tray'); ov.showOverlay('tray');
-  assert.deepEqual(named(win), ['minimize', 'showInactive']);
+  assert.deepEqual(named(win), ['setIgnoreMouseEvents:true', 'setOpacity:0', 'send', 'setOpacity:1', 'setIgnoreMouseEvents:false', 'send']);
+  assert.deepEqual(sent(win), ['hidden', 'shown']);
+  assert.ok(!win.calls.some((c) => c[0] === 'minimize' || c[0] === 'showInactive' || c[0] === 'hide'));
+});
+
+test('ui.windowMode turned on while hidden (tray): the invisible island keeps passing the mouse; shown, it takes it', () => {
+  const { win, ov } = fakeVis(false);
+  ov.hideOverlay('tray'); win.calls.length = 0;
+  ov.setMode('window');
+  assert.ok(!named(win).includes('setIgnoreMouseEvents:false'));
+  ov.showOverlay('tray');
+  assert.ok(named(win).includes('setIgnoreMouseEvents:false'));
 });
 
 test('hide in AUTO: opacity is made (safe), the always-on-top again is only logged', () => {
@@ -676,26 +637,18 @@ test('withFocus: the blur a modal dialog causes neither releases nor forgets the
   assert.deepEqual(named(win).slice(-2), ['setForeground', 'setFocusable:false']);
 });
 
-test('a mode change while hidden converts the hidden form: never an invisible window that takes clicks', () => {
+test('a mode change while hidden: never minimized or shown inactive; through keeps the mouse on the desktop', () => {
   const { win, ov } = fakeVis(false);
   ov.hideOverlay('tray'); win.calls.length = 0;
-  ov.setMode('window'); // a display change onto a full place
-  const w = named(win);
-  assert.ok(w.includes('minimize') && w.indexOf('minimize') < w.indexOf('setOpacity:1'), w.join(',')); // minimized before it becomes opaque
+  ov.setMode('window', { through: true }); // a display change onto a full place
+  assert.ok(!win.calls.some((c) => ['minimize', 'showInactive', 'setOpacity'].includes(c[0])), named(win).join(','));
+  assert.ok(!win.calls.some((c) => c[0] === 'setIgnoreMouseEvents' && c[1] === false), 'still click-through while invisible');
   ov.setMode('overlay'); win.calls.length = 0;
   ov.showOverlay('tray');
   assert.ok(named(win).includes('setOpacity:1') && !named(win).includes('showInactive'), named(win).join(','));
 });
 
 // ---- Task 23b review: focus timers, restore only when ours ----
-test('#1 a pending release timer never makes window mode unfocusable', () => {
-  const { win, ov, flush } = make(false);
-  ov.takeFocus(); ov.releaseFocus({ restore: false }); // the blur's timer is pending
-  ov.setMode('window'); win.calls.length = 0;
-  flush();
-  assert.ok(!win.calls.some((c) => c[0] === 'setFocusable' && c[1] === false), JSON.stringify(win.calls));
-});
-
 test('#2 restore only while the foreground is still ours: never steal it from a third app or a game', () => {
   const a = make(false);
   a.ov.takeFocus(); a.steal(); a.ov.releaseFocus({ restore: true }); a.flush();
@@ -729,17 +682,17 @@ test('#3 overlapping withFocus calls: only the last one out releases', async () 
   assert.ok(win.calls.some((c) => c[0] === 'setFocusable' && c[1] === false));
 });
 
-test('window mode drops the fullscreen hide reason; tray stays and becomes a minimize', () => {
+test('window mode drops the fullscreen hide reason (shown at once, jump 1); tray stays hidden, no minimize', () => {
   const a = fakeVis(false);
   a.ov.hideOverlay('fullscreen'); a.win.calls.length = 0;
   a.ov.setMode('window');
   assert.equal(a.ov.isHidden(), false);
   assert.ok(named(a.win).includes('setOpacity:1') && sent(a.win).includes('shown'), named(a.win).join(','));
+  assert.ok(!a.win.calls.some((c) => c[0] === 'minimize' || c[0] === 'showInactive'));
   const b = fakeVis(false);
   b.ov.hideOverlay('tray'); b.ov.hideOverlay('fullscreen'); b.win.calls.length = 0;
   b.ov.setMode('window');
-  const n = named(b.win);
-  assert.ok(b.ov.isHidden() && n.indexOf('minimize') >= 0 && n.indexOf('minimize') < n.indexOf('setOpacity:1'), n.join(','));
+  assert.ok(b.ov.isHidden() && !named(b.win).includes('setOpacity:1') && !named(b.win).includes('minimize'), named(b.win).join(','));
 });
 
 // Task 68: a box that grows for the town grows toward the side the town grows, when its dock and the screen let it
@@ -785,7 +738,7 @@ test('a release timer that fires after the window is destroyed touches nothing a
 test('hide/show ramp: a tray hide fades after ignoring the mouse, hidden at its end; fullscreen jumps; a show mid-hide reverses', () => {
   const win = fake(), lines = [], timers = [];
   Object.assign(win, { showInactive: () => {}, minimize: () => {}, setOpacity: (o) => win.calls.push(['setOpacity', o]), isFocused: () => false });
-  const ov = control(win, { auto: false, log: (l) => lines.push(l), w32: fg32(win, { hwnd: 1, pid: 1 }).w32, later: (fn) => timers.push(fn), ramp: () => true });
+  const ov = control(win, { auto: false, log: (l) => lines.push(l), w32: fg32(win, { hwnd: 1, pid: 1 }).w32, later: (fn) => timers.push(fn), ramp: () => true, send: (ch) => win.calls.push(['send', ch]) });
   const flush = () => { while (timers.length) timers.shift()(); };
   ov.hit(true); win.calls.length = 0; // the pointer on the island: the mouse is ours
   ov.hideOverlay('tray');
@@ -808,18 +761,17 @@ test('hide/show ramp: a tray hide fades after ignoring the mouse, hidden at its 
 });
 
 // the stage window (the smoothness spec §3.3, P2): the window is the work area, the clip is the content
-test('stage: the window is the island monitor\'s work area, the clip the island and panel inside it; never in window mode', () => {
+test('stage: the window is the island monitor\'s work area, the clip the island inside it; never in window mode', () => {
   const ds = fakeDisplays('1920x1080@1,bottom;1920x1080@1,none');
   const lay = { collapsed: false, display: '1', places: {} }, need = { minW: 384, minH: 416 }, sc = { figureH: 18, size: 'normal' };
   const g = geometry(lay, ds, 1, need, sc, false, null, false, true), g0 = geometry(lay, ds, 1, need, sc);
   assert.deepEqual(g.r.display.workArea, { x: 0, y: 0, width: 1920, height: 1032 });
   assert.deepEqual(g.want, { x: 0, y: 0, width: 1920, height: 1032 });
   assert.equal(g.stage, true);
-  // the same island and panel on screen as without the stage (only relative to another window origin)
+  // the same island on screen as without the stage (only relative to another window origin)
   const abs = (q, w) => ({ x: q.x + w.x, y: q.y + w.y, width: q.width, height: q.height });
   assert.deepEqual(abs(g.island, g.want), abs(g0.island, g0.want));
-  assert.deepEqual(abs(g.panel, g.want), abs(g0.panel, g0.want));
-  assert.equal(shapeOf(g).length, 2);
+  assert.equal(shapeOf(g).length, 1);
   assert.equal(geometry(lay, ds, 1, need, sc, false, null, true, true).stage, false, 'window mode: never the stage');
   // an auto-hidden taskbar: the work area is the whole monitor; the stage stays 1 DIP short (never "fullscreen")
   assert.deepEqual(stageRect(ds[1]), { x: 1920, y: 1, width: 1920, height: 1079 });

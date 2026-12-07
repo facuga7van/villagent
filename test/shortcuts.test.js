@@ -20,7 +20,7 @@ test('accelFor: a menu action -> its Electron accelerator; none -> undefined', (
   assert.equal(accelFor('reopen'), 'Ctrl+Shift+T');
   assert.equal(accelFor('settings'), 'Ctrl+Shift+,');
   assert.equal(accelFor('mute'), 'Ctrl+Shift+M');
-  assert.equal(accelFor('mini'), 'Ctrl+Shift+H');
+  assert.equal(accelFor('mini'), undefined); // Ctrl+Shift+H is gone
   assert.equal(accelFor('newPick'), 'Ctrl+Shift+O');
   assert.equal(accelFor('rename'), undefined);
   assert.equal(accelFor(undefined), undefined);

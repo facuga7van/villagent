@@ -1,9 +1,17 @@
 // Context menus and rename (spec §4.4). Never imports app.js: it gets model and actions in init().
 // The scene answers what's under the mouse (setSceneTarget): a villager, a building or the island's ground.
+import { idoc } from './island.js';
+
 let M, A, box = null, sceneHit = null;
 
 export function init({ model, actions }) {
   M = model; A = actions;
+  // the town is in the island's window (island.js): its menus pop there
+  idoc.addEventListener('contextmenu', (e) => {
+    box?.blur();
+    e.preventDefault();
+    if (e.target.closest('#scene')) { const h = sceneHit?.(e.clientX, e.clientY); if (h) openMenu(h.target, h.id, e.clientX, e.clientY, 'island'); }
+  });
   document.addEventListener('contextmenu', (e) => {
     box?.blur(); // an open rename ends (cancelled) before another menu opens
     e.preventDefault(); // no Chromium menu anywhere (and no stray "Inspect")
@@ -11,15 +19,15 @@ export function init({ model, actions }) {
     if (mark) openMenu('terminal', mark.dataset.id, e.clientX, e.clientY);
     else if (grp) { const id = grp.parentElement.dataset.id; openMenu(id === '~plaza' ? 'plaza' : 'group', id === '~plaza' ? null : id, e.clientX, e.clientY); } // "sin grupo": the plaza's
     else if (e.target.closest('#strip')) openMenu('island', null, e.clientX, e.clientY);
-    else if (e.target.closest('#scene')) { const h = sceneHit?.(e.clientX, e.clientY); if (h) openMenu(h.target, h.id, e.clientX, e.clientY); }
   });
 }
 
 // the scene answers what's under a point: { target: 'terminal' | 'group' | 'plaza' (the well) | 'island', id }, or null (not ours)
 export const setSceneTarget = (fn) => { sceneHit = fn; };
 
-// the native menu, then its action, then the keyboard back in the terminal (actions.menu, app.js)
-export const openMenu = (target, id, x, y) => A.menu(target, id, Math.round(x), Math.round(y));
+// the native menu, then its action, then the keyboard back in the terminal (actions.menu, app.js). where: the window the
+// point is in ('term' = this page, 'island'): main pops the menu over that one
+export const openMenu = (target, id, x, y, where = 'term') => A.menu(target, id, Math.round(x), Math.round(y), where);
 export const renaming = () => !!box;
 
 // a group renames over its strip name; a terminal over the title bar when active, else over its strip mark

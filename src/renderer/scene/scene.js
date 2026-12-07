@@ -27,7 +27,7 @@ import * as sprites from './sprites.js';
 import { createHold } from '../plates.js';
 import * as crewOf from '../../shared/apprentices.js';
 import { t as tr } from '../../shared/i18n.js';
-import { sceneBox } from '../../shared/panel-rule.js';
+import { idoc, isle } from '../island.js';
 import { clampScroll, dragScroll, wheelPan, followStep, cameraStep, flingVelocity, glideStep } from '../../shared/pan.js';
 import { reduced, onReduced, slowK, play } from '../motion.js';
 import { ART_FPS, markerExit, bayer, gridKeyframes, DUR, EASE } from '../../shared/motion.js';
@@ -35,12 +35,13 @@ import { ART_FPS, markerExit, bayer, gridKeyframes, DUR, EASE } from '../../shar
 // both from ENDESGA 32, the pack's palette (visual-direction §4.1): the outline ink and its lightest grey (--text-strong)
 const INK = '#181425', HOVER = '#ffffff';
 
-const wrap = document.getElementById('scene');
+// the town lives in the island's window (island.js): its document, its DPR, frames and listeners
+const wrap = idoc.getElementById('scene');
 const cv = wrap.querySelector('canvas');
 const ctx = cv.getContext('2d');
-const buf = document.createElement('canvas');
+const buf = idoc.createElement('canvas');
 const bx = buf.getContext('2d');
-const tip = document.getElementById('scene-tip');
+const tip = idoc.getElementById('scene-tip');
 
 let M, A, art = null, measure = null, view = null, F = null;   // the town (town-view.js: once per groups and terminals), its fit
 let W = 0, H = 0, S = 2, dpr = 1, cssW = 0, cssH = 0, watchedDpr = 0, scrollX = 0, scrollW = 0, scrollY = 0, scrollH = 0, tiny = false;
@@ -89,7 +90,7 @@ let light = { moment: 'day', season: 'summer' }, lightTimer = 0, clockAt = null,
 
 const now = () => performance.now() / 1000;
 const frozenMotion = reduced; // the system's Animation effects off, or ui.motion false (motion.js: one read)
-const collapsed = () => !!M().layout.collapsed;
+
 let snapping = false; // sceneAt: villagers land on their new places at once (a shot never catches them walking over)
 const env = () => ({ frozen: snapping || frozenMotion(), hairs: art.hairs, skins: art.skins, tool: (n) => art.tool(n), aging: M().ui?.aging !== false });
 // the aging feature: what sprites.js draws for v (its look, aged and marked) and the buildings someone compacts inside
@@ -100,7 +101,7 @@ const memoriesNow = () => new Set([...world.V.values()].filter((v) => v.compact 
 export async function init({ model, onChange, actions }) {
   M = () => { const m = model(); return { ...m, list: villagerList(m) }; }; // loose terminals: the plaza's lot (groups design 1.A)
   A = actions;
-  art = await sprites.load({ missing: M().art === 'missing' });
+  art = await sprites.load({ missing: M().art === 'missing', docs: [...new Set([document, idoc])] });
   // text = a label plate's width (the name + its color chip and ends, plate() below); catalog = the generator's stamps
   measure = { size: (n) => art.size(n), text: (s) => art.textWidth(s) + 16, roof: (c) => art.roof(c), catalog: STAMPS };
   view = townView(measure);
@@ -109,12 +110,12 @@ export async function init({ model, onChange, actions }) {
   ambience(true);
   if (M().villageDebug) {
     dbg = (await import('./debug.js')).create({ art, measure });
-    addEventListener('keydown', debugKey, true);
+    for (const w of new Set([window, isle])) w.addEventListener('keydown', debugKey, true);
   }
   reportNeed();
   // layout.js's reflow() already resized for a geometry change: the observer only catches what it didn't (one bake
   // per size change, Task 27a)
-  new ResizeObserver(() => { if (wrap.clientWidth !== cssW || wrap.clientHeight !== cssH) resize(); }).observe(wrap);
+  new isle.ResizeObserver(() => { if (wrap.clientWidth !== cssW || wrap.clientHeight !== cssH) resize(); }).observe(wrap);
   window.api.on('hidden', () => { minimized = true; stop(); endDissolve(); });
   window.api.on('shown', () => { minimized = false; resize(); });
   onReduced(() => wake());
@@ -127,9 +128,12 @@ export async function init({ model, onChange, actions }) {
   // hover comes from hit.js (one scene hit per mouse move, shared with click-through)
   wrap.addEventListener('mouseleave', () => { press(null); if (wellHover) { wellHover = false; redraw(); refreshTip(); } });
   wrap.addEventListener('pointerdown', (e) => { const v = e.button === 0 && hit(e.clientX, e.clientY); press(v?.kind === 'terminal' ? v.id : null); });
-  addEventListener('pointerup', () => press(null));
-  addEventListener('blur', () => { press(null); if (hold.blur()) redraw(); });
-  for (const type of ['keydown', 'keyup']) addEventListener(type, onCtrl, true); // capture: before xterm or a text box
+  isle.addEventListener('pointerup', () => press(null));
+  // Ctrl anywhere in Villagent: the keyboard is the terminal window's, or the island's under a menu
+  for (const w of new Set([window, isle])) {
+    w.addEventListener('blur', () => { press(null); if (hold.blur()) redraw(); });
+    for (const type of ['keydown', 'keyup']) w.addEventListener(type, onCtrl, true); // capture: before xterm or a text box
+  }
   // the wheel over a cut town pans it (stream v): up and down, Shift sideways; a pan by hand (held: follow()). Never
   // the focus: a wheel event takes none
   wrap.addEventListener('wheel', (e) => {
@@ -156,10 +160,10 @@ function sizeStep(e) {
 // villager-size range that fits the layout's need. Too short even at 1x: only the strip shows
 function resize() {
   if (!art) return;
-  dpr = devicePixelRatio || 1;
+  dpr = isle.devicePixelRatio || 1;
   if (dpr !== watchedDpr) { // a move to a monitor with another scale (may not fire a resize)
     watchedDpr = dpr;
-    matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', resize, { once: true });
+    isle.matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', resize, { once: true });
   }
   if (waitBox) { boxed(); return; } // the box a waiting change asked for
   const ref = refAt && dbg.REFS[refAt - 1];
@@ -169,7 +173,7 @@ function resize() {
   if (!fit(cssW, cssH, dpr)) return;
   align();
   if (was && was !== `${W}x${H}x${S}`) reframe(prev);
-  if (!minimized && !collapsed()) { B.place(world, env()); draw(now()); }
+  if (!minimized) { B.place(world, env()); draw(now()); }
   wake();
   moved?.(); // a new size, scale or mask under a still pointer
 }
@@ -194,7 +198,7 @@ function align() {
 // layout.js after a geometry change or a collapse: maybe the same size in another place (no ResizeObserver call)
 export function reflow() {
   if (!art) return;
-  if (wrap.clientWidth !== cssW || wrap.clientHeight !== cssH || (devicePixelRatio || 1) !== dpr) resize();
+  if (wrap.clientWidth !== cssW || wrap.clientHeight !== cssH || (isle.devicePixelRatio || 1) !== dpr) resize();
   else { align(); wake(); laid(); }
 }
 // a new layout installed or the same one moved (a growth, a new box, a drag): a plate over the island follows (tips.js)
@@ -208,7 +212,7 @@ export const onLaid = (fn) => { laid = fn; };
 //     coarser art grid, 4 levels over the middle of 260 ms; every pixel is old or new, never a mix (no scaling, no blur)
 //   the same scale, the town elsewhere in its box: it slides rigidly from where it was (260 ms, eased, whole device px)
 // Reduced motion: a hard swap (pop() skips there, as before; it stays the fallback when there's nothing to dissolve from)
-const ghost = document.createElement('canvas');
+const ghost = idoc.createElement('canvas');
 ghost.id = 'ghost';
 wrap.parentElement.after(ghost);
 const gx = ghost.getContext('2d');
@@ -219,7 +223,7 @@ const DISSOLVE = 340, LEVELS = [0.085, 0.143, 0.197, 0.255], MASKS = bayer(4);
 // moved the box, but the canvas still holds the old pixels: those are copied, that place is used
 let onScreen = null;
 function placeNow() {
-  if (!W || tiny || collapsed() || !L) return null;
+  if (!W || tiny || !L) return null;
   const r = cv.getBoundingClientRect(), a = M().geometry?.area ?? { x: 0, y: 0 };
   // (a slide in flight: the rect is where it shows now, its translate included: a retarget, never a jump)
   return { S, dpr, x: r.left - a.x, y: r.top - a.y, w: r.width, h: r.height, town: L.offset && !F?.pan ? townAt(r.left - a.x, r.top - a.y) : null, mid: midAt(r.left - a.x, r.top - a.y) };
@@ -227,7 +231,7 @@ function placeNow() {
 // the middle of what the town draws (its bounds) on the work area, for a canvas at (x, y): the anchor a dissolve aligns
 const midAt = (x, y) => (L?.bounds ? { x: x + ((L.bounds.x + L.bounds.w / 2 - Math.round(scrollX)) * S) / dpr, y: y + ((L.bounds.y + L.bounds.h / 2 - Math.round(scrollY)) * S) / dpr } : null);
 function shown() {
-  if (!W || tiny || minimized || collapsed() || !L || !art || !onScreen) return null;
+  if (!W || tiny || minimized || !L || !art || !onScreen) return null;
   if (dissolve) { endDissolve(); draw(now()); } // a second change mid-dissolve: from the new town, whole
   ghost.width = cv.width; ghost.height = cv.height; gx.clearRect(0, 0, ghost.width, ghost.height); gx.drawImage(cv, 0, 0);
   return onScreen;
@@ -330,7 +334,7 @@ function layout(before) {
   if (!laidT && !M().geometry?.sized && view.town(M())) { unsized = true; layoutSig = sigOf(); reportNeed(); return; }
   unsized = false;
   bakes++;
-  view.setAlign(alignX());
+  view.setAlign(0); // the panel has its own window: the town is never pushed aside by it
   layoutSig = sigOf(); // a resize's fit() then sync() must not lay it out again
   grow = null;
   if (waitBox) { clearTimeout(waitBox.timer); waitBox = null; } // laid out at once (a shot, a resize of its own)
@@ -359,13 +363,6 @@ function layout(before) {
     scrollX = -d.x; scrollY = -d.y; pan = camera({ x: 0, y: 0 });
   }
   reportNeed();
-}
-// stream w (feedback item 5): a full island's town rests against the open panel beside it (landscape: the right column),
-// not in the middle of the room the panel leaves
-function alignX() {
-  const g = M().geometry;
-  if (!g?.full || !document.body.classList.contains('open')) return 0;
-  return g.side === 'right' ? 1 : g.side === 'left' ? -1 : 0;
 }
 // L = v's layout on screen: villagers to it, the layers baked, the mask, the apprentices' field. P: a change animating
 function install(v, prev, P) {
@@ -583,7 +580,7 @@ function viewAt(s, draw = true) {
 
 // ---- the cut town by hand (stream v; hit.js runs the drag: below 4 px it's a click, then this) ----
 // the town is cut: the view shows only part of it (the ladder's pan fit, with room on an axis)
-export const cut = () => !!F?.pan && !tiny && !collapsed() && W > 0 && (scrollW > W || scrollH > H);
+export const cut = () => !!F?.pan && !tiny && W > 0 && (scrollW > W || scrollH > H);
 // a drag on its ground starts: the view stops where it is (a follow in progress too) and holds for this terminal
 export function panStart() {
   if (!cut()) return false;
@@ -656,7 +653,7 @@ function retheme(first = false) {
   light = lightNow();
   view.setSeason(light.season, MANIFEST.ambience?.seasons?.[light.season]);
   art.ambience(light.moment, light.season);
-  for (const [k, v] of Object.entries(uiVars(t))) document.documentElement.style.setProperty(k, v);
+  for (const d of [document, idoc]) for (const [k, v] of Object.entries(uiVars(t))) d.documentElement.style.setProperty(k, v); // the terminal's and the island's
   window.dispatchEvent(new CustomEvent('aldea-theme', { detail: t.id })); // the terminals' background (terminals.js)
   if (first || !W) return true;
   layoutSig = '';
@@ -762,14 +759,14 @@ function reportNeed(lean = null) {
 }
 
 // ---- loop ----
-const paused = () => minimized || tiny || collapsed() || !W || !art;
+const paused = () => minimized || tiny || !W || !art;
 function wake() {
   if (raf || paused()) return;
   clearTimeout(timer); timer = 0;
   last = 0; // the first frame after a sleep moves nobody (waits use lastWait: they count the whole sleep)
-  raf = requestAnimationFrame(tick);
+  raf = isle.requestAnimationFrame(tick);
 }
-function stop() { cancelAnimationFrame(raf); raf = 0; clearTimeout(timer); timer = 0; last = 0; lastWait = 0; }
+function stop() { isle.cancelAnimationFrame(raf); raf = 0; clearTimeout(timer); timer = 0; last = 0; lastWait = 0; }
 
 function tick(ms) {
   raf = 0;
@@ -782,7 +779,7 @@ function tick(ms) {
   if (paused()) { stop(); return; }
   draw(t);
   // a villager walking, or the camera moving (vsync-paced: never the timer below), may move things under a still pointer
-  if (walking || pan) { raf = requestAnimationFrame(tick); moved?.(); return; }
+  if (walking || pan) { raf = isle.requestAnimationFrame(tick); moved?.(); return; }
   // asleep until the next thing that changes on screen
   const at = Math.min(nextAt, B.nextWake(world, t, frozenMotion()));
   if (at === Infinity) return;
@@ -917,7 +914,7 @@ function wellRect() {
 function plusRect() { const r = wellRect(); return r && { x: r.x + (r.w >> 1) - 6, y: r.y - 16, w: 13, h: 15 }; }
 function plusBubble(sx, sy) {
   const p = plusRect();
-  if (!p || collapsed()) return;
+  if (!p) return;
   const x = p.x - sx, y = p.y - sy, on = wellHover, R = (a, b, w, h, c) => { bx.fillStyle = c; bx.fillRect(x + a, y + b, w, h); };
   const rim = on ? '#ffffff' : '#8b9bb4';
   R(1, 0, 11, 13, rim); R(0, 1, 13, 11, rim); R(5, 13, 3, 1, rim); R(6, 14, 1, 1, rim);
@@ -932,8 +929,8 @@ function wellTip() {
   const r = cv.getBoundingClientRect(), w = tip.offsetWidth, hh = tip.offsetHeight, below = M().geometry?.dock === 'top';
   const x = r.left + ((p.x + 13 - scrollX) * S) / dpr + 4, y = below ? r.top + ((p.y + 15 - scrollY) * S) / dpr + 4 : r.top + ((p.y - scrollY) * S) / dpr - hh - 2;
   const clamp = (n, hi) => Math.round(Math.max(4, Math.min(n, hi - 4)));
-  tip.style.left = `${clamp(x, innerWidth - w)}px`;
-  tip.style.top = `${clamp(y, innerHeight - hh)}px`;
+  tip.style.left = `${clamp(x, isle.innerWidth - w)}px`;
+  tip.style.top = `${clamp(y, isle.innerHeight - hh)}px`;
 }
 // AUTO: the well's "+" as a client point (its middle), and whether it shows lit
 export function wellPoint() { const p = plusRect(); return p && clientOf(p.x + 6, p.y + 6); }
@@ -1072,7 +1069,7 @@ function markersGone(overlays, t, still, active) {
 // a house never picks a villager standing behind it): a villager's body, a house or its sign; then a villager's
 // hitbox grown 2x (spec §4); then the island's ground (the mask); null = not ours, the click goes through (spec §3)
 export function hit(cx, cy) {
-  if (!W || tiny || collapsed()) return null;
+  if (!W || tiny) return null;
   const r = cv.getBoundingClientRect();
   if (cx < r.left || cy < r.top || cx >= r.right || cy >= r.bottom) return null;
   const lx = ((cx - r.left) * dpr) / S + scrollX, ly = ((cy - r.top) * dpr) / S + scrollY;
@@ -1101,14 +1098,14 @@ export function hit(cx, cy) {
 // a crown or a chimney past it) and each villager standing out there with its head, pointer or bubble; null before a layout.
 // ponytail: the villagers as they stand now; one that walks up under a 6 s plate is drawn under it
 export function townTop() {
-  if (!L?.bounds || !W || tiny || collapsed()) return null;
+  if (!L?.bounds || !W || tiny) return null;
   const vs = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sy !== undefined && !v.gone);
   const y = Math.min(L.bounds.y, ...vs.map((v) => v.sy + (['attn', 'listo', 'error'].includes(v.st) ? BUBBLE.dy - 10 : -30)));
   return cv.getBoundingClientRect().top + ((y - scrollY) * S) / dpr;
 }
 // the bottom of what the town draws (its bounds) as a client y: a plate goes under a town docked at the top (tips.place)
 export function townBottom() {
-  if (!L?.bounds || !W || tiny || collapsed()) return null;
+  if (!L?.bounds || !W || tiny) return null;
   return cv.getBoundingClientRect().top + ((L.bounds.y + L.bounds.h - scrollY) * S) / dpr;
 }
 // for Task 25's drag: is this client point island ground?
@@ -1179,8 +1176,8 @@ function refreshTip() {
   const x = r.left + ((ax - scrollX) * S) / dpr, below = M().geometry?.dock === 'top';
   const y = below ? r.top + ((ay - scrollY + 14) * S) / dpr + 4 : r.top + ((ay - scrollY - (m ? 18 : 24)) * S) / dpr - hh - 4;
   const clamp = (n, hi) => Math.round(Math.max(4, Math.min(n, hi - 4)));
-  tip.style.left = `${clamp(x - w / 2, innerWidth - w)}px`;
-  tip.style.top = `${clamp(y, innerHeight - hh)}px`;
+  tip.style.left = `${clamp(x - w / 2, isle.innerWidth - w)}px`;
+  tip.style.top = `${clamp(y, isle.innerHeight - hh)}px`;
 }
 
 // ---- test hooks (the AUTO driver) ----
@@ -1270,7 +1267,7 @@ function townRect() {
   return { x: r.left + (b.x - scrollX) * k, y: r.top + (b.y - scrollY) * k, width: b.w * k, height: b.h * k };
 }
 // the box on the work area (DIP): the island, or what the open panel leaves of a full one (layout.js)
-const boxAbs = (g, b = g?.island && sceneBox(g, document.body.classList.contains('open'))) => (b && g.area ? { x: b.x - g.area.x, y: b.y - g.area.y, w: b.width, h: b.height } : null);
+const boxAbs = (g, b = g?.island) => (b && g.area ? { x: b.x - g.area.x, y: b.y - g.area.y, w: b.width, h: b.height } : null);
 // the town on screen whole (the island and every sprite past it: nothing cut at the box's edge) at the view's scroll now
 function inView() {
   const b = L?.bounds;
@@ -1300,7 +1297,7 @@ export async function themeInfo() {
   const [{ check }, { lint }] = await Promise.all([import('../../shared/village/invariants.js'), import('../../shared/village/lint.js')]);
   const G = L?.island ? { ...L, ground: { island: L.island } } : null, pieces = {};
   for (const o of L?.objects ?? []) if (o.theme) (pieces[o.name] ??= []).push({ x: o.x, y: o.y });
-  const css = getComputedStyle(document.documentElement), vars = Object.fromEntries(['--bg', '--surface', '--text', '--attn', '--attn-hi', '--attn-lo'].map((k) => [k, css.getPropertyValue(k).trim()]));
+  const css = isle.getComputedStyle(idoc.documentElement), vars = Object.fromEntries(['--bg', '--surface', '--text', '--attn', '--attn-hi', '--attn-lo'].map((k) => [k, css.getPropertyValue(k).trim()]));
   const spots = [...Object.values(L?.walkAreas ?? {}).map((a) => a.spots), ...(L?.lots ?? []).map((l) => [l.sleep, l.homes])];
   return { theme: themeId, art: art.themeId(), pieces, vars, spots, dissolve: !!dissolve, faults: G ? [...check(G, measure).map((f) => f.msg), ...lint(G, measure).map((f) => `${f.id} ${f.msg}`)] : null };
 }

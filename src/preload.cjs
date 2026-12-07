@@ -2,8 +2,8 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const INVOKE = new Set(['snapshot', 'wake', 'restart', 'create', 'close', 'patch', 'clipRead', 'clipHasImage', 'clipFile', 'pickFolder', 'menu', 'createGroup', 'deleteGroup', 'askDelete', 'projects', 'hideProject', 'isDir', 'setPlace', 'confirm', 'settings', 'claude', 'displays', 'moveTo', 'guide', 'reopen', 'sleep', 'cwdOf', 'shellBusy', 'help', 'linkCheck', 'linkOpen', 'card']);
-const SEND = new Set(['hideIsland', 'write', 'resizeAll', 'ack', 'focus', 'clipWrite', 'badge', 'hit', 'panelFocus', 'panelState', 'gripDrag', 'need', 'nudge', 'dragStart', 'dragTick', 'dragEnd', 'staged', 'fs', 'sizeStep', 'frame', 'plates']);
-const ON = new Set(['data', 'state', 'exit', 'removed', 'menu', 'hidden', 'shown', 'rearm', 'geometry', 'layout', 'magnet', 'summon', 'reasons', 'update', 'ui', 'notice', 'projects']);
+const SEND = new Set(['hideIsland', 'write', 'resizeAll', 'ack', 'focus', 'clipWrite', 'badge', 'hit', 'termShow', 'termHide', 'termWin', 'press', 'islandFocus', 'panelState', 'need', 'nudge', 'dragStart', 'dragTick', 'dragEnd', 'staged', 'fs', 'sizeStep', 'frame', 'plates']);
+const ON = new Set(['data', 'state', 'exit', 'removed', 'menu', 'hidden', 'shown', 'rearm', 'geometry', 'termWin', 'magnet', 'summon', 'reasons', 'update', 'ui', 'notice', 'projects']);
 
 contextBridge.exposeInMainWorld('api', {
   invoke: (ch, ...a) => (INVOKE.has(ch) ? ipcRenderer.invoke(ch, ...a) : Promise.reject(new Error(`canal no permitido: ${ch}`))),

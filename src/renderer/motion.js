@@ -1,6 +1,7 @@
 // The renderer's motion driver (spec §4.2): the one reduced-motion read, the slots, the per-frame hook. Thin: the math is
 // shared/motion.js. WAAPI only (transforms and opacity run on the compositor: xterm parsing a burst never drops their frames).
 import { gridKeyframes, EASE, ART_FPS } from '../shared/motion.js';
+import { idoc } from './island.js';
 
 const mq = matchMedia('(prefers-reduced-motion: reduce)');
 let motionSetting = () => true, slow = 1;
@@ -9,7 +10,8 @@ const subs = new Set();
 // transition then ends in the frame it starts
 export const reduced = () => mq.matches || motionSetting() === false;
 // body.still for both causes: the CSS reads only it
-export const sync = () => document.body.classList.toggle('still', reduced());
+// body.still on both windows' pages: the terminal's and the island's (island.js)
+export const sync = () => { for (const b of [document.body, idoc.body]) b.classList.toggle('still', reduced()); };
 export function init({ motion }) {
   motionSetting = motion;
   sync();
@@ -22,9 +24,10 @@ export const ms = (d) => d * slow;
 export const slowK = () => slow; // the scene's springs step dt / slowK()
 
 // the HUD's sprite pixel (--px, CSS px) and one device pixel
-export const hudUnit = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 1;
-export const devUnit = () => 1 / (devicePixelRatio || 1);
-export const dev = (v) => Math.round(v * (devicePixelRatio || 1)) / (devicePixelRatio || 1);
+// d / w: the document or window whose pixels count (the island's lives on another monitor maybe: island.js)
+export const hudUnit = (d = document) => parseFloat(getComputedStyle(d.documentElement).getPropertyValue('--px')) || 1;
+export const devUnit = (w = window) => 1 / (w.devicePixelRatio || 1);
+export const dev = (v, w = window) => Math.round(v * (w.devicePixelRatio || 1)) / (w.devicePixelRatio || 1);
 
 // one live animation set per slot: a new play() cancels the last one (the caller reads where it was first: current())
 const slots = new Map();

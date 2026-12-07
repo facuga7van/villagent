@@ -7,17 +7,17 @@ import { createTips } from '../shared/tips.js';
 import { t as tr } from '../shared/i18n.js';
 import { accelLabel } from '../shared/accel.js';
 import { townTop, townBottom, onLaid } from './scene/scene.js';
-import { sceneBox } from '../shared/panel-rule.js';
+import { idoc, isle } from './island.js';
 import * as motion from './motion.js';
 
 export const TIP_MS = 6000, HIDE_MS = 5000; // first-hide holds the island back: shorter (5 s: it reads three ways back)
 let M, setUi, isHidden, keyOk = () => true, on = false, timer = 0, ended = null;
 let touched = false, armed = false; // b3: someone saw the plate up now (the mouse over it, a press); its 6 s are over
 const q = createTips();
-const el = document.getElementById('tip');
+const el = idoc.getElementById('tip'); // the plates live in the island's window (island.js)
 const seen = () => M().ui.tipsSeen ?? [];
-// where a plate goes: over the scene's box (the island, or what the open panel leaves of a full one)
-const box = () => { const g = M?.().geometry; return g?.island && sceneBox(g, document.body.classList.contains('open')); };
+// where a plate goes: over the scene's box (the island)
+const box = () => M?.().geometry?.island;
 
 // model() -> app's model; setUi(o) -> the ui patch; hidden() -> the island is hidden now (a tip waits for 'shown');
 // hotkeyOk() -> Windows gave us the summon hotkey (a tip never teaches one that doesn't work)
@@ -27,8 +27,8 @@ export function init(o) {
   on = !!o.enabled;
   el.addEventListener('click', (e) => { e.stopPropagation(); end(true); });
   el.addEventListener('mouseenter', () => { touched = true; });
-  // the next press on the island after its 6 s ends it, seen (one before them: it goes at 6 s)
-  document.addEventListener('pointerdown', (e) => {
+  // the next press in Villagent (the island or the terminal) after its 6 s ends it, seen (one before them: it goes at 6 s)
+  for (const d of [document, idoc]) d.addEventListener('pointerdown', (e) => {
     if (el.hidden || e.target.closest('#tip')) return;
     touched = true;
     if (armed) out(el, 'tip', () => end(true));
@@ -61,9 +61,9 @@ export function textOf(id) {
 // (report). No room over the town (docked at the top): GAP px under it; no room there either, at the work area's top
 const GAP = 8;
 export function place(p, i) {
-  const a = M?.().geometry?.area ?? { x: 0, y: 0, width: innerWidth, height: innerHeight }, top = townTop();
+  const a = M?.().geometry?.area ?? { x: 0, y: 0, width: isle.innerWidth, height: isle.innerHeight }, top = townTop();
   p.style.maxWidth = `min(${Math.max(120, a.width - 16)}px, calc(180 * var(--px)))`;
-  const dev = (v) => Math.round(v * devicePixelRatio) / devicePixelRatio; // whole device pixels: crisp at 125 % too
+  const dev = (v) => Math.round(v * isle.devicePixelRatio) / isle.devicePixelRatio; // whole device pixels: crisp at 125 % too
   const x = Math.min(Math.max(a.x + 8, i.x + (i.width - p.offsetWidth) / 2), a.x + a.width - 8 - p.offsetWidth);
   p.style.left = `${dev(x)}px`;
   const h = p.offsetHeight, low = townBottom();
@@ -73,10 +73,10 @@ export function place(p, i) {
 }
 // the plates up, to main (the window's shape keeps them: a plate past the island's box would be cut). Their pop moves them
 // 3 --px low and 1 over: the rect grows by 4 --px each way
-const plates = () => [el, document.getElementById('plate')].filter((p) => p && !p.hidden);
+const plates = () => [el, idoc.getElementById('plate')].filter((p) => p && !p.hidden);
 let sent = '';
 export function report() {
-  const k = 4 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--px')) || 2);
+  const k = 4 * (parseFloat(isle.getComputedStyle(idoc.documentElement).getPropertyValue('--px')) || 2);
   const rs = plates().map((p) => { const r = p.getBoundingClientRect(); return { x: Math.floor(r.left - k), y: Math.floor(r.top - k), width: Math.ceil(r.width + 2 * k), height: Math.ceil(r.height + 2 * k) }; });
   const s = JSON.stringify(rs);
   if (s !== sent) { sent = s; window.api.send('plates', rs); }
@@ -85,7 +85,7 @@ export function report() {
 // the town grew or moved under a plate that's up (its first terminal's house, a bigger box): the plate follows it
 onLaid(() => {
   const i = box();
-  if (i) for (const p of [el, document.getElementById('plate')]) if (!p.hidden) place(p, i);
+  if (i) for (const p of [el, idoc.getElementById('plate')]) if (!p.hidden) place(p, i);
 });
 
 function draw(id) {

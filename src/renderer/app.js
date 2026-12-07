@@ -5,8 +5,11 @@
 //   model()      -> { groups, terminals, layout, ui, list, states, active }
 //   onChange(cb) -> unsubscribe; cb(id) = that terminal's state changed, cb(null) = anything else
 //   actions      -> go(n), goId(id), pick(id), wake(id), next, cycle(d), newSame, newPick, create(o), close(id?),
-//                   toggleCollapse, toggleMute, menu(target, id, x, y) (the context menu and its choice, Task 12)
+//                   toggleMute, menu(target, id, x, y, where) (the context menu and its choice, Task 12)
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
+// first: it opens the island's window and moves the town's nodes there before any module reads them (spec
+// 2026-12-07-terminal-window: this page is the terminal's window and owns the JS)
+import { idoc } from './island.js';
 import { bare } from './crisp.js';
 import { ordered, label, nextNeedsYou, cycle as nextAwake, goTarget } from '../shared/order.js';
 import { moveTo, nameFor, dropTo, reorderGroups } from '../shared/groups.js';
@@ -31,7 +34,6 @@ import * as tips from './tips.js';
 import { setLang, t as tr } from '../shared/i18n.js';
 import { pick as panelPick, closesOnBlur } from '../shared/panel-rule.js';
 import * as motion from './motion.js';
-import { DUR, EASE } from '../shared/motion.js';
 import { closeAsk, errorText, deadKind } from '../shared/life.js';
 import * as ask from './ask.js';
 import * as find from './find.js';
@@ -131,77 +133,42 @@ function deadKey(id, d) {
   return true;
 }
 
-// ---- the panel (overlay spec §7): open = shown + the WebGL context + the keyboard (main takes the window's focus and
-// gives it back on close). Not saved: closed at boot, except with no terminal at all (the first run: its hint is in the
-// panel, and there is no villager to click). Opening or closing never resizes a PTY ----
+// ---- the panel = the terminal's own window (spec 2026-12-07-terminal-window): open = main shows it + the WebGL context +
+// the keyboard; close = main hides it (the terminals go on; Windows hands the foreground to the window before). Not saved:
+// hidden at boot, except with no terminal at all (the first run: its hint is in the panel, and there is no villager to
+// click). Opening or closing never resizes a PTY ----
 let panelOpen = false, fakeFocus = null; // fakeFocus: the driver's stand-in for document.hasFocus() (AUTO never has focus)
-let hiddenNow = false; // main hid the island (tray, a fullscreen app): no WebGL context until 'shown' (spec §12)
+let hiddenNow = false; // main hid the island (tray, a fullscreen app): its tips wait for 'shown'
 const hasFocus = () => fakeFocus ?? document.hasFocus();
 // focus: false = shown without taking the window's focus (the first run's panel at boot: launching never steals it)
-const panelEl = document.getElementById('panel'), panelIn = document.getElementById('panel-in');
-// the drawer (spec §5.2): #panel (a clipping window) slides from the island's side while #panel-in slides back the same
-// amount, so the content stays still on screen and only the edge moves. Whole --px, eased, transform-only (compositor:
-// a claude burst on the main thread never drops its frames). open = to shown; from where it is now (a reverse mid-way)
-function wipeOf() {
-  const b = document.body, hs = b.classList.contains('hside'), over = b.classList.contains('over'), side = b.dataset.side;
-  const r = panelEl.getBoundingClientRect();
-  if (hs) { const sign = !over && side === 'right' ? -1 : 1; return { axis: 'x', sign, len: r.width, edge: sign > 0 ? 'left' : 'right' }; }
-  const sign = (side === 'down' && !over) || (over && side === 'up') ? -1 : 1;
-  return { axis: 'y', sign, len: r.height, edge: sign > 0 ? 'top' : 'bottom' };
-}
-const wipeAt = () => { const [x = '0', y = '0'] = motion.current(panelEl, 'translate').split(' '); return { x: parseFloat(x) || 0, y: parseFloat(y) || 0 }; };
-function wipe(open) {
-  // the isla mini: its strip is fixed at the island's place, outside the panel's box (a transform would carry it)
-  if (snap?.layout.collapsed || motion.reduced()) { motion.stop('panel'); return Promise.resolve(true); }
-  const w = wipeOf(), unit = motion.hudUnit(), out = w.sign * Math.round(w.len / unit) * unit;
-  const was = motion.running('panel') ? wipeAt()[w.axis] : open ? out : 0, to = open ? 0 : out;
-  panelEl.className = `wipe wipe-${w.edge}`;
-  const kf = (sign) => motion.slide(w.axis, sign * was, sign * to, { dur: open ? DUR.base : 120, ease: EASE.out, unit });
-  return motion.play('panel', [[panelEl, kf(1)], [panelIn, kf(-1)]], { dur: open ? DUR.base : 120, frame: hit.redecide }).then((ok) => {
-    if (!motion.running('panel')) panelEl.className = ''; // a reverse already set its own
-    return ok;
-  });
-}
 function openPanel({ focus = true } = {}) {
   if (!panelOpen) {
     const t0 = performance.now();
     panelOpen = true;
-    document.body.classList.remove('closing');
     document.body.classList.add('open');
-    // started in the same task as attachGL: WAAPI starts at the first frame it commits, so a slow context creation
-    // delays the drawer instead of eating its frames. Mid-close: it reverses from where it was
-    wipe(true);
-    if (!hiddenNow) T.attachGL();
+    T.attachGL();
     requestAnimationFrame(() => { if (openMs.push(performance.now() - t0) > 50) openMs.shift(); });
-    changed(); // hit.js re-decides under a still pointer; main hears panelState (the clip follows)
+    changed(); // main hears panelState
   }
-  if (focus) api.send('panelFocus', true); // open on an unfocused panel = focus it (spec §7)
+  api.send('termShow', { focus }); // shown (again: maybe minimized or behind) and, unless focus false, the keyboard
   focusBack();
 }
-// closing (spec §5.2): the keyboard goes back and the mouse passes through at once; the panel retracts toward the island
-// (120 ms), its context goes on `finished` (it draws while it retracts), then main drops it from the clip
 function closePanel() {
   if (!panelOpen) return;
-  layout.cancelGrip(); // a grip drag in progress ends unapplied
   settings.hide(); // the next open is the terminal's
   hidePicker();
   hideSwitcher();
   panelOpen = false;
-  document.body.classList.add('closing');
-  api.send('panelFocus', false); // main hands the foreground back to the app that had it
+  document.body.classList.remove('open');
+  api.send('termHide');
+  T.detachGL();
   changed();
-  wipe(false).then((ok) => {
-    if (panelOpen) return; // reopened mid-way: it reverses from where it was; stopped (the isla mini): closed now
-    document.body.classList.remove('open', 'closing');
-    T.detachGL();
-    changed();
-  });
 }
 // main caches { open, active, focused } (it can't ask the renderer): pushed on every change, deduped. focused = the
-// panel has the keyboard: a closed panel never does (main is still handing the focus back when close pushes this)
+// terminal's window has the keyboard
 let panelSent = '';
 function pushPanel() {
-  const s = { open: panelOpen, active: T.active(), focused: panelOpen && hasFocus(), closing: document.body.classList.contains('closing') };
+  const s = { open: panelOpen, active: T.active(), focused: panelOpen && hasFocus(), closing: false };
   const k = JSON.stringify(s);
   if (k !== panelSent) { panelSent = k; api.send('panelState', s); }
 }
@@ -406,7 +373,6 @@ const choose = {
   },
   newGroup: async () => { const g = await newGroup(null); if (g) await nameIt(g); },
   frame: () => resize.enter(), // "Ajustar tamaño": the size frame until Enter, Esc or a click outside (Task 27b)
-  mini: () => raw.toggleCollapse(),
   // Ctrl+= / Ctrl+- / Ctrl+0 (keys.js): the font a step up or down, 0 = the default 14, through setUi (fontTo, one patch)
   zoom: (dir) => { const n = dir ? Math.max(8, Math.min(32, T.fontSize() + dir)) : 14; if (n !== T.fontSize()) return setUi({ fontSize: n }); },
   settings: () => raw.settings(),
@@ -509,14 +475,6 @@ const raw = {
   retry: (id) => goId(id, { fresh: false }),
   fresh: (id) => choose.restart(id),
   show: (id) => goId(id, { wake: false }), // the next one after a close, as it is
-  toggleCollapse: () => {
-    if (hit.dragging()) return null; // never in the middle of an island drag (its rect would change under it)
-    motion.stop('panel'); // the isla mini's strip sits outside the panel: no drawer over it
-    return set('layout', { collapsed: !snap.layout.collapsed });
-  },
-  // a grip's release (layout.js): the panel's size as fractions of its maximum, stored for this display; main re-applies
-  // the geometry and sends it back
-  setPanel: async (panel) => { const g = await api.invoke('setPlace', { panel }); if (g?.panel) onGeometry(g); },
   toggleMute: () => set('ui', { muted: !snap.ui.muted }),
   // Ctrl+Shift+F: search the active terminal's scrollback (the box in the title bar takes the keyboard: focusBack)
   search: () => { if (!T.active()) return null; settings.hide(); openPanel(); return T.openFind(); },
@@ -572,8 +530,8 @@ const raw = {
   // a choice from a menu main showed by itself (the tray): the same as the island menu's
   choose: (c) => choose[c?.action]?.(c.id, c.value),
   // cancel included, it ends in the wrapper's focusActive (a rename resolves first: Enter / Esc / click away)
-  menu: async (target, id, x, y) => {
-    const c = await modalInvoke('menu', { target, id, x, y });
+  menu: async (target, id, x, y, where = 'term') => {
+    const c = await modalInvoke('menu', { target, id, x, y, where });
     return c && choose[c.action]?.(c.id, c.value);
   },
 };
@@ -590,6 +548,7 @@ actions.run = async (fn) => { if (!snap) return null; flash = null; try { return
 // test hooks for the driver (src/main/auto.js, Task 9): defined before boot; wait on __t.ready
 let bootDone;
 window.__t = {
+  idoc, // the island's document (island.js): the driver reads the town's nodes there
   ready: new Promise((r) => { bootDone = r; }),
   active: () => T.active(),
   dump: (id) => T.dump(id),
@@ -608,7 +567,7 @@ window.__t = {
   // the panel: open / close it (true / false), and how it is: open, its client rect, WebGL contexts, the active view's one
   panel: (o) => {
     if (o === true) openPanel(); else if (o === false) closePanel();
-    const r = panelEl.getBoundingClientRect();
+    const r = document.getElementById('panel').getBoundingClientRect();
     return { open: panelOpen, rect: { x: r.x, y: r.y, width: r.width, height: r.height }, gl: T.glCount(), activeGl: !!T.view(T.active())?.webgl };
   },
   fit: () => T.fitState(),
@@ -717,15 +676,13 @@ api.on('reasons', (r) => { reasons = Array.isArray(r) ? r : []; });
 api.on('update', (on) => { updateFace = !!on; changed(); });
 // a ui value main changed by itself (the tray's window mode): the model follows, an open Opciones too
 api.on('ui', (o) => { if (snap && o && typeof o === 'object') { Object.assign(snap.ui, o); changed(); } });
-// main hid or showed the town itself (F5: a panel grown over it), before the geometry that goes with it
-api.on('layout', (o) => { if (snap && typeof o?.collapsed === 'boolean') { snap.layout.collapsed = o.collapsed; changed(); } });
 api.on('state', (r) => { signal(r); changed(r.id); });
 // the island and the panel inside the window (Task 23a); layout.js places the chrome and the scene from it (Task 24)
 const vis = { hidden: 0, shown: 0 };
 const homeWatch = {}; // __t.watchHome's samples per terminal (AUTO only)
-// hidden (tray, a fullscreen app): no WebGL context (spec §12); back with the panel open: the context again
-api.on('hidden', () => { vis.hidden++; hiddenNow = true; T.detachGL(); });
-api.on('shown', () => { vis.shown++; hiddenNow = false; if (panelOpen) T.attachGL(); tips.flush(); });
+// the island hidden (tray, a fullscreen app) or back: the town's business (scene.js); the terminal's window is its own
+api.on('hidden', () => { vis.hidden++; hiddenNow = true; });
+api.on('shown', () => { vis.shown++; hiddenNow = false; tips.flush(); });
 // the first island drag that landed: its tip once the new geometry is in (Task 34)
 api.on('magnet', (m) => { if (m?.drop) setTimeout(() => tips.want('first-drag'), 300); });
 function onGeometry(g) {
@@ -801,7 +758,7 @@ document.addEventListener('mousedown', (e) => { if (!e.target.closest('.term, in
 window.addEventListener('focus', () => { if (!menu.renaming()) focusBack(); pushPanel(); }); // back from another window: an open rename keeps the keyboard
 // Esc never closes the panel (it's Claude's); losing the focus does per ui.closeOnBlur (spec §7; stream w: auto = on a
 // landscape monitor), never mid-rename or mid-grip. A blur under our own menu or dialog waits for it to settle (modalInvoke)
-function blurCloses() { return closesOnBlur({ setting: snap?.ui.closeOnBlur, vertical: !!snap?.geometry?.vertical, busy: menu.renaming() || layout.gripBusy() }); }
+function blurCloses() { return closesOnBlur({ setting: snap?.ui.closeOnBlur, vertical: !!snap?.geometry?.vertical, busy: menu.renaming() }); }
 window.addEventListener('blur', () => {
   if (modal) modalBlur = true;
   else if (blurCloses() && panelOpen) closePanel();
@@ -810,18 +767,16 @@ window.addEventListener('blur', () => {
 // click-through and the island drag (overlay spec §3, §4): hit.js. Every mode passes clicks through where nothing is
 // drawn (a full island too: transparent around it, stream u) but ui.windowMode, the opaque fallback; a full one can't be dragged
 hit.init({ api, through: () => !snap?.geometry?.opaque, noDrag: () => !!snap?.geometry?.full, stage: () => !!snap?.geometry?.stage });
-// the overlay never takes the keyboard by itself (spec §8): a press inside the open panel or on a villager asks for it
-// (open but unfocused: the click then reads, spec §7). pressFocused = whether it had the focus before that press
+// pressFocused = whether the terminal's window had the keyboard before a press in it (the villager rule reads it). A
+// press on the island is a person's input right now: main may then force the terminal's foreground past Windows' lock
 let pressFocused = false;
-document.addEventListener('pointerdown', (e) => {
-  pressFocused = hasFocus();
-  if (panelOpen && (e.target.closest('#panel') || scene.hit(e.clientX, e.clientY)?.kind === 'terminal')) api.send('panelFocus', 'press');
-}, true);
+document.addEventListener('pointerdown', () => { pressFocused = hasFocus(); }, true);
+idoc.addEventListener('pointerdown', () => { pressFocused = hasFocus(); api.send('press'); }, true);
 
 // boot: only ui.active wakes (open question 2)
 // the chrome's letters, loaded with the snapshot and awaited before anything is laid out or measured (strip.js cuts the
 // group names on their real widths; font-display: block in theme.css): never a fallback frame, never a stale cut
-const fonts = Promise.all(['16px "Pixel Operator"', '16px "Pixel Operator Mono"'].map((f) => document.fonts.load(f))).catch(() => {});
+const fonts = Promise.all([document, idoc].flatMap((d) => ['16px "Pixel Operator"', '16px "Pixel Operator Mono"'].map((f) => d.fonts.load(f)))).catch(() => {});
 try {
   const boot = await api.invoke('snapshot');
   await fonts;

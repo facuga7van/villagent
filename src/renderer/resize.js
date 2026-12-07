@@ -12,11 +12,13 @@ import { freeEdges, edgeAt, frameRect, placeOfRect } from '../shared/frame.js';
 import { t as tr } from '../shared/i18n.js';
 import { gridKeyframes, EASE } from '../shared/motion.js';
 import * as motion from './motion.js';
+import { idoc, isle } from './island.js';
 
-const body = document.body;
-const box = document.getElementById('frame');
-const guide = document.getElementById('frame-guide');
-const plate = document.getElementById('frame-plate');
+// the frame lives in the island's window (island.js)
+const body = idoc.body;
+const box = idoc.getElementById('frame');
+const guide = idoc.getElementById('frame-guide');
+const plate = idoc.getElementById('frame-plate');
 const grips = [...box.querySelectorAll('.fgrip')];
 let M, api, redecide = () => {};
 let menuMode = false, hadFocus = false, gotFocus = false;
@@ -40,11 +42,11 @@ function render() {
 
 // ---- menu mode ----
 export function enter() {
-  if (menuMode || !geo() || M().layout.collapsed) return;
+  if (menuMode || !geo()) return;
   menuMode = true;
-  hadFocus = gotFocus = document.hasFocus();
+  hadFocus = gotFocus = idoc.hasFocus();
   expand(true);
-  api.send('panelFocus', 'press'); // Enter and Esc must reach us (and never the terminal: the capture handler below); a person's menu pick
+  api.send('islandFocus', 'press'); // Enter and Esc must reach us (and never the terminal: the capture handler below); a person's menu pick
   render();
 }
 export function leave() {
@@ -52,7 +54,7 @@ export function leave() {
   menuMode = false;
   end(false);
   expand(false);
-  if (!hadFocus) api.send('panelFocus', false); // the app that had the keyboard gets it back
+  if (!hadFocus) api.send('islandFocus', false); // the app that had the keyboard gets it back
   render();
 }
 
@@ -60,7 +62,7 @@ export function leave() {
 export function track(x, y, zone) {
   if (menuMode || drag) return;
   const g = geo();
-  const edge = x != null && g && !M().layout.collapsed && ['canvas', 'none', 'frame'].includes(zone) ? edgeAt(g.island, x, y, free()) : null;
+  const edge = x != null && g && ['canvas', 'none', 'frame'].includes(zone) ? edgeAt(g.island, x, y, free()) : null;
   if (edge === armed) return;
   if (armed) { armed = null; render(); }
   if (edge === waiting) return;
@@ -101,8 +103,8 @@ function move(e) {
   const snap = was && (was.preset ?? null) !== (r.preset ?? null);
   if (snap) drag.snapAt = performance.now();
   if (was && !motion.reduced() && performance.now() - (drag.snapAt ?? -1e9) < 60 && drag.shown !== snapped) {
-    const c = getComputedStyle(guide), from = ['left', 'top', 'width', 'height'].map((k) => parseFloat(c[k]));
-    motion.play('frame-snap', [[guide, gridKeyframes('r', from, [r.rect.x, r.rect.y, r.rect.width, r.rect.height], { dur: motion.ms(60), ease: EASE.out, unit: motion.devUnit(),
+    const c = isle.getComputedStyle(guide), from = ['left', 'top', 'width', 'height'].map((k) => parseFloat(c[k]));
+    motion.play('frame-snap', [[guide, gridKeyframes('r', from, [r.rect.x, r.rect.y, r.rect.width, r.rect.height], { dur: motion.ms(60), ease: EASE.out, unit: motion.devUnit(isle),
       fmt: ([x, y, w, h]) => ({ left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }) })]], { dur: 60 });
   } else if (drag.shown !== snapped) motion.stop('frame-snap');
   drag.shown = snapped;
@@ -131,20 +133,20 @@ async function end(commit) {
 export function init({ model, api: a, redecide: r }) {
   M = model; api = a; redecide = r;
   for (const el of grips) el.addEventListener('pointerdown', down);
-  addEventListener('pointermove', move);
-  addEventListener('pointerup', () => end(true));
-  addEventListener('pointercancel', () => end(false));
+  isle.addEventListener('pointermove', move);
+  isle.addEventListener('pointerup', () => end(true));
+  isle.addEventListener('pointercancel', () => end(false));
   // capture phase: Enter and Esc end the menu mode (Esc first cancels a drag) and never reach the terminal
-  addEventListener('keydown', (e) => {
+  isle.addEventListener('keydown', (e) => {
     if (!(drag && e.key === 'Escape') && !(menuMode && (e.key === 'Enter' || e.key === 'Escape'))) return;
     e.preventDefault(); e.stopPropagation();
     if (drag && e.key === 'Escape') end(false); else leave();
   }, true);
   // a press anywhere but a grip leaves the menu mode (the press itself goes on); so does losing the keyboard
-  document.addEventListener('pointerdown', (e) => { if (menuMode && !e.target.closest('.fgrip')) leave(); }, true);
+  idoc.addEventListener('pointerdown', (e) => { if (menuMode && !e.target.closest('.fgrip')) leave(); }, true);
   // only a blur after we really had the keyboard: the island menu's own hand-back may land just after enter()
-  addEventListener('focus', () => { if (menuMode) gotFocus = true; });
-  addEventListener('blur', () => { if (drag) end(false); if (gotFocus) leave(); });
+  isle.addEventListener('focus', () => { if (menuMode) gotFocus = true; });
+  isle.addEventListener('blur', () => { if (drag) end(false); if (gotFocus) leave(); });
 }
 
 export const state = () => ({ menu: menuMode, armed, dragging: !!drag, expanded });

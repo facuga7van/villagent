@@ -78,12 +78,11 @@ test('plaza menu (the well\'s right-click): a new terminal, and its loose ones i
 });
 
 test('island menu shows the other sound state; no "Aldea arriba/abajo" (the taskbar side decides, overlay spec §11)', () => {
-  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Reabrir la última cerrada', '-', 'Tamaño', 'Ajustar tamaño', 'Mover a', 'Volver al lugar por defecto', 'Ocultar aldea',
+  assert.deepEqual(labels(build('island', null, D(), '')), ['Nuevo grupo', 'Reabrir la última cerrada', '-', 'Tamaño', 'Ajustar tamaño', 'Mover a', 'Volver al lugar por defecto',
     '-', 'Silenciar', 'Opciones…', '-', 'Ocultar', 'Salir']);
-  assert.deepEqual(build('island', null, D(), '').filter((x) => x.action).map((x) => x.action), ['newGroup', 'reopen', 'frame', 'resetPlace', 'mini', 'mute', 'settings', 'hide', 'quit']);
-  assert.equal(build('island', null, D({ layout: { collapsed: true } }), '').find((x) => x.key === 'menu.mini').checked, true);
-  // the isla mini has no island to frame
-  assert.equal(build('island', null, D({ layout: { collapsed: true } }), '').find((x) => x.key === 'menu.frame').enabled, false);
+  assert.deepEqual(build('island', null, D(), '').filter((x) => x.action).map((x) => x.action), ['newGroup', 'reopen', 'frame', 'resetPlace', 'mute', 'settings', 'hide', 'quit']);
+  assert.equal(build('island', null, D(), '').find((x) => x.key === 'menu.mini'), undefined); // no isla mini any more
+  assert.notEqual(build('island', null, D(), '').find((x) => x.key === 'menu.frame').enabled, false); // always enabled
   assert.deepEqual(pick(build('island', null, D(), ''), { action: 'frame' }), { action: 'frame', value: undefined });
   assert.ok(labels(build('island', null, D({ ui: { muted: true } }), '')).includes('Activar sonido'));
 });
@@ -143,7 +142,7 @@ test('stream l (f2) + groups: a hall "Nueva claude en" opens in the active termi
 // b1: each item shows its shortcut (the one table's accelerator), shown only: keys.js owns the keys
 test('accelerators: the items with a key show it, never registered', () => {
   const acc = (items) => Object.fromEntries(items.filter((i) => i.accelerator).map((i) => [i.action, [i.accelerator, i.registerAccelerator]]));
-  assert.deepEqual(acc(build('island', null, D(), '')), { reopen: ['Ctrl+Shift+T', false], mini: ['Ctrl+Shift+H', false], mute: ['Ctrl+Shift+M', false], settings: ['Ctrl+Shift+,', false] });
+  assert.deepEqual(acc(build('island', null, D(), '')), { reopen: ['Ctrl+Shift+T', false], mute: ['Ctrl+Shift+M', false], settings: ['Ctrl+Shift+,', false] });
   assert.deepEqual(acc(build('terminal', 't1', D(), '')), { card: ['Ctrl+Shift+R', false], close: ['Ctrl+Shift+W', false], reopen: ['Ctrl+Shift+T', false] });
   // the reply card's entry: on for a claude, its pick is the card action
   const c = build('terminal', 't1', D({ terminals: [{ id: 't1', group: 'g1', order: 0, cwd: 'C:/x', kind: 'claude' }] }), '');

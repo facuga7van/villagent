@@ -4,6 +4,7 @@
 // horizontal mirror and palette swaps inside the pack's colors (visual-direction §4.5).
 // A key whose art is missing (a clone without the pack) gets a procedural stand-in and ONE console warning.
 import M from '../../../assets/manifest.json' with { type: 'json' };
+import { idoc } from '../island.js';
 import { SPRITES as GLYPHS, BANG, BANG_BUBBLE } from '../glyphs.js';
 import { sizer, blueprint, paints } from '../../shared/village/sizes.js';
 import { filesOf } from '../../shared/sheets.js';
@@ -184,8 +185,9 @@ function goblinStrip(frames, f, a) { // the apprentice without its strips: a gre
 let fontReady = false;
 const texts = new Map();
 
-// missing = draw as if the pack weren't there (ALDEA_ART=missing): the procedural stand-ins everywhere
-export async function load({ missing = false } = {}) {
+// missing = draw as if the pack weren't there (ALDEA_ART=missing): the procedural stand-ins everywhere. docs: the documents
+// whose canvases draw the town's letters (the island's window has its own font set: island.js)
+export async function load({ missing = false, docs = [document] } = {}) {
   const img = missing ? async () => null : pngOf;
   const font = new FontFace('m5x7', `url(${new URL('fonts/m5x7.ttf', ASSETS).href})`);
   // every file the scene uses, loaded up front (a frame never waits on the disk): filesOf's list, the same one the
@@ -193,7 +195,7 @@ export async function load({ missing = false } = {}) {
   const entries = filesOf(M);
   const [files] = await Promise.all([
     Promise.all(entries.map(async (e) => [e.file, await img(e.file)])).then((e) => new Map(e)),
-    font.load().then((f) => { document.fonts.add(f); fontReady = true; }, () => warn('fonts/m5x7.ttf')),
+    font.load().then((f) => { for (const d of docs) d.fonts.add(f); fontReady = true; }, () => warn('fonts/m5x7.ttf')),
   ]);
   const sheets = Object.fromEntries(Object.entries(M.sheets).map(([k, p]) => [k, files.get(M.root + p)]));
   // by manifest path, as art() reads the figure and goblin strips

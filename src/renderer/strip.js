@@ -17,7 +17,7 @@ import { PLAZA } from '../shared/signals.js';
 const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
 const grps = new Map();  // group id -> { el, ini }
-let M, A, row, pend, ind, plus, show, upd, lastActive = null;
+let M, A, row, pend, ind, plus, upd, lastActive = null;
 let edgeL, edgeR, sbar, thumb, dropEl; // the overflow cue and a drag's insertion line
 const LOOSE = '~plaza'; // the loose segment's data-id: menu.js opens the plaza's menu on it
 const foldOf = new Map(); // F21: a folded group's terminal id -> its group's one mark (the active one shows there)
@@ -41,9 +41,6 @@ export function init({ model, onChange, actions }) {
   ind = el('span', 'ind'); // the active mark's line while it slides to a new one (spec §5.3)
   plus = el('span', 'plus');
   plus.append(svg('plus'));
-  // the isla mini's visible way back (audit first-run item 10): a pixel ▲ at the strip's end, only folded (app.css)
-  show = el('span', 'show');
-  show.append(svg('up'));
   // stream s (audit public item 3): an update found, downloading or ready: a small dot; a click opens Acerca de
   upd = el('span', 'upd');
   upd.append(el('i', ''));
@@ -52,7 +49,7 @@ export function init({ model, onChange, actions }) {
   edgeR = el('span', 'edge r'); edgeR.append(svg('right'));
   sbar = el('span', 'sbar'); thumb = el('span', 'thumb'); sbar.append(thumb);
   dropEl = el('span', 'drop'); dropEl.hidden = true;
-  root.replaceChildren(row, plus, upd, pend, show, ind, edgeL, edgeR, sbar, dropEl);
+  root.replaceChildren(row, plus, upd, pend, ind, edgeL, edgeR, sbar, dropEl);
   // the row's width changes (the isla mini is narrower, its ▲ takes room, the box follows the town a moment later): the
   // active mark stays in view; the names and the cue follow the new width
   new ResizeObserver(() => { names(); reveal(shown(M().active)); cue(); }).observe(row);
@@ -71,14 +68,11 @@ export function init({ model, onChange, actions }) {
     else if (e.target.closest('.gname')) { const id = e.target.closest('.grp').dataset.id; actions.foldGroup(id === LOOSE ? PLAZA : id); } // F21
     else if (e.target.closest('.plus')) actions.newPick('well');
     else if (e.target.closest('.pend.some')) actions.next(); // the count never scrolls away: it reaches hidden attn marks too
-    else if (e.target.closest('.show')) actions.toggleCollapse();
     else if (e.target.closest('.upd')) actions.settings('about');
   });
   // middle click on a mark closes it (like a browser tab); the mousedown stops Chromium's autoscroll. close() asks first if busy
   root.addEventListener('mousedown', (e) => { if (e.button === 1 && e.target.closest('.mark:not(.sum)')) e.preventDefault(); });
   root.addEventListener('auxclick', (e) => { const m = e.button === 1 && e.target.closest('.mark:not(.sum)'); if (m) actions.close(m.dataset.id); });
-  // the isla mini (Task 26c): a double click on the strip (not on a mark: those are clicks) goes back to the island
-  root.addEventListener('dblclick', (e) => { if (M().layout.collapsed && !e.target.closest('.mark, .pend.some, .show, .plus, .edge, .sbar')) actions.toggleCollapse(); });
   // overflow: the vertical wheel scrolls sideways (deltaX is native); a mouse notch eases (the platform's smooth scroll),
   // a touchpad's small deltas move 1:1
   // the row scrolling under a sliding line (a wheel, or the smooth scroll to a new mark): its target moved, so the line
@@ -137,11 +131,7 @@ ${tr('strip.foldedHint')}`;
   for (const id of seen) update(id);
   count();
   names();
-  // folded, the strip says how it comes back (its marks and the count keep their own titles)
-  const mini = !!M().layout.collapsed;
-  root.title = mini ? tr('strip.mini') : '';
   // every title here, not once at init: a language change redraws through all()
-  show.title = tr('strip.show');
   plus.title = tr('strip.new');
   edgeL.title = tr('strip.left'); edgeR.title = tr('strip.right');
   upd.hidden = !M().update;

@@ -8,7 +8,7 @@ test('Aldea keys', () => {
   assert.deepEqual(k('Digit3', 'c'), ['go', 3]);
   assert.deepEqual(k('Tab', 'c'), ['cycle', 1]);
   assert.deepEqual(k('Tab', 'cs'), ['cycle', -1]);
-  for (const [code, a] of [['KeyA', 'next'], ['KeyN', 'newSame'], ['KeyO', 'newPick'], ['KeyW', 'close'], ['KeyH', 'toggleCollapse'], ['KeyM', 'toggleMute']]) assert.deepEqual(k(code, 'cs'), [a]);
+  for (const [code, a] of [['KeyA', 'next'], ['KeyN', 'newSame'], ['KeyO', 'newPick'], ['KeyW', 'close'], ['KeyM', 'toggleMute']]) assert.deepEqual(k(code, 'cs'), [a]);
 });
 
 test('Task 26c: Ctrl+Shift+E = the active terminal menu, Ctrl+Shift+, = Opciones (Ctrl+E and Ctrl+, still go to the PTY)', () => {
