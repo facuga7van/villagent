@@ -5506,7 +5506,7 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
     const waitUntil = async (fn, ms = 10000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await fn()) return true; return false; };
     const W = (id) => cards.win(id), cjs = (id, s) => W(id).webContents.executeJavaScript(s), cev = (id, o) => W(id).webContents.sendInputEvent(o);
     const cclick = async (id, sel, mods = []) => {
-      const p = await cjs(id, `(() => { const e = __t.$(${q(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+      const p = await cjs(id, `(() => { const e = document.querySelector(${q(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
       if (!p) throw new Error(`card ${id}: no ${sel}`);
       cev(id, { type: 'mouseMove', x: p.x, y: p.y, modifiers: mods });
       cev(id, { type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1, modifiers: mods });
