@@ -9,7 +9,7 @@
 //   T            -> terminals.js (setDragging, fitVisible, focusActive, active...)
 // first: it opens the island's window and moves the town's nodes there before any module reads them (spec
 // 2026-12-07-terminal-window: this page is the terminal's window and owns the JS)
-import { idoc } from './island.js';
+import { idoc, iwin } from './island.js';
 import { bare } from './crisp.js';
 import { ordered, label, nextNeedsYou, cycle as nextAwake, goTarget } from '../shared/order.js';
 import { moveTo, nameFor, dropTo, reorderGroups } from '../shared/groups.js';
@@ -414,6 +414,7 @@ const choose = {
   },
   reopen: () => raw.reopen(),
   mute: () => raw.toggleMute(),
+  town: () => raw.toggleTown(),
   // "Silenciar el grupo" / "Silenciar las sueltas" (stream s): in or out of ui.mutedGroups (key: the group's id, or 'plaza')
   muteGroup: (_id, key) => toggleKey('mutedGroups', key),
   // F21: a click on a group's name in the strip folds it to one mark, another unfolds it (ui.foldedGroups, the same keys)
@@ -476,6 +477,8 @@ const raw = {
   fresh: (id) => choose.restart(id),
   show: (id) => goId(id, { wake: false }), // the next one after a close, as it is
   toggleMute: () => set('ui', { muted: !snap.ui.muted }),
+  // the town on or off (spec 2026-12-07 phase 2): main saves it and loads this page again (with the island or without)
+  toggleTown: () => set('ui', { town: snap.ui.town === false }),
   // Ctrl+Shift+F: search the active terminal's scrollback (the box in the title bar takes the keyboard: focusBack)
   search: () => { if (!T.active()) return null; settings.hide(); openPanel(); return T.openFind(); },
   // Ctrl+Shift+R and the title bar's pop-out button: the active claude's last reply in its own window (main/card.js)
@@ -766,7 +769,8 @@ window.addEventListener('blur', () => {
 });
 // click-through and the island drag (overlay spec §3, §4): hit.js. Every mode passes clicks through where nothing is
 // drawn (a full island too: transparent around it, stream u) but ui.windowMode, the opaque fallback; a full one can't be dragged
-hit.init({ api, through: () => !snap?.geometry?.opaque, noDrag: () => !!snap?.geometry?.full, stage: () => !!snap?.geometry?.stage });
+// click-through and the island drag: only with an island's window (no town: nothing to pass through)
+if (iwin) hit.init({ api, through: () => !snap?.geometry?.opaque, noDrag: () => !!snap?.geometry?.full, stage: () => !!snap?.geometry?.stage });
 // pressFocused = whether the terminal's window had the keyboard before a press in it (the villager rule reads it). A
 // press on the island is a person's input right now: main may then force the terminal's foreground past Windows' lock
 let pressFocused = false;
@@ -796,7 +800,7 @@ try {
   sw = switcher.create({ model, onGo: (id) => actions.goId(id), onCancel: cancelSwitcher });
   switcherBox.append(sw.el);
   welcome.init({ model, api, actions, onChoose: chosen }); // first: changed() syncs the card from here on
-  tips.init({ model, setUi, hidden: () => hiddenNow, enabled: !auto, hotkeyOk: () => hotkeyOk });
+  tips.init({ model, setUi, hidden: () => hiddenNow, enabled: !auto && !!iwin, hotkeyOk: () => hotkeyOk }); // the tips sit on the island
   layout.init({ model, onChange, actions, T, closePanel }); // the × closes straight, never through the villager rule
   onChange(() => hit.redecide()); // a geometry change or a collapse moves things under a still pointer
   resize.init({ model, api, redecide: hit.redecide });
@@ -807,7 +811,8 @@ try {
     close: () => actions.closeSettings(), sendFeedback: (d) => api.sendFeedback(d),
     blip: (v) => { if (!auto && !snap.ui.muted) try { sound.play('soft', v); } catch (e) { console.error(e); } }, // AUTO never sounds
   });
-  if (!snap.terminals.length) openPanel({ focus: false }); // the first run: the welcome card lives in the panel
+  // the first run: the welcome card lives in the panel; a reload (the town switched, a crash) finds the window showing
+  if (!snap.terminals.length || boot.termShown) openPanel({ focus: false });
   if (boot.hotkey && !boot.hotkey.ok) layout.plate(tr('hotkey.busy', boot.hotkey.accel)); // once, on the island (spec §8)
   if (boot.ui.active) await actions.wake(boot.ui.active); else changed();
   if (boot.updatedTo) layout.plate(tr('notice.updated', boot.updatedTo), 8000); // Task 35 Step 6: once, on the island

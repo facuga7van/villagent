@@ -6186,6 +6186,26 @@ ${extra}`)); await post('t1', 'Stop');
     term.close(); await sleep(500);
     check(!term.isDestroyed() && !term.isVisible() && !(await js('__t.panel()'))?.open && since(t0).some((l) => / term hide$/.test(l)), 'termwin-close-hides', { visible: term.isVisible() });
     check((await fromMain()).ui.closeOnBlur === 'never', 'termwin-blur-default', (await fromMain()).ui.closeOnBlur);
+
+    // ---- no town (phase 2): off reloads the page without the island, the terminal's window showing and its shell alive;
+    // on brings the island back. The keyboard still types into the shell after each reload ----
+    await js('__t.panel(true)'); await sleep(400);
+    const townTo = async (on) => {
+      const s = Date.now();
+      await js(`window.api.invoke('patch', ${q({ ui: { town: on } })})`).catch(() => {}); // the page reloads under it
+      await waitLog(new RegExp(` town ${on ? 1 : 0}$`), s, 5000);
+      await sleep(1500);
+      await waitFor('!!window.__t', 20000); await js('__t.ready'); await sleep(800);
+      return s;
+    };
+    let s0 = await townTo(false);
+    const off = { island: !!isle(), visible: term.isVisible(), panel: (await js('__t.panel()'))?.open, alive: (await fromMain()).states.find((x) => x.id === id)?.alive };
+    await js(`window.api.send('write', ${q(id)}, ${q('echo town-off\r')})`);
+    const typedOff = await waitFor(`/^town-off/m.test(__t.dump(${q(id)}) || '')`, 8000);
+    check(!off.island && off.visible && off.panel && off.alive && typedOff && (await fromMain()).ui.town === false && !since(s0).some((l) => / island open$/.test(l)), 'termwin-town-off', { ...off, typedOff });
+    s0 = await townTo(true);
+    const on = { island: !!isle() && isle().isVisible(), visible: term.isVisible(), panel: (await js('__t.panel()'))?.open, villager: !!(await js('__t.villager(0)')) };
+    check(on.island && on.visible && on.panel && on.villager && since(s0).some((l) => / island open$/.test(l)), 'termwin-town-on', on);
     completed = true;
   }
 

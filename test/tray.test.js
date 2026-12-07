@@ -6,9 +6,13 @@ import { setLang, has, t } from '../src/shared/i18n.js';
 test('trayMenu: show or hide by state, the other sound state, Opciones, feedback, data folder, quit', () => {
   setLang('es');
   const labels = (s) => trayMenu(s).map((i) => i.label ?? '-');
-  assert.deepEqual(labels({ hidden: false, muted: false }), ['Ocultar', 'Silenciar', 'Opciones…', 'Enviar comentarios…', 'Modo ventana (sin transparencia)', 'Abrir carpeta de datos', '-', 'Salir']);
-  assert.deepEqual(labels({ hidden: true, muted: true }).slice(0, 2), ['Mostrar', 'Activar sonido']);
-  assert.deepEqual(trayMenu({ hidden: true, muted: false }).filter((i) => i.action).map((i) => i.action), ['toggle', 'mute', 'settings', 'feedback', 'windowMode', 'data', 'quit']);
+  assert.deepEqual(labels({ hidden: false, muted: false }), ['Ocultar', 'Mostrar la aldea', 'Silenciar', 'Opciones…', 'Enviar comentarios…', 'Modo ventana (sin transparencia)', 'Abrir carpeta de datos', '-', 'Salir']);
+  assert.deepEqual(labels({ hidden: true, muted: true }).slice(0, 3), ['Mostrar', 'Mostrar la aldea', 'Activar sonido']);
+  assert.deepEqual(trayMenu({ hidden: true, muted: false }).filter((i) => i.action).map((i) => i.action), ['toggle', 'town', 'mute', 'settings', 'feedback', 'windowMode', 'data', 'quit']);
+  // no town (spec 2026-12-07 phase 2): no island to show or hide; the check, off, brings it back
+  const off = trayMenu({ hidden: false, muted: false, town: false });
+  assert.deepEqual(off.filter((i) => i.action).map((i) => i.action).slice(0, 2), ['town', 'mute']);
+  assert.equal(off.find((i) => i.action === 'town').checked, false);
 });
 
 // Task 33a: the transparency fallback is reachable where a gray or black island can't be clicked: the tray

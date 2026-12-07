@@ -587,6 +587,8 @@ const snapshot = () => ({
   update: updateFace, // Task 35: an update found, downloading or ready: the tray shows its update face
   updatedTo: updated, // Task 35: the version this launch was updated to, announced once
   badConfig: loadInfo.bad ?? null, // stream l: aldea.json couldn't be read, this is the copy (a placa at boot)
+  // the terminal's window shows already (a reload: the town switched on or off, a crash): the page opens its panel on it
+  termShown: !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized(),
 });
 
 function wake(id, cols, rows) {
@@ -700,7 +702,7 @@ function close(id) {
 }
 
 function patch(p) {
-  const size = data.ui.villagerSize, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates;
+  const size = data.ui.villagerSize, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates, town = data.ui.town;
   applyPatch(data, p);
   scheduleSave();
   // a language chosen in Opciones applies now, the AUTO pin included (the pin is the boot's): main's own words and the tray
@@ -709,6 +711,7 @@ function patch(p) {
   refreshTray(); // Silenciar / Activar sonido, the window mode check, the language
   // the preset floor scale follows the villager size; window mode (Task 33a)
   if (data.ui.villagerSize !== size || data.ui.windowMode !== wm) applyGeometry();
+  if (data.ui.town !== town) setTown();
   // the opt-out (Acerca de, Task 33b): off stops the 4 h checks now; on starts them (packaged, not portable)
   // ponytail: the updater can't be made twice (electron-updater is one object: its listeners would double), so an opt-in
   // after an opt-out in the same session checks once and the 4 h poll comes back on the next launch
@@ -730,7 +733,7 @@ function setHidden(reason, on) {
   refreshTray();
 }
 const sendReasons = () => send('reasons', REASONS.filter((r) => ov.hiddenFor(r)));
-const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, windowMode: !!data?.ui.windowMode, n: pending, update: data?.ui.updates === false ? null : updates?.state() ?? null });
+const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, windowMode: !!data?.ui.windowMode, town: data?.ui.town !== false, n: pending, update: data?.ui.updates === false ? null : updates?.state() ?? null });
 function trayChoose(action) {
   if (action === 'toggle') setHidden('tray', !ov.hiddenFor('tray'));
   else if (action === 'data') shell.openPath(USER);
@@ -741,6 +744,7 @@ function trayChoose(action) {
   else if (action === 'feedback') { if (ov.hiddenFor('tray')) setHidden('tray', false); send('menu', { action }); }
   // the transparency fallback from the tray: applied here, the renderer hears the new value (an open Opciones follows)
   else if (action === 'windowMode') { patch({ ui: { windowMode: !data.ui.windowMode } }); send('ui', { windowMode: data.ui.windowMode }); }
+  else if (action === 'town') patch({ ui: { town: data.ui.town === false } }); // the page reloads on it (setTown)
   else send('menu', { action }); // mute, settings: the renderer's, as from the island menu
 }
 // a Windows toast of one kind: it replaces the last one of that kind (or the tray's balloon where toasts can't show: run
@@ -767,8 +771,8 @@ function toast(kind, title, body, onClick) {
 // toast for everyone waiting ("3 esperan: api, web, infra", oldest first), replacing the last. Its click brings the island
 // back on the first of them, or on the next one waiting if that one was answered meanwhile
 let attnTimer = 0;
-// the island hidden and the terminal's window not in front (its strip shows the "!" there)
-const toastOk = () => ov.isHidden() && !win?.isFocused() && data.ui.notify && (ov.hiddenFor('tray') || !data.ui.muteFullscreen);
+// the island hidden (or no town at all) and the terminal's window not in front (its strip shows the "!" there)
+const toastOk = () => (!islandOk() || ov.isHidden()) && !win?.isFocused() && data.ui.notify && (!islandOk() || ov.hiddenFor('tray') || !data.ui.muteFullscreen);
 function notifyAttn() {
   if (!toastOk() || attnTimer) return;
   attnTimer = setTimeout(() => {
@@ -1329,7 +1333,7 @@ async function createWindow() {
   for (const e of ['maximize', 'unmaximize', 'restore']) win.on(e, () => send('termWin', { maximized: win.isMaximized() }));
   // the island: only the page's window.open by its name, made the overlay (bounds: main's geometry); every other open
   // (a link's window.open, xterm's OSC 8) is denied: links go out through linkOpen
-  win.webContents.setWindowOpenHandler((d) => (d.frameName === ISLAND && d.url === 'about:blank' && !islandOk()
+  win.webContents.setWindowOpenHandler((d) => (d.frameName === ISLAND && d.url === 'about:blank' && !islandOk() && data.ui.town !== false
     ? { action: 'allow', overrideBrowserWindowOptions: islandOptions(target(computeGeometry()), AUTO && !REAL) } : { action: 'deny' }));
   win.webContents.on('did-create-window', (w) => {
     if (islandOk()) return; // the handler lets one island through at a time
@@ -1387,6 +1391,18 @@ async function createWindow() {
     fakeLogin: (v) => { fakeLogin = v; }, toastClick: () => lastToastClick?.(), fakeUpdater,
     setFakeDisplays: (spec) => { fake = spec ? fakeDisplays(spec) : null; log(`fake-displays ${JSON.stringify(fake)}`); applyGeometry(); } });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
+}
+// the town on or off (ui.town, spec 2026-12-07 phase 2): the page loads again, as after a crash (its unacked data starts
+// over; claude repaints, a shell's screen goes), and opens the island only with the town on (setWindowOpenHandler). The
+// terminals and their PTYs go on; the terminal's window keeps its place (snapshot.termShown)
+function setTown() {
+  log(`town ${data.ui.town !== false ? 1 : 0}`);
+  if (!win || win.isDestroyed()) return;
+  dragEnd();
+  ptys.resetFlow();
+  closeIsland();
+  saveNow();
+  win.webContents.reload();
 }
 // the island's window closed by main itself (a crash: the page that drew it is gone)
 let islandGoing = false;

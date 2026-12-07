@@ -15,9 +15,11 @@ function updateItems(u) {
   return [];
 }
 
-export const trayMenu = ({ hidden, muted, update, windowMode }) => [
+// town = ui.town: without it there is no island to show or hide, and its check brings it back
+export const trayMenu = ({ hidden, muted, update, windowMode, town = true }) => [
   ...updateItems(update),
-  item(hidden ? 'tray.show' : 'tray.hide', 'toggle'),
+  ...(town ? [item(hidden ? 'tray.show' : 'tray.hide', 'toggle')] : []),
+  { ...item('set.town', 'town'), type: 'checkbox', checked: !!town },
   item(muted ? 'menu.unmute' : 'menu.mute', 'mute'),
   item('menu.settings', 'settings'),
   item('tray.feedback', 'feedback'), // the feedback page in Opciones (shared/feedback.js)
@@ -38,7 +40,7 @@ export function tooltip(n, update = null) {
 // onClick: a left click (= the hotkey); onChoose(action): a menu choice; onBalloon: a click on the balloon
 export function createTray({ auto, log, onClick = () => {}, onChoose = () => {}, onBalloon = () => {} }) {
   let tray = null;
-  const now = { face: null, n: 0, hidden: false, muted: false, update: null, windowMode: false }; // what the tray shows, merged from every update
+  const now = { face: null, n: 0, hidden: false, muted: false, update: null, windowMode: false, town: true }; // what the tray shows, merged from every update
   const last = { face: null, tooltip: tooltip(0), menu: trayMenu(now) };
 
   // partial: { face, n, images: { 16|20|24|32: PNG data URL } } from the renderer's drawing, { hidden, muted, update, windowMode } from main

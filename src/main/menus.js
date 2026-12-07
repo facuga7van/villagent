@@ -40,20 +40,21 @@ const muteItem = (data, key, on, off) => ((data.ui.mutedGroups ?? []).includes(k
 // live (stream l) = main's PTYs: alive(id) -> it has a process (Dormir), cwd(id) -> a shell's real folder now or null
 export function build(target, id, data, home, screens, live = {}) {
   const alive = live.alive ?? (() => false), reopen = item('menu.reopen', { action: 'reopen', enabled: !!data.closed?.length });
-  // the island menu (overlay spec §11; Task 28a): the same one the title bar's ≡ opens. Size and place, then the app
+  // the island menu (overlay spec §11; Task 28a): the same one the title bar's ≡ opens. Size and place, then the app.
+  // Without the town (ui.town false, spec 2026-12-07 phase 2) there is no island to size, place or hide: its check only
+  const town = data.ui.town !== false, townCheck = item('menu.town', { type: 'checkbox', checked: town, action: 'town' });
   if (target === 'island') return [
     newGroup(data, 'menu.newGroup', 'newGroup'),
     reopen,
     sep,
-    size(screens?.preset),
-    item('menu.frame', { action: 'frame' }),
-    sub('menu.moveTo', (screens?.list ?? []).map((d, i) => screen(d, i, screens))),
-    item('menu.resetPlace', { action: 'resetPlace' }),
+    ...(town ? [size(screens?.preset), item('menu.frame', { action: 'frame' }), sub('menu.moveTo', (screens?.list ?? []).map((d, i) => screen(d, i, screens))),
+      item('menu.resetPlace', { action: 'resetPlace' })] : []),
+    townCheck,
     sep,
     item(data.ui.muted ? 'menu.unmute' : 'menu.mute', { action: 'mute' }),
     item('menu.settings', { action: 'settings' }),
     sep,
-    item('menu.hide', { action: 'hide' }),
+    ...(town ? [item('menu.hide', { action: 'hide' })] : []),
     item('menu.quit', { action: 'quit' }),
   ];
   // a hall (groups design 3.x, menus mockup): new terminals there, then the group itself. "Nueva shell" went to the

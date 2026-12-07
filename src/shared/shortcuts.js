@@ -18,6 +18,7 @@ export const SHIFTED = [
   { code: 'KeyI', action: 'islandMenu', label: 'key.islandMenu' },
   { code: 'KeyF', action: 'search', label: 'key.search' },
   { code: 'KeyR', action: 'card', label: 'key.card', menu: 'card' }, // the reply card (R: respuesta, reply)
+  { code: 'KeyH', action: 'toggleTown', label: 'key.town', menu: 'town' }, // the town on or off (spec 2026-12-07 phase 2)
   { code: 'KeyM', action: 'toggleMute', label: 'key.mute', menu: 'mute' },
   { code: 'Comma', action: 'settings', label: 'key.settings', menu: 'settings' },
 ];
