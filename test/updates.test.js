@@ -93,7 +93,7 @@ test('updates: available -> downloading -> downloaded -> install (beforeInstall 
   const { au, u, seen } = make();
   await u.start();
   au.emit('update-available', { version: '0.2.0' });
-  assert.deepEqual(u.state(), { status: 'available', version: '0.2.0', notes: 'the notes', percent: 0, error: null });
+  assert.deepEqual(u.state(), { status: 'available', version: '0.2.0', notes: 'the notes', percent: 0, error: null, auto: false });
   const d = u.download();
   au.emit('download-progress', { percent: 42.4 });
   assert.equal(u.state().percent, 42);
@@ -141,4 +141,39 @@ test('freeInstallDir: waits while a locker goes by itself; kills by pid what is 
   assert.deepEqual(killed, []);
   await freeInstallDir({ dir, ours: [], log: () => {}, list: () => [oc], kill: (p) => killed.push(p), sleep: async () => {} });
   assert.deepEqual(killed, [7]);
+});
+
+test('updates, bootAuto: what the launch finds downloads by itself and installs at once while idle; later checks never do', async () => {
+  const { au, u, lines } = make({ bootAuto: true, idle: () => true });
+  await u.start();
+  au.emit('update-available', { version: '0.2.0' }); // the launch's own check answering
+  assert.equal(u.state().auto, true);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(au.calls.some((c) => c[0] === 'download'), 'downloaded without a click');
+  au.emit('update-downloaded', { version: '0.2.0' });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(au.calls.slice(-2), [['beforeInstall'], ['quitAndInstall', true, true]]);
+  assert.ok(lines.includes('updates available 0.2.0 auto'));
+});
+
+test('updates, bootAuto: a working terminal holds the install back (it installs on quit)', async () => {
+  const { au, u, lines } = make({ bootAuto: true, idle: () => false });
+  await u.start();
+  au.emit('update-available', { version: '0.2.0' });
+  await new Promise((r) => setTimeout(r, 0));
+  au.emit('update-downloaded', { version: '0.2.0' });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(!au.calls.some((c) => c[0] === 'quitAndInstall'));
+  assert.equal(u.state().status, 'downloaded');
+  assert.ok(lines.includes('updates waiting: a terminal works (it installs on quit)'));
+});
+
+test('updates, bootAuto: an update found by a later check (the 4 h poll) waits for a click, as before', async () => {
+  const { au, u } = make({ bootAuto: true, idle: () => true });
+  await u.start();
+  au.emit('update-not-available'); // the launch's check: nothing new
+  au.emit('update-available', { version: '0.2.0' }); // a later poll
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(u.state().auto, false);
+  assert.ok(!au.calls.some((c) => c[0] === 'download'));
 });

@@ -15,7 +15,7 @@ const row = (tab, id, ui = UI, info = INFO_B) => rows(tab, ui, info).find((r) =>
 test('six tabs; General and Sonido have their rows, with the values from ui and main', () => {
   assert.deepEqual(TABS, ['general', 'island', 'terminal', 'sound', 'keys', 'about']);
   // both hotkeys together; stream l's two rows, then the summon choice (r1)
-  assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'hotkeyNew', 'login', 'closeOnBlur', 'notify', 'town', 'windowMode', 'autoSleep', 'pasteWarn', 'summonTo']);
+  assert.deepEqual(rows('general', UI, INFO).map((r) => r.id), ['language', 'hotkey', 'hotkeyNew', 'login', 'closeOnBlur', 'notify', 'town', 'islandOnTop', 'windowMode', 'autoSleep', 'pasteWarn', 'summonTo']);
   assert.deepEqual(rows('sound', UI, INFO).map((r) => r.id), ['muted', 'volume', 'muteFullscreen', 'soundOn']);
   const g = by('general', { ...UI, language: 'en', closeOnBlur: 'always', windowMode: true }, { ...INFO, login: { available: true, on: true } });
   assert.deepEqual([g.language.value, g.closeOnBlur.value, g.notify.value, g.windowMode.value, g.login.value], ['en', 'always', true, true, true]);

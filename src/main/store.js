@@ -22,6 +22,7 @@ const defaults = () => ({
     pasteWarn: true, // a multi-line paste into a shell asks first (its confirm's "No volver a preguntar" turns it off)
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
     town: true, // the island (spec 2026-12-07-terminal-window, phase 2): false = no town, the terminal's window alone
+    islandOnTop: true, // over every window (the terminal's own aside, while it has the keyboard over it); false = a desktop widget
     lastVersion: null, // main writes it (Task 35)
     autoSleep: 0, // minutes without input or output before a terminal sleeps (shared/life.js AUTO_SLEEP); 0 = nunca
     // stream s: Opciones > Terminal (shared/term-opts.js), Sonido > Sonar por, the groups "Silenciar el grupo" muted

@@ -25,7 +25,7 @@ const RULES = {
     autoSleep: oneOf(...AUTO_SLEEP), // stream l: minutes, 0 = nunca
     summonTo: oneOf('attn', 'last'), // r1: what the summon hotkey may prefer over the last active terminal
     theme: oneOf(...THEME_IDS), // stream x: the world theme
-    hideFullscreen: bool, updates: bool, closeOnBlur: oneOf('auto', 'always', 'never'), notify: bool, muteFullscreen: bool, windowMode: bool, pasteWarn: bool, town: bool,
+    hideFullscreen: bool, updates: bool, closeOnBlur: oneOf('auto', 'always', 'never'), notify: bool, muteFullscreen: bool, windowMode: bool, pasteWarn: bool, town: bool, islandOnTop: bool,
     tipsSeen: (v) => Array.isArray(v) && v.every((x) => TIPS.includes(x)) && new Set(v).size === v.length,
     feedback: isDraft, // the feedback page's draft, as typed: kept until a send works
     // stream s: Opciones > Terminal (claudeArgs parsed again at every spawn), Sonar por, Silenciar el grupo

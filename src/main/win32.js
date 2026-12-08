@@ -103,6 +103,9 @@ export function foreground() {
 export const leftButtonDown = () => !available || (u.GetAsyncKeyState(u.GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) !== 0;
 
 export const setForeground = (hwnd) => available && !!hwnd && !!u.SetForegroundWindow(hwnd);
+// under every other window, never activated ("La aldea siempre arriba" off: a desktop widget). HWND_BOTTOM = 1;
+// SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE = 0x13
+export const toBottom = (hwnd) => available && !!hwnd && !!u.SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x13);
 // Windows' foreground lock refused SetForegroundWindow (a click on a window that wasn't focusable yet never activates it):
 // for the one call, this thread joins the foreground window's input queue, which lets it through. Only right after a
 // person's own input (overlay.takeFocus decides). Never joins a hung window's queue: that would freeze our main thread

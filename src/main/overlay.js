@@ -65,6 +65,13 @@ export function nudgeFor(before, def, lean, was = { x: 0, y: 0 }) {
   return { x: axis('x', 'width', lean.x, was.x), y: axis('y', 'height', lean.y, was.y) };
 }
 
+// the island in the z-order (Facu, 2026-12-07): on top by ui.islandOnTop (every size), but under the terminal's own window
+// while that one has the keyboard and meets the island (the terminal wins); the setting off = a desktop widget, under every
+// window (bottom). -> { top, bottom }
+export const islandTop = ({ setting = true, termFocused = false, overlap = false } = {}) =>
+  (!setting ? { top: false, bottom: true } : termFocused && overlap ? { top: false, bottom: false } : { top: true, bottom: false });
+export const meets = (a, b) => !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
 // what the renderer gets (the 'geometry' event and the snapshot): everything but main's own want and r
 export const forRenderer = ({ r, want, ...g }) => g;
 
@@ -258,7 +265,16 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   // and Chromium answers MA_NOACTIVATEANDEAT for a window that can't activate: the left button-down is eaten. So overlay
   // mode never hides the window: it goes invisible (opacity 0) and click-through. Window mode is a normal, activatable
   // window: it minimizes (its own minimize/restore events send hidden/shown).
-  const onTop = () => { if (mode === 'overlay') apply('alwaysOnTop', true, true); };
+  // on top is the island's own wish, apart from its mode (Facu, 2026-12-07: "La aldea siempre arriba" in every size, and
+  // under the terminal's window while that one has the keyboard over it): main sets it (setTop), a show re-asserts it
+  let wantTop = true;
+  const onTop = () => { if (wantTop) apply('alwaysOnTop', true, true); };
+  // bottom: not on top and under every window (a desktop widget: the setting off); else just not on top (the terminal over it)
+  function setTop(on, { bottom = false } = {}) {
+    wantTop = !!on;
+    apply('alwaysOnTop', wantTop);
+    if (!wantTop && bottom && !auto && w32.toBottom && w32.handle) w32.toBottom(w32.handle(win));
+  }
   // the window's opacity (a DWM attribute: no repaint, no stale frame), logged. fadeTo: ~15 ms steps on a curve (timer
   // jitter is invisible on opacity at this length), the first one now; a newer fade or a jump cancels it
   let op = 1, fadeGen = 0;
@@ -347,8 +363,8 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     }
     log(`mode ${m}${thru ? ' through' : ''}`);
     // an invisible island never takes the mouse: while hidden it keeps ignoring, showOverlay gives the mode its own
-    if (m === 'window') { apply('alwaysOnTop', false); apply('ignore', thru || hidden.size > 0); if (thru) resync(); } // the renderer decides at the pointer again
-    else { apply('ignore', true); apply('alwaysOnTop', true); resync(); }
+    if (m === 'window') { apply('ignore', thru || hidden.size > 0); if (thru) resync(); } // the renderer decides at the pointer again
+    else { apply('ignore', true); resync(); }
     // window mode is never hidden for a fullscreen app (spec §10): the game covers it. That reason goes
     if (m === 'window' && hidden.delete('fullscreen') && !hidden.size) {
       log('show fullscreen');
@@ -383,7 +399,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   return { hit, rearm, takeFocus, move, shape, veil, fadeOut, releaseFocus, setMode, mode: () => mode, ignoring: () => !!state.ignore,
     // the taskbar anchor's summon: the app in front before it (main's fullscreen probe) is the one a release hands back to
     remember: (hwnd) => { if (hwnd) saved = hwnd; }, releasedAgo: () => Date.now() - released, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
-    hiddenFor: (reason) => hidden.has(reason), withFocus, onTop };
+    hiddenFor: (reason) => hidden.has(reason), withFocus, onTop, setTop, top: () => wantTop };
 }
 
 // the island's window, as main's setWindowOpenHandler hands it to the page's window.open: transparent, unfocusable, out of

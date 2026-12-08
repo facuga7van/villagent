@@ -2157,8 +2157,8 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
     const safe = { focusable: win.isFocusable(), onTop: win.isAlwaysOnTop(), clickThrough: !!((win32.exStyle(win32.handle(isle())) ?? 0) & 0x20) };
     const own = toWindow.slice(toWindow.indexOf('mode window through'));
     const app = (ls) => ls.some((l) => /^(focusable|minimizable|skipTaskbar) /.test(l));
-    check(fullG?.full === true && toWindow.includes('mode window through') && toWindow.includes('alwaysOnTop 0 auto-skip') && !own.some((l) => /^ignore 0/.test(l))
-      && toOverlay.includes('mode overlay') && toOverlay.includes('alwaysOnTop 1 auto-skip') && !app(toWindow) && !app(toOverlay) && !safe.focusable && !safe.onTop && safe.clickThrough,
+    check(fullG?.full === true && toWindow.includes('mode window through') && !toWindow.some((l) => /^alwaysOnTop /.test(l)) && !own.some((l) => /^ignore 0/.test(l))
+      && toOverlay.includes('mode overlay') && !toOverlay.some((l) => /^alwaysOnTop /.test(l)) && !app(toWindow) && !app(toOverlay) && !safe.focusable && !safe.onTop && safe.clickThrough,
       'mode-log', { full: fullG?.full, toWindow: toWindow.filter((l) => /^(mode|alwaysOnTop|ignore|focusable|skipTaskbar|minimizable) /.test(l)), toOverlay: toOverlay.filter((l) => /^(mode|alwaysOnTop|ignore|focusable|skipTaskbar|minimizable) /.test(l)), real: safe });
 
     // ---- Task 23b: hidden while any reason is set; the renderer hears it once each way ----
@@ -2373,8 +2373,8 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
       const toWindow = lines(s1).slice(toOverlay.length);
       await pickSize({ action: 'size', value: 'normal' });
       // (ignore 0 only when the pointer had left it at 1: deduped)
-      const four = ['alwaysOnTop 0 auto-skip']; // never focusable nor in the taskbar: the terminal's own window is the app
-      check(toOverlay.includes('mode overlay') && toWindow.includes('mode window through') && four.every((x) => toWindow.includes(x)) && ov.mode() === 'overlay' && !win.isFocusable() && !win.isAlwaysOnTop(),
+      // never focusable nor in the taskbar (the terminal's own window is the app); on top stays as it was (in every size)
+      check(toOverlay.includes('mode overlay') && toWindow.includes('mode window through') && !toWindow.some((l) => /^alwaysOnTop /.test(l)) && ov.mode() === 'overlay' && !win.isFocusable() && !win.isAlwaysOnTop(),
         'full-is-window-mode', { toWindow: toWindow.filter((l) => /^(mode|alwaysOnTop|ignore|focusable|skipTaskbar|minimizable) /.test(l)) });
 
       // each monitor keeps its own size: Grande on 1, display 2 keeps what it had, back on 1 it is Grande again
@@ -5920,6 +5920,16 @@ ${extra}`)); await post('t1', 'Stop');
     term.close(); await sleep(500);
     check(!term.isDestroyed() && !term.isVisible() && !(await js('__t.panel()'))?.open && since(t0).some((l) => / term hide$/.test(l)), 'termwin-close-hides', { visible: term.isVisible() });
     check((await fromMain()).ui.closeOnBlur === 'never', 'termwin-blur-default', (await fromMain()).ui.closeOnBlur);
+    // "La aldea siempre arriba" (Facu, 2026-12-07): off = under every window, on = on top again; a full island too
+    {
+      let s0 = Date.now();
+      await js(`window.api.invoke('patch', ${q({ ui: { islandOnTop: false } })})`); await sleep(400);
+      const off = since(s0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(island |alwaysOnTop )/.test(l));
+      s0 = Date.now();
+      await js(`window.api.invoke('patch', ${q({ ui: { islandOnTop: true } })})`); await sleep(400);
+      const on = since(s0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(island |alwaysOnTop )/.test(l));
+      check(off.includes('island bottom') && off.includes('alwaysOnTop 0 auto-skip') && on.includes('island top') && on.includes('alwaysOnTop 1 auto-skip'), 'termwin-island-top-setting', { off, on });
+    }
 
     // ---- no town (phase 2): off reloads the page without the island, the terminal's window showing and its shell alive;
     // on brings the island back. The keyboard still types into the shell after each reload ----

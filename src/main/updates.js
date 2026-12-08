@@ -86,11 +86,14 @@ export const resolveLatestRelease = async () => pickLatest(await getJson(`/repos
 
 // the update flow around electron-updater, its state for the tray and Acerca de (Tasks 28b/33b read state() and get
 // onChange). Background checks are silent; a failed user-started download keeps one line in state().error.
-// beforeInstall returning false cancels the install (a "working" terminal the user chose to keep)
-export function createUpdates({ autoUpdater: au, current, log, onChange = () => {}, resolve = resolveLatestRelease, feed = null, beforeInstall = async () => {}, unattended = false, timers = globalThis }) {
-  const s = { status: 'idle', version: null, notes: null, percent: 0, error: null };
+// beforeInstall returning false cancels the install (a "working" terminal the user chose to keep).
+// bootAuto (Facu, 2026-12-07): what the launch's own check finds downloads by itself, and installs once downloaded when
+// idle() says no terminal works (the app restarts on it, Claude's conversations resume); else it waits for the quit
+// (autoInstallOnAppQuit). state().auto = this update came that way (main skips the "click to download" toast)
+export function createUpdates({ autoUpdater: au, current, log, onChange = () => {}, resolve = resolveLatestRelease, feed = null, beforeInstall = async () => {}, unattended = false, bootAuto = false, idle = () => true, timers = globalThis }) {
+  const s = { status: 'idle', version: null, notes: null, percent: 0, error: null, auto: false };
   const set = (p) => { Object.assign(s, p); onChange({ ...s }); };
-  let resolved = null, downloading = false, poll = 0;
+  let resolved = null, downloading = false, poll = 0, bootPending = false; // bootPending: the launch's check has no answer yet
 
   async function ensureFeed() {
     try {
@@ -132,20 +135,24 @@ export function createUpdates({ autoUpdater: au, current, log, onChange = () => 
     au.allowDowngrade = false;
     au.on('update-available', (info) => {
       if (downloading) return; // download()'s own check
+      const auto = unattended || (bootAuto && bootPending);
+      bootPending = false;
       const notes = resolved?.version === info?.version ? resolved.body : typeof info?.releaseNotes === 'string' ? info.releaseNotes : null;
-      log(`updates available ${info?.version}`);
-      set({ status: 'available', version: info?.version ?? null, notes, percent: 0, error: null });
-      if (unattended) download();
+      log(`updates available ${info?.version}${auto ? ' auto' : ''}`);
+      set({ status: 'available', version: info?.version ?? null, notes, percent: 0, error: null, auto });
+      if (auto) download();
     });
-    au.on('update-not-available', () => { if (!downloading) log('updates none'); });
+    au.on('update-not-available', () => { bootPending = false; if (!downloading) log('updates none'); });
     au.on('download-progress', (p) => set({ percent: Math.max(0, Math.min(100, Math.round(p?.percent || 0))) }));
     au.on('update-downloaded', (info) => {
       downloading = false;
       log(`updates downloaded ${info?.version}`);
       set({ status: 'downloaded', percent: 100 });
-      if (unattended) install();
+      if (unattended || (s.auto && idle())) install();
+      else if (s.auto) log('updates waiting: a terminal works (it installs on quit)');
     });
-    au.on('error', (e) => log(`updates error ${e?.message ?? e}`)); // silent: download() reports its own failure
+    au.on('error', (e) => { bootPending = false; log(`updates error ${e?.message ?? e}`); }); // silent: download() reports its own failure
+    bootPending = true;
     await check();
     poll = timers.setInterval(check, POLL_MS);
   }

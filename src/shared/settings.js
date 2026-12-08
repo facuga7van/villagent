@@ -67,6 +67,7 @@ export function rows(tab, ui, info = {}) {
       options: [opt('auto', 'set.cob.auto'), opt('always', 'set.cob.always'), opt('never', 'set.cob.never')] },
     toggle('notify', 'set.notify', ui.notify, { note: 'set.notify.note' }), // audit first item 13: says when it fires
     toggle('town', 'set.town', ui.town !== false, { note: 'set.town.help' }), // spec 2026-12-07 phase 2: the terminal's window alone
+    toggle('islandOnTop', 'set.islandOnTop', ui.islandOnTop !== false, { note: 'set.islandOnTop.help' }), // off: a desktop widget
     toggle('windowMode', 'set.windowMode', ui.windowMode, { note: 'set.windowMode.help' }),
     // stream l (e2): minutes without input or output before a terminal sleeps (main's 60 s sweep); default nunca
     { id: 'autoSleep', kind: 'choice', label: 'set.autoSleep', value: ui.autoSleep ?? 0, ui: 'autoSleep', note: 'set.autoSleep.help', disabled: false,

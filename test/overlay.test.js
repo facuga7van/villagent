@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, TIPX, setRect, clampInto, nudgeFor, placeKey, stageRect } from '../src/main/overlay.js';
+import { control, islandTop, meets, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, TIPX, setRect, clampInto, nudgeFor, placeKey, stageRect } from '../src/main/overlay.js';
 import { reconcile, islandBox, defaultPlace } from '../src/main/placement.js';
 import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
@@ -80,6 +80,7 @@ test('taskbar anchor: remember() is the app a release hands back to; releasedAgo
 test('AUTO: the dangerous calls are logged, never made', () => {
   const { win, ov, lines } = make(true);
   ov.hit(true); ov.takeFocus(); ov.setMode('window'); ov.takeFocus(); ov.setMode('overlay'); ov.hit(true); ov.hit(false);
+  ov.setTop(false); ov.setTop(true); // on top is its own (setTop), apart from the mode
   assert.deepEqual(win.calls.filter(DANGER), []);
   for (const l of ['ignore 0 auto-skip', 'focusable 1 auto-skip', 'alwaysOnTop 0 auto-skip', 'alwaysOnTop 1 auto-skip', 'mode window', 'mode overlay'])
     assert.ok(lines.includes(l), l);
@@ -171,23 +172,23 @@ test('restore: a blur in between forgets the saved window', () => {
   assert.ok(!win.calls.some((c) => c[0] === 'setForeground'));
 });
 
-test('mode window: not on top, interactive; never focusable, never in the taskbar, never minimizable; and back', () => {
+test('mode window: interactive, on top untouched (setTop decides); never focusable, never in the taskbar, never minimizable; and back', () => {
   const { win, ov } = make(false);
   ov.setMode('window');
-  assert.deepEqual(win.calls.slice(1), [['setAlwaysOnTop', false], ['setIgnoreMouseEvents', false]]);
+  assert.deepEqual(win.calls.slice(1), [['setIgnoreMouseEvents', false]]);
   ov.hit(false); ov.rearm('x'); ov.releaseFocus({ restore: true }); // no click-through, no focus juggling in window mode
-  assert.equal(win.calls.length, 3);
+  assert.equal(win.calls.length, 2);
   ov.setMode('overlay');
-  assert.deepEqual(win.calls.slice(3), [['setIgnoreMouseEvents', true, { forward: true }], ['setAlwaysOnTop', true], ['send', 'rearm']]);
+  assert.deepEqual(win.calls.slice(2), [['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
   assert.ok(!win.calls.some((c) => ['setFocusable', 'setSkipTaskbar', 'setMinimizable'].includes(c[0])), 'the island window is never made a normal one');
 });
 
 // stream u (the owner's decision): a full island is transparent around the island and passes clicks through there, the
-// overlay's per-pixel rule; the rest of window mode stays (not on top)
-test('mode window through: click-through by hit and rearm, not on top; and back', () => {
+// overlay's per-pixel rule; on top is setTop's (Facu, 2026-12-07: in every size)
+test('mode window through: click-through by hit and rearm; and back', () => {
   const { win, ov, lines } = make(false);
   ov.setMode('window', { through: true });
-  assert.deepEqual(win.calls.slice(1), [['setAlwaysOnTop', false], ['send', 'rearm']], 'still ignoring (with forward): the renderer decides at the pointer');
+  assert.deepEqual(win.calls.slice(1), [['send', 'rearm']], 'still ignoring (with forward): the renderer decides at the pointer');
   assert.ok(lines.includes('mode window through'));
   win.calls.length = 0;
   ov.hit(true); ov.hit(false); // over the island, then off it: ours, then the desktop's
@@ -204,9 +205,9 @@ test('mode window through: click-through by hit and rearm, not on top; and back'
   assert.deepEqual(win.calls.slice(1), [['setIgnoreMouseEvents', true, { forward: true }], ['send', 'rearm']]);
   win.calls.length = 0;
   ov.setMode('overlay');
-  assert.deepEqual(win.calls, [['setAlwaysOnTop', true], ['send', 'rearm']]);
+  assert.deepEqual(win.calls, [['send', 'rearm']]);
   ov.setMode('overlay', { through: true }); // through is window mode's only
-  assert.equal(win.calls.length, 2);
+  assert.equal(win.calls.length, 1);
 });
 
 test('mode window through, hidden and shown: hits wait while hidden, the show rearms (opacity, never minimize)', () => {
@@ -215,7 +216,7 @@ test('mode window through, hidden and shown: hits wait while hidden, the show re
   ov.hit(true);
   assert.deepEqual(win.calls, [], 'a hidden island never takes the mouse');
   ov.showOverlay('tray');
-  assert.deepEqual(named(win), ['setOpacity:1', 'setIgnoreMouseEvents:true', 'setIgnoreMouseEvents:true', 'send', 'send']);
+  assert.deepEqual(named(win), ['setOpacity:1', 'setAlwaysOnTop', 'setIgnoreMouseEvents:true', 'setIgnoreMouseEvents:true', 'send', 'send']);
   assert.deepEqual(sent(win), ['rearm', 'shown']);
   assert.ok(!win.calls.some((c) => c[0] === 'minimize' || c[0] === 'showInactive' || c[0] === 'hide'));
 });
@@ -513,7 +514,7 @@ test('hide in window mode: opacity like the overlay, never minimize; invisible i
   const { win, ov } = fakeVis(false);
   ov.setMode('window'); win.calls.length = 0;
   ov.hideOverlay('tray'); ov.showOverlay('tray');
-  assert.deepEqual(named(win), ['setIgnoreMouseEvents:true', 'setOpacity:0', 'send', 'setOpacity:1', 'setIgnoreMouseEvents:false', 'send']);
+  assert.deepEqual(named(win), ['setIgnoreMouseEvents:true', 'setOpacity:0', 'send', 'setOpacity:1', 'setIgnoreMouseEvents:false', 'setAlwaysOnTop', 'send']);
   assert.deepEqual(sent(win), ['hidden', 'shown']);
   assert.ok(!win.calls.some((c) => c[0] === 'minimize' || c[0] === 'showInactive' || c[0] === 'hide'));
 });
@@ -784,4 +785,33 @@ test('shapeOf: a town-sized island on the stage, the tooltip margin on both side
   const i = g.island, [grown] = shapeOf(g, false);
   assert.ok(i.width < 864 && i.x > TIPX, JSON.stringify(i));
   assert.deepEqual(grown, { x: i.x - TIPX, y: i.y - TIP, width: i.width + 2 * TIPX, height: i.height + TIP });
+});
+
+test('islandTop: on top by the setting, under the focused terminal that meets it, a desktop widget with the setting off', () => {
+  assert.deepEqual(islandTop({}), { top: true, bottom: false });
+  assert.deepEqual(islandTop({ setting: true, termFocused: true, overlap: false }), { top: true, bottom: false });
+  assert.deepEqual(islandTop({ setting: true, termFocused: false, overlap: true }), { top: true, bottom: false });
+  assert.deepEqual(islandTop({ setting: true, termFocused: true, overlap: true }), { top: false, bottom: false });
+  assert.deepEqual(islandTop({ setting: false, termFocused: true, overlap: true }), { top: false, bottom: true });
+  assert.ok(meets({ x: 0, y: 0, width: 10, height: 10 }, { x: 9, y: 9, width: 5, height: 5 }));
+  assert.ok(!meets({ x: 0, y: 0, width: 10, height: 10 }, { x: 10, y: 0, width: 5, height: 5 }));
+});
+
+test('setTop: its own wish, any mode; a show re-asserts it only when wanted; bottom only with koffi and never in AUTO', () => {
+  const bottoms = [];
+  const { win, ov } = make(false);
+  ov.setMode('window'); win.calls.length = 0;
+  ov.setTop(false);
+  assert.deepEqual(win.calls, [['setAlwaysOnTop', false]]);
+  assert.equal(ov.top(), false);
+  win.calls.length = 0; ov.onTop();
+  assert.deepEqual(win.calls, [], 'not wanted: a show leaves it under');
+  ov.setTop(true); ov.onTop();
+  assert.deepEqual(win.calls, [['setAlwaysOnTop', true], ['setAlwaysOnTop', true]]);
+  const w = fake(), o = control(w, { auto: false, log: () => {}, w32: { ...fg32(w, { hwnd: 1, pid: 1 }).w32, toBottom: (h) => bottoms.push(h), handle: () => 7 }, later: () => {} });
+  o.setTop(false, { bottom: true });
+  assert.equal(bottoms.length, 1);
+  const a = fake(), oa = control(a, { auto: true, log: () => {}, w32: { ...fg32(a, { hwnd: 1, pid: 1 }).w32, toBottom: (h) => bottoms.push(h), handle: () => 7 }, later: () => {} });
+  oa.setTop(false, { bottom: true });
+  assert.equal(bottoms.length, 1, 'AUTO never moves a window under the author\'s');
 });

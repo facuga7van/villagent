@@ -15,7 +15,7 @@ import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CL
 import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
 import { applyPatch } from './patch.js';
 import { resolveLink, isExec, isUnc } from './open.js';
-import { islandOptions, adoptIsland, geometry, forRenderer, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
+import { islandOptions, adoptIsland, islandTop, meets, geometry, forRenderer, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
 import { reconcile, defaultPlace, stepPreset, key as keyOf, SIZES } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
@@ -235,6 +235,7 @@ function applyGeometry() {
   } else { union = null; clearTimeout(unionTimer); ov?.shape(clip, g.scaleFactor); } // after the bounds: the clip is relative to the window
   geo = forRenderer(g);
   send('geometry', geo);
+  restack();
   if (moves) { veilFor = geo; veilTimer = setTimeout(() => veil(false), 500); }
   return g;
 }
@@ -736,7 +737,7 @@ async function closeWorktree(wt) {
 }
 
 function patch(p) {
-  const size = data.ui.villagerSize, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates, town = data.ui.town;
+  const size = data.ui.villagerSize, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates, town = data.ui.town, onTop0 = data.ui.islandOnTop;
   applyPatch(data, p);
   scheduleSave();
   // a language chosen in Opciones applies now, the AUTO pin included (the pin is the boot's): main's own words and the tray
@@ -746,6 +747,7 @@ function patch(p) {
   // the preset floor scale follows the villager size; window mode (Task 33a)
   if (data.ui.villagerSize !== size || data.ui.windowMode !== wm) applyGeometry();
   if (data.ui.town !== town) setTown();
+  if (data.ui.islandOnTop !== onTop0) restack();
   // the opt-out (Acerca de, Task 33b): off stops the 4 h checks now; on starts them (packaged, not portable)
   // ponytail: the updater can't be made twice (electron-updater is one object: its listeners would double), so an opt-in
   // after an opt-out in the same session checks once and the 4 h poll comes back on the next launch
@@ -1367,6 +1369,8 @@ async function createWindow() {
   // move / resize: every change, by hand, Aero Snap or code (moved / resized only end a drag by hand); saveTerm settles them
   for (const e of ['move', 'resize', 'maximize', 'unmaximize']) win.on(e, saveTerm);
   for (const e of ['maximize', 'unmaximize', 'restore']) win.on(e, () => send('termWin', { maximized: win.isMaximized() }));
+  // the island goes under it while it has the keyboard over it, back on top when it lets go (restack)
+  for (const e of ['focus', 'blur', 'move', 'resize', 'show', 'hide', 'minimize', 'restore', 'maximize', 'unmaximize']) win.on(e, () => restack());
   // the island: only the page's window.open by its name, made the overlay (bounds: main's geometry); every other open
   // (a link's window.open, xterm's OSC 8) is denied: links go out through linkOpen
   win.webContents.setWindowOpenHandler((d) => (d.frameName === ISLAND && d.url === 'about:blank' && !islandOk() && data.ui.town !== false
@@ -1375,6 +1379,7 @@ async function createWindow() {
     if (islandOk()) return; // the handler lets one island through at a time
     isle = w;
     ov = adoptIsland(w, { auto: AUTO && !REAL, log, ramp: () => !reducedMotion(), send });
+    stacked = ''; // a new island window: its z-order made again
     // a hung renderer can't say "pass through": back to ignoring. Nothing closes it but a quit or a crash (main's)
     w.on('unresponsive', () => ov.rearm('unresponsive'));
     w.on('close', (e) => { if (!closing && !islandGoing) e.preventDefault(); });
@@ -1439,6 +1444,20 @@ function setTown() {
   closeIsland();
   saveNow();
   win.webContents.reload();
+}
+// the island's place in the z-order (overlay.islandTop) from the terminal's window now: its focus, whether it meets the
+// island (the island's own rect, not the stage's), the setting. Made only when it changes (a bottom is a SetWindowPos)
+let stacked = '';
+function restack() {
+  if (!islandOk() || !lastG || !data) return;
+  const t = win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() ? win.getBounds() : null;
+  const i = lastG.island, w = lastG.want, abs = { x: w.x + i.x, y: w.y + i.y, width: i.width, height: i.height };
+  const r = islandTop({ setting: data.ui.islandOnTop !== false, termFocused: !!t && win.isFocused(), overlap: !!t && meets(t, abs) });
+  const k = `${r.top}|${r.bottom}`;
+  if (k === stacked) return;
+  stacked = k;
+  log(`island ${r.top ? 'top' : r.bottom ? 'bottom' : 'under-terminal'}`);
+  ov.setTop(r.top, { bottom: r.bottom });
 }
 // the island's window closed by main itself (a crash: the page that drew it is gone)
 let islandGoing = false;
@@ -1510,7 +1529,8 @@ function onUpdate(s) {
   refreshTray();
   const on = s.status !== 'idle' && data.ui.updates !== false;
   if (on !== updateFace) { updateFace = on; send('update', on); }
-  if (on && Object.hasOwn(toasted, s.status) && s.version && toasted[s.status] !== s.version) {
+  // an update the launch found downloads by itself: no "click to download" toast for it (the downloaded one still comes)
+  if (on && Object.hasOwn(toasted, s.status) && s.version && toasted[s.status] !== s.version && !(s.auto && s.status === 'available')) {
     toasted[s.status] = s.version;
     toast('update', tr(`notify.upd.${s.status}.title`, s.version), tr(`notify.upd.${s.status}`), () => (s.status === 'available' ? updates?.download() : updates?.install()));
   }
@@ -1526,6 +1546,8 @@ async function startUpdates() {
   updates = createUpdates({
     autoUpdater, current: app.getVersion(), log, feed: process.env.ALDEA_UPDATE_FEED || null,
     unattended: process.env.ALDEA_UPDATE_AUTO === '1', beforeInstall: beforeUpdate, onChange: onUpdate,
+    // Facu, 2026-12-07: what the launch finds downloads by itself and installs at once while no terminal works
+    bootAuto: true, idle: () => ![...live.values()].some((r) => r.state === 'working'),
   });
   updates.start();
 }
