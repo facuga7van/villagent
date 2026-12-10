@@ -84,6 +84,16 @@ Run the installed build unless a line says otherwise.
 - [ ] Ctrl+click on a link in it asks, then opens the browser. Ctrl+C on a selection, a code block's Copiar and a click on inline code paste in another app.
 - [ ] The island's click-through and the panel's focus work as before with a card open on the island's monitor.
 
+## Routines and .worktreeinclude (2026-12-10, AUTO phase `routines`)
+
+- [ ] Opciones > Rutinas > Nueva rutina: "Qué hay hoy", folder `D:\code\dardo`, its group, first message `/que-hacemos`, Lun a vie, a time two minutes from now, Guardar. Nothing runs at once (its time hadn't come); at the time (within 30 s) a villager named "Qué hay hoy" appears in the group without taking the focus, and the panel stays where it was.
+- [ ] Its run ends: one Windows toast "Qué hay hoy terminó" with the first line of the reply; a click opens that terminal. The routine's row says "última: hoy HH:MM, terminó: «…»".
+- [ ] Linear's MCP tools ask for permission in "Los de Claude Code" mode: the villager waits with "!" and the row says "te espera". Allow them in `D:\code\dardo\.claude\settings.json` if that's every morning.
+- [ ] The next day's run closes yesterday's terminal if nobody typed in it (Ctrl+Shift+T brings it back); one you typed in stays, as a normal terminal.
+- [ ] Villagent closed at the routine's time, opened later the same day: it runs once, about a minute after the start. The PC asleep at that time: it runs once about a minute after waking.
+- [ ] "Correr rutina" in the tray menu and in the island menu (≡) runs it; "Crear una rutina con esta carpeta" in a terminal's menu opens the page with its folder and group.
+- [ ] A repo with a `.worktreeinclude` listing `.env`: Alt+Enter in the picker (a claude in a worktree) has the `.env` in the new worktree; tracked files and `node_modules` are not copied.
+
 ## Retiring the reference terminal app
 
 Villagent and the reference terminal app live side by side today: Villagent never touches `~/.claude/settings.json`, while the reference terminal app's hooks there still start one `node` per event in every session. Once Villagent is the daily terminal:
