@@ -32,7 +32,7 @@ import { runAuto, sceneSeed, growSeed, navSeed, cardSeed, GEO_DISPLAYS, PAN_DISP
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
 import { pushClosed, sleepDue, quitAsk, validCount } from '../shared/life.js';
-import { check as checkRoutine, nextDue, dayKey, runArgs, previous as previousRun, passedKey, MAX as ROUTINES_MAX } from '../shared/routines.js';
+import { check as checkRoutine, nextDue, dayKey, runArgs, previous as previousRun, passedKey, lineOf, MAX as ROUTINES_MAX } from '../shared/routines.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
@@ -761,10 +761,11 @@ const ROUTINE_TICK = AUTO ? 1000 : 30e3, ROUTINE_SETTLE = AUTO ? 1500 : 60e3;
 let settleUntil = Date.now() + ROUTINE_SETTLE;
 const sendRoutines = () => send('routines', data.routines);
 function routineLast(r, result) { r.last = { at: Date.now(), result }; scheduleSave(); sendRoutines(); log(`routine ${r.id} ${result}`); }
-// ok: it finished; else it couldn't start or died. Never while the person looks at it (its terminal shown, the window focused)
+// ok: it finished (detail: its reply's first line); else it couldn't start or died (detail: why). Never while the person
+// looks at it (its terminal shown, the window focused)
 function routineToast(r, termId, ok, detail = '') {
   if (!data.ui.notify || (ok && win?.isFocused() && panelState.open && panelState.active === termId)) return;
-  toast(`routine-${r.id}`, tr(ok ? 'rt.toast.done' : 'rt.toast.fail', r.name), ok ? tr('rt.toast.doneBody') : detail, () => {
+  toast(`routine-${r.id}`, tr(ok ? 'rt.toast.done' : 'rt.toast.fail', r.name), ok ? detail || tr('rt.toast.doneBody') : detail, () => {
     if (ov?.hiddenFor('tray')) setHidden('tray', false);
     if (termId && term(termId)) send('summon', [`open:${termId}`]);
   });
@@ -817,11 +818,23 @@ function routineState(id, s, next) {
   if (!r) { s.routine = null; return; }
   if (next.state === 'working') { s.routine.ran = true; return; }
   if (next.state === 'attn') { s.routine.ran = true; routineLast(r, 'attn'); return; }
-  if ((next.state === 'listo' || next.state === 'idle') && s.routine.ran) { s.routine = null; routineLast(r, 'done'); routineToast(r, id, true); return; }
+  if ((next.state === 'listo' || next.state === 'idle') && s.routine.ran) { s.routine = null; routineDone(r, id); return; }
   if (next.state === 'dormido' && !s.routine.ran) { s.routine = null; return; } // put to sleep before it began: no failure
   if (next.state === 'error' || next.state === 'dormido') { s.routine = null; routineLast(r, 'error'); routineToast(r, id, false, next.error ?? ''); }
 }
 let lastTick = Date.now();
+// the end of a run: its reply's first line, read from the transcript 1.5 s after the Stop (the transcript lags the hook;
+// the reply card's own reader), then the row and the toast
+async function routineDone(r, id) {
+  await new Promise((res) => setTimeout(res, AUTO ? 800 : 1500));
+  const f = spawned.get(id)?.transcript;
+  let line = '';
+  if (f) try { line = lineOf((await readContext(f, process.env, { reply: true, settings: { cwd: term(id)?.cwd, dir: process.env.ALDEA_CLAUDE_SETTINGS_DIR || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude') } }))?.reply?.text); } catch (e) { log(`routine reply-error ${e.message}`); }
+  if (!routineOf(r.id)) return;
+  r.last = { at: Date.now(), result: 'done', ...(line && { line }) };
+  scheduleSave(); sendRoutines(); log(`routine ${r.id} done ${JSON.stringify(line)}`);
+  routineToast(r, id, true, line);
+}
 setInterval(() => {
   const gap = Date.now() - lastTick;
   lastTick = Date.now();

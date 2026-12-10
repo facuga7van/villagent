@@ -47,7 +47,8 @@ export function clean(r) {
   if (!nameOk(r.name)) return null;
   if (typeof r.cwd !== 'string' || !r.cwd || r.cwd.length > 1000) return null;
   if (promptError(r.prompt ?? '') || !validDays(r.days ?? []) || minutesOf(r.time) === null) return null;
-  const last = r.last && typeof r.last === 'object' && Number.isFinite(r.last.at) && RESULTS.includes(r.last.result) ? { at: r.last.at, result: r.last.result } : null;
+  const last = r.last && typeof r.last === 'object' && Number.isFinite(r.last.at) && RESULTS.includes(r.last.result)
+    ? { at: r.last.at, result: r.last.result, ...(typeof r.last.line === 'string' && r.last.line ? { line: lineOf(r.last.line) } : {}) } : null;
   return {
     id: r.id, name: r.name.trim(), cwd: r.cwd, group: typeof r.group === 'string' ? r.group : null, prompt: (r.prompt ?? '').trim(),
     days: [...r.days].sort(), time: r.time, on: r.on !== false, mode: MODES.includes(r.mode) ? r.mode : 'claude',
@@ -103,6 +104,14 @@ export function previous(t, state, manual, active = false) {
 // a save, or switching one on, after its time today never fires right away: today's slot counts as gone (Correr ahora is
 // for that) -> the lastKey to store
 export const passedKey = (r, now) => (now.getHours() * 60 + now.getMinutes() >= minutesOf(r.time) ? dayKey(now) : r.lastKey ?? null);
+
+// a run's reply in one line (its toast, its row in Opciones): a ✓ alone can't tell "3 urgent issues" from "Linear isn't
+// connected". The first line with words, markdown marks off, at most LINE_MAX
+export const LINE_MAX = 120;
+export function lineOf(text) {
+  const l = String(text ?? '').split('\n').map((x) => x.replace(/^\s*(#+|>|[-*+]|\d+[.)]|\|)\s*/, '').replace(/[*_`|]+/g, '').replace(/\s+/g, ' ').trim()).find((x) => /[\p{L}\p{N}]/u.test(x)) ?? '';
+  return l.length > LINE_MAX ? `${l.slice(0, LINE_MAX - 1).trimEnd()}…` : l;
+}
 
 // the routine row's short line: "Lun a vie 09:00" / "Manual" (labels: the caller's i18n)
 export const scheduleOf = (r, tr) => (r.days.length ? `${tr(`rt.when.${whenOf(r.days)}`)} ${r.time}` : tr('rt.when.manual'));

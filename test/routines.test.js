@@ -162,3 +162,17 @@ test('review fixes: the active terminal is the person\'s, a passed time, claude 
   assert.equal(promptError('update the README'), null);
   assert.equal(check({ name: 'x', cwd: 'D:/x', when: 'toString' }).error, 'rt.err.when');
 });
+
+test('lineOf: the reply in one line for the toast and the row', async () => {
+  const { lineOf, LINE_MAX } = await import('../src/shared/routines.js');
+  assert.equal(lineOf('PONG-SKILL-OK'), 'PONG-SKILL-OK');
+  assert.equal(lineOf('\n\n## **Urgente**\n- MANA-162'), 'Urgente');
+  assert.equal(lineOf('---\n| Issue | Estado |\n'), 'Issue Estado');
+  assert.equal(lineOf('> `Linear` no está conectado'), 'Linear no está conectado');
+  assert.equal(lineOf('1. Arrancá por DRC-19'), 'Arrancá por DRC-19');
+  assert.equal(lineOf('x'.repeat(300)).length, LINE_MAX);
+  assert.ok(lineOf('x'.repeat(300)).endsWith('…'));
+  assert.equal(lineOf(''), '');
+  assert.equal(lineOf(undefined), '');
+  assert.deepEqual(clean({ ...r0(), last: { at: 1, result: 'done', line: '## Hoy' } }).last, { at: 1, result: 'done', line: 'Hoy' });
+});

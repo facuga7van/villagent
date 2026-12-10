@@ -199,7 +199,7 @@ export function lastOf(last, now) {
   if (!last) return tr('rt.never');
   const d = new Date(last.at), hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   const day = dayKey(d) === dayKey(new Date(now)) ? tr('rt.today', hm) : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hm}`;
-  return tr('rt.last', day, tr(`rt.res.${last.result}`));
+  return last.line ? tr('rt.lastLine', day, tr(`rt.res.${last.result}`), last.line) : tr('rt.last', day, tr(`rt.res.${last.result}`));
 }
 function routineList(list, now) {
   return [

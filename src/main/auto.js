@@ -6117,7 +6117,7 @@ ${extra}`)); await post('t1', 'Stop');
     const doneLine = await waitLog(new RegExp(`routine ${r.id} done`), t0, 150000);
     const screen = await dump(tid);
     const toasts = since(t0).filter((l) => / toast routine-/.test(l));
-    check(!!doneLine && /PONG-SKILL-OK/.test(screen) && list()[0].last?.result === 'done' && toasts.length === 1 && /Ping terminó/.test(toasts[0]), 'rt-skill',
+    check(!!doneLine && /PONG-SKILL-OK/.test(screen) && list()[0].last?.result === 'done' && list()[0].last?.line === 'PONG-SKILL-OK' && toasts.length === 1 && /Ping terminó \| PONG-SKILL-OK$/.test(toasts[0]), 'rt-skill',
       { done: !!doneLine, reply: /PONG-SKILL-OK/.test(screen), last: list()[0].last, toasts, tail: screen.split('\n').filter(Boolean).slice(-6) });
     // 4. again: the untouched last run closes (reopen list), a new one takes its place
     t0 = Date.now();
