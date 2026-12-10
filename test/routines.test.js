@@ -86,6 +86,7 @@ test('runArgs: the user arguments (no --permission-mode unless mine), the name, 
   assert.deepEqual(runArgs(r0(), user), ['--model', 'opus', '--verbose', '-n', 'Qué hay hoy', '/que-hacemos']);
   assert.deepEqual(runArgs(r0({ mode: 'mine' }), user), [...user, '-n', 'Qué hay hoy', '/que-hacemos']);
   assert.deepEqual(runArgs(r0({ prompt: '' }), []), ['-n', 'Qué hay hoy']);
+  assert.deepEqual(runArgs(r0({ mode: 'auto' }), user), ['--model', 'opus', '--verbose', '--permission-mode', 'auto', '-n', 'Qué hay hoy', '/que-hacemos']);
 });
 
 test('previous: the last run\'s terminal when a new run starts', () => {

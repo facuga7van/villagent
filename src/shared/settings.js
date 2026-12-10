@@ -230,7 +230,7 @@ function routinePage(d, groups, note) {
       options: WEEK.map((n) => opt(n, `rt.day.${n}`)) }] : []),
     { id: 'rtTime', kind: 'input', label: 'rt.time', rdraft: 'time', max: 5, note: 'rt.time.help', disabled: !sched },
     { id: 'rtMode', kind: 'choice', label: 'rt.mode', value: RT_MODES.includes(d.mode) ? d.mode : 'claude', rdraft: 'mode', disabled: false,
-      note: d.mode === 'mine' ? 'rt.mode.mineNote' : 'rt.mode.claudeNote', warn: d.mode === 'mine', options: RT_MODES.map((m) => opt(m, `rt.mode.${m}`)) },
+      note: `rt.mode.${RT_MODES.includes(d.mode) ? d.mode : 'claude'}Note`, warn: d.mode === 'mine', options: RT_MODES.map((m) => opt(m, `rt.mode.${m}`)) },
     toggle('rtOn', 'rt.on', d.on !== false, { ui: null, rdraft: 'on', note: sched ? null : 'rt.on.manual' }),
     { id: 'rtSave', kind: 'button', label: null, button: 'rt.save', save: true, note: null, disabled: false, ...say('rtSave') },
     ...(saved ? [

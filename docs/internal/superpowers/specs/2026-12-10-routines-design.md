@@ -30,6 +30,7 @@ Una rutina es una claude guardada: nombre, carpeta, grupo, primer mensaje (un pe
 
 Una rutina programada corre sin nadie mirando, y su primer mensaje puede leer texto de terceros (tickets, issues). Por eso `mode`:
 - `claude` (por defecto): se quita el `--permission-mode` de Opciones > Terminal; decide la configuración de Claude Code. Lo que pida permiso queda con "!".
+- `auto` (agregado el mismo día, para que `/que-hacemos auto` resuelva solo lo chico): sin el `--permission-mode` del usuario y con `--permission-mode auto`; el clasificador de Claude Code aprueba lo seguro y frena lo riesgoso (eso queda con "!"). Mejor que `mine` con bypass cuando el mensaje lee texto de terceros.
 - `mine`: los argumentos de claude del usuario tal cual, con una nota en rojo.
 
 El nombre y el mensaje van en la línea de comando (node-pty la arma, sin shell): una línea, sin caracteres de control, sin empezar con `-` (claude leería una opción) y sin empezar ni terminar con comillas (node-pty tomaría el argumento como ya entrecomillado y lo partiría).

@@ -6,8 +6,9 @@ export const NAME_MAX = 60, PROMPT_MAX = 2000, MAX = 20;
 export const WHEN = { manual: [], weekdays: [1, 2, 3, 4, 5], daily: [0, 1, 2, 3, 4, 5, 6] };
 export const whenOf = (days) => Object.keys(WHEN).find((k) => WHEN[k].length === days.length && WHEN[k].every((d) => days.includes(d))) ?? 'custom';
 // 'claude': Claude Code's own permission settings decide (the user's --permission-mode in Opciones > Terminal is dropped:
-// nobody watches a scheduled run); 'mine': the user's claude arguments as they are
-export const MODES = ['claude', 'mine'];
+// nobody watches a scheduled run); 'auto': Claude Code's auto mode (its classifier approves the safe steps and stops the
+// risky ones, so a routine can do the work without a person); 'mine': the user's claude arguments as they are
+export const MODES = ['claude', 'auto', 'mine'];
 
 const pad = (n) => String(n).padStart(2, '0');
 // the local day a run belongs to: one run per routine per day
@@ -90,6 +91,7 @@ export function runArgs(r, userArgs = []) {
     if (r.mode !== 'mine' && userArgs[i] === '--permission-mode') { i++; continue; }
     a.push(userArgs[i]);
   }
+  if (r.mode === 'auto') a.push('--permission-mode', 'auto');
   return [...a, '-n', r.name, ...(r.prompt ? [r.prompt] : [])];
 }
 
