@@ -64,3 +64,34 @@ test('create / status / remove on a real repo; a junction inside is unlinked, it
     assert.equal((await create({ cwd: outside, home })).error, 'not-repo');
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test('.worktreeinclude copies what it matches and git ignores; tracked and unmatched stay, nothing is overwritten', { skip: !hasGit }, async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-inc-')), home = path.join(tmp, 'home'), repo = path.join(tmp, 'repo');
+  const g = (...a) => execFileSync('git', a, { cwd: repo, stdio: 'pipe' });
+  const w = (f, c) => { fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true }); fs.writeFileSync(path.join(repo, f), c); };
+  const rd = (wt, f) => fs.readFileSync(path.join(wt.path, f), 'utf8');
+  try {
+    fs.mkdirSync(repo, { recursive: true });
+    g('init', '-q'); g('config', 'user.email', 't@t'); g('config', 'user.name', 't');
+    w('.gitignore', '.env\nsecrets/\nnode_modules/\n'); w('config.json', 'tracked'); w('.env.example', 'ex');
+    g('add', '.'); g('commit', '-qm', 'a');
+    // no .worktreeinclude: no `included` field
+    const none = await create({ cwd: repo, home });
+    assert.ok(isWorktree(none) && !('included' in none));
+    await remove(none, { home });
+    w('.worktreeinclude', '.env\nsecrets/\nconfig.json\n'); w('.env', 'SECRET'); w('secrets/a.txt', 'a'); w('node_modules/x.js', 'x');
+    const wt = await create({ cwd: repo, home });
+    assert.ok(isWorktree(wt));
+    assert.deepEqual(wt.included, { copied: 2, skipped: 0 });
+    assert.equal(rd(wt, '.env'), 'SECRET');
+    assert.equal(rd(wt, 'secrets/a.txt'), 'a');
+    assert.ok(!fs.existsSync(path.join(wt.path, 'node_modules')));
+    assert.equal(rd(wt, 'config.json'), 'tracked'); // tracked: came with the checkout, not copied
+    assert.ok(fs.existsSync(path.join(wt.path, '.env.example')));
+    // never overwritten: the destination keeps what was there (tracked config edited in the repo stays as committed)
+    w('config.json', 'edited');
+    const wt2 = await create({ cwd: repo, home });
+    assert.equal(rd(wt2, 'config.json'), 'tracked');
+    await remove(wt, { home }); await remove(wt2, { home });
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});

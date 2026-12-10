@@ -24,13 +24,49 @@ export function inside(root, p) {
 export const isWorktree = (w) => !!w && typeof w === 'object' && ['repo', 'path', 'branch', 'base'].every((k) => typeof w[k] === 'string' && w[k].length > 0 && w[k].length <= 1000);
 
 // git with a timeout; never throws: { ok, out, err }
-export function git(args, { cwd, env, timeout = 20000 } = {}) {
+export function git(args, { cwd, env, timeout = 20000, input } = {}) {
   return new Promise((resolve) => {
-    execFile('git', args, { cwd, env, timeout, windowsHide: true, maxBuffer: 4 << 20 }, (e, out, err) => resolve({ ok: !e, out: String(out ?? ''), err: String(err ?? e?.message ?? '') }));
+    const c = execFile('git', args, { cwd, env, timeout, windowsHide: true, maxBuffer: 4 << 20 }, (e, out, err) => resolve({ ok: !e, out: String(out ?? ''), err: String(err ?? e?.message ?? '') }));
+    if (input !== undefined) { c.stdin.on('error', () => {}); c.stdin.end(input); }
   });
 }
 
-// a new worktree for the repo `cwd` is in -> { repo, path, branch, base } | { error: 'not-repo' | 'git' , detail }
+export const INCLUDE_MAX = 5000;
+// .worktreeinclude (Claude Code's own: gitignore syntax at the repo root): copies what it matches AND git ignores
+// (.env, secrets/) into the new worktree, so the claude there can run the project. Never overwrites, never follows a link.
+// `ls-files --others` already leaves tracked files out (they come with the checkout) and, without --directory, lists the
+// files inside a matched folder one by one. --exclude-from only filters by the include file; it says nothing about
+// .gitignore, hence check-ignore afterwards (a match that isn't ignored is a file the user wants versioned: not copied).
+// check-ignore exits 1 when nothing is ignored: that is an empty list, not a failure. -> { copied, skipped, error? }
+async function include(repo, wt, env) {
+  const r = { copied: 0, skipped: 0 };
+  try {
+    const ls = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-from=.worktreeinclude'], { cwd: repo, env, timeout: 60000 });
+    if (!ls.ok) return { ...r, error: ls.err.trim() };
+    const all = ls.out.split('\0').filter(Boolean);
+    if (!all.length) return r;
+    const ig = await git(['check-ignore', '-z', '--stdin'], { cwd: repo, env, timeout: 60000, input: all.join('\0') + '\0' });
+    if (!ig.ok && ig.err.trim()) return { ...r, error: ig.err.trim() };
+    const files = ig.out.split('\0').filter(Boolean);
+    r.skipped += all.length - files.length;
+    if (files.length > INCLUDE_MAX) { r.skipped += files.length - INCLUDE_MAX; files.length = INCLUDE_MAX; }
+    for (const f of files) {
+      const src = path.join(repo, f), dst = path.join(wt.path, f);
+      try {
+        // lstat the file and every folder above it inside the repo: a junction there would copy from outside it
+        let link = false;
+        for (let p = src; inside(repo, p) && !link; p = path.dirname(p)) link = fs.lstatSync(p).isSymbolicLink();
+        if (link || !fs.lstatSync(src).isFile() || !inside(wt.path, dst)) { r.skipped++; continue; }
+        fs.mkdirSync(path.dirname(dst), { recursive: true });
+        fs.copyFileSync(src, dst, fs.constants.COPYFILE_EXCL);
+        r.copied++;
+      } catch { r.skipped++; } // EEXIST (never overwrite), vanished, locked
+    }
+  } catch (e) { r.error = e.message; }
+  return r;
+}
+
+// a new worktree for the repo `cwd` is in -> { repo, path, branch, base, included? } | { error: 'not-repo' | 'git' , detail }
 export async function create({ cwd, home, env }) {
   const top = await git(['rev-parse', '--show-toplevel'], { cwd, env });
   if (!top.ok || !top.out.trim()) return { error: 'not-repo', detail: top.err.trim() };
@@ -44,6 +80,7 @@ export async function create({ cwd, home, env }) {
   const wt = { repo, path: path.join(dir, name), branch: `villagent/${name}`, base: head.out.trim() };
   const add = await git(['worktree', 'add', '-b', wt.branch, wt.path, wt.base], { cwd: repo, env, timeout: 120000 });
   if (!add.ok) return { error: 'git', detail: add.err.trim() };
+  if (fs.existsSync(path.join(repo, '.worktreeinclude'))) wt.included = await include(repo, wt, env);
   return wt;
 }
 

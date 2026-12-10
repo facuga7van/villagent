@@ -636,6 +636,11 @@ async function create({ group = null, cwd, kind, run = null, worktree = false } 
     wt = await wtree.create({ cwd, home: os.homedir(), env: gitEnv() });
     log(`worktree ${wt.error ? `error ${wt.error}` : `add ${wt.branch}`}`);
     if (wt.error) return { error: wt.error === 'not-repo' ? tr('err.notRepo', cwd) : tr('err.worktree', (wt.detail || '').split('\n')[0].slice(0, 160)) };
+    if (wt.included) {
+      log(`worktree include copied=${wt.included.copied} skipped=${wt.included.skipped}`);
+      if (wt.included.error) toast('worktree', tr('wt.includeFailTitle'), tr('wt.includeFail', wt.included.error.split('\n')[0].slice(0, 160)), () => shell.showItemInFolder(wt.path));
+    }
+    wt = { repo: wt.repo, path: wt.path, branch: wt.branch, base: wt.base }; // the record keeps the four strings only
     cwd = wt.path;
   }
   const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: from?.label ?? null, sessionId: from?.sessionId ?? null, ...(from?.compactions ? { compactions: from.compactions } : {}), ...(wt ? { worktree: wt } : {}) };
