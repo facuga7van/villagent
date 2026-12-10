@@ -4,12 +4,14 @@ import { emptyDraft } from '../shared/feedback.js';
 import { keyOf } from '../shared/projects.js';
 import { DEFAULT_HOTKEYS } from '../shared/shortcuts.js';
 import { isWorktree } from './worktree.js';
+import { clean as cleanRoutine, MAX as ROUTINES_MAX } from '../shared/routines.js';
 
 const defaults = () => ({
   version: 2, // 2: the terminal has its own window (spec 2026-12-07-terminal-window): migrate() below
   // no group on a first run (groups design 1.B): the first terminals wait on the plaza, "sin grupo"; groups come later
   groups: [],
   terminals: [],
+  routines: [], // shared/routines.js: saved claude launches, some on a schedule (spec 2026-12-10-routines)
   closed: [], // the last closed terminals, newest first (shared/life.js pushClosed): Ctrl+Shift+T reopens them
   // places: per display key (placement.js), only setPlace writes them
   layout: { display: null, places: {} },
@@ -49,6 +51,9 @@ export function load(file, info = {}) {
     for (const t of Array.isArray(out.terminals) ? out.terminals : []) if (t && typeof t === 'object' && 'compactions' in t && !(Number.isInteger(t.compactions) && t.compactions > 0)) delete t.compactions;
     // a terminal's own worktree (worktree.js): its four strings or nothing
     for (const t of Array.isArray(out.terminals) ? out.terminals : []) if (t && typeof t === 'object' && 'worktree' in t && !isWorktree(t.worktree)) delete t.worktree;
+    // a routine run's terminal (shared/routines.js previous): its routine's id and whether a person typed in it
+    for (const t of Array.isArray(out.terminals) ? out.terminals : []) if (t && typeof t === 'object' && 'routine' in t) { const r = t.routine; if (r && typeof r === 'object' && typeof r.id === 'string') t.routine = { id: r.id, ...(r.touched === true ? { touched: true } : {}) }; else delete t.routine; }
+    out.routines = (Array.isArray(out.routines) ? out.routines : []).map(cleanRoutine).filter(Boolean).filter((r, i, a) => a.findIndex((x) => x.id === r.id) === i).slice(0, ROUTINES_MAX);
     out.layout.display = typeof display === 'string' && Object.hasOwn(out.layout.places, display) ? display : null;
     return town(out);
   } catch {

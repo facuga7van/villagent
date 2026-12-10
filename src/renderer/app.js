@@ -225,6 +225,16 @@ function adopt(r) {
   openPanel();
   if (r.noSession) layout.note(tr('notice.notResumed'), r.terminal.id); // stream l: no sessionId to resume: a new one
 }
+// a routine run main started by itself (spec 2026-12-10-routines): in the model and drawn, never shown nor focused
+function adoptQuiet(r) {
+  if (!r?.terminal || snap.terminals.some((t) => t.id === r.terminal.id)) return;
+  snap.terminals.push(r.terminal);
+  states[r.terminal.id] = r.state;
+  if (r.projects) snap.ui.projects = r.projects;
+  relist();
+  T.ensureView(r.terminal.id, r.terminal.kind);
+  changed(r.terminal.id);
+}
 async function create(o) {
   const { cols, rows } = T.size();
   const r = await api.invoke('create', o, cols, rows);
@@ -344,6 +354,14 @@ const loose = () => snap.terminals.filter((t) => !snap.groups.some((g) => g.id =
 
 // a context-menu choice -> what it does. id = the group or terminal the menu was opened on
 const choose = {
+  // spec 2026-12-10-routines: Opciones' routine page on a new draft with this terminal's folder (a worktree's repo), group and name
+  routineFrom: async (id) => {
+    const t = snap.terminals.find((x) => x.id === id);
+    if (!t) return;
+    hideSwitcher();
+    openPanel();
+    await settings.editRoutine(null, { cwd: t.worktree?.repo ?? t.cwd, group: t.group, name: t.label ?? '' });
+  },
   // a hall (groups design 3.x): the picker with that group fixed (Tab still changes it), or a claude in its last folder
   newHere: (g) => openPicker({ fixed: g }),
   newClaude: (g, cwd) => create({ group: g, cwd, kind: 'claude' }),
@@ -727,6 +745,8 @@ function onGeometry(g) {
 }
 api.on('geometry', onGeometry);
 api.on('summon', (steps) => actions.summon(steps));
+api.on('adopt', (r) => adoptQuiet(r));
+api.on('routines', (list) => settings.onRoutines(list)); // a run's last result, while Opciones shows them
 api.on('projects', (p) => picker.onProjects(p?.claude)); // a fresh scan of Claude Code's projects landed
 api.on('menu', (c) => actions.choose(c));
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it

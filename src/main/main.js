@@ -32,6 +32,7 @@ import { runAuto, sceneSeed, growSeed, navSeed, cardSeed, GEO_DISPLAYS, PAN_DISP
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
 import { pushClosed, sleepDue, quitAsk, validCount } from '../shared/life.js';
+import { check as checkRoutine, nextDue, dayKey, runArgs, previous as previousRun, passedKey, MAX as ROUTINES_MAX } from '../shared/routines.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
@@ -143,6 +144,7 @@ let panelState = { open: false, active: null, focused: false, closing: false };
 let fsWatch = null, fsInjected = process.env.ALDEA_FS === '1';
 let framing = false; // the island's size frame is on screen (Task 27b): the window spans the work area
 const menuQueue = []; // AUTO only: the driver's canned menu choices (a native menu can't be clicked by sendInputEvent)
+const pickQueue = []; // AUTO only: the driver's canned folder for Opciones > Rutinas' Elegir carpeta
 const confirmQueue = []; // AUTO only: the driver's canned confirm answers (empty = yes: AUTO never asks)
 // the global hotkeys and whether Windows gave them to us (the settings rows read them): summon (Task 28a) and a new
 // terminal where the last active one is (groups design 4.A)
@@ -370,6 +372,7 @@ function commit(id, next) {
   if (tr0 && (next.compactions ?? 0) !== (tr0.compactions ?? 0)) { if (next.compactions) tr0.compactions = next.compactions; else delete tr0.compactions; scheduleSave(); }
   if (!next.compacting && spawned.get(id)?.compactTimer) { clearTimeout(spawned.get(id).compactTimer); spawned.get(id).compactTimer = null; }   // ended: its 10 min guard too
   if (next.state === 'attn' && prev?.state !== 'attn') notifyAttn();
+  if (spawned.get(id)?.routine && next.state !== prev?.state) routineState(id, spawned.get(id), next);
   log(`state ${id} ${next.state}`);
   send('state', withAlive(next));
   if (next.state !== prev?.state || next.tool !== prev?.tool) cards.send(id, { state: cardState(next) });
@@ -447,6 +450,9 @@ function watchHooks(id, d) {
 
 function onInput(id, d) {
   watchHooks(id, d);
+  // a person typed in a routine run's terminal (an answer, a follow-up): it's theirs now, the next run never closes it
+  const t = term(id);
+  if (t?.routine && !t.routine.touched) { t.routine.touched = true; scheduleSave(); log(`routine touched ${id}`); }
   apply(id, { type: 'input' });
   // Ctrl+C with a selection is consumed by the renderer, so \x03 here is always an interrupt
   if (d === '\x1b' || d === '\x03') apply(id, { type: 'interrupt' });
@@ -469,7 +475,8 @@ function liveCwd(id) {
   try { return c && fs.statSync(c).isDirectory() ? c : null; } catch { return null; }
 }
 
-function spawnTerm(t, cols, rows, resumeId, plain = false) {
+// argv: a routine run's own claude arguments (shared/routines.js runArgs), in place of the user's
+function spawnTerm(t, cols, rows, resumeId, plain = false, argv = null) {
   let r;
   const nonce = newId('');
   try {
@@ -477,7 +484,7 @@ function spawnTerm(t, cols, rows, resumeId, plain = false) {
     const settingsPath = t.kind === 'claude' ? writeHookSettings(HOOKS_DIR, t.id, hook.port, nonce) : undefined;
     // stream s: the user's claude arguments, parsed again here (never trusted as stored), and the shell Opciones chose
     // (plain: the welcome card's install shell is always PowerShell, the command it types is PowerShell's)
-    r = ptys.spawn(t.id, { kind: t.kind, cwd: t.cwd, cols, rows, settingsPath, resumeId, extra: parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? [], shell: plain ? 'auto' : data.ui.shell });
+    r = ptys.spawn(t.id, { kind: t.kind, cwd: t.cwd, cols, rows, settingsPath, resumeId, extra: argv ?? parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? [], shell: plain ? 'auto' : data.ui.shell });
   } catch (e) { r = { error: e.message }; }
   if (r.ok) { spawned.set(t.id, { nonce, resumed: !!resumeId, started: false }); apply(t.id, { type: 'despertar' }); }
   else apply(t.id, { type: 'spawnError', message: r.error });
@@ -623,7 +630,9 @@ const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { retu
 const gitEnv = () => ({ ...process.env, PATH: freshPath() });
 // worktree: true = in a new git worktree of the repo `cwd` is in (spec 2026-12-07-worktree-split): its folder is the
 // terminal's cwd, the worktree is kept on the record (main's alone: patch.js has no rule for it)
-async function create({ group = null, cwd, kind, run = null, worktree = false } = {}, cols, rows, from = null) {
+// own (main's alone, never the renderer's: the IPC handler drops it): a routine run (spec 2026-12-10-routines), its label,
+// its mark on the record and its claude arguments
+async function create({ group = null, cwd, kind, run = null, worktree = false } = {}, cols, rows, from = null, own = null) {
   if (run !== null && (kind !== 'shell' || !Object.hasOwn(RUN, run))) return { error: tr('err.badKind', kind) };
   if (group !== null && !data.groups.some((g) => g.id === group)) return { error: tr('err.noGroup', group) };
   if (kind !== 'claude' && kind !== 'shell') return { error: tr('err.badKind', kind) };
@@ -643,12 +652,12 @@ async function create({ group = null, cwd, kind, run = null, worktree = false } 
     wt = { repo: wt.repo, path: wt.path, branch: wt.branch, base: wt.base }; // the record keeps the four strings only
     cwd = wt.path;
   }
-  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: from?.label ?? null, sessionId: from?.sessionId ?? null, ...(from?.compactions ? { compactions: from.compactions } : {}), ...(wt ? { worktree: wt } : {}) };
+  const t = { id: newId('t'), group, order: nextOrder(data.terminals, group), plot: freePlot(data.terminals, group), kind, cwd, label: own?.label ?? from?.label ?? null, sessionId: from?.sessionId ?? null, ...(from?.compactions ? { compactions: from.compactions } : {}), ...(wt ? { worktree: wt } : {}), ...(own?.routine ? { routine: { id: own.routine } } : {}) };
   data.ui.projects = recordProject(data.ui.projects, cwd, group, Date.now());
   data.terminals.push(t);
   live.set(t.id, record(t));
   saveNow();
-  const r = from ? wake(t.id, cols, rows) : spawnTerm(t, cols, rows, null, !!run);
+  const r = from ? wake(t.id, cols, rows) : spawnTerm(t, cols, rows, null, !!run, own?.argv ?? null);
   if (run && r.ok) typeWhenReady(t.id, RUN[run]);
   // the state comes back here too: the renderer must not depend on 'state' events for an id it doesn't know yet
   return { terminal: t, state: withAlive(live.get(t.id)), projects: data.ui.projects, ...(r.noSession && { noSession: true }) };
@@ -741,6 +750,115 @@ async function closeWorktree(wt) {
   if (!r.ok) toast('worktree', tr('wt.failTitle'), tr('wt.fail', wt.path), () => shell.showItemInFolder(wt.path));
 }
 
+// ---- routines (spec 2026-12-10-routines; the pure part is shared/routines.js) ----
+// A run: a new claude in the routine's folder and group, named after it, its prompt as the first message, never taking the
+// focus (the renderer adopts it quietly). The villager says the rest, as any other: working, "!", ✓. Its end is one toast
+let termSize = { cols: 0, rows: 0 }; // the renderer's shared size (its last resizeAll): a run starts at it, not at 80x24
+const routineOf = (id) => (data.routines ?? []).find((r) => r.id === id);
+// a tick every 30 s; after the boot and every resume, 60 s first (the network, the login, a dark wake): what was due meanwhile
+// runs then, once (due: the same day only)
+const ROUTINE_TICK = AUTO ? 1000 : 30e3, ROUTINE_SETTLE = AUTO ? 1500 : 60e3;
+let settleUntil = Date.now() + ROUTINE_SETTLE;
+const sendRoutines = () => send('routines', data.routines);
+function routineLast(r, result) { r.last = { at: Date.now(), result }; scheduleSave(); sendRoutines(); log(`routine ${r.id} ${result}`); }
+// ok: it finished; else it couldn't start or died. Never while the person looks at it (its terminal shown, the window focused)
+function routineToast(r, termId, ok, detail = '') {
+  if (!data.ui.notify || (ok && win?.isFocused() && panelState.open && panelState.active === termId)) return;
+  toast(`routine-${r.id}`, tr(ok ? 'rt.toast.done' : 'rt.toast.fail', r.name), ok ? tr('rt.toast.doneBody') : detail, () => {
+    if (ov?.hiddenFor('tray')) setHidden('tray', false);
+    if (termId && term(termId)) send('summon', [`open:${termId}`]);
+  });
+}
+// why: 'scheduled' | 'manual' (Correr ahora). -> { ok, id } | { skipped } | { jumped } | { error }
+const inFlight = new Set(); // a routine's run between its start and its terminal: a second press waits for nothing, it's ignored
+async function runRoutine(id, why) {
+  const r = routineOf(id);
+  if (!r) return { error: tr('rt.err.gone') };
+  if (inFlight.has(id)) return { busy: true };
+  // first: never twice the same day, a crash included. A run by hand on one of its days counts as that day's (its result
+  // stays: the scheduled one never closes it an hour later)
+  const now = new Date();
+  if (why !== 'manual' || r.days.includes(now.getDay())) { r.lastKey = dayKey(now); saveNow(); }
+  // what can't start never closes the last run's terminal (a deleted folder would cost one every day)
+  const c = kindOk();
+  if (!isDir(r.cwd) || c) { const e = c ?? tr('err.noFolder', r.cwd); routineLast(r, 'error'); routineToast(r, null, false, e); return { error: e }; }
+  inFlight.add(id);
+  try { return await runNow(r, id, why); } finally { inFlight.delete(id); }
+}
+// claude's there (the welcome card's check): null, else why not
+const kindOk = () => { const c = claudeNow(); return c.status === 'ok' ? null : tr(c.status === 'cmd' ? 'err.claudeCmd' : 'err.noClaude'); };
+async function runNow(r, id, why) {
+  // the last run's terminal (shared/routines.js previous): a person's stays, a busy one skips this run (or Correr ahora
+  // jumps to it), the rest closes (Ctrl+Shift+T brings it back with its conversation)
+  for (const t of data.terminals.filter((x) => x.routine?.id === id)) {
+    const st = live.get(t.id)?.state, what = previousRun(t, st, why === 'manual', data.ui.active === t.id);
+    log(`routine ${id} previous ${t.id} ${st} ${what}`);
+    if (what === 'skip') { routineLast(r, 'skipped'); return { skipped: true }; }
+    if (what === 'jump') { send('summon', [`open:${t.id}`]); return { jumped: t.id }; }
+    if (what === 'keep') { delete t.routine; scheduleSave(); } else await close(t.id);
+  }
+  const group = data.groups.some((g) => g.id === r.group) ? r.group : null;
+  const argv = runArgs(r, parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? []);
+  const res = await create({ group, cwd: r.cwd, kind: 'claude' }, termSize.cols, termSize.rows, null, { label: r.name, routine: id, argv });
+  if (res.error) { routineLast(r, 'error'); routineToast(r, null, false, res.error); return res; }
+  log(`routine ${id} run ${why} ${res.terminal.id} argv ${JSON.stringify(argv)}`);
+  send('adopt', res); // the renderer adds it without showing it
+  const s = spawned.get(res.terminal.id);
+  if (!s) { routineLast(r, 'error'); routineToast(r, res.terminal.id, false, live.get(res.terminal.id)?.error ?? ''); return { ok: true, id: res.terminal.id }; }
+  // a saved launch (no prompt) has nothing to wait for: open is done. Else this spawn's run (a later wake is the person's)
+  if (!r.prompt) { routineLast(r, 'done'); return { ok: true, id: res.terminal.id }; }
+  s.routine = { id, ran: false };
+  routineLast(r, 'running');
+  return { ok: true, id: res.terminal.id };
+}
+// a run's state changes (commit): the first ✓ after it worked is its end; a "!" is said by notifyAttn already
+function routineState(id, s, next) {
+  const r = routineOf(s.routine.id);
+  if (!r) { s.routine = null; return; }
+  if (next.state === 'working') { s.routine.ran = true; return; }
+  if (next.state === 'attn') { s.routine.ran = true; routineLast(r, 'attn'); return; }
+  if ((next.state === 'listo' || next.state === 'idle') && s.routine.ran) { s.routine = null; routineLast(r, 'done'); routineToast(r, id, true); return; }
+  if (next.state === 'dormido' && !s.routine.ran) { s.routine = null; return; } // put to sleep before it began: no failure
+  if (next.state === 'error' || next.state === 'dormido') { s.routine = null; routineLast(r, 'error'); routineToast(r, id, false, next.error ?? ''); }
+}
+let lastTick = Date.now();
+setInterval(() => {
+  const gap = Date.now() - lastTick;
+  lastTick = Date.now();
+  // a tick far late = the PC slept, and its 'resume' may come after this tick: settle first
+  if (gap > 2 * ROUTINE_TICK) { settleUntil = Math.max(settleUntil, Date.now() + ROUTINE_SETTLE); log(`routine tick-gap ${gap}`); }
+  if (!data || closing || Date.now() < settleUntil) return;
+  const r = nextDue(data.routines ?? [], new Date());
+  if (r) runRoutine(r.id, 'scheduled').catch((e) => logErr(`routine-error ${e.stack}`));
+}, ROUTINE_TICK).unref();
+// Opciones > Rutinas (settingsOp): each answers with the info, plus what happened
+// a save whose time already passed today never fires right away: today's slot counts as gone (Correr ahora is for that)
+function saveRoutine(d) {
+  const c = checkRoutine(d, data.groups);
+  if (c.error) return settingsInfo({ routineError: c.error });
+  if (!isDir(c.routine.cwd)) return settingsInfo({ routineError: 'rt.err.cwd' });
+  let r = typeof d.id === 'string' ? routineOf(d.id) : null;
+  if (!r) {
+    if (data.routines.length >= ROUTINES_MAX) return settingsInfo({ routineError: 'rt.err.full' });
+    r = { id: newId('r'), lastKey: null, last: null };
+    data.routines.push(r);
+  }
+  Object.assign(r, c.routine);
+  r.lastKey = passedKey(r, new Date());
+  saveNow();
+  refreshTray();
+  log(`routine save ${r.id} ${r.days.join('')} ${r.time} ${r.mode}`);
+  return settingsInfo({ routineSaved: r.id });
+}
+function deleteRoutine(id) {
+  data.routines = data.routines.filter((r) => r.id !== id);
+  for (const t of data.terminals) if (t.routine?.id === id) delete t.routine; // its last run's terminal stays, a normal one
+  saveNow();
+  refreshTray();
+  log(`routine delete ${id}`);
+  return settingsInfo({ routineDeleted: id });
+}
+
 function patch(p) {
   const size = data.ui.villagerSize, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates, town = data.ui.town, onTop0 = data.ui.islandOnTop;
   applyPatch(data, p);
@@ -774,9 +892,10 @@ function setHidden(reason, on) {
   refreshTray();
 }
 const sendReasons = () => send('reasons', REASONS.filter((r) => ov.hiddenFor(r)));
-const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, windowMode: !!data?.ui.windowMode, town: data?.ui.town !== false, n: pending, update: data?.ui.updates === false ? null : updates?.state() ?? null });
+const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, windowMode: !!data?.ui.windowMode, town: data?.ui.town !== false, n: pending, update: data?.ui.updates === false ? null : updates?.state() ?? null, routines: (data?.routines ?? []).map((r) => ({ id: r.id, name: r.name })) });
 function trayChoose(action) {
-  if (action === 'toggle') setHidden('tray', !ov.hiddenFor('tray'));
+  if (typeof action === 'string' && action.startsWith('routine:')) runRoutine(action.slice(8), 'manual').catch((e) => logErr(`routine-error ${e.stack}`));
+  else if (action === 'toggle') setHidden('tray', !ov.hiddenFor('tray'));
   else if (action === 'data') shell.openPath(USER);
   else if (action === 'quit') quit();
   else if (action === 'download') updates?.download(); // Task 35: the tray's update item
@@ -915,6 +1034,7 @@ async function menu({ target, id, x, y, where, split } = {}) {
   if (c?.action === 'resetPlace') placeOn(primary, true);
   if (c?.action === 'size') placeIpc({ preset: c.value }); // full = not on top (applyGeometry's setMode)
   if (c?.action === 'card') openCard(id);
+  if (c?.action === 'runRoutine') runRoutine(c.value, 'manual').catch((e) => logErr(`routine-error ${e.stack}`));
   // 'hide' is the renderer's (Task 34: the first time, its tip plate shows before the island goes): it sends 'hideIsland'
   if (c?.action === 'quit') quit();
   return c && { ...c, id };
@@ -1057,6 +1177,7 @@ function settingsInfo(result) {
     login: { available, on: available && loginOn() }, hotkey: keys.hotkey, hotkeyNew: keys.hotkeyNew, fonts: m.fonts, shells: m.shells,
     version: app.getVersion(), preset: computeGeometry().r.place.preset ?? null, fullscreen: !!fsWatch?.available(),
     updates: { off: updatesOff(), ...(updates?.state() ?? { status: 'idle', version: null, percent: 0, error: null, notes: null }), checked },
+    routines: data.routines, // Opciones > Rutinas
     ...(result && { result }),
   };
 }
@@ -1080,6 +1201,17 @@ const SETTINGS_OPS = {
   // AUTO never opens a browser or an Explorer window (they take the focus)
   releases: () => { log(`open releases${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openExternal(RELEASES_URL); return settingsInfo(); },
   data: () => { log(`open data${AUTO ? ' auto-skip' : ''}`); if (!AUTO) shell.openPath(USER); return settingsInfo(); },
+  // Opciones > Rutinas (spec 2026-12-10-routines): the draft is checked again here (shared/routines.js check)
+  routineSave: (d) => saveRoutine(d && typeof d === 'object' ? d : {}),
+  routineDelete: (id) => deleteRoutine(id),
+  routineOn: (o) => { const r = routineOf(o?.id); if (r && typeof o.on === 'boolean') { if (o.on && !r.on) r.lastKey = passedKey(r, new Date()); r.on = o.on; saveNow(); log(`routine on ${r.id} ${o.on ? 1 : 0}`); } return settingsInfo(); },
+  routineRun: async (id) => { userNow(); return settingsInfo({ routineRan: await runRoutine(id, 'manual') }); },
+  routineSkip: (id) => { const r = routineOf(id); if (r) { r.lastKey = dayKey(new Date()); saveNow(); log(`routine skip ${id}`); } return settingsInfo(); },
+  // the folder: the system's dialog (AUTO: the driver's answer, never a real one: it takes the focus)
+  routinePick: async () => {
+    const picked = AUTO ? (pickQueue.shift() ?? null) : await withHost((w) => dialog.showOpenDialog(w, { properties: ['openDirectory'] })).then((r) => (r.canceled ? null : r.filePaths[0]));
+    return settingsInfo({ picked });
+  },
 };
 function setKey(which, accel) {
   if (!validAccel(accel)) { registerHotkeys(); return settingsInfo('invalid'); } // the renderer's accelOf never sends one
@@ -1146,7 +1278,8 @@ async function openLink(id, req) {
 
 const handlers = {
   snapshot,
-  wake, restart, create, close, patch,
+  wake, restart, close, patch,
+  create: (o, cols, rows) => create(o, cols, rows), // never `from` nor `own`: those are main's (a reopen, a routine run)
   reopen, sleep: sleepTerms, // stream l
   cwdOf: (id) => liveCwd(id) ?? term(id)?.cwd ?? null, // Ctrl+Shift+N: a shell's real folder, else where it started
   shellBusy: (id) => !!ptys.info(id)?.busy, // the close confirm: a command still running in a shell
@@ -1191,7 +1324,7 @@ ipcMain.handle('feedback:send', async (_e, draft) => {
 });
 
 ipcMain.on('write', (_e, id, d) => ptys.write(id, d));
-ipcMain.on('resizeAll', (_e, cols, rows) => ptys.resizeAll(cols, rows));
+ipcMain.on('resizeAll', (_e, cols, rows) => { ptys.resizeAll(cols, rows); if (Number.isInteger(cols) && Number.isInteger(rows)) termSize = { cols, rows }; });
 ipcMain.on('resize', (_e, id, cols, rows) => { if (typeof id === 'string') ptys.resize(id, cols, rows); }); // a pane of the split
 ipcMain.on('ack', (_e, id, n) => ptys.ack(id, n));
 // the renderer just made a fresh view for a live PTY (after a crash): repaint it (Task 23b)
@@ -1435,6 +1568,8 @@ async function createWindow() {
     tray: tray.last, notified: () => notified, setHidden, trayChoose, hotkeyTaken, fakeClaude: (v) => { fakeClaude = v; }, newKey: () => newKey('hotkey'), keys: () => ({ ...keys }),
     // stream s: the welcome card's login row without the registry, a person's click on the last toast, a fake updater
     fakeLogin: (v) => { fakeLogin = v; }, toastClick: () => lastToastClick?.(), fakeUpdater,
+    // routines: the driver's folder answers, a run by name, the settle window ended now, a resume
+    pickQueue, routines: { run: (id, why) => runRoutine(id, why), settle: () => { settleUntil = 0; }, list: () => data.routines },
     setFakeDisplays: (spec) => { fake = spec ? fakeDisplays(spec) : null; log(`fake-displays ${JSON.stringify(fake)}`); applyGeometry(); } });
   win.loadFile(path.join(here, '..', 'renderer', 'index.html'));
 }
@@ -1591,7 +1726,7 @@ app.on('second-instance', () => summon('second-instance'));
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => {}); // the window only goes through quit(): never quit by default
 // back from sleep: Windows may have dropped the topmost bit and the mouse hook
-const onResume = () => { ov?.onTop(); ov?.rearm('resume'); cards.reassert(); };
+const onResume = () => { ov?.onTop(); ov?.rearm('resume'); cards.reassert(); settleUntil = Date.now() + ROUTINE_SETTLE; log('resume'); };
 powerMonitor.on('resume', onResume);
 app.on('before-quit', () => { ptys.killAll(); if (data) saveNow(); });
 // ponytail: MVP logs and keeps running (one bad hook or PTY callback must not kill every terminal); a crash reporter if it hides real bugs

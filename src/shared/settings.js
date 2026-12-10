@@ -15,13 +15,16 @@ import { accelLabel } from './accel.js';
 import { shortcutRows } from './shortcuts.js';
 import { FONTS, CURSORS, SCROLLBACK, ARGS_MAX } from './term-opts.js';
 import { THEME_IDS } from './themes.js';
+import { MODES as RT_MODES, NAME_MAX as RT_NAME_MAX, PROMPT_MAX as RT_PROMPT_MAX, MAX as RT_MAX, scheduleOf, dayKey } from './routines.js';
+import { t as tr } from './i18n.js';
 
 // keys (b1): every shortcut, read-only, from the one table (shared/shortcuts.js)
-export const TABS = ['general', 'island', 'terminal', 'sound', 'keys', 'about'];
+export const TABS = ['general', 'island', 'terminal', 'routines', 'sound', 'keys', 'about'];
 // Opciones > Terminal's shells (main detects which this PC has: info.shells)
 export const SHELL_CHOICES = ['auto', 'powershell', 'pwsh', 'cmd', 'gitbash', 'wsl'];
 // a page with no tab of its own: Acerca de's button and the tray open it, the bar keeps Acerca de marked
-export const PAGES = [...TABS, 'feedback'];
+// the routine page (spec 2026-12-10-routines): Rutinas' Editar and Crear, the terminal menu's "Crear una rutina"
+export const PAGES = [...TABS, 'feedback', 'routine'];
 
 const opt = (value, label) => ({ value, label });
 const toggle = (id, label, value, o = {}) => ({ id, kind: 'toggle', label, value: !!value, note: null, disabled: false, ui: id, ...o });
@@ -146,6 +149,8 @@ export function rows(tab, ui, info = {}) {
         note: s && `fb.${s}`, warn: !!s && s !== 'sending' && s !== 'sent', ok: s === 'sent' },
     ];
   }
+  if (tab === 'routines') return routineList(info.routines ?? [], info.now ?? Date.now());
+  if (tab === 'routine') return routinePage(info.routine ?? {}, info.groups ?? [], info.routineNote ?? null);
   if (tab === 'sound') return [
     toggle('muted', 'set.muted', ui.muted),
     { id: 'volume', kind: 'slider', label: 'set.volume', value: ui.volume, ui: 'volume', min: 0, max: 100, step: 5, note: null, disabled: false },
@@ -187,3 +192,49 @@ export function nextStop(i, n, key) {
 
 // the volume slider: x on a track `width` wide -> 0..100 in steps of 5
 export const volumeAt = (x, width) => Math.max(0, Math.min(100, Math.round((x / width) * 20) * 5));
+
+// Opciones > Rutinas (spec 2026-12-10-routines): one row per routine (its name, when, how the last run went) and Crear.
+// The words of a row's line are made here (the schedule's and the result's are i18n keys of their own)
+export function lastOf(last, now) {
+  if (!last) return tr('rt.never');
+  const d = new Date(last.at), hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const day = dayKey(d) === dayKey(new Date(now)) ? tr('rt.today', hm) : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hm}`;
+  return tr('rt.last', day, tr(`rt.res.${last.result}`));
+}
+function routineList(list, now) {
+  return [
+    text('rtIntro', 'rt.intro', { muted: true }),
+    ...list.map((r) => ({ id: `rt-${r.id}`, kind: 'button', label: null, text: r.name, button: 'rt.edit', edit: r.id, disabled: false, muted: !r.on,
+      note: r.on ? 'rt.row' : 'rt.rowOff', noteArgs: [scheduleOf(r, tr), lastOf(r.last, now)], warn: r.last?.result === 'error' })),
+    { id: 'rtNew', kind: 'button', label: 'rt.new', button: 'rt.add', edit: 'new', disabled: list.length >= RT_MAX, note: list.length >= RT_MAX ? 'rt.err.full' : null, noteArgs: [RT_MAX] },
+    text('rtOpen', 'rt.open', { muted: true }),
+  ];
+}
+// the page edits a draft the renderer holds (d: { id?, name, cwd, group, prompt, when, days, time, mode, on }); the text
+// boxes carry no value (a redraw while typing would drop the caret, as the feedback page's). note: { key, args, warn, ok }
+// after a save, a run or a delete's first press
+function routinePage(d, groups, note) {
+  const sched = d.when !== 'manual', saved = !!d.id;
+  const say = (k) => (note?.row === k ? { note: note.key, noteArgs: note.args ?? [], warn: !!note.warn, ok: !!note.ok } : {});
+  return [
+    text('rtTitle', saved ? 'rt.editTitle' : 'rt.newTitle'),
+    { id: 'rtName', kind: 'input', label: 'rt.name', rdraft: 'name', max: RT_NAME_MAX, note: null, disabled: false },
+    { id: 'rtCwd', kind: 'button', label: 'rt.cwd', text: d.cwd || null, button: 'rt.pick', pick: true, note: d.cwd ? null : 'rt.cwd.none', disabled: false },
+    { id: 'rtGroup', kind: 'choice', label: 'rt.group', value: groups.some((g) => g.id === d.group) ? d.group : null, rdraft: 'group', note: null, disabled: false,
+      options: [opt(null, 'rt.noGroup'), ...groups.map((g) => ({ value: g.id, label: g.name, raw: true }))] },
+    { id: 'rtPrompt', kind: 'input', label: 'rt.prompt', rdraft: 'prompt', max: RT_PROMPT_MAX, note: 'rt.prompt.help', disabled: false },
+    { id: 'rtWhen', kind: 'choice', label: 'rt.when', value: d.when, rdraft: 'when', note: d.when === 'custom' ? 'rt.when.customNote' : null, disabled: false,
+      options: ['manual', 'weekdays', 'daily'].map((w) => opt(w, `rt.when.${w}`)) },
+    { id: 'rtTime', kind: 'input', label: 'rt.time', rdraft: 'time', max: 5, note: 'rt.time.help', disabled: !sched },
+    { id: 'rtMode', kind: 'choice', label: 'rt.mode', value: RT_MODES.includes(d.mode) ? d.mode : 'claude', rdraft: 'mode', disabled: false,
+      note: d.mode === 'mine' ? 'rt.mode.mineNote' : 'rt.mode.claudeNote', warn: d.mode === 'mine', options: RT_MODES.map((m) => opt(m, `rt.mode.${m}`)) },
+    toggle('rtOn', 'rt.on', d.on !== false, { ui: null, rdraft: 'on', note: sched ? null : 'rt.on.manual' }),
+    { id: 'rtSave', kind: 'button', label: null, button: 'rt.save', save: true, note: null, disabled: false, ...say('rtSave') },
+    ...(saved ? [
+      { id: 'rtRun', kind: 'button', label: null, button: 'rt.run', run: true, note: null, disabled: false, ...say('rtRun') },
+      ...(sched ? [{ id: 'rtSkip', kind: 'button', label: 'rt.skip.help', button: 'rt.skip', skip: true, note: null, disabled: false, muted: true, ...say('rtSkip') }] : []),
+      { id: 'rtDelete', kind: 'button', label: null, button: note?.row === 'rtDelete' ? 'rt.deleteSure' : 'rt.delete', del: true, note: null, disabled: false, ...say('rtDelete') },
+    ] : []),
+    { id: 'rtBack', kind: 'button', label: null, button: 'rt.back', go: 'routines', note: null, disabled: false },
+  ];
+}

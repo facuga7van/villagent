@@ -30,10 +30,10 @@ test('group menu (a hall): its head, new terminals there, a new group, rename, c
 
 test('terminal menu: Mover a = the other groups (with their color), sin grupo (plaza), Nuevo grupo…', () => {
   const m = build('terminal', 't1', D(), '');
-  assert.deepEqual(labels(m), ['x · Personal', 'Ver respuesta en tarjeta', 'Abrir al lado', 'Nueva claude en un worktree', 'Renombrar', 'Mover a', '-', 'Dormir', 'Reiniciar', 'Cerrar', '-', 'Reabrir la última cerrada']);
+  assert.deepEqual(labels(m), ['x · Personal', 'Ver respuesta en tarjeta', 'Abrir al lado', 'Nueva claude en un worktree', 'Crear una rutina con esta carpeta', 'Renombrar', 'Mover a', '-', 'Dormir', 'Reiniciar', 'Cerrar', '-', 'Reabrir la última cerrada']);
   assert.equal(m[1].enabled, false); // the reply card: a claude's only
-  assert.equal(m[7].enabled, false); // no process: nothing to put to sleep
-  assert.equal(m[11].enabled, false); // nothing closed yet
+  assert.equal(m[4].action, 'routineFrom'); // spec 2026-12-10-routines\n  assert.equal(m[8].enabled, false); // no process: nothing to put to sleep
+  assert.equal(m[12].enabled, false); // nothing closed yet
   // the split (spec 2026-12-07-worktree-split): shown in it, the entry takes it away instead
   assert.equal(build('terminal', 't1', D(), '', null, { split: ['t1', 't2'] })[2].action, 'unsplit');
   assert.equal(m[2].action, 'side');

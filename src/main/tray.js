@@ -16,9 +16,11 @@ function updateItems(u) {
 }
 
 // town = ui.town: without it there is no island to show or hide, and its check brings it back
-export const trayMenu = ({ hidden, muted, update, windowMode, town = true }) => [
+// routines (spec 2026-12-10-routines): [{ id, name }], each one's Correr ahora in one gesture
+export const trayMenu = ({ hidden, muted, update, windowMode, town = true, routines = [] }) => [
   ...updateItems(update),
   ...(town ? [item(hidden ? 'tray.show' : 'tray.hide', 'toggle')] : []),
+  ...(routines.length ? [{ ...item('menu.runRoutine'), submenu: routines.map((r) => ({ label: r.name.replaceAll('&', '&&'), action: `routine:${r.id}` })) }] : []),
   { ...item('set.town', 'town'), type: 'checkbox', checked: !!town },
   item(muted ? 'menu.unmute' : 'menu.mute', 'mute'),
   item('menu.settings', 'settings'),
@@ -58,7 +60,8 @@ export function createTray({ auto, log, onClick = () => {}, onChoose = () => {},
         tray = new Tray(img);
         tray.on('click', () => onClick());
         // built at each right click: the labels follow the state and the language without bookkeeping
-        tray.on('right-click', () => tray.popUpContextMenu(Menu.buildFromTemplate(trayMenu(now).map(({ key, action, args, ...it }) => ({ ...it, ...(action && { click: () => onChoose(action) }) })))));
+        const toMenu = (list) => list.map(({ key, action, args, submenu, ...it }) => ({ ...it, ...(submenu && { submenu: toMenu(submenu) }), ...(action && { click: () => onChoose(action) }) }));
+        tray.on('right-click', () => tray.popUpContextMenu(Menu.buildFromTemplate(toMenu(trayMenu(now)))));
         tray.on('balloon-click', () => onBalloon());
         log('tray created');
       }

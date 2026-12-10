@@ -12,6 +12,7 @@ import { t as tr } from '../shared/i18n.js';
 import { DUR } from '../shared/motion.js';
 import * as motion from './motion.js';
 import { parseClaudeArgs } from '../shared/term-opts.js';
+import { whenOf } from '../shared/routines.js';
 
 let M, patch, op, onClose, blip;
 let el, bar, body, tab = 'general', shown = false, info = {}, drawn = '', lastFocus = null, poll = 0, drawing = false;
@@ -25,10 +26,13 @@ let fb = emptyDraft(), fbState = null, keepTimer = 0, sendFb;
 // Opciones > Terminal's claude arguments as typed (stream s): checked on every key (the note says what's refused), stored
 // 400 ms after the last key only when valid (main checks them again)
 let argsText = '', argsTimer = 0;
+// the routine page (spec 2026-12-10-routines): the draft being edited (null: none) and the last answer under a button
+// ({ row, key, args, warn, ok }). Nothing is stored until Guardar: a routine is one record, checked whole by main
+let rd = null, rdNote = null;
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) { if (tag === 'button') e.append(bare(text)); else e.textContent = text; } return e; }; // a button paints a background (hover, chosen): its words in a bare span
-const now = () => rows(tab, M().ui, { ...info, recording, hotkeyNote, feedback: fbState });
-const barTab = () => (tab === 'feedback' ? 'about' : tab); // the feedback page is Acerca de's
+const now = () => rows(tab, M().ui, { ...info, recording, hotkeyNote, feedback: fbState, routine: rd, groups: M().groups, routineNote: rdNote });
+const barTab = () => (tab === 'feedback' ? 'about' : tab === 'routine' ? 'routines' : tab); // a page with no tab: its parent's
 
 // model() -> app's model; patch(ui) -> Promise (main stores it); op(name, arg) -> Promise<info> (main's settings ops);
 // close() -> app closes Opciones (and puts the keyboard back in the terminal); blip(volume) -> the soft sound;
@@ -93,7 +97,19 @@ export function focus() {
 }
 const focusTab = () => bar.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
 // a page's first stop when it opens: the tab, or the message box on the feedback page (it's there to type)
-const focusPage = () => (tab === 'feedback' ? body.querySelector('textarea')?.focus({ preventScroll: true }) : focusTab());
+const focusPage = () => (tab === 'feedback' ? body.querySelector('textarea')?.focus({ preventScroll: true }) : tab === 'routine' ? body.querySelector('input')?.focus({ preventScroll: true }) : focusTab());
+
+// main's routines changed (a run's result, a save): the list and the page follow
+export function onRoutines(list) { if (Array.isArray(list)) { info = { ...info, routines: list }; refresh(); } }
+// the routine page on a draft: a stored routine's (id), or a new one (from: the terminal menu's folder, group and name)
+const draftOf = (r) => ({ id: r.id, name: r.name, cwd: r.cwd, group: r.group, prompt: r.prompt, when: whenOf(r.days), days: r.days, time: r.time, mode: r.mode, on: r.on });
+const blank = (from = {}) => ({ name: from.name ?? '', cwd: from.cwd ?? '', group: from.group ?? null, prompt: '', when: 'weekdays', days: [1, 2, 3, 4, 5], time: '09:00', mode: 'claude', on: true });
+export function editRoutine(id, from) {
+  const r = id && (info.routines ?? []).find((x) => x.id === id);
+  rd = r ? draftOf(r) : blank(from);
+  rdNote = null;
+  return show('routine');
+}
 
 // the model changed (a patch landed, the tray toggled window mode, the language): redrawn only when what shows changed
 export function refresh() { if (shown && key() !== drawn) draw(); }
@@ -166,7 +182,7 @@ function control(r) {
     g.setAttribute('role', 'radiogroup');
     g.setAttribute('aria-label', tr(r.label));
     for (const o of r.options) {
-      const b = h('button', 'st-ctl st-opt', tr(o.label));
+      const b = h('button', 'st-ctl st-opt', o.raw ? o.label : tr(o.label)); // raw: a group's own name
       const on = o.value === r.value;
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', String(on));
@@ -202,6 +218,7 @@ function control(r) {
 // the feedback page's text boxes: what's typed goes to `fb` at once (a redraw makes them again from it) and to aldea.json
 // once the keys stop. The message box takes the row's width under its label, with the characters left beside the label
 function field(r) {
+  if (r.rdraft) return routineField(r);
   if (!r.draft) return argsField(r);
   const area = r.kind === 'textarea', f = h(area ? 'textarea' : 'input', `st-field st-${r.kind}`);
   if (area) f.rows = 6; else { f.type = 'text'; f.autocomplete = 'email'; f.inputMode = 'email'; }
@@ -222,6 +239,62 @@ function field(r) {
   const both = document.createDocumentFragment();
   both.append(left, f);
   return both;
+}
+
+// the routine page's text boxes: what's typed goes to the draft (rd) only; Guardar sends it whole
+function routineField(r) {
+  const f = h('input', 'st-field st-input st-args');
+  Object.assign(f, { type: 'text', spellcheck: false, maxLength: r.max, value: rd?.[r.rdraft] ?? '', disabled: r.disabled });
+  if (!r.disabled) f.dataset.stop = '';
+  f.setAttribute('aria-label', tr(r.label));
+  f.addEventListener('input', () => { if (rd) rd[r.rdraft] = f.value; });
+  f.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!e.repeat) routineOp(now().find((x) => x.save)); } });
+  return f;
+}
+
+// the routine page's buttons: Elegir carpeta, Guardar, Correr ahora (saves first), Saltear hoy, Borrar (twice)
+let rdBusy = false; // one press at a time: a double click on Guardar never makes two routines
+async function routineOp(r) {
+  if (!rd || !r || rdBusy) return;
+  rdBusy = true;
+  try { await routineStep(r); } finally { rdBusy = false; }
+}
+async function routineStep(r) {
+  const say = (key, o = {}) => { rdNote = { row: r.id, key, ...o }; };
+  if (r.pick) {
+    const res = (await op('routinePick')) ?? info;
+    info = res;
+    const p = res.result?.picked;
+    if (p) { rd.cwd = p; if (!rd.name.trim()) rd.name = p.split(/[\/]/).filter(Boolean).pop()?.slice(0, 60) ?? ''; }
+    rdNote = null;
+    draw();
+    return;
+  }
+  if (r.save || r.run) {
+    const res = (await op('routineSave', { ...rd })) ?? info;
+    info = res;
+    const err = res.result?.routineError;
+    if (err) { rdNote = { row: r.id, key: err, args: [], warn: true }; draw(); return; }
+    rd.id = res.result?.routineSaved ?? rd.id;
+    if (r.save) { say('rt.saved', { ok: true }); draw(); return; }
+  }
+  if (r.run) {
+    const res = (await op('routineRun', rd.id)) ?? info;
+    info = res;
+    const ran = res.result?.routineRan ?? {};
+    if (ran.error) say('rt.runFail', { args: [ran.error], warn: true });
+    else if (ran.jumped) return onClose(); // the last run still works: the panel went to it
+    else say('rt.ran', { ok: true });
+  } else if (r.skip) {
+    info = (await op('routineSkip', rd.id)) ?? info;
+    say('rt.skipped', { ok: true });
+  } else if (r.del) {
+    if (rdNote?.row !== 'rtDelete') { say('rt.deleteAsk', { warn: true }); draw(); return; }
+    info = (await op('routineDelete', rd.id)) ?? info;
+    rd = null; rdNote = null;
+    return setTab('routines');
+  }
+  draw();
 }
 
 // the claude arguments box: what's typed stays here (argsText); each key checks it and its note says what's refused
@@ -335,6 +408,9 @@ async function change(r, v) {
   if (r.kind === 'hotkey') return recording ? stopRecording(null) : startRecording(r.id);
   if (r.go) return setTab(r.go);
   if (r.send) return submit();
+  if (r.edit) return editRoutine(r.edit === 'new' ? null : r.edit);
+  if (r.pick || r.save || r.run || r.skip || r.del) return routineOp(r);
+  if (r.rdraft) { if (rd) rd[r.rdraft] = v; if (r.rdraft === 'when' && rd) rd.days = null; rdNote = null; return draw(); }
   if (r.draft) { fb[r.draft] = v; await keepDraft(); }
   else if (r.op) info = (await op(r.op, v)) ?? info;
   else if (r.put) await patch(r.put);

@@ -46,6 +46,8 @@ export function build(target, id, data, home, screens, live = {}) {
   if (target === 'island') return [
     newGroup(data, 'menu.newGroup', 'newGroup'),
     reopen,
+    // spec 2026-12-10-routines: each routine's Correr ahora (main runs it: the renderer has nothing to do)
+    ...(data.routines?.length ? [sub('menu.runRoutine', data.routines.map((r) => ({ label: amp(r.name), action: 'runRoutine', value: r.id })))] : []),
     sep,
     ...(town ? [size(screens?.preset), item('menu.frame', { action: 'frame' }), sub('menu.moveTo', (screens?.list ?? []).map((d, i) => screen(d, i, screens))),
       item('menu.resetPlace', { action: 'resetPlace' })] : []),
@@ -94,6 +96,7 @@ export function build(target, id, data, home, screens, live = {}) {
       // the split (spec 2026-12-07-worktree-split): this one beside the active one, or the split it shows in goes
       (live.split ?? []).includes(id) ? item('menu.unsplit', { action: 'unsplit' }) : item('menu.side', { action: 'side' }),
       item('menu.worktree', { action: 'worktree' }), // a claude in a new worktree of this one's repo
+      item('menu.routineFrom', { action: 'routineFrom' }), // spec 2026-12-10-routines: a routine with this folder and group
       item('menu.rename', { action: 'rename' }),
       item('menu.moveTo', { submenu: to[0].type === 'separator' ? to.slice(1) : to }),
       sep,

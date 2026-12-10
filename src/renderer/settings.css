@@ -102,6 +102,9 @@
 #settings .st-textarea { flex: 1 0 100%; height: calc(6 * var(--ui-line) + 8 * var(--px)); padding-top: calc(3 * var(--px)); padding-bottom: calc(3 * var(--px));
   resize: none; overflow-y: auto; scrollbar-width: none; }
 #settings .st-input { width: calc(180 * var(--px)); max-width: 100%; height: calc(15 * var(--px)); }
+/* a routine's first message (spec 2026-12-10-routines): a long line, the row's whole width under its label */
+.st-row[data-row="rtPrompt"] .st-input { flex: 1 0 100%; width: auto; }
+.st-row[data-row="rtTime"] .st-input { width: calc(40 * var(--px)); }
 /* the send row: what is sent (and how the last send went) beside the button, which stays on the right, its caps on the
    first line's (a note under the text never moves it) */
 .st-row[data-row="fbSend"] { align-items: flex-start; }

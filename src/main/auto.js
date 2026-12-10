@@ -375,7 +375,8 @@ const NAV = process.env.ALDEA_AUTO_PHASE === 'nav'; // stream n: the switcher, C
 const NOTIFY = process.env.ALDEA_AUTO_PHASE === 'notify'; // stream s: sound, toasts, Opciones > Terminal, the welcome card, updates
 const CARD = process.env.ALDEA_AUTO_PHASE === 'card'; // the reply card: Claude's last reply in its own window (main/card.js)
 const TERMWIN = process.env.ALDEA_AUTO_PHASE === 'termwin'; // the terminal's own window (spec 2026-12-07-terminal-window)
-const PANES = process.env.ALDEA_AUTO_PHASE === 'panes'; // worktrees and the split (spec 2026-12-07-worktree-split)
+const PANES = process.env.ALDEA_AUTO_PHASE === 'panes';
+const ROUTINES = process.env.ALDEA_AUTO_PHASE === 'routines'; // spec 2026-12-10-routines // worktrees and the split (spec 2026-12-07-worktree-split)
 const REAL = process.env.ALDEA_AUTO_REAL === '1'; // main refuses it off the notebook
 // the geometry phase's displays: the author's vertical 1080x1920 @125 % (primary), a landscape 1080p with the taskbar on top
 export const GEO_DISPLAYS = '1080x1920@1.25,bottom;1920x1080@1,top';
@@ -419,7 +420,7 @@ function projectsFixture() {
 // term = the terminal's own window (it loads the page: js() and the keyboard go there); island() = the island's window,
 // the page's window.open child (its clicks: iev). `win` below stands for the island's window (the overlay the older
 // phases measure); a phase that means the terminal's window says term
-export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, ov, island, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys, fakeLogin, toastClick, fakeUpdater, setFakeDisplays, cards, openCard, onResume, onScreen, hookOf }) {
+export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, ov, island, drag, panel: panelCache, summon, fakeState, tray, notified, setHidden, trayChoose, hotkeyTaken, fakeClaude, newKey, keys, fakeLogin, toastClick, fakeUpdater, setFakeDisplays, cards, openCard, onResume, onScreen, hookOf, pickQueue, routines }) {
   const wc = term.webContents;
   const isle = () => island?.() ?? null;
   const win = new Proxy({}, { get: (_t, k) => { const w = isle(); const v = w?.[k]; return typeof v === 'function' ? v.bind(w) : v; } });
@@ -6053,6 +6054,142 @@ ${extra}`)); await post('t1', 'Stop');
     completed = true;
   }
 
+  // ---- routines (ALDEA_AUTO_PHASE=routines, spec 2026-12-10-routines; a fresh first run, a REAL claude with a test skill).
+  // rt-page (Opciones > Rutinas > Crear: name, folder through the canned dialog, prompt, when, save), rt-run (Correr ahora:
+  // a quiet new claude named after it, never active, the user's --permission-mode dropped, -n and the prompt last), rt-skill
+  // (the skill ran: its reply in the terminal, the routine's result 'done', one toast), rt-replace (again: the untouched
+  // last run closes into the reopen list, a new one takes its place), rt-touched (typed in: the scheduled run keeps it as a
+  // normal terminal), rt-skip (the last run still working: a scheduled run is skipped), rt-jump (Correr ahora then jumps to
+  // it, Opciones closes), rt-scheduled-once (due: one run, never twice the same day), rt-error (a folder gone: error and its
+  // toast), rt-delete (twice: gone, its terminal stays plain). Shot: routines-page.png ----
+  async function phaseRoutines() {
+    await waitFor('!!window.__t', 20000);
+    await js('__t.ready');
+    await sleep(500);
+    const dir = path.join(SANDBOX, `rt${Date.now().toString(36)}`), skill = path.join(dir, '.claude', 'skills', 'ping');
+    fs.mkdirSync(skill, { recursive: true });
+    fs.writeFileSync(path.join(skill, 'SKILL.md'), '---\nname: ping\ndescription: Test skill. Use when the user runs /ping.\n---\nReply with exactly the text PONG-SKILL-OK and nothing else. Do not use any tool.\n');
+    // the user's arguments: a bypass that a 'claude' mode routine must drop, and the cheapest model
+    await js(`__t.setUi(${q({ claudeArgs: '--permission-mode bypassPermissions --model haiku' })})`);
+    const st = () => js('__t.settings()');
+    const click = async (sel) => {
+      const p = await rect(sel);
+      put(p)({ type: 'mouseMove', x: p.x, y: p.y });
+      put(p)({ type: 'mouseDown', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      put(p)({ type: 'mouseUp', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+      await sleep(400);
+    };
+    const focusIn = async (row) => { await js(`__t.$('[data-row="${row}"] input').focus()`); await sleep(100); };
+    const terms = async () => (await fromMain()).terminals;
+    const list = () => routines.list();
+    // waitLog's own, but the line itself (its words carry the new terminal's id)
+    const waitLine = async (re, t0, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) { const hit = since(t0).find((l) => re.test(l)); if (hit) return hit; } return null; };
+    // 1. the page
+    press(',', ['control', 'shift']); await sleep(500);
+    await click('[data-tab="routines"]');
+    const s0 = await st();
+    await click('[data-row="rtNew"] button');
+    const s1 = await st();
+    await focusIn('rtName'); await type('Ping');
+    pickQueue.push(dir);
+    await click('[data-row="rtCwd"] button');
+    await focusIn('rtPrompt'); await type('/ping');
+    await click('[data-row="rtWhen"] [role="radio"]:nth-child(3)'); // Todos los días
+    await click('[data-row="rtSave"] button');
+    const r = list()[0], s2 = await st();
+    check(s0.tab === 'routines' && s1.tab === 'routine' && !!r && r.name === 'Ping' && r.cwd === dir && r.prompt === '/ping' && r.days.length === 7 && r.mode === 'claude' && r.on
+      && s2.rows.find((x) => x.id === 'rtSave')?.note === 'rt.saved', 'rt-page', { routine: r, tabs: [s0.tab, s1.tab], save: s2.rows.find((x) => x.id === 'rtSave') });
+    try { fs.writeFileSync(path.join(logDir, 'routines-page.png'), (await wc.capturePage()).toPNG()); } catch (e) { log(`auto shot-error routines ${e.message}`); }
+    if (!r) throw new Error('no routine saved');
+    // 2. Correr ahora
+    const before = await active();
+    let t0 = Date.now();
+    await click('[data-row="rtRun"] button');
+    const runLine = await waitLine(new RegExp(`routine ${r.id} run manual t`), t0, 15000);
+    const tid = runLine && runLine.split(' run manual ')[1].split(' ')[0];
+    const argv = runLine ? JSON.parse(runLine.split(' argv ')[1]) : [];
+    const t1 = (await terms()).find((t) => t.id === tid);
+    await sleep(300);
+    const known = await js(`__t.strip().marks?.some?.((m) => m.id === ${q(tid)}) ?? null`);
+    check(!!t1 && t1.label === 'Ping' && t1.routine?.id === r.id && t1.cwd === dir && (await active()) === before && (await st()).open
+      && q(argv) === q(['--model', 'haiku', '-n', 'Ping', '/ping']) && known !== false, 'rt-run', { line: runLine, terminal: t1, argv, active: await active(), known });
+    // 3. the skill ran: its reply on screen, the result, one toast
+    const doneLine = await waitLog(new RegExp(`routine ${r.id} done`), t0, 150000);
+    const screen = await dump(tid);
+    const toasts = since(t0).filter((l) => / toast routine-/.test(l));
+    check(!!doneLine && /PONG-SKILL-OK/.test(screen) && list()[0].last?.result === 'done' && toasts.length === 1 && /Ping terminó/.test(toasts[0]), 'rt-skill',
+      { done: !!doneLine, reply: /PONG-SKILL-OK/.test(screen), last: list()[0].last, toasts, tail: screen.split('\n').filter(Boolean).slice(-6) });
+    // 4. again: the untouched last run closes (reopen list), a new one takes its place
+    t0 = Date.now();
+    await click('[data-row="rtRun"] button');
+    const run2 = await waitLine(new RegExp(`routine ${r.id} run manual t`), t0, 15000);
+    const tid2 = run2 && run2.split(' run manual ')[1].split(' ')[0];
+    const after2 = await terms(), closed = (await js(`window.api.invoke('snapshot')`)).terminals.length;
+    const mainData = await fromMain();
+    check(!!tid2 && tid2 !== tid && !after2.some((t) => t.id === tid) && after2.some((t) => t.id === tid2) && since(t0).some((l) => l.includes(`previous ${tid} `) && l.endsWith(' close')), 'rt-replace',
+      { tid, tid2, terminals: after2.map((t) => t.id), closedCount: closed, log: since(t0).filter((l) => / routine /.test(l)), reopen: mainData.ui ? 'n/a' : '' });
+    await waitLog(new RegExp(`routine ${r.id} done`), t0, 150000);
+    // 5. touched: a person types in it; the scheduled run keeps it as a normal terminal
+    press('Escape'); await sleep(400); // Opciones closes
+    await js(`__t.goId ? __t.goId(${q(tid2)}) : null`);
+    await js('__t.panel(true)'); await sleep(300);
+    const m2 = await rect(`.mark[data-id="${tid2}"]`);
+    ev({ type: 'mouseDown', x: m2.x, y: m2.y, button: 'left', clickCount: 1 }); ev({ type: 'mouseUp', x: m2.x, y: m2.y, button: 'left', clickCount: 1 });
+    await sleep(500);
+    t0 = Date.now();
+    await type('x');
+    const touched = await waitLog(new RegExp(`routine touched ${tid2}`), t0, 5000);
+    t0 = Date.now();
+    list()[0].lastKey = null; routines.settle();
+    const sched = await waitLine(new RegExp(`routine ${r.id} run scheduled t`), t0, 10000);
+    const tid3 = sched && sched.split(' run scheduled ')[1].split(' ')[0];
+    const kept = (await terms()).find((t) => t.id === tid2);
+    check(!!touched && !!tid3 && !!kept && !kept.routine && kept.label === 'Ping' && since(t0).some((l) => l.includes(`previous ${tid2} `) && l.endsWith(' keep')), 'rt-touched',
+      { touched: !!touched, tid3, kept, log: since(t0).filter((l) => / routine /.test(l)) });
+    // 6. still working: the next scheduled run is skipped; 7. Correr ahora jumps to it. The real run ends first (its Stop
+    // would overwrite the fake state), then main's record says working
+    await waitLog(new RegExp(`routine ${r.id} done`), t0, 150000);
+    fakeState(tid3, 'working'); await sleep(200);
+    t0 = Date.now();
+    list()[0].lastKey = null;
+    const skipped = await waitLog(new RegExp(`routine ${r.id} skipped`), t0, 10000);
+    check(!!skipped && list()[0].last?.result === 'skipped' && list()[0].lastKey !== null && (await terms()).filter((t) => t.routine?.id === r.id).length === 1, 'rt-skip',
+      { last: list()[0].last, log: since(t0).filter((l) => / routine /.test(l)) });
+    const again = since(Date.now() - 1).length; // nothing more runs today: lastKey is today
+    await sleep(2500);
+    check(!since(t0).some((l) => / run scheduled /.test(l)), 'rt-scheduled-once', { log: since(t0).filter((l) => / routine /.test(l)), again });
+    press(',', ['control', 'shift']); await sleep(500);
+    await click('[data-tab="routines"]');
+    await click(`[data-row="rt-${r.id}"] button`);
+    fakeState(tid3, 'working'); await sleep(200);
+    t0 = Date.now();
+    await click('[data-row="rtRun"] button');
+    await sleep(800);
+    check((await active()) === tid3 && !(await st()).open && !since(t0).some((l) => / run manual /.test(l)), 'rt-jump', { active: await active(), settings: (await st()).open });
+    fakeState(tid3, 'listo'); await sleep(200);
+    // 8. a folder gone: error and its toast
+    const gone = path.join(SANDBOX, `rtgone${Date.now().toString(36)}`);
+    fs.mkdirSync(gone);
+    const saved = await js(`window.api.invoke('settings', 'routineSave', ${q({ name: 'Gone', cwd: gone, prompt: 'hola', when: 'manual', mode: 'claude' })})`);
+    const gid = saved?.result?.routineSaved;
+    fs.rmdirSync(gone);
+    t0 = Date.now();
+    const ran = await routines.run(gid, 'manual');
+    check(!!gid && !!ran?.error && list().find((x) => x.id === gid)?.last?.result === 'error' && since(t0).some((l) => / toast routine-/.test(l) && /Gone no pudo correr/.test(l)), 'rt-error',
+      { gid, ran, last: list().find((x) => x.id === gid)?.last, log: since(t0).filter((l) => /routine|toast/.test(l)) });
+    // 9. delete (twice): gone, its last terminal stays plain
+    press(',', ['control', 'shift']); await sleep(500);
+    if (!(await st()).open) { press(',', ['control', 'shift']); await sleep(500); }
+    await click('[data-tab="routines"]');
+    await click(`[data-row="rt-${r.id}"] button`);
+    await click('[data-row="rtDelete"] button');
+    const ask = (await st()).rows.find((x) => x.id === 'rtDelete');
+    await click('[data-row="rtDelete"] button');
+    const t3 = (await terms()).find((t) => t.id === tid3);
+    check(ask?.button === 'rt.deleteSure' && !list().some((x) => x.id === r.id) && (await st()).tab === 'routines' && !!t3 && !t3.routine, 'rt-delete', { ask, routines: list().map((x) => x.id), t3 });
+    completed = true;
+  }
+
   async function finish() {
     if (finished) return;
     finished = true;
@@ -6084,7 +6221,7 @@ ${extra}`)); await post('t1', 'Stop');
 
   wc.once('render-process-gone', (_e, d) => { check(false, 'renderer-gone', d?.reason ?? ''); finish(); });
   wc.once('did-finish-load', () => {
-    (PANES ? phasePanes : TERMWIN ? phaseTermwin : CARD ? phaseCard : AGING_REAL ? phaseAgingReal : AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
+    (ROUTINES ? phaseRoutines : PANES ? phasePanes : TERMWIN ? phaseTermwin : CARD ? phaseCard : AGING_REAL ? phaseAgingReal : AGING ? phaseAging : THEMES ? phaseThemes : NAV ? phaseNav : NOTIFY ? phaseNotify : GROUPS ? phaseGroups : LIFE2 ? phaseLife2 : MOTION ? phaseMotion : SCENE ? phaseScene : GATE ? phaseGate : PAN ? phasePan : SHOTS ? phaseShots : GROW ? phaseGrow : PERF ? phasePerf : LIFE ? phaseLife : PHASE2 ? phase2 : EN ? phaseEn : GEO ? phaseGeo : SETTINGS ? phaseSettings : SETTINGS2 ? phaseSettings2 : FIRST ? phaseFirst : FEEDBACK ? phaseFeedback : TERMINAL ? phaseTerminal : phase1)().catch((e) => check(false, 'driver-error', String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '))).finally(finish);
   });
 }
 
