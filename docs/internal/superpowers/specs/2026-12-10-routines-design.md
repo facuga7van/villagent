@@ -24,7 +24,7 @@ Una rutina es una claude guardada: nombre, carpeta, grupo, primer mensaje (un pe
 - No roba el foco: el renderer la adopta sin mostrarla (`adopt` → `adoptQuiet`). Arranca con el tamaño compartido de las terminales (el último `resizeAll`).
 - La terminal de la corrida anterior (`previous`): si una persona escribió en ella es suya y queda como una terminal común; si sigue trabajando o espera con "!", la corrida programada se saltea (`last.result = 'skipped'`) y Correr ahora salta a ella; si no, se cierra (Ctrl+Shift+T la vuelve a abrir con su conversación).
 - Avisos: un toast al terminar ("Ping terminó" y la primera línea de su respuesta, leída del transcript como la tarjeta; clic = ir a la terminal: un ✓ solo no distingue "3 urgentes" de "Linear no está conectado"), salvo que la estés mirando; el "!" sigue su camino de siempre; si no pudo arrancar (carpeta borrada, sin claude) o murió, toast de error. Respeta Opciones > General > Notificaciones.
-- `last` guarda la hora y el resultado (corriendo, terminó, te espera, falló, salteada) para la fila de Opciones. El historial completo es el aldeano y su tarjeta.
+- `last` guarda la hora, el resultado y esa línea (corriendo, terminó, te espera, falló, salteada) para la fila de Opciones. El historial completo es el aldeano y su tarjeta.
 
 ## Permisos
 
