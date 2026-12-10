@@ -67,6 +67,7 @@ export function check(d, groups = []) {
   if (pe) return { error: pe };
   const days = (Object.hasOwn(WHEN, d.when) ? WHEN[d.when] : null) ?? (validDays(d.days) ? d.days : null);
   if (!days) return { error: 'rt.err.when' };
+  if (d.when === 'custom' && !days.length) return { error: 'rt.err.days' }; // none ticked: never Manual in silence
   const time = normalTime(d.time);
   if (days.length && !time) return { error: 'rt.err.time' };
   return { routine: {
@@ -114,4 +115,10 @@ export function lineOf(text) {
 }
 
 // the routine row's short line: "Lun a vie 09:00" / "Manual" (labels: the caller's i18n)
-export const scheduleOf = (r, tr) => (r.days.length ? `${tr(`rt.when.${whenOf(r.days)}`)} ${r.time}` : tr('rt.when.manual'));
+// some days: their short names, Monday first ("Lun, Mié 09:00")
+export const WEEK = [1, 2, 3, 4, 5, 6, 0];
+export function scheduleOf(r, tr) {
+  if (!r.days.length) return tr('rt.when.manual');
+  const w = whenOf(r.days);
+  return `${w === 'custom' ? WEEK.filter((d) => r.days.includes(d)).map((d) => tr(`rt.day.${d}`)).join(', ') : tr(`rt.when.${w}`)} ${r.time}`;
+}

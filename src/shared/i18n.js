@@ -177,7 +177,8 @@ export const TABLE = {
     'rt.edit': 'Editar', 'rt.new': 'Nueva rutina', 'rt.add': 'Crear', 'rt.newTitle': 'Nueva rutina', 'rt.editTitle': 'Editar rutina',
     'rt.name': 'Nombre', 'rt.cwd': 'Carpeta', 'rt.cwd.none': 'La carpeta del proyecto donde abre la claude', 'rt.pick': 'Elegir carpeta', 'rt.group': 'Grupo', 'rt.noGroup': 'Sin grupo',
     'rt.prompt': 'Primer mensaje', 'rt.prompt.help': 'Lo que recibe claude al abrir: un pedido o una skill (/que-hacemos). Vacío: una claude sin nada.',
-    'rt.when': 'Cuándo', 'rt.when.manual': 'Manual', 'rt.when.weekdays': 'Lun a vie', 'rt.when.daily': 'Todos los días', 'rt.when.custom': 'Algunos días', 'rt.when.customNote': 'Tiene días puestos a mano en aldea.json: se mantienen mientras no se elija otra opción',
+    'rt.when': 'Cuándo', 'rt.when.manual': 'Manual', 'rt.when.weekdays': 'Lun a vie', 'rt.when.daily': 'Todos los días', 'rt.when.custom': 'Algunos días', 'rt.days': 'Días', 'rt.err.days': 'Falta marcar al menos un día',
+    'rt.day.1': 'Lun', 'rt.day.2': 'Mar', 'rt.day.3': 'Mié', 'rt.day.4': 'Jue', 'rt.day.5': 'Vie', 'rt.day.6': 'Sáb', 'rt.day.0': 'Dom',
     'rt.time': 'Hora', 'rt.time.help': 'Como 09:00, la hora de esta PC',
     'rt.mode': 'Permisos', 'rt.mode.claude': 'Los de Claude Code', 'rt.mode.mine': 'Mis argumentos',
     'rt.mode.claudeNote': 'Sin el --permission-mode de Opciones > Terminal: decide la configuración de Claude Code. Lo que pida permiso queda esperando con «!».',
@@ -328,6 +329,7 @@ export const TABLE = {
     // the navigation batch (stream n): the quick switcher, the strip's names, drag and overflow, the title's count, the
     // shortcut table (shared/shortcuts.js) and its Atajos page, the summon choice
     'sw.title': 'Ir a una terminal',
+    'sw.routines': 'Rutinas', 'sw.run': 'correr',
     'sw.search': 'Buscar por nombre, carpeta, grupo o estado',
     'sw.keys': 'Enter va (despierta una dormida) · flechas eligen · Esc vuelve',
     'sw.none': 'Ninguna terminal coincide',
@@ -569,7 +571,8 @@ export const TABLE = {
     'rt.edit': 'Edit', 'rt.new': 'New routine', 'rt.add': 'Create', 'rt.newTitle': 'New routine', 'rt.editTitle': 'Edit routine',
     'rt.name': 'Name', 'rt.cwd': 'Folder', 'rt.cwd.none': 'The project folder the claude opens in', 'rt.pick': 'Choose folder', 'rt.group': 'Group', 'rt.noGroup': 'No group',
     'rt.prompt': 'First message', 'rt.prompt.help': 'What claude gets when it opens: a request or a skill (/whats-today). Empty: a plain claude.',
-    'rt.when': 'When', 'rt.when.manual': 'Manual', 'rt.when.weekdays': 'Mon to Fri', 'rt.when.daily': 'Every day', 'rt.when.custom': 'Some days', 'rt.when.customNote': 'It has days set by hand in aldea.json: they stay unless you pick another option',
+    'rt.when': 'When', 'rt.when.manual': 'Manual', 'rt.when.weekdays': 'Mon to Fri', 'rt.when.daily': 'Every day', 'rt.when.custom': 'Some days', 'rt.days': 'Days', 'rt.err.days': 'Tick at least one day',
+    'rt.day.1': 'Mon', 'rt.day.2': 'Tue', 'rt.day.3': 'Wed', 'rt.day.4': 'Thu', 'rt.day.5': 'Fri', 'rt.day.6': 'Sat', 'rt.day.0': 'Sun',
     'rt.time': 'Time', 'rt.time.help': "Like 09:00, this PC's time",
     'rt.mode': 'Permissions', 'rt.mode.claude': "Claude Code's", 'rt.mode.mine': 'My arguments',
     'rt.mode.claudeNote': 'Without the --permission-mode from Settings > Terminal: the Claude Code settings decide. Whatever asks for permission waits with a "!".',
@@ -711,6 +714,7 @@ export const TABLE = {
 
     // the navigation batch (stream n)
     'sw.title': 'Go to a terminal',
+    'sw.routines': 'Routines', 'sw.run': 'run',
     'sw.search': 'Search by name, folder, group or state',
     'sw.keys': 'Enter goes (wakes a sleeping one) · arrows pick · Esc goes back',
     'sw.none': 'No terminal matches',

@@ -746,7 +746,7 @@ function onGeometry(g) {
 api.on('geometry', onGeometry);
 api.on('summon', (steps) => actions.summon(steps));
 api.on('adopt', (r) => adoptQuiet(r));
-api.on('routines', (list) => settings.onRoutines(list)); // a run's last result, while Opciones shows them
+api.on('routines', (list) => { if (snap && Array.isArray(list)) snap.routines = list; settings.onRoutines(list); }); // a run's result; the switcher's list
 api.on('projects', (p) => picker.onProjects(p?.claude)); // a fresh scan of Claude Code's projects landed
 api.on('menu', (c) => actions.choose(c));
 // a no-op reducer step sends no 'state': mark it dead here so go() wakes it
@@ -848,7 +848,12 @@ try {
   motion.init({ motion: () => snap?.ui.motion }); // body.still: the system's Animation effects off, or ui.motion false
   pk = picker.create({ model, api, onChoose: chosen, onCancel: cancelPicker });
   pickerBox.append(pk.el);
-  sw = switcher.create({ model, onGo: (id) => actions.goId(id), onCancel: cancelSwitcher });
+  // a routine from the switcher runs and goes to its new terminal (a run still working: main already went there)
+  sw = switcher.create({ model, onGo: (id) => actions.goId(id), onCancel: cancelSwitcher, onRun: async (id) => {
+    hideSwitcher();
+    const r = (await api.invoke('settings', 'routineRun', id))?.result?.routineRan;
+    if (r?.ok) await actions.goId(r.id); else if (r?.error) flash = r.error;
+  } });
   switcherBox.append(sw.el);
   welcome.init({ model, api, actions, onChoose: chosen }); // first: changed() syncs the card from here on
   tips.init({ model, setUi, hidden: () => hiddenNow, enabled: !auto && !!iwin, hotkeyOk: () => hotkeyOk }); // the tips sit on the island

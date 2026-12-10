@@ -95,7 +95,7 @@ test('tips: two lines of 56 characters with Ctrl+Shift+Space, first-hide three (
 // audit first item 17: the Spanish table is neutral. Voseo (podés, tocá, elegí...) and regionalisms (acá, bajar, pulsar,
 // achicar...) fail here; the few words that end like a voseo verb and aren't one are listed
 test('the es table has no voseo and no regionalisms (neutral Spanish)', () => {
-  const OK = new Set(['más', 'después', 'atrás', 'además', 'quizás', 'jamás', 'demás', 'través', 'inglés', 'país', 'interés', 'detrás', 'ahí', 'aquí', 'allí', 'está', 'así', 'aún']);
+  const OK = new Set(['más', 'después', 'atrás', 'además', 'quizás', 'jamás', 'demás', 'través', 'inglés', 'país', 'interés', 'detrás', 'ahí', 'aquí', 'allí', 'está', 'así', 'aún', 'mié']);
   const REGIONAL = /^(acá|allá|vos|sos|che|dale|bajar|baja|bajando|bajá|pulsar|pulsa|pulsando|achicar|achica|agrandar|arman?|armar|tocar|toca|tocá|fijate|mirá|ordenador|móvil|vale)$/;
   const bad = [];
   for (const [k, v] of Object.entries(TABLE.es)) {

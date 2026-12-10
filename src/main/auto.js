@@ -6167,6 +6167,33 @@ ${extra}`)); await post('t1', 'Stop');
     await sleep(800);
     check((await active()) === tid3 && !(await st()).open && !since(t0).some((l) => / run manual /.test(l)), 'rt-jump', { active: await active(), settings: (await st()).open });
     fakeState(tid3, 'listo'); await sleep(200);
+    // 7b. some days: Algunos días shows the week preloaded from Todos los días, a day off, saved; back to every day
+    press(',', ['control', 'shift']); await sleep(500);
+    if (!(await st()).open) { press(',', ['control', 'shift']); await sleep(500); }
+    await click('[data-tab="routines"]');
+    await click(`[data-row="rt-${r.id}"] button`);
+    await click('[data-row="rtWhen"] [role="radio"]:nth-child(4)');
+    const week = (await st()).rows.find((x) => x.id === 'rtDays');
+    await click('[data-row="rtDays"] [role="checkbox"]:nth-child(1)'); // Lun off
+    await click('[data-row="rtSave"] button');
+    const six = [...list()[0].days];
+    await click('[data-row="rtWhen"] [role="radio"]:nth-child(3)');
+    await click('[data-row="rtSave"] button');
+    check(week?.value.length === 7 && q(six) === q([0, 2, 3, 4, 5, 6]) && list()[0].days.length === 7, 'rt-days', { week: week?.value, six, back: list()[0].days });
+    press('Escape'); await sleep(400);
+    // 7c. Ctrl+Shift+P: typing finds the routine under the terminals; Enter runs it and goes to its new terminal
+    press('P', ['control', 'shift']); await sleep(500);
+    await type('Pin'); await sleep(300);
+    const sw = await js('__t.switcher()');
+    // its terminals are called Ping too and come first: the arrows down to the routine's row
+    for (let k = sw.rows.findIndex((x) => x.kind === 'routine'); k > 0; k--) { press('Down'); await sleep(80); }
+    t0 = Date.now();
+    press('Enter');
+    const swRun = await waitLine(new RegExp(`routine ${r.id} run manual t`), t0, 15000);
+    const tid4 = swRun && swRun.split(' run manual ')[1].split(' ')[0];
+    await sleep(800);
+    check(sw.rows.some((x) => x.kind === 'routine' && x.id === r.id) && !!tid4 && (await active()) === tid4 && !(await js('__t.switcher()')).open, 'rt-switcher',
+      { rows: sw.rows, tid4, active: await active() });
     // 8. a folder gone: error and its toast
     const gone = path.join(SANDBOX, `rtgone${Date.now().toString(36)}`);
     fs.mkdirSync(gone);
@@ -6185,8 +6212,8 @@ ${extra}`)); await post('t1', 'Stop');
     await click('[data-row="rtDelete"] button');
     const ask = (await st()).rows.find((x) => x.id === 'rtDelete');
     await click('[data-row="rtDelete"] button');
-    const t3 = (await terms()).find((t) => t.id === tid3);
-    check(ask?.button === 'rt.deleteSure' && !list().some((x) => x.id === r.id) && (await st()).tab === 'routines' && !!t3 && !t3.routine, 'rt-delete', { ask, routines: list().map((x) => x.id), t3 });
+    const t4 = (await terms()).find((t) => t.id === tid4);
+    check(ask?.button === 'rt.deleteSure' && !list().some((x) => x.id === r.id) && (await st()).tab === 'routines' && !!t4 && !t4.routine, 'rt-delete', { ask, routines: list().map((x) => x.id), t4 });
     completed = true;
   }
 

@@ -18,3 +18,12 @@ export function switchRows(items, query, activeId) {
     .sort((a, b) => b.s - a.s || (a.it.id === activeId) - (b.it.id === activeId) || wait(a.it.state) - wait(b.it.state) || a.i - b.i)
     .map((r) => ({ ...r.it, hits: r.hits }));
 }
+
+// the routines (spec 2026-12-10-routines), under the terminals: only once something is typed (the bare list is for jumping
+// between villagers), by name and folder, best first. Each { id, name, cwd, ... } -> { ...it, kind: 'routine', hits }
+export function routineRows(routines, query) {
+  const q = (query ?? '').trim().toLowerCase();
+  if (!q) return [];
+  return routines.map((it, i) => { const [s, hits] = score({ name: it.name, cwd: it.cwd ?? '' }, q); return { it, s, hits, i }; })
+    .filter((r) => r.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).map((r) => ({ ...r.it, kind: 'routine', hits: r.hits }));
+}

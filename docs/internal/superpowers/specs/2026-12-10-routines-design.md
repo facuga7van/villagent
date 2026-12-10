@@ -4,7 +4,7 @@ Tercera idea de Orca (orca.dev, sus "Automations") que entra a Villagent, recort
 
 ## Qué es
 
-Una rutina es una claude guardada: nombre, carpeta, grupo, primer mensaje (un pedido o una skill) y cuándo (Manual, Lun a vie o Todos los días, más una hora local). Una rutina Manual es un lanzador guardado: corre solo con Correr ahora.
+Una rutina es una claude guardada: nombre, carpeta, grupo, primer mensaje (un pedido o una skill) y cuándo (Manual, Lun a vie, Todos los días o Algunos días con los siete para marcar, más una hora local; Algunos días sin ninguno marcado no se guarda). Una rutina Manual es un lanzador guardado: corre solo con Correr ahora.
 
 - Datos: `data.routines[]` en `aldea.json` (`src/shared/routines.js` `clean` al cargar, máximo 20). `{ id, name, cwd, group, prompt, days, time, on, mode, lastKey, last }`.
 - La terminal de una corrida lleva `label = name` y `routine: { id, touched? }` (solo main lo escribe).
@@ -38,6 +38,8 @@ El nombre y el mensaje van en la línea de comando (node-pty la arma, sin shell)
 
 - Opciones > Rutinas: una fila por rutina (nombre, cuándo, cómo le fue la última) con Editar, y Nueva rutina.
 - La página de una rutina (sin pestaña propia, como la de feedback): nombre, carpeta (el diálogo del sistema), grupo, primer mensaje, cuándo, hora, permisos, activa; Guardar, Correr ahora (guarda primero), Saltear hoy, Borrar (dos clics) y Volver. Es un borrador hasta Guardar: main valida todo de nuevo.
+- Ctrl+Shift+P: lo escrito también encuentra rutinas (por nombre o carpeta), debajo de las terminales y solo si hay texto; Enter la corre y va a su terminal nueva.
+- Bandeja y menú de la isla: "Correr rutina" con cada una.
 - Menú de una terminal: "Crear una rutina con esta carpeta" abre la página con su carpeta (el repo si es un worktree), su grupo y su nombre.
 
 ## Afuera (YAGNI)

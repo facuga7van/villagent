@@ -3,16 +3,18 @@
 // label, a folder, a group or a state; the waiting ones on top. Enter goes there (app.js's goId: a sleeping one wakes with
 // --resume), Esc goes back. The keyboard stays in its search box: its class is the picker's (pk-input), so Aldea keys
 // still work there and nothing reaches a PTY (xterm has no focus). Never imports app.js.
-//   create({ model, onGo(id), onCancel() }) -> { el, show(), hide(), isOpen(), focus(), refresh(), state() }
+// Typed text also finds routines (spec 2026-12-10-routines), under the terminals: Enter runs one (onRun).
+//   create({ model, onGo(id), onRun(id), onCancel() }) -> { el, show(), hide(), isOpen(), focus(), refresh(), state() }
 import { bare } from './crisp.js';
-import { switchRows } from '../shared/switcher.js';
+import { switchRows, routineRows } from '../shared/switcher.js';
+import { scheduleOf } from '../shared/routines.js';
 import { label } from '../shared/order.js';
 import { svg, stateOf, stateWord } from './glyphs.js';
 import { t as tr } from '../shared/i18n.js';
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) { if (tag === 'button') e.append(bare(text)); else e.textContent = text; } return e; }; // a button paints a background (hover, chosen): its words in a bare span
 
-export function create({ model: M, onGo, onCancel }) {
+export function create({ model: M, onGo, onRun, onCancel }) {
   const el = h('div', 'picker switcher');
   el.hidden = true;
   let open = false, query = '', sel = 0, rows = [];
@@ -38,7 +40,8 @@ export function create({ model: M, onGo, onCancel }) {
   function draw() {
     if (!open) return;
     const had = document.activeElement === input, { all, active } = items();
-    rows = switchRows(all, query, active);
+    const terms = switchRows(all, query, active), routines = routineRows(M().routines ?? [], query);
+    rows = [...terms, ...routines];
     sel = Math.max(0, Math.min(sel, rows.length - 1));
     input.placeholder = tr('sw.search');
     const head = h('div', 'pk-head'), x = h('button', 'pk-x');
@@ -47,10 +50,16 @@ export function create({ model: M, onGo, onCancel }) {
     head.append(h('span', 'pk-title', tr('sw.title')), h('span', 'pk-fill'), h('span', 'pk-esc', tr('pk.esc')), x);
     const body = h('div', 'pk-body'), search = h('label', 'pk-search'), sect = h('div', 'pk-sect'), box = h('div', 'pk-rows');
     search.append(h('span', 'pk-prompt', '>'), input);
-    sect.append(h('span', null, tr('sw.terms')), h('span', 'pk-line'), h('span', null, query.trim() ? tr('pk.of', rows.length, all.length) : String(all.length)));
-    rows.forEach((r, i) => box.append(rowEl(r, i, r.id === active)));
-    if (!rows.length) box.append(h('div', 'pk-empty', tr('sw.none')));
+    sect.append(h('span', null, tr('sw.terms')), h('span', 'pk-line'), h('span', null, query.trim() ? tr('pk.of', terms.length, all.length) : String(all.length)));
+    terms.forEach((r, i) => box.append(rowEl(r, i, r.id === active)));
+    if (!terms.length) box.append(h('div', 'pk-empty', tr('sw.none')));
     body.append(search, sect, box);
+    if (routines.length) {
+      const rs = h('div', 'pk-sect'), rbox = h('div', 'pk-rows');
+      rs.append(h('span', null, tr('sw.routines')), h('span', 'pk-line'), h('span', null, String(routines.length)));
+      routines.forEach((r, k) => rbox.append(routineEl(r, terms.length + k)));
+      body.append(rs, rbox);
+    }
     el.replaceChildren(head, body, h('div', 'pk-keys', tr('sw.keys')));
     if (had) input.focus({ preventScroll: true });
     box.querySelector('.pk-row.on')?.scrollIntoView({ block: 'nearest' });
@@ -73,7 +82,19 @@ export function create({ model: M, onGo, onCancel }) {
     e.addEventListener('click', () => { sel = i; go(); });
     return e;
   }
-  const go = () => { const r = rows[sel]; if (r) onGo?.(r.id); };
+  // a routine: its name (matched letters underlined), its folder, when it runs, "correr"
+  function routineEl(r, i) {
+    const e = h('div', `pk-row sw-row s-routine${i === sel ? ' on' : ''}`);
+    e.dataset.i = i; e.dataset.routine = r.id;
+    const nm = h('span', 'pk-nm'), hits = new Set(r.hits);
+    [...r.name].forEach((c, k) => nm.append(hits.has(k) ? h('u', null, c) : c));
+    e.append(svg('right'), nm, pathCell(r.cwd), h('span', 'pk-gr none', scheduleOf(r, tr)), h('span', 'pk-ag sw-st', tr('sw.run')));
+    e.title = r.cwd;
+    e.addEventListener('mousemove', () => { if (sel !== i) { sel = i; el.querySelectorAll('.pk-row').forEach((x) => x.classList.toggle('on', +x.dataset.i === sel)); } });
+    e.addEventListener('click', () => { sel = i; go(); });
+    return e;
+  }
+  const go = () => { const r = rows[sel]; if (r?.kind === 'routine') onRun?.(r.id); else if (r) onGo?.(r.id); };
 
   function onKey(e) {
     if (e.isComposing) return;
@@ -86,6 +107,6 @@ export function create({ model: M, onGo, onCancel }) {
     // the rest is typing: the input's own
   }
 
-  const state = () => ({ open, query, sel, focusIn: document.activeElement === input, rows: rows.map((r) => ({ id: r.id, label: r.label, state: r.state, hits: r.hits })) });
+  const state = () => ({ open, query, sel, focusIn: document.activeElement === input, rows: rows.map((r) => ({ id: r.id, label: r.label ?? r.name, state: r.state ?? null, kind: r.kind ?? 'terminal', hits: r.hits })) });
   return { el, show, hide, isOpen: () => open, focus, refresh: draw, state };
 }

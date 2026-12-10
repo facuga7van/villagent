@@ -12,7 +12,7 @@ import { t as tr } from '../shared/i18n.js';
 import { DUR } from '../shared/motion.js';
 import * as motion from './motion.js';
 import { parseClaudeArgs } from '../shared/term-opts.js';
-import { whenOf } from '../shared/routines.js';
+import { whenOf, WHEN } from '../shared/routines.js';
 
 let M, patch, op, onClose, blip;
 let el, bar, body, tab = 'general', shown = false, info = {}, drawn = '', lastFocus = null, poll = 0, drawing = false;
@@ -193,6 +193,21 @@ function control(r) {
       g.append(b);
     }
     if (!r.disabled && !g.querySelector('[data-stop]')) { g.firstChild.tabIndex = 0; g.firstChild.dataset.stop = ''; } // none chosen (a custom size)
+    return g;
+  }
+  // a routine's days (spec 2026-12-10-routines): one button per day, each on or off; Tab reaches each
+  if (r.kind === 'days') {
+    const g = h('div', 'st-choice');
+    g.setAttribute('role', 'group');
+    g.setAttribute('aria-label', tr(r.label));
+    for (const o of r.options) {
+      const b = h('button', 'st-ctl st-opt', tr(o.label));
+      b.setAttribute('role', 'checkbox');
+      b.setAttribute('aria-checked', String(r.value.includes(o.value)));
+      b.dataset.stop = '';
+      b.addEventListener('click', () => change(r, o.value));
+      g.append(b);
+    }
     return g;
   }
   if (r.kind === 'slider') return slider(r);
@@ -410,7 +425,15 @@ async function change(r, v) {
   if (r.send) return submit();
   if (r.edit) return editRoutine(r.edit === 'new' ? null : r.edit);
   if (r.pick || r.save || r.run || r.skip || r.del) return routineOp(r);
-  if (r.rdraft) { if (rd) rd[r.rdraft] = v; if (r.rdraft === 'when' && rd) rd.days = null; rdNote = null; return draw(); }
+  if (r.rdraft) {
+    if (!rd) return;
+    // a day toggles in the list; picking Algunos días starts from the days the last choice meant
+    if (r.rdraft === 'days') rd.days = rd.days?.includes(v) ? rd.days.filter((x) => x !== v) : [...(rd.days ?? []), v];
+    else if (r.rdraft === 'when' && v === 'custom') { rd.days = [...(WHEN[rd.when] ?? rd.days ?? [])]; rd.when = v; }
+    else rd[r.rdraft] = v;
+    rdNote = null;
+    return draw();
+  }
   if (r.draft) { fb[r.draft] = v; await keepDraft(); }
   else if (r.op) info = (await op(r.op, v)) ?? info;
   else if (r.put) await patch(r.put);

@@ -176,3 +176,30 @@ test('lineOf: the reply in one line for the toast and the row', async () => {
   assert.equal(lineOf(undefined), '');
   assert.deepEqual(clean({ ...r0(), last: { at: 1, result: 'done', line: '## Hoy' } }).last, { at: 1, result: 'done', line: 'Hoy' });
 });
+
+test('some days: the page shows the week, a save needs one day, the row lists them', async () => {
+  const { rows } = await import('../src/shared/settings.js');
+  const { setLang, t } = await import('../src/shared/i18n.js');
+  setLang('es');
+  const page = rows('routine', {}, { routine: { name: 'x', cwd: 'D:/x', when: 'custom', days: [1, 3], time: '09:00', mode: 'claude', on: true }, groups: [] });
+  const d = page.find((r) => r.id === 'rtDays');
+  assert.deepEqual(d.options.map((o) => o.value), [1, 2, 3, 4, 5, 6, 0]); // Monday first
+  assert.deepEqual(d.value, [1, 3]);
+  assert.ok(!rows('routine', {}, { routine: { when: 'weekdays' }, groups: [] }).some((r) => r.id === 'rtDays'));
+  assert.equal(check({ name: 'x', cwd: 'D:/x', when: 'custom', days: [], time: '9' }).error, 'rt.err.days');
+  assert.deepEqual(check({ name: 'x', cwd: 'D:/x', when: 'custom', days: [3, 1], time: '9' }).routine.days, [1, 3]);
+  assert.equal(scheduleOf(r0({ days: [0, 3, 1] }), t), 'Lun, Mié, Dom 09:00');
+  assert.equal(scheduleOf(r0({ days: [1, 2, 3, 4, 5] }), t), 'Lun a vie 09:00'); // the preset's name when they match
+});
+
+test('the switcher: routines only once something is typed, by name or folder', async () => {
+  const { routineRows } = await import('../src/shared/switcher.js');
+  const list = [r0(), r0({ id: 'r2', name: 'Revisar PRs', cwd: 'D:/code/whatsnap' })];
+  assert.deepEqual(routineRows(list, ''), []);
+  assert.deepEqual(routineRows(list, '  '), []);
+  const a = routineRows(list, 'prs');
+  assert.deepEqual(a.map((r) => [r.id, r.kind]), [['r2', 'routine']]);
+  assert.ok(a[0].hits.length > 0);
+  assert.deepEqual(routineRows(list, 'whatsnap').map((r) => r.id), ['r2']); // its folder
+  assert.deepEqual(routineRows(list, 'zzz'), []);
+});

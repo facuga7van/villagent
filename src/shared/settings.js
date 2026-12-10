@@ -15,7 +15,7 @@ import { accelLabel } from './accel.js';
 import { shortcutRows } from './shortcuts.js';
 import { FONTS, CURSORS, SCROLLBACK, ARGS_MAX } from './term-opts.js';
 import { THEME_IDS } from './themes.js';
-import { MODES as RT_MODES, NAME_MAX as RT_NAME_MAX, PROMPT_MAX as RT_PROMPT_MAX, MAX as RT_MAX, scheduleOf, dayKey } from './routines.js';
+import { MODES as RT_MODES, NAME_MAX as RT_NAME_MAX, PROMPT_MAX as RT_PROMPT_MAX, MAX as RT_MAX, scheduleOf, dayKey, WEEK } from './routines.js';
 import { t as tr } from './i18n.js';
 
 // keys (b1): every shortcut, read-only, from the one table (shared/shortcuts.js)
@@ -223,8 +223,11 @@ function routinePage(d, groups, note) {
     { id: 'rtGroup', kind: 'choice', label: 'rt.group', value: groups.some((g) => g.id === d.group) ? d.group : null, rdraft: 'group', note: null, disabled: false,
       options: [opt(null, 'rt.noGroup'), ...groups.map((g) => ({ value: g.id, label: g.name, raw: true }))] },
     { id: 'rtPrompt', kind: 'input', label: 'rt.prompt', rdraft: 'prompt', max: RT_PROMPT_MAX, note: 'rt.prompt.help', disabled: false },
-    { id: 'rtWhen', kind: 'choice', label: 'rt.when', value: d.when, rdraft: 'when', note: d.when === 'custom' ? 'rt.when.customNote' : null, disabled: false,
-      options: ['manual', 'weekdays', 'daily'].map((w) => opt(w, `rt.when.${w}`)) },
+    { id: 'rtWhen', kind: 'choice', label: 'rt.when', value: d.when, rdraft: 'when', note: null, disabled: false,
+      options: ['manual', 'weekdays', 'daily', 'custom'].map((w) => opt(w, `rt.when.${w}`)) },
+    // some days: the week's seven, each one on or off (kind 'days': several chosen at once)
+    ...(d.when === 'custom' ? [{ id: 'rtDays', kind: 'days', label: 'rt.days', value: Array.isArray(d.days) ? d.days : [], rdraft: 'days', note: null, disabled: false,
+      options: WEEK.map((n) => opt(n, `rt.day.${n}`)) }] : []),
     { id: 'rtTime', kind: 'input', label: 'rt.time', rdraft: 'time', max: 5, note: 'rt.time.help', disabled: !sched },
     { id: 'rtMode', kind: 'choice', label: 'rt.mode', value: RT_MODES.includes(d.mode) ? d.mode : 'claude', rdraft: 'mode', disabled: false,
       note: d.mode === 'mine' ? 'rt.mode.mineNote' : 'rt.mode.claudeNote', warn: d.mode === 'mine', options: RT_MODES.map((m) => opt(m, `rt.mode.${m}`)) },

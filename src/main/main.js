@@ -582,7 +582,7 @@ ipcMain.on('card:link', async (e, url) => {
 
 // ---- IPC ----
 const snapshot = () => ({
-  groups: data.groups, terminals: data.terminals, layout: data.layout, ui: data.ui,
+  groups: data.groups, terminals: data.terminals, layout: data.layout, ui: data.ui, routines: data.routines,
   states: [...live.values()].map(withAlive),
   build: Number(os.release().split('.')[2]) || 0, // the sandboxed preload can't require('os')
   auto: AUTO, // the renderer never plays a sound in AUTO
@@ -860,6 +860,7 @@ function saveRoutine(d) {
   r.lastKey = passedKey(r, new Date());
   saveNow();
   refreshTray();
+  sendRoutines(); // the switcher's list
   log(`routine save ${r.id} ${r.days.join('')} ${r.time} ${r.mode}`);
   return settingsInfo({ routineSaved: r.id });
 }
@@ -868,6 +869,7 @@ function deleteRoutine(id) {
   for (const t of data.terminals) if (t.routine?.id === id) delete t.routine; // its last run's terminal stays, a normal one
   saveNow();
   refreshTray();
+  sendRoutines();
   log(`routine delete ${id}`);
   return settingsInfo({ routineDeleted: id });
 }
