@@ -86,3 +86,10 @@ test('sayOf: its say, else what its state means (a plan, an answer, the error in
   assert.equal(sayOf({ state: 'working' }), '');
   assert.equal(sayOf(undefined), '');
 });
+test('waitWords: the tray\'s tooltip and the strip\'s pill say the same', async () => {
+  const { waitWords } = await import('../src/shared/signals.js');
+  setLang('es');
+  assert.equal(waitWords(0, 0), '');
+  assert.equal(waitWords(5, 2), '5 te esperan · 2 terminaron');
+  assert.equal(waitWords(0, 1), '1 terminó');
+});

@@ -4953,6 +4953,24 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
       'next-skip-count', { title0, path: [a1, a2, a3, a4, a5], want: [L[1], L.at(-1), L[2], L[2], L[2]], title1, note });
     fakeState(L[2], 'idle'); await sleep(200);
 
+    // ---- the island shows the attention queue (spec 2026-12-11-attention): a bubble for each one waiting on you, only the
+    // head's "!" moves (the one waiting longest); a seen error keeps no ✗; the strip's pill counts what blocks, the ✓ in its
+    // title. Answering the head moves the other "!" ----
+    {
+      const t0q = Date.now();
+      fakeState(L[1], 'attn', { since: t0q - 5000 }); fakeState(L[2], 'attn', { since: t0q }); fakeState(L.at(-1), 'error', { seen: true }); fakeState(L[0], 'listo');
+      await sleep(600);
+      const bub = await js('__t.bubbles()'), of = (b, id) => b.filter((x) => x.id === id);
+      const pill = await js(`(() => { const p = document.querySelector('#strip .pend') ?? document.querySelector('.pend'); return { n: p.firstChild.textContent, block: p.classList.contains('block'), title: p.title }; })()`);
+      check(of(bub, L[1])[0]?.live === true && of(bub, L[2])[0]?.live === false && !of(bub, L.at(-1)).length && of(bub, L[0])[0]?.name === 'listo'
+        && pill.n === '2' && pill.block && pill.title.startsWith('2 te esperan · 1 terminó'), 'queue-island', { bubbles: bub, pill });
+      fakeState(L[1], 'idle'); await sleep(600);
+      const bub2 = await js('__t.bubbles()');
+      check(of(bub2, L[2])[0]?.live === true && !of(bub2, L[1]).length, 'queue-head-moves', { bubbles: bub2 });
+      for (const id of [L[0], L[2], L.at(-1)]) fakeState(id, 'idle');
+      await sleep(200);
+    }
+
     // ---- r1: the summon hotkey goes back where you were. AUTO registers no hotkey: the driver calls its handler ----
     {
       const step = async () => { summon(); await sleep(600); return { open: (await js('__t.panel()')).open, active: await active() }; };

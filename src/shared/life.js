@@ -1,6 +1,7 @@
 // "No perder trabajo" (stream l): the close rule, the reopen list, the auto-sleep rule and the words for a dead terminal.
 // Pure: main and the renderer both use it.
 import { t as tr } from './i18n.js';
+import { needs } from './order.js';
 
 // Ctrl+Shift+W / "Cerrar" asks first when work would be lost: a working claude, one waiting on you (attn), a shell with a
 // command running (busy: main's prompt marks, pty.js). -> the confirm's i18n key, or null = close straight
@@ -24,7 +25,9 @@ export const AUTO_SLEEP = [0, 30, 60, 120];
 // one, and only one a wake gives back (resumable: a claude with its sessionId; a shell's process can't come back, and a
 // quiet dev server is still work; F19: so is a claude's background shell, which dies with it)
 export function sleepDue(r, { active, idleMs, minutes, resumable }) {
-  if (!minutes || !resumable || !r?.alive || r.id === active || r.state === 'working' || r.state === 'attn' || r.shells) return false;
+  // never one that works or waits on you (the attention queue: a ✓ not read yet, an error not seen): asleep, it would
+  // leave the queue in silence
+  if (!minutes || !resumable || !r?.alive || r.id === active || r.state === 'working' || needs(r) != null || r.shells) return false;
   return idleMs >= minutes * 60e3;
 }
 

@@ -6,13 +6,13 @@
 // group, a group's name drags to reorder the groups (a4 + groups design 3.D); past the row's width a thin pixel scrollbar
 // and an arrow at each cut edge say there's more (Facu's feedback item 9).
 import { svg, stateOf, stateWord, markTitle } from './glyphs.js';
-import { label, numberOf, foldSummary, queue } from '../shared/order.js';
+import { label, numberOf, foldSummary, queue, blocking, needs } from '../shared/order.js';
 import { shortName } from '../shared/groups.js';
 import { dragged } from '../shared/pan.js';
 import { t as tr } from '../shared/i18n.js';
 import { gridKeyframes, DUR, EASE } from '../shared/motion.js';
 import * as motion from './motion.js';
-import { PLAZA } from '../shared/signals.js';
+import { PLAZA, waitWords } from '../shared/signals.js';
 
 const root = document.getElementById('strip');
 const marks = new Map(); // id -> { el, glyph, st, n }
@@ -335,11 +335,13 @@ function update(id) {
 
 function count() {
   const { list, states } = M();
-  const n = queue(list, states).length; // the attention queue: what Ctrl+Shift+A walks
-  pend.firstChild.textContent = n;
-  pend.lastChild.textContent = tr('pending', n);
-  pend.classList.toggle('some', n > 0);
-  pend.title = n ? tr('pending.next') : '';
+  // the tray's count (what blocks: a "!", an error) in orange; with none, the ✓ ones quiet. A click walks the whole queue
+  const q = queue(list, states), n = blocking(q.map((t) => states[t.id])), done = q.filter((t) => needs(states[t.id]) === 2).length;
+  pend.firstChild.textContent = n || done;
+  pend.lastChild.textContent = n || !done ? tr('pending', n) : tr('pend.done', done);
+  pend.classList.toggle('some', q.length > 0);
+  pend.classList.toggle('block', n > 0);
+  pend.title = q.length ? `${waitWords(n, done)} · ${tr('pending.next')}` : '';
 }
 
 // Task 68: the scene calls this when the set of villagers outside a panned view changes (never per frame)

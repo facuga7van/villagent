@@ -663,6 +663,7 @@ window.__t = {
   close: (id) => actions.close(id), // the real close action, its confirm included
   scene: () => scene.info(),
   villagers: () => scene.villagers(),
+  bubbles: () => scene.bubbles(), // the last frame's bubbles: { id, name, live } (live: the queue's head, the "!" that moves)
   // a villager's `home` sampled every 25 ms until it's dormido and out again (scene-exit-home): every value seen
   watchHome: (id) => {
     const seen = homeWatch[id] = [];

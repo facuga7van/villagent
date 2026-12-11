@@ -21,7 +21,7 @@ import * as mask from '../../shared/mask.js';
 import * as B from '../../shared/villagers.js';
 import { markTitle, BANG_BUBBLE } from '../glyphs.js';
 import { BUBBLE, FEET, FIGURE, boxAt } from '../../shared/village/geom.js';
-import { label, numberOf, groupTarget } from '../../shared/order.js';
+import { label, numberOf, groupTarget, queue } from '../../shared/order.js';
 import * as menu from '../menu.js';
 import * as sprites from './sprites.js';
 import { createHold } from '../plates.js';
@@ -800,7 +800,9 @@ function draw(t) {
   if (!L) return;
   frames++;
   nextAt = Infinity;
-  const { list, active } = M();
+  const { list, active, states } = M();
+  headId = queue(list, states)[0]?.id ?? null; // the attention queue's head: its "!" is the one that moves
+  drawnBubbles = [];
   if (pan) panAt(t);
   if (pan && grow && t - grow.t0 > -G.STEP) grow.t0 = t + G.STEP; // a slide before a build: the build waits for its last step
   if (grow) growAt(t);
@@ -865,7 +867,8 @@ function draw(t) {
   for (const o of overlays) if (more.get(o.x.id)) extra(o, more.get(o.x.id));
   for (const o of overlays) if (o.v.st === 'dormido' && !o.v.home) zzz(o, t, still);
   for (const o of overlays) if (o.v.st === 'error' && clearOfNames(o.X - 16, o.Y - 49, 15, 37)) art.smoke(bx, fr(t, o.v.stAt, 8), o.X - 8, o.Y - 12);
-  for (const o of overlays) if (o.v.st === 'error') bubble(o, 'error', t, still, false, o.x.id === active);
+  // a bubble = it waits on you (the attention queue, spec 2026-12-11-attention): a seen error keeps its smoke, not its ✗
+  for (const o of overlays) if (o.v.st === 'error' && waits(o.v)) bubble(o, 'error', t, still, false, o.x.id === active);
   for (const o of overlays) if (o.v.st === 'listo') bubble(o, 'listo', t, still, false, o.x.id === active);
   for (const o of overlays) if (o.v.st === 'attn') bubble(o, 'attn', t, still, true, o.x.id === active);
   markersGone(overlays, t, still, active);
@@ -958,7 +961,7 @@ function drawObject(g, o, sx, t, sy = 0) {
 function ambientAt(t) {
   if (!amb) return;
   const { list, states } = M(), busy = new Set(list.filter((x) => states[x.id]?.state === 'working').map((x) => x.group));
-  const bubbles = [...world.V.values()].filter((v) => ['attn', 'listo', 'error'].includes(v.st) && v.sx !== undefined && v.home !== 'inside').map((v) => boxAt(BUBBLE, v.sx, v.sy));
+  const bubbles = [...world.V.values()].filter((v) => waits(v) && v.sx !== undefined && v.home !== 'inside').map((v) => boxAt(BUBBLE, v.sx, v.sy));
   const r = Amb.ambient(amb, t, { working: (g) => busy.has(g), hearth: (b) => memories.has(b), motion: !frozenMotion(), bubbles, night: light.moment === 'night' });
   amb = r.state; ambOf = new Map(amb.actors.filter((a) => a.o).map((a) => [a.o, a]));
   nextAt = Math.min(nextAt, r.next);
@@ -1030,11 +1033,15 @@ const POINTER = [-3, 1];
 // an apprentice that appears without walking in: 2 art px low, then 1 over, then in place
 const CREW_POP = [2, -1];
 // lift: art px off its place (a marker going away, markersGone)
+// the queue's head only: a "!" that moves is the one to answer first (the one waiting longest); the others hold still
+let headId = null, drawnBubbles = []; // AUTO: the last frame's bubbles, { id, name, live }
 function bubble(o, name, t, still, loud, active, lift = 0) {
+  const live = loud && o.x.id === headId;
+  if (!lift) drawnBubbles.push({ id: o.x.id, name, live });
   const ic = art.iconSize(name), w = loud ? BANG_BUBBLE.w : Math.max(ic.w + 6, 18), h = loud ? BANG_BUBBLE.h : Math.max(ic.h + 6, 17), t0 = o.v.popAt ?? o.v.stAt;
   const k8 = Math.floor((t - t0) * 8 + 1e-6), k = still ? 9 : k8 < 2 ? fr(t, t0, 8) : k8;
-  const k4 = loud && !still && k >= 2 ? fr(t, t0, 4) : 0;
-  const bounce = k4 % 2, hi = loud && !still && k >= 2 && Math.floor(k4 / 2) % 2 === 1;
+  const k4 = live && !still && k >= 2 ? fr(t, t0, 4) : 0;
+  const bounce = k4 % 2, hi = live && !still && k >= 2 && Math.floor(k4 / 2) % 2 === 1;
   const x = o.X + BUBBLE.dx, bottom = o.Y + BUBBLE.dy + BUBBLE.h; // the "!" draws its own tail (and rim) inside its h
   // the tail's ink tip 1 px over the hair: the box bottom, plus the "!"'s tail rows and rim
   let y = bottom - h + (loud ? 3 : 0) - (active ? 7 : 0) + (POP[k] ?? 0) - bounce + lift;
@@ -1049,10 +1056,12 @@ function bubble(o, name, t, still, loud, active, lift = 0) {
 
 // a marker whose state went (the strip and the title bar already say so, nothing waits on it): drawn 1 art px up for one
 // frame at ART_FPS, then gone. A marker that turns into another one just pops the new one. Reduced: gone at once
-const markerOf = (st) => (st === 'attn' || st === 'listo' || st === 'error' ? st : null);
+// it waits on you: a "!", a ✓, an error not seen yet (order.js needs, from what sync keeps on the villager)
+const waits = (v) => (v.st === 'attn' || v.st === 'listo' || v.st === 'error') && !v.seen;
+const markerOf = (v) => (waits(v) ? v.st : null);
 function markersGone(overlays, t, still, active) {
   for (const o of overlays) {
-    const id = o.x.id, cur = markerOf(o.v.st), was = markerWas.get(id);
+    const id = o.x.id, cur = markerOf(o.v), was = markerWas.get(id);
     markerWas.set(id, cur);
     if (cur) { exits.delete(id); continue; }
     if (was && !still) exits.set(id, { name: was, t0: t });
@@ -1100,7 +1109,7 @@ export function hit(cx, cy) {
 export function townTop() {
   if (!L?.bounds || !W || tiny) return null;
   const vs = [...world.V.values()].filter((v) => v.home !== 'inside' && v.sy !== undefined && !v.gone);
-  const y = Math.min(L.bounds.y, ...vs.map((v) => v.sy + (['attn', 'listo', 'error'].includes(v.st) ? BUBBLE.dy - 10 : -30)));
+  const y = Math.min(L.bounds.y, ...vs.map((v) => v.sy + (waits(v) ? BUBBLE.dy - 10 : -30)));
   return cv.getBoundingClientRect().top + ((y - scrollY) * S) / dpr;
 }
 // the bottom of what the town draws (its bounds) as a client y: a plate goes under a town docked at the top (tips.place)
@@ -1249,6 +1258,7 @@ export function sceneAt(cw, ch, d) {
     return url;
   } finally { snapping = false; }
 }
+export const bubbles = () => drawnBubbles;
 export const villagers = () => [...world.V.values()].map((v) => ({ id: v.id, st: v.st, home: v.home, x: Math.round(v.sx ?? v.x), y: Math.round(v.sy ?? v.y), walking: !!v.walking, still: !v.path,
   age: v.age ?? 0, marks: v.marks ?? 0, compact: !!v.compact, writing: !!v.writing, slow: v.slow ?? 1, house: B.homeBuilding(world, v)?.id ?? null }));   // aging: its age, marks, compaction, house
 const town = () => (view && M ? view.town(M()) : null);

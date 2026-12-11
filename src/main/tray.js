@@ -3,6 +3,7 @@
 // Tray. No GUID is ever passed (an unsigned build ties it to the exe path: the portable would break). In AUTO no Tray is
 // made: `last` keeps what it would show, for the driver.
 import { t as tr } from '../shared/i18n.js';
+import { waitWords } from '../shared/signals.js';
 
 const sep = { type: 'separator' };
 const item = (key, action, args) => ({ key, label: tr(key, ...(args ?? [])), action, ...(args && { args }) });
@@ -36,8 +37,7 @@ export const trayMenu = ({ hidden, muted, update, windowMode, town = true, routi
 const UPD = { available: 'tray.tipUpd.available', downloading: 'tray.tipUpd.downloading', downloaded: 'tray.tipUpd.downloaded' };
 // n: the ones that block (a "!", an error: the face's number); done: the ✓ ones, said only here
 export function tooltip(n, update = null, done = 0) {
-  const what = [n && tr('tray.wait', n), done && tr('tray.done', done)].filter(Boolean);
-  const base = ['Villagent', ...what].join(' · '), k = UPD[update?.status];
+  const what = waitWords(n, done), base = what ? `Villagent · ${what}` : 'Villagent', k = UPD[update?.status];
   return k && update.version ? `${base} · ${tr(k, update.version)}` : base;
 }
 

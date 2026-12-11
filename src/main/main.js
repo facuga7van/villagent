@@ -1576,7 +1576,8 @@ async function createWindow() {
   if (!AUTO) createAnchor();
   if (DEVTOOLS) win.webContents.openDevTools({ mode: 'detach' });
   // the driver's hands on main: the summon handler (AUTO registers no hotkey) and a fake reducer record through commit()
-  const fakeState = (id, state) => { const r = live.get(id); if (r) commit(id, { ...r, state, tool: null, error: null, since: Date.now() }); };
+  // extra: the record's other fields (since, seen, say); a fake state never keeps the last one's seen or say
+  const fakeState = (id, state, extra = {}) => { const r = live.get(id); if (!r) return; const { seen, say, ...r0 } = r; commit(id, { ...r0, state, tool: null, error: null, since: Date.now(), ...extra }); };
   if (AUTO) runAuto(win, { log, logDir: LOGDIR, shutdown, menuQueue, confirmQueue, ov: new Proxy({}, { get: (_t, k) => ov[k] }), island: () => (islandOk() ? isle : null), drag: { to: (pt) => { autoCursor = pt; }, active: () => !!drag, at: () => drag?.at ?? null, real: (want) => target({ want }) }, panel: () => ({ ...panelState }), summon: () => summon('hotkey'), fakeState,
     // the reply card phase: the cards' windows, and a terminal's hook address (the driver posts real hooks to it)
     cards, openCard, onResume, onScreen, hookOf: (id) => (spawned.get(id) ? { port: hook.port, nonce: spawned.get(id).nonce } : null),

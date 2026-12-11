@@ -50,6 +50,13 @@ Reemplaza `notifyAttn` y el toast de fin de las rutinas. Cuando una terminal ent
 
 Las rutinas solo conservan su toast propio para "no pudo arrancar" (no hay terminal que lo diga). La fila de Opciones > Rutinas toma la línea del `say` del ✓.
 
+## Segunda ronda (Fable): la cola también en la isla
+
+- **La isla:** burbuja = está en la cola (`waits` en `scene.js`: un `!`, un ✓, un error sin ver). Un error visto conserva el humo ("está roto") pero pierde la ✗ ("te espera"). Solo el `!` de la cabeza de la cola rebota y parpadea; los demás `!` quedan quietos (mismo naranja). Con un solo `!`, nada cambia; con varios, el que se mueve es el que abre el toast y el atajo. La edad no se dibuja: el orden ya es la edad. La isla y la tira no se reordenan.
+- **Auto-sueño:** nunca duerme a una que está en la cola (`sleepDue` usa `needs`): dormida, un ✓ sin leer o un error sin ver salían de la cola en silencio ("la dejé toda la noche"). Cuesta RAM hasta que la mirás.
+- **La píldora de la tira:** cuenta lo mismo que la bandeja: lo que bloquea en naranja; sin eso, los ✓ en gris ("2 terminaron"). Su tooltip es la frase del tooltip de la bandeja (`waitWords`). El clic recorre toda la cola (Ctrl+Shift+A).
+- **No:** "trabajando sospechoso" por inactividad (pide un umbral calibrado; sin el hook `Interrupt` es una heurística sobre otra), desvanecer ✓ viejos, que "Silenciar el grupo" saque de la cola (es solo sonido y avisos), texto o edad sobre las cabezas.
+
 ## Afuera
 
 - **Responder un permiso desde la tarjeta reteniendo el hook `PermissionRequest`** (lo hace Orca): la doc no dice si el diálogo de la terminal se muestra mientras el hook espera; si no, "saltar ahí" mostraría una terminal vacía. Además los hooks tienen `timeout: 2` para que Villagent nunca frene a Claude, y aprobar un comando desde una línea, sin el diálogo, es menos seguro. Con `say` el salto ya llega sabiendo qué pide. Para después: probarlo a mano con una retención de 10 s.
@@ -57,4 +64,4 @@ Las rutinas solo conservan su toast propio para "no pudo arrancar" (no hay termi
 - **Mensajes en cola, prompts guardados, lista de triage de rutinas:** Claude Code ya encola lo que se escribe mientras trabaja; una rutina Manual es un lanzador guardado; las corridas entran a la misma cola.
 - **Hook `Interrupt`:** pide Claude Code 2.1.335 o más nuevo; sigue la heurística de Esc.
 
-AUTO: `notify` (toast agrupado con el `say`, la bandeja), `nav` (Ctrl+Shift+A recorre la cola), `routines` (el ✓ de una corrida avisa por la cola). Unit: `order`, `reducer` (`say`, `seen`), `signals`, `switcher`, `tray`.
+AUTO: `notify` (toast agrupado con el `say`, la bandeja), `nav` (Ctrl+Shift+A recorre la cola; `queue-island` y `queue-head-moves`: las burbujas, la cabeza, la píldora), `routines` (el ✓ de una corrida avisa por la cola). Unit: `order`, `reducer` (`say`, `seen`), `signals`, `switcher`, `tray`.

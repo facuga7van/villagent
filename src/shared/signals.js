@@ -23,6 +23,9 @@ export const PLAZA = 'plaza';
 export const groupKey = (t, groups) => (groups.some((g) => g.id === t?.group) ? t.group : PLAZA);
 export const groupMuted = (ui, groups, t) => !!t && (ui?.mutedGroups ?? []).includes(groupKey(t, groups));
 
+// how many wait on you (a "!", an error: what blocks) and how many are done: the tray's tooltip and the strip's pill
+export const waitWords = (n, done = 0) => [n && tr('tray.wait', n), done && tr('tray.done', done)].filter(Boolean).join(' · ');
+
 // what a terminal in the queue tells you, one line (spec 2026-12-11-attention): its say (what it asks, its reply's first
 // line, the API's error), else what its state means
 export function sayOf(s) {

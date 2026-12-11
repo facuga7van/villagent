@@ -365,6 +365,7 @@ export function sync(w, list, states, t, env) {
     if (st !== v.st) transition(w, v, v.st, st, t, z, env);
     if (st === 'working' && tool !== v.tool) { v.propAt = t; v.bench = undefined; v.benchAsk = null; w.ev++; } // a new tool: its bench is asked for again
     v.tool = tool;
+    if (v.seen !== !!s?.seen) { v.seen = !!s?.seen; w.ev++; } // an error you looked at: its ✗ goes (the attention queue)
     age(w, v, s, st, t, z, env);
   }
   place(w, env);

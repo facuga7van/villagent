@@ -25,13 +25,15 @@ test('pushClosed: newest first, only what a reopen needs, capped at 10', () => {
   assert.deepEqual(pushClosed(undefined, t(1)).length, 1); // a file from before the list
 });
 
-test('sleepDue: idle long enough, never working / attn / the active one / an already dead one / one a wake cannot give back, never with "nunca"', () => {
+test('sleepDue: idle long enough, never working / waiting on you (the queue) / the active one / an already dead one / one a wake cannot give back, never with "nunca"', () => {
   const H = 3600e3, r = (state, alive = true) => ({ id: 't1', state, alive });
   assert.equal(sleepDue(r('idle'), { active: 't2', idleMs: H, minutes: 30, resumable: false }), false);
   assert.deepEqual(AUTO_SLEEP, [0, 30, 60, 120]);
   assert.equal(sleepDue(r('idle'), { active: 't2', idleMs: H, minutes: 30, resumable: true }), true);
-  assert.equal(sleepDue(r('listo'), { active: 't2', idleMs: H, minutes: 60, resumable: true }), true);
-  assert.equal(sleepDue(r('error'), { active: 't2', idleMs: H, minutes: 60, resumable: true }), true); // StopFailure: a live claude
+  // the attention queue: a ✓ not read, an error not seen never sleep (they'd leave the queue in silence); a seen error does
+  assert.equal(sleepDue(r('listo'), { active: 't2', idleMs: H, minutes: 60, resumable: true }), false);
+  assert.equal(sleepDue(r('error'), { active: 't2', idleMs: H, minutes: 60, resumable: true }), false);
+  assert.equal(sleepDue({ ...r('error'), seen: true }, { active: 't2', idleMs: H, minutes: 60, resumable: true }), true); // StopFailure: a live claude
   assert.equal(sleepDue(r('idle'), { active: 't2', idleMs: H - 1, minutes: 60, resumable: true }), false);
   for (const state of ['working', 'attn']) assert.equal(sleepDue(r(state), { active: 't2', idleMs: 10 * H, minutes: 30, resumable: true }), false, state);
   assert.equal(sleepDue(r('idle'), { active: 't1', idleMs: 10 * H, minutes: 30, resumable: true }), false);
