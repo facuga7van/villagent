@@ -52,7 +52,8 @@ export const BANG_BUBBLE = { w: 18, h: 24, box: { x: 1, y: 1, w: 16, h: 20 }, ta
 export const stateOf = (s) => (s && Object.hasOwn(GLYPH, s.state) ? s.state : 'dormido'); // unknown yet = no PTY; words: the table's state.*
 export const stateWord = (s) => tr(`state.${stateOf(s)}`) + (s?.state === 'working' && s.tool ? ` ${s.tool}` : '');
 // tooltip: the error message only lives here and in the terminal area (spec §5 Errores)
-export const markTitle = (group, label, s) => [group, label, stateWord(s) + (s?.state === 'error' && s.error ? `: ${errorText(s.error)}` : '')].join(' · ');
+// with what it says (the attention queue's say: what it asks, its reply's first line, the API's error)
+export const markTitle = (group, label, s) => [group, label, stateWord(s) + (s?.say && ['attn', 'listo', 'error'].includes(s.state) ? `: ${s.say}` : s?.state === 'error' && s.error ? `: ${errorText(s.error)}` : '')].join(' · ');
 
 // one path, a run of pixels per row: crisp under shape-rendering crispEdges
 export function pathOf(rows) {

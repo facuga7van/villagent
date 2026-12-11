@@ -11,7 +11,7 @@
 // 2026-12-07-terminal-window: this page is the terminal's window and owns the JS)
 import { idoc, iwin } from './island.js';
 import { bare } from './crisp.js';
-import { ordered, label, nextNeedsYou, cycle as nextAwake, goTarget } from '../shared/order.js';
+import { ordered, label, nextNeedsYou, cycle as nextAwake, goTarget, blocking, queue } from '../shared/order.js';
 import { moveTo, nameFor, dropTo, reorderGroups } from '../shared/groups.js';
 import * as picker from './picker.js';
 import * as switcher from './switcher.js';
@@ -19,7 +19,7 @@ import * as strip from './strip.js'; // only its state() for the driver: layout.
 import { aldeaKey, fires } from './keys.js';
 import * as T from './terminals.js';
 import * as layout from './layout.js';
-import { decideSound, pendingCount, groupMuted, groupKey, PLAZA } from '../shared/signals.js';
+import { decideSound, groupMuted, groupKey, PLAZA } from '../shared/signals.js';
 import { RESUME_FAILED } from '../shared/reducer.js';
 import { svg } from './glyphs.js';
 import * as sound from './sound.js';
@@ -42,6 +42,7 @@ const api = window.api;
 const msgEl = document.querySelector('#msg span');
 
 let snap = null, list = [], flash = null, auto = false;
+let walk = null; // Ctrl+Shift+A's walk through the attention queue (order.js nextNeedsYou)
 let hotkeyOk = true; // b3: Windows gave us the summon hotkey (boot, then each Opciones answer): a tip never teaches a dead one
 let updateFace = false; // Task 35: an update found, downloading or ready (main says so): the tray's update face
 let lastGeo = null; // a 'geometry' that lands before snap exists (between the snapshot reply and boot's assignment)
@@ -56,7 +57,7 @@ const openMs = []; // the same for openPanel() (closed -> open, until the next f
 // update: the strip's dot; split: the two terminals the split shows (spec 2026-12-07-worktree-split), or none
 const model = () => ({ ...snap, list, states, active: T.active(), update: updateFace, split: T.panes() });
 function onChange(cb) { subs.add(cb); return () => subs.delete(cb); }
-function changed(id = null) { if (!snap) return; welcome.sync(); renderMsg(); badge.update(api, pendingCount(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); settings.refresh(); pushPanel(); }
+function changed(id = null) { if (!snap) return; welcome.sync(); renderMsg(); badge.update(api, blocking(states), !!snap.ui.muted, updateFace); for (const cb of subs) cb(id); settings.refresh(); pushPanel(); }
 // where the keyboard goes back after anything: Opciones while it shows, the welcome card while there's no terminal (Task
 // 34), else the active terminal
 // (the project picker while it shows: its search box, groups design 2.3; an open question keeps it; the search box has it
@@ -467,9 +468,11 @@ const raw = {
     if (r === 'focus') return openPanel();
     return goId(id);
   },
-  // Ctrl+Shift+A (a5): the next one waiting after the active one; none left = a short note says so
+  // Ctrl+Shift+A (a5): the attention queue's next one (spec 2026-12-11-attention); none left = a short note says so
   next: () => {
-    const id = nextNeedsYou(list, states, T.active()), a = T.active();
+    const a = T.active(), id = nextNeedsYou(list, states, a, walk);
+    // the walk goes on while it holds both ends; else a new one starts from the queue as it is now
+    if (id && !(walk?.includes(a) && walk.includes(id))) walk = queue(list, states).map((t) => t.id);
     if (id) return goId(id);
     if (a) layout.note(tr('next.none'), a, 3000); else layout.plate(tr('next.none'), 3000);
   },
@@ -852,7 +855,8 @@ try {
   sw = switcher.create({ model, onGo: (id) => actions.goId(id), onCancel: cancelSwitcher, onRun: async (id) => {
     hideSwitcher();
     const r = (await api.invoke('settings', 'routineRun', id))?.result?.routineRan;
-    if (r?.ok) await actions.goId(r.id); else if (r?.error) flash = r.error;
+    // the invoke's answer can land before main's 'adopt': adopt it here first (twice is a no-op)
+    if (r?.ok) { if (r.adopt) adoptQuiet(r.adopt); await actions.goId(r.id); } else if (r?.error) flash = r.error;
   } });
   switcherBox.append(sw.el);
   welcome.init({ model, api, actions, onChoose: chosen }); // first: changed() syncs the card from here on

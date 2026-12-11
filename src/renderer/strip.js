@@ -6,7 +6,7 @@
 // group, a group's name drags to reorder the groups (a4 + groups design 3.D); past the row's width a thin pixel scrollbar
 // and an arrow at each cut edge say there's more (Facu's feedback item 9).
 import { svg, stateOf, stateWord, markTitle } from './glyphs.js';
-import { label, numberOf, foldSummary } from '../shared/order.js';
+import { label, numberOf, foldSummary, queue } from '../shared/order.js';
 import { shortName } from '../shared/groups.js';
 import { dragged } from '../shared/pan.js';
 import { t as tr } from '../shared/i18n.js';
@@ -335,7 +335,7 @@ function update(id) {
 
 function count() {
   const { list, states } = M();
-  const n = list.filter((t) => states[t.id]?.state === 'attn' || states[t.id]?.state === 'listo').length;
+  const n = queue(list, states).length; // the attention queue: what Ctrl+Shift+A walks
   pend.firstChild.textContent = n;
   pend.lastChild.textContent = tr('pending', n);
   pend.classList.toggle('some', n > 0);

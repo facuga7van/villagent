@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decideSound, pendingCount, groupMuted, toastText, PLAZA } from '../src/shared/signals.js';
+import { decideSound, groupMuted, toastText, sayOf, PLAZA } from '../src/shared/signals.js';
 import { setLang } from '../src/shared/i18n.js';
 
 const mem = () => ({ lastAny: 0 });
@@ -64,18 +64,25 @@ test('groupMuted: "Silenciar el grupo" by group id, the loose ones (and a gone g
   assert.equal(groupMuted({}, groups, { group: 'g1' }), false);
   assert.equal(groupMuted(ui, groups, null), false);
 });
-test('toastText: one waiting terminal by name; several in ONE toast, "3 esperan: api, web, infra"', () => {
+test('toastText: one by name with what it says; several in ONE toast, each with its say, in the given (queue) order', () => {
   setLang('es');
-  assert.deepEqual(toastText(['api']), { title: 'api', body: 'Claude espera una respuesta' });
-  assert.deepEqual(toastText(['api', 'web', 'infra']), { title: '3 esperan', body: 'api, web, infra' });
-  assert.deepEqual(toastText(['a', 'b', 'c', 'd', 'e']), { title: '5 esperan', body: 'a, b, c +2' });
+  assert.deepEqual(toastText([{ label: 'api', say: 'Bash: npm test' }]), { title: 'api', body: 'Bash: npm test' });
+  assert.deepEqual(toastText([{ label: 'api', say: 'Bash: npm test' }, { label: 'web', say: '¿Qué base uso?' }, { label: 'infra', say: '' }]),
+    { title: '3 esperan', body: 'api: Bash: npm test · web: ¿Qué base uso? · infra' });
+  assert.equal(toastText(['a', 'b', 'c', 'd', 'e'].map((label) => ({ label, say: 'x' }))).body, 'a: x · b: x · c: x +2');
+  assert.ok(toastText([{ label: 'a', say: 'y'.repeat(200) }, { label: 'b', say: '' }]).body.length < 80); // a long say is cut in a list
   setLang('en');
-  assert.deepEqual(toastText(['api', 'web']), { title: '2 waiting', body: 'api, web' });
+  assert.equal(toastText([{ label: 'api', say: '' }, { label: 'web', say: '' }]).title, '2 waiting');
   setLang('es');
 });
-test('pendingCount = attn + listo', () => {
-  const s = (state) => ({ state });
-  assert.equal(pendingCount({ a: s('attn'), b: s('listo'), c: s('working'), d: s('idle'), e: s('error'), f: s('dormido') }), 2);
-  assert.equal(pendingCount({}), 0);
-  assert.equal(pendingCount([s('attn'), s('attn')]), 2);
+test('sayOf: its say, else what its state means (a plan, an answer, the error in words, done)', () => {
+  setLang('es');
+  assert.equal(sayOf({ state: 'attn', say: 'Bash: rm x' }), 'Bash: rm x');
+  assert.equal(sayOf({ state: 'attn', tool: 'ExitPlanMode' }), 'Un plan para aprobar');
+  assert.equal(sayOf({ state: 'attn' }), 'Claude espera una respuesta');
+  assert.equal(sayOf({ state: 'listo' }), 'Terminó');
+  assert.equal(sayOf({ state: 'listo', say: 'Hecho: 3 tests' }), 'Hecho: 3 tests');
+  assert.ok(sayOf({ state: 'error', error: 'exit 1' }).length > 0);
+  assert.equal(sayOf({ state: 'working' }), '');
+  assert.equal(sayOf(undefined), '');
 });

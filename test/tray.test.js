@@ -47,28 +47,30 @@ test('every tray label is an i18n key in both languages (the tray half of the co
         assert.equal(it.label, t(it.key, ...(it.args ?? [])));
       }
     }
-    assert.ok(has('tray.tip', 'es') && has('tray.tip', 'en'));
+    for (const k of ['tray.wait', 'tray.done']) assert.ok(has(k, 'es') && has(k, 'en'));
   }
   setLang('es');
 });
 
-test('tooltip: Villagent, with the pending count when there is one', () => {
+test('tooltip: Villagent, with how many wait on you (the face\'s number) and how many are done', () => {
   setLang('es');
   assert.equal(tooltip(0), 'Villagent');
-  assert.equal(tooltip(1), 'Villagent · 1 pendiente');
-  assert.equal(tooltip(3), 'Villagent · 3 pendientes');
+  assert.equal(tooltip(1), 'Villagent · 1 te espera');
+  assert.equal(tooltip(3), 'Villagent · 3 te esperan');
+  assert.equal(tooltip(0, null, 1), 'Villagent · 1 terminó');
+  assert.equal(tooltip(2, null, 3), 'Villagent · 2 te esperan · 3 terminaron');
 });
 
 test('tooltip: an update shows whatever the count (it never hides behind the pending "!")', () => {
   setLang('es');
   const [a, b, c] = UPDATES;
   assert.equal(tooltip(0, a), 'Villagent · v0.2.0 disponible');
-  assert.equal(tooltip(2, a), 'Villagent · 2 pendientes · v0.2.0 disponible');
-  assert.equal(tooltip(1, b), 'Villagent · 1 pendiente · descargando v0.2.0');
-  assert.equal(tooltip(3, c), 'Villagent · 3 pendientes · v0.2.0 lista: reiniciar para instalar');
-  assert.equal(tooltip(2, { status: 'idle', version: null }), 'Villagent · 2 pendientes');
+  assert.equal(tooltip(2, a), 'Villagent · 2 te esperan · v0.2.0 disponible');
+  assert.equal(tooltip(1, b), 'Villagent · 1 te espera · descargando v0.2.0');
+  assert.equal(tooltip(3, c), 'Villagent · 3 te esperan · v0.2.0 lista: reiniciar para instalar');
+  assert.equal(tooltip(2, { status: 'idle', version: null }), 'Villagent · 2 te esperan');
   setLang('en');
-  assert.equal(tooltip(2, c), 'Villagent · 2 pending · v0.2.0 ready: restart to install');
+  assert.equal(tooltip(2, c), 'Villagent · 2 waiting · v0.2.0 ready: restart to install');
   setLang('es');
 });
 
@@ -76,7 +78,7 @@ test('createTray in AUTO: no Tray, the last face, tooltip and menu kept for the 
   setLang('es');
   const tr = createTray({ auto: true, log: () => {} });
   await tr.update({ face: 'count', n: 2, images: {}, hidden: false, muted: false });
-  assert.deepEqual({ face: tr.last.face, tooltip: tr.last.tooltip }, { face: 'count', tooltip: 'Villagent · 2 pendientes' });
+  assert.deepEqual({ face: tr.last.face, tooltip: tr.last.tooltip }, { face: 'count', tooltip: 'Villagent · 2 te esperan' });
   assert.equal(tr.last.menu[0].label, 'Ocultar');
   assert.equal(tr.balloon('a', 'b'), false); // no tray, no balloon
 });

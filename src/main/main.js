@@ -24,15 +24,15 @@ import { validAccel } from '../shared/accel.js';
 import * as menus from './menus.js';
 import { nextGroup, nextOrder, deleteGroupError, afterDelete } from '../shared/groups.js';
 import { reduce, RESUME_FAILED } from '../shared/reducer.js';
-import { pendingCount, toastText } from '../shared/signals.js';
-import { ordered, nextNeedsYou, oldestAttn, label } from '../shared/order.js';
+import { toastText, sayOf } from '../shared/signals.js';
+import { ordered, firstAttn, label, queue, blocking, needs } from '../shared/order.js';
 import { createTray } from './tray.js';
 import { summon as summonSteps, newSteps } from './summon.js';
 import { runAuto, sceneSeed, growSeed, navSeed, cardSeed, GEO_DISPLAYS, PAN_DISPLAYS } from './auto.js';
 import { setLang, resolveLang, t as tr } from '../shared/i18n.js';
 import { send as sendFeedback, FEEDBACK_URL } from '../shared/feedback.js';
 import { pushClosed, sleepDue, quitAsk, validCount } from '../shared/life.js';
-import { check as checkRoutine, nextDue, dayKey, runArgs, previous as previousRun, passedKey, lineOf, MAX as ROUTINES_MAX } from '../shared/routines.js';
+import { check as checkRoutine, nextDue, dayKey, runArgs, previous as previousRun, passedKey, MAX as ROUTINES_MAX } from '../shared/routines.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AUTO = process.env.ALDEA_AUTO === '1';
@@ -180,11 +180,13 @@ function saveNow(retry = true) {
 }
 function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
 
+// the tray's number and the taskbar's flash: what blocks (a "!", an error); the ✓ ones only in the tray's tooltip
+let pendingDone = 0;
 function updatePending(force = false) {
-  const n = pendingCount([...live.values()]);
-  if (n === pending && !force) return;
+  const all = [...live.values()], n = blocking(all), done = all.filter((s) => needs(s) === 2).length;
+  if (n === pending && done === pendingDone && !force) return;
   const grew = n > pending;
-  pending = n;
+  pending = n; pendingDone = done;
   refreshTray(); // its tooltip carries the count
   // the taskbar button: the terminal window's own while it shows, the anchor's while it is hidden (none in AUTO)
   const b = button();
@@ -371,11 +373,12 @@ function commit(id, next) {
   const tr0 = term(id);
   if (tr0 && (next.compactions ?? 0) !== (tr0.compactions ?? 0)) { if (next.compactions) tr0.compactions = next.compactions; else delete tr0.compactions; scheduleSave(); }
   if (!next.compacting && spawned.get(id)?.compactTimer) { clearTimeout(spawned.get(id).compactTimer); spawned.get(id).compactTimer = null; }   // ended: its 10 min guard too
-  if (next.state === 'attn' && prev?.state !== 'attn') notifyAttn();
+  if (next.state !== prev?.state && spawned.get(id)?.routineEnd) spawned.get(id).routineEnd = false; // a run's end toasts once
   if (spawned.get(id)?.routine && next.state !== prev?.state) routineState(id, spawned.get(id), next);
+  if (needs(next) != null && (needs(prev) == null || next.state !== prev.state)) notify(id);
   log(`state ${id} ${next.state}`);
   send('state', withAlive(next));
-  if (next.state !== prev?.state || next.tool !== prev?.tool) cards.send(id, { state: cardState(next) });
+  if (next.state !== prev?.state || next.tool !== prev?.tool || next.say !== prev?.say) cards.send(id, { state: cardState(next) });
   updatePending();
 }
 
@@ -494,7 +497,7 @@ function spawnTerm(t, cols, rows, resumeId, plain = false, argv = null) {
 // ---- the reply card (card.js; a user's need: read Claude's last reply while working in a browser) ----
 // one window per terminal; its spot per terminal (else the last one), the reading size and the pin shared, all in ui
 const cardTitle = (id) => { const t = term(id); return t ? label(t, ordered(data.groups, data.terminals)) : ''; };
-const cardState = (r) => r && { state: r.state, tool: r.tool ?? null };
+const cardState = (r) => r && { state: r.state, tool: r.tool ?? null, say: r.state === 'attn' ? r.say ?? null : null };
 const cards = createCards({
   BrowserWindow, preload: path.join(here, '..', 'card-preload.cjs'), page: path.join(here, '..', 'renderer', 'card.html'), auto: AUTO, log, w32: win32,
   fullscreen: (w) => { if (AUTO || !win32.available) return false; try { const p = win32.probe(win32.handle(w)); return isFullscreen(p, p.ours); } catch { return false; } },
@@ -761,11 +764,11 @@ const ROUTINE_TICK = AUTO ? 1000 : 30e3, ROUTINE_SETTLE = AUTO ? 1500 : 60e3;
 let settleUntil = Date.now() + ROUTINE_SETTLE;
 const sendRoutines = () => send('routines', data.routines);
 function routineLast(r, result) { r.last = { at: Date.now(), result }; scheduleSave(); sendRoutines(); log(`routine ${r.id} ${result}`); }
-// ok: it finished (detail: its reply's first line); else it couldn't start or died (detail: why). Never while the person
-// looks at it (its terminal shown, the window focused)
-function routineToast(r, termId, ok, detail = '') {
-  if (!data.ui.notify || (ok && win?.isFocused() && panelState.open && panelState.active === termId)) return;
-  toast(`routine-${r.id}`, tr(ok ? 'rt.toast.done' : 'rt.toast.fail', r.name), ok ? detail || tr('rt.toast.doneBody') : detail, () => {
+// a run that couldn't start (no folder, no claude, the spawn failed): no terminal says so, so this toast does (detail: why).
+// Everything else a run says goes through the attention queue as any terminal's: its "!", its error, its ✓ (notify)
+function routineToast(r, termId, detail = '') {
+  if (!data.ui.notify) return;
+  toast(`routine-${r.id}`, tr('rt.toast.fail', r.name), detail, () => {
     if (ov?.hiddenFor('tray')) setHidden('tray', false);
     if (termId && term(termId)) send('summon', [`open:${termId}`]);
   });
@@ -782,7 +785,7 @@ async function runRoutine(id, why) {
   if (why !== 'manual' || r.days.includes(now.getDay())) { r.lastKey = dayKey(now); saveNow(); }
   // what can't start never closes the last run's terminal (a deleted folder would cost one every day)
   const c = kindOk();
-  if (!isDir(r.cwd) || c) { const e = c ?? tr('err.noFolder', r.cwd); routineLast(r, 'error'); routineToast(r, null, false, e); return { error: e }; }
+  if (!isDir(r.cwd) || c) { const e = c ?? tr('err.noFolder', r.cwd); routineLast(r, 'error'); routineToast(r, null, e); return { error: e }; }
   inFlight.add(id);
   try { return await runNow(r, id, why); } finally { inFlight.delete(id); }
 }
@@ -801,39 +804,34 @@ async function runNow(r, id, why) {
   const group = data.groups.some((g) => g.id === r.group) ? r.group : null;
   const argv = runArgs(r, parseClaudeArgs(data.ui.claudeArgs ?? '').args ?? []);
   const res = await create({ group, cwd: r.cwd, kind: 'claude' }, termSize.cols, termSize.rows, null, { label: r.name, routine: id, argv });
-  if (res.error) { routineLast(r, 'error'); routineToast(r, null, false, res.error); return res; }
+  if (res.error) { routineLast(r, 'error'); routineToast(r, null, res.error); return res; }
   log(`routine ${id} run ${why} ${res.terminal.id} argv ${JSON.stringify(argv)}`);
   send('adopt', res); // the renderer adds it without showing it
   const s = spawned.get(res.terminal.id);
-  if (!s) { routineLast(r, 'error'); routineToast(r, res.terminal.id, false, live.get(res.terminal.id)?.error ?? ''); return { ok: true, id: res.terminal.id }; }
+  if (!s) { routineLast(r, 'error'); routineToast(r, res.terminal.id, live.get(res.terminal.id)?.error ?? ''); return { ok: true, id: res.terminal.id, adopt: res }; }
   // a saved launch (no prompt) has nothing to wait for: open is done. Else this spawn's run (a later wake is the person's)
-  if (!r.prompt) { routineLast(r, 'done'); return { ok: true, id: res.terminal.id }; }
+  if (!r.prompt) { routineLast(r, 'done'); return { ok: true, id: res.terminal.id, adopt: res }; }
   s.routine = { id, ran: false };
   routineLast(r, 'running');
-  return { ok: true, id: res.terminal.id };
+  return { ok: true, id: res.terminal.id, adopt: res }; // adopt: the terminal, for a caller that goes there before 'adopt' lands
 }
-// a run's state changes (commit): the first ✓ after it worked is its end; a "!" is said by notifyAttn already
+// a run's state changes (commit): the first ✓ after it worked is its end (its toast: notify, routineEnd); a "!" or an error
+// is the queue's like any terminal's, the row keeps it
 function routineState(id, s, next) {
   const r = routineOf(s.routine.id);
   if (!r) { s.routine = null; return; }
   if (next.state === 'working') { s.routine.ran = true; return; }
   if (next.state === 'attn') { s.routine.ran = true; routineLast(r, 'attn'); return; }
-  if ((next.state === 'listo' || next.state === 'idle') && s.routine.ran) { s.routine = null; routineDone(r, id); return; }
+  if ((next.state === 'listo' || next.state === 'idle') && s.routine.ran) { s.routine = null; s.routineEnd = next.state === 'listo'; routineDone(r, next); return; }
   if (next.state === 'dormido' && !s.routine.ran) { s.routine = null; return; } // put to sleep before it began: no failure
-  if (next.state === 'error' || next.state === 'dormido') { s.routine = null; routineLast(r, 'error'); routineToast(r, id, false, next.error ?? ''); }
+  if (next.state === 'error' || next.state === 'dormido') { s.routine = null; s.routineEnd = next.state === 'error'; routineLast(r, 'error'); }
 }
 let lastTick = Date.now();
-// the end of a run: its reply's first line, read from the transcript 1.5 s after the Stop (the transcript lags the hook;
-// the reply card's own reader), then the row and the toast
-async function routineDone(r, id) {
-  await new Promise((res) => setTimeout(res, AUTO ? 800 : 1500));
-  const f = spawned.get(id)?.transcript;
-  let line = '';
-  if (f) try { line = lineOf((await readContext(f, process.env, { reply: true, settings: { cwd: term(id)?.cwd, dir: process.env.ALDEA_CLAUDE_SETTINGS_DIR || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude') } }))?.reply?.text); } catch (e) { log(`routine reply-error ${e.message}`); }
-  if (!routineOf(r.id)) return;
+// the end of a run: its reply's first line (the say Stop's last_assistant_message gave the record) on the row
+function routineDone(r, rec) {
+  const line = rec.say ?? '';
   r.last = { at: Date.now(), result: 'done', ...(line && { line }) };
   scheduleSave(); sendRoutines(); log(`routine ${r.id} done ${JSON.stringify(line)}`);
-  routineToast(r, id, true, line);
 }
 setInterval(() => {
   const gap = Date.now() - lastTick;
@@ -907,7 +905,7 @@ function setHidden(reason, on) {
   refreshTray();
 }
 const sendReasons = () => send('reasons', REASONS.filter((r) => ov.hiddenFor(r)));
-const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, windowMode: !!data?.ui.windowMode, town: data?.ui.town !== false, n: pending, update: data?.ui.updates === false ? null : updates?.state() ?? null, routines: (data?.routines ?? []).map((r) => ({ id: r.id, name: r.name })) });
+const refreshTray = () => tray.update({ hidden: !!ov?.hiddenFor('tray'), muted: !!data?.ui.muted, windowMode: !!data?.ui.windowMode, town: data?.ui.town !== false, n: pending, done: pendingDone, update: data?.ui.updates === false ? null : updates?.state() ?? null, routines: (data?.routines ?? []).map((r) => ({ id: r.id, name: r.name })) });
 function trayChoose(action) {
   if (typeof action === 'string' && action.startsWith('routine:')) runRoutine(action.slice(8), 'manual').catch((e) => logErr(`routine-error ${e.stack}`));
   else if (action === 'toggle') setHidden('tray', !ov.hiddenFor('tray'));
@@ -941,28 +939,30 @@ function toast(kind, title, body, onClick) {
   n.on('failed', done);
   n.show();
 }
-// a terminal that needs you while the island isn't on screen (audit first item 13: hidden from the tray OR for a fullscreen
-// app; over a fullscreen app ui.muteFullscreen keeps it quiet too), with ui.notify on. A burst waits 800 ms and gives ONE
-// toast for everyone waiting ("3 esperan: api, web, infra", oldest first), replacing the last. Its click brings the island
-// back on the first of them, or on the next one waiting if that one was answered meanwhile
+// a terminal entered the attention queue (spec 2026-12-11-attention): ONE toast (a burst waits 800 ms) for everyone in it
+// worth one, in the queue's order, each with what it says ("api: Bash: npm test · web: ¿Qué base uso?"), replacing the
+// last. A "!" or an error: while the island isn't on screen (hidden from the tray, or a fullscreen app without
+// ui.muteFullscreen) and the terminal's window isn't in front (audit first item 13). A routine run's end, its ✓ or its error
+// (nobody asked for it: always, routineEnd). Anyone else's ✓ with "también cuando termina" (ui.soundOn 'both') like a "!". Never the one you're looking at.
+// Its click goes to the queue's head at that moment
 let attnTimer = 0;
-// the island hidden (or no town at all) and the terminal's window not in front (its strip shows the "!" there)
 const toastOk = () => (!islandOk() || ov.isHidden()) && !win?.isFocused() && data.ui.notify && (!islandOk() || ov.hiddenFor('tray') || !data.ui.muteFullscreen);
-function notifyAttn() {
-  if (!toastOk() || attnTimer) return;
+const looking = (id) => !!win?.isFocused() && panelState.open && panelState.active === id;
+const worth = (id, s) => (spawned.get(id)?.routineEnd ? !!data.ui.notify : s.state !== 'listo' ? toastOk() : data.ui.soundOn === 'both' && toastOk());
+function notify(id) {
+  if (attnTimer || looking(id) || !worth(id, live.get(id))) return;
   attnTimer = setTimeout(() => {
     attnTimer = 0;
-    if (!toastOk()) return;
     const list = ordered(data.groups, data.terminals);
-    const waiting = list.filter((t) => live.get(t.id)?.state === 'attn').sort((a, b) => live.get(a.id).since - live.get(b.id).since);
-    if (!waiting.length) return;
+    const items = queue(list, Object.fromEntries(live)).filter((t) => !looking(t.id) && worth(t.id, live.get(t.id)));
+    if (!items.length) return;
     notified++;
-    log(`notify ${waiting.map((t) => t.id).join(',')}`);
-    const first = waiting[0].id, { title, body } = toastText(waiting.map((t) => label(t, list)));
+    log(`notify ${items.map((t) => t.id).join(',')}`);
+    const { title, body } = toastText(items.map((t) => ({ label: label(t, list), say: sayOf(live.get(t.id)) })));
     toast('attn', title, body, () => {
-      const id = live.get(first)?.state === 'attn' ? first : nextNeedsYou(ordered(data.groups, data.terminals), Object.fromEntries(live));
+      const id = queue(ordered(data.groups, data.terminals), Object.fromEntries(live))[0]?.id ?? items[0].id;
       setHidden('tray', false);
-      if (id) send('summon', [`open:${id}`]);
+      if (term(id)) send('summon', [`open:${id}`]);
     });
   }, 800);
 }
@@ -983,7 +983,7 @@ function summon(why) {
   const list = ordered(data.groups, data.terminals), states = Object.fromEntries(live);
   const last = list.some((t) => t.id === data.ui.active) ? data.ui.active : list[0]?.id ?? null;
   // r1: an attn may win over the last one, never the one the open panel shows (a listo never wins)
-  const attn = oldestAttn(list, states, panelState.open ? panelState.active : null);
+  const attn = firstAttn(list, states, panelState.open ? panelState.active : null);
   // the taskbar anchor never closes the panel: it only shows while the terminal's window is hidden. A minimized window is
   // not focused: the summon brings it back (the page's termShow restores it)
   const steps = summonSteps({ hidden: ov.hiddenFor('tray'), panelOpen: panelState.open, focused: panelState.focused && why !== 'taskbar' && !win.isMinimized(), attn, last, prefer: data.ui.summonTo });

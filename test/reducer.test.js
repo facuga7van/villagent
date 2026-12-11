@@ -315,3 +315,61 @@ test('a /resume to another conversation starts its count at zero; a resume of th
   const first = reduce(T('idle', { compactions: 3 }), hook('SessionStart', { source: 'resume', session_id: 'zzz' }), ctx);   // no sid known yet
   assert.deepEqual([first.compactions, first.sid], [3, 'zzz']);
 });
+
+// the attention queue (spec 2026-12-11-attention): say and seen
+const nf = { ...ctx, windowFocused: false };
+test('say: what a "!" asks (a permission\'s tool and command, a question, a notification), one line', () => {
+  assert.equal(reduce(T('working'), hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'npm test\n  --watch' } }), ctx).say, 'Bash: npm test');
+  assert.equal(reduce(T('working'), hook('PermissionRequest', { tool_name: 'Edit', tool_input: { file_path: 'src/app.js' } }), ctx).say, 'Edit: src/app.js');
+  assert.equal(reduce(T('working'), hook('PermissionRequest', { tool_name: 'mcp__x__y' }), ctx).say, 'mcp__x__y');
+  assert.equal(reduce(T('working'), hook('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: '¿Qué base uso?' }] } }), ctx).say, '¿Qué base uso?');
+  assert.equal(reduce(T('working'), hook('PreToolUse', { tool_name: 'ExitPlanMode', tool_input: {} }), ctx).say, undefined);
+  assert.equal(reduce(T('working'), hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'x'.repeat(5000) } }), ctx).say.length, 120);
+  assert.equal(reduce(T('working'), hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'rm *.log __init__.py' } }), ctx).say, 'Bash: rm *.log __init__.py');
+  // a notification's words only when nothing more precise came first
+  assert.equal(reduce(T('working'), hook('Notification', { notification_type: 'agent_needs_input', message: 'Claude needs your input' }), ctx).say, 'Claude needs your input');
+  const p = reduce(T('working'), hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'ls' } }), ctx);
+  const n = reduce(p, hook('Notification', { notification_type: 'agent_needs_input', message: 'Claude needs your permission' }), { ...ctx, now: 200 });
+  assert.equal(n, p); // same state, same say: nothing changes
+});
+test('say: another permission while waiting changes it and keeps since; answering drops it', () => {
+  const a = reduce(T('working'), hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'ls' } }), ctx);
+  const b = reduce(a, hook('PermissionRequest', { tool_name: 'Edit', tool_input: { file_path: 'a.js' } }), { ...ctx, now: 300 });
+  assert.equal(b.say, 'Edit: a.js'); assert.equal(b.since, 100);
+  for (const ev of [{ type: 'input' }, hook('PostToolUse', { tool_name: 'Edit' }), hook('Stop', {})]) assert.equal(reduce(b, ev, nf).say, undefined);
+});
+test('say: a ✓ says its reply\'s first line (Stop\'s last_assistant_message); an error the API\'s text', () => {
+  const d = reduce(T('working'), hook('Stop', { last_assistant_message: '## Listo\n\nCambié 3 archivos.' }), nf);
+  assert.equal(d.state, 'listo'); assert.equal(d.say, 'Listo');
+  assert.equal(reduce(T('working'), hook('Stop', {}), nf).say, undefined);
+  const e = reduce(T('working'), hook('StopFailure', { error: 'rate_limit', last_assistant_message: 'API Error: Rate limit reached' }), nf);
+  assert.equal(e.state, 'error'); assert.equal(e.say, 'API Error: Rate limit reached');
+  assert.equal(reduce(d, { type: 'focus' }, ctx).say, undefined); // read: idle, nothing to say
+});
+test('seen: looking at an error takes it out of the queue, still an error; a new error clears it; a "!" is never seen', () => {
+  const e = reduce(T('working'), hook('StopFailure', { error: 'rate_limit' }), nf);
+  const s = reduce(e, { type: 'focus' }, ctx);
+  assert.equal(s.state, 'error'); assert.equal(s.seen, true);
+  assert.equal(reduce(s, { type: 'focus' }, ctx), s);
+  const again = reduce(reduce(s, hook('UserPromptSubmit'), ctx), hook('StopFailure', { error: 'overloaded' }), nf);
+  assert.equal(again.state, 'error'); assert.equal(again.seen, undefined);
+  const a = reduce(T('working'), hook('PermissionRequest', { tool_name: 'Bash' }), ctx);
+  assert.equal(reduce(a, { type: 'focus' }, ctx), a);
+});
+test('an error you are looking at as it happens is seen already; a question\'s permission keeps the question; a held Stop keeps its reply', () => {
+  const look = { ...ctx, isActive: true, windowFocused: true };
+  assert.equal(reduce(T('working'), hook('StopFailure', { error: 'rate_limit' }), look).seen, true);
+  assert.equal(reduce(T('working', { alive: true }), { type: 'exit', code: 1 }, look).seen, true);
+  assert.equal(reduce(T('working'), hook('StopFailure', { error: 'rate_limit' }), nf).seen, undefined);
+  const q = reduce(T('working'), hook('PreToolUse', { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: '¿Cuál?' }] } }), ctx);
+  assert.equal(reduce(q, hook('PermissionRequest', { tool_name: 'AskUserQuestion', tool_input: {} }), ctx).say, '¿Cuál?');
+  const plan = reduce(T('working'), hook('PermissionRequest', { tool_name: 'ExitPlanMode', tool_input: { plan: 'x' } }), ctx);
+  assert.equal(plan.state, 'attn'); assert.equal(plan.say, undefined);
+  const pre = reduce(T('working'), hook('PreToolUse', { tool_name: 'Agent', tool_use_id: 'u1', tool_input: { description: 'd' } }), ctx);
+  const out = reduce(pre, hook('PostToolUse', { tool_name: 'Agent', tool_use_id: 'u1', tool_response: { status: 'async_launched', agentId: 'ag1' } }), ctx);
+  const held = reduce(out, hook('Stop', { last_assistant_message: 'Lancé un agente' }), nf);
+  assert.equal(held.held, true); assert.equal(held.heldSay, 'Lancé un agente');
+  const ended = reduce(held, hook('SubagentStop', { agent_id: 'ag1' }), nf); // the last one ended: the wait for the parent's wake starts
+  const settled = reduce(ended, { type: 'tick' }, { ...nf, now: 100 + 3 * 60e3 }); // it never came: GRACE ran out
+  assert.equal(settled.state, 'listo'); assert.equal(settled.say, 'Lancé un agente'); assert.equal(settled.heldSay, undefined);
+});

@@ -49,7 +49,8 @@ function renderState() {
   st.title = state ? stateWord(state) : '';
   const say = s === 'working' ? 'card.working' : s === 'attn' ? 'card.attn' : null;
   foot.hidden = !say;
-  if (say) foot.replaceChildren(svg(s), bare(tr(say)));
+  // a "!" says what it asks (the attention queue's say: "Bash: npm test", the question)
+  if (say) foot.replaceChildren(svg(s), bare(s === 'attn' && state?.say ? state.say : tr(say)));
 }
 
 // the reading size: the page applies it at once, main stores it (and gives it to the other cards)

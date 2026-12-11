@@ -12,10 +12,11 @@
 
 - Each terminal is a real terminal (a Windows pseudo console) running `claude` or a shell. Villagent shows one at a time, in its own window: a normal Windows window you can move, resize, snap to an edge, maximize or take to another monitor. Its × hides it and the terminals keep running; it comes back with a click on a villager, the shortcut, the tray or its taskbar button, where you left it.
 - Each villager shows its terminal's state: working, needs you (a `!` when Claude asks for a permission or a question), done (`✓`), error, or asleep (exited, resumed when you open it).
+- **Who needs you, in one order:** first the ones with a `!` (they can't go on without you), then the errors, then the ones done; inside each, the one waiting longest. **Ctrl+Shift+A** walks that order, **Ctrl+Shift+P** shows it on top, and the notifications, the tray and a group's sign follow it too. Each one says what it waits for: the command it asks permission for, its question, the first line of its reply or the error. A `✓` or an error leaves the order once you look at it; a `!` only when you answer it.
 - Terminals are grouped by project; each group is a house in the village.
 - The island is transparent and lets clicks through around it, in full screen too. It hides by itself while another app is fullscreen on its monitor (Settings > Island can turn that off).
 - **Ctrl+Shift+Space** from any app brings the panel back on the terminal you were in, or on one waiting with a `!` (Settings > General can make it always go back to the last one); press it again to close it, or to go to the next one waiting. Change the combination in Settings > General.
-- The tray icon shows how many terminals need you, and a click on it does what the shortcut does. Its menu: Show or Hide the island, Run routine (when you have routines), Show the village, Mute, Settings, Send feedback, Window mode, Open the data folder and Quit, plus the update when there is one.
+- The tray icon shows how many terminals wait on you (a `!` or an error; its tooltip also counts the ones done), and a click on it does what the shortcut does. Its menu: Show or Hide the island, Run routine (when you have routines), Show the village, Mute, Settings, Send feedback, Window mode, Open the data folder and Quit, plus the update when there is one.
 - The terminal works like Windows Terminal: **Ctrl+click** opens a URL in your browser, or a file or folder path (Claude's `D:/tmp/shot.png`, `src/main.js:120`) in its Windows app after a confirmation in the panel (programs and scripts are only shown in their folder). Right click copies the selection or pastes, **Ctrl+Shift+C** / **Ctrl+Shift+V** copy and paste, dropping files pastes their paths, and **Ctrl+Shift+F** searches the scrollback. Pasting several lines into a shell asks first.
 - **Worktrees:** **Alt+Enter** in the picker (or "New claude in a worktree" in a terminal's menu) starts a claude in its own git worktree of that repo, in your home's `villagent-worktrees` folder on a branch `villagent/<repo>-N`, so several claudes never step on each other. Closing it asks whether to delete the worktree and its branch (the default when nothing changed in it). Files listed in a `.worktreeinclude` at the repo root (same format as Claude Code's) that git ignores, like `.env`, are copied into the new worktree.
 - **Two at once:** **Ctrl+Shift+D** puts the previous terminal beside the active one (again removes the split); Ctrl+click a mark, drag a mark onto the terminal, or use "Open beside" in its menu for a given one. Side by side in a wide window, one over the other in a tall one; drag the bar between them.
@@ -37,7 +38,7 @@ Windows 10 or 11 (64-bit) only. You need [Claude Code](https://code.claude.com/d
 | Keys | What it does |
 | --- | --- |
 | Ctrl+Shift+P | Find a terminal (name, folder, group, state) |
-| Ctrl+Shift+A | Go to the next one waiting |
+| Ctrl+Shift+A | Go to the next one that needs you |
 | Ctrl+Shift+N | Another claude in the same folder |
 | Ctrl+Shift+O | New terminal in another folder |
 | Ctrl+Shift+W | Close the terminal |
@@ -123,10 +124,11 @@ The code is MIT licensed ([LICENSE](LICENSE)). The Sunnyside art bundled in the 
 
 - Cada terminal es una terminal real (una pseudoconsola de Windows) que corre `claude` o una shell. Villagent muestra una por vez, en su propia ventana: una ventana normal de Windows que se mueve, se agranda desde los bordes, se acomoda contra un borde, se maximiza o se lleva a otro monitor. Su × la esconde y las terminales siguen corriendo; vuelve con un clic en un aldeano, el atajo, la bandeja o su botón en la barra de tareas, donde la dejaste.
 - Cada aldeano muestra el estado de su terminal: trabajando, necesita atención (un `!` cuando Claude pide un permiso o hace una pregunta), listo (`✓`), error o dormido (la terminal se cerró y se retoma al abrirla).
+- **Quién te necesita, en un solo orden:** primero las que tienen `!` (no pueden seguir sin una respuesta), después los errores y al final las que terminaron; dentro de cada grupo, la que más espera. **Ctrl+Shift+A** recorre ese orden, **Ctrl+Shift+P** lo muestra arriba, y las notificaciones, la bandeja y el cartel de un grupo también lo siguen. Cada una dice qué espera: el comando para el que pide permiso, su pregunta, la primera línea de su respuesta o el error. Un `✓` o un error salen del orden al mirarlos; un `!`, al responderlo.
 - Las terminales se agrupan por proyecto; cada grupo es una casa de la aldea.
 - La isla es transparente y deja pasar los clics a su alrededor, también en pantalla completa. Se oculta sola mientras otra aplicación está en pantalla completa en su monitor (se puede desactivar en Opciones > Isla).
 - **Ctrl+Shift+Space** desde cualquier aplicación vuelve a abrir el panel en la terminal donde se estaba, o en una que espera con `!` (en Opciones > General se puede hacer que vuelva siempre a la última); otra vez lo cierra, o va a la próxima que espera. La combinación se cambia en Opciones > General.
-- El ícono de la bandeja muestra cuántas terminales necesitan atención, y un clic en él hace lo mismo que el atajo. Su menú: Mostrar u Ocultar la isla, Correr rutina (si hay rutinas), Mostrar la aldea, Silenciar, Opciones, Enviar comentarios, Modo ventana, Abrir carpeta de datos y Salir, más la actualización cuando hay una.
+- El ícono de la bandeja muestra cuántas terminales te esperan (un `!` o un error; su tooltip también cuenta las que terminaron), y un clic en él hace lo mismo que el atajo. Su menú: Mostrar u Ocultar la isla, Correr rutina (si hay rutinas), Mostrar la aldea, Silenciar, Opciones, Enviar comentarios, Modo ventana, Abrir carpeta de datos y Salir, más la actualización cuando hay una.
 - La terminal funciona como Windows Terminal: **Ctrl+clic** abre una URL en el navegador, o una ruta de archivo o carpeta (el `D:/tmp/captura.png` o `src/main.js:120` que nombra Claude) con su programa de Windows después de confirmar en el panel (los programas y scripts solo se muestran en su carpeta). El clic derecho copia la selección o pega, **Ctrl+Shift+C** / **Ctrl+Shift+V** copian y pegan, soltar archivos pega sus rutas y **Ctrl+Shift+F** busca en el historial. Pegar varias líneas en una shell pregunta antes.
 - **Worktrees:** **Alt+Enter** en el selector (o "Nueva claude en un worktree" en el menú de una terminal) abre una claude en su propio worktree de git de ese repo, en la carpeta `villagent-worktrees` de tu usuario, con la rama `villagent/<repo>-N`: varias claudes nunca se pisan. Al cerrarla pregunta si borrar el worktree y su rama (es lo propuesto cuando no cambió nada). Los archivos listados en un `.worktreeinclude` en la raíz del repo (mismo formato que el de Claude Code) que git ignora, como `.env`, se copian al worktree nuevo.
 - **Dos a la vez:** **Ctrl+Shift+D** pone la terminal anterior al lado de la activa (otra vez quita la división); Ctrl+clic en una marca, arrastrar una marca sobre la terminal o "Abrir al lado" en su menú para elegir cuál. Lado a lado con la ventana ancha, una arriba de la otra con la alta; la barra del medio se arrastra.
@@ -148,7 +150,7 @@ Solo Windows 10 u 11 (64 bits). Hace falta [Claude Code](https://code.claude.com
 | Teclas | Acción |
 | --- | --- |
 | Ctrl+Shift+P | Buscar una terminal (nombre, carpeta, grupo, estado) |
-| Ctrl+Shift+A | Ir a la próxima que espera |
+| Ctrl+Shift+A | Ir a la próxima que te necesita |
 | Ctrl+Shift+N | Otra claude en la misma carpeta |
 | Ctrl+Shift+O | Nueva terminal en otra carpeta |
 | Ctrl+Shift+W | Cerrar la terminal |

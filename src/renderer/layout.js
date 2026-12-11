@@ -3,7 +3,7 @@
 // page (island.js). Never imports app.js: it gets everything in init().
 import { bare } from './crisp.js';
 import { svg, stateOf, stateWord } from './glyphs.js';
-import { label, waiting } from '../shared/order.js';
+import { label, queue } from '../shared/order.js';
 import * as strip from './strip.js';
 import * as scene from './scene/scene.js';
 import { t as tr } from '../shared/i18n.js';
@@ -153,7 +153,7 @@ function renderBar() {
   tb.mute.hidden = !ui.muted;
   if (noteId && noteId !== active) noteId = null;
   tb.note.hidden = !noteId;
-  const t = terminals.find((x) => x.id === active), n = t ? waiting(list, states, active) : 0;
+  const t = terminals.find((x) => x.id === active), n = t ? queue(list, states).filter((x) => x.id !== active).length : 0;
   tb.wait.hidden = !n;
   tb.wait.replaceChildren(n ? bare(tr('tb.wait', n)) : '');
   bar.classList.toggle('empty', !t);

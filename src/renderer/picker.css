@@ -113,3 +113,5 @@
 #picker .pk-ag { width: calc(56 * var(--px)); }
 #picker .pk-it { height: calc(13 * var(--px)); }
 #picker .pk-it > span { line-height: calc(13 * var(--px)); }
+/* the attention queue: what one waiting says, where its folder goes (spec 2026-12-11-attention) */
+:is(#picker, .picker) .pk-pa.sw-say { direction: ltr; font-family: inherit; font-size: inherit; font-weight: inherit; color: var(--text); }

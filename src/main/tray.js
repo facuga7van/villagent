@@ -34,21 +34,23 @@ export const trayMenu = ({ hidden, muted, update, windowMode, town = true, routi
 
 // the count and, whatever it is, the update (audit public item 3: the update face hides behind the count; the tooltip never)
 const UPD = { available: 'tray.tipUpd.available', downloading: 'tray.tipUpd.downloading', downloaded: 'tray.tipUpd.downloaded' };
-export function tooltip(n, update = null) {
-  const base = n ? tr('tray.tip', n) : 'Villagent', k = UPD[update?.status];
+// n: the ones that block (a "!", an error: the face's number); done: the ✓ ones, said only here
+export function tooltip(n, update = null, done = 0) {
+  const what = [n && tr('tray.wait', n), done && tr('tray.done', done)].filter(Boolean);
+  const base = ['Villagent', ...what].join(' · '), k = UPD[update?.status];
   return k && update.version ? `${base} · ${tr(k, update.version)}` : base;
 }
 
 // onClick: a left click (= the hotkey); onChoose(action): a menu choice; onBalloon: a click on the balloon
 export function createTray({ auto, log, onClick = () => {}, onChoose = () => {}, onBalloon = () => {} }) {
   let tray = null;
-  const now = { face: null, n: 0, hidden: false, muted: false, update: null, windowMode: false, town: true }; // what the tray shows, merged from every update
+  const now = { face: null, n: 0, done: 0, hidden: false, muted: false, update: null, windowMode: false, town: true }; // what the tray shows, merged from every update
   const last = { face: null, tooltip: tooltip(0), menu: trayMenu(now) };
 
   // partial: { face, n, images: { 16|20|24|32: PNG data URL } } from the renderer's drawing, { hidden, muted, update, windowMode } from main
   async function update({ images, ...partial }) {
     Object.assign(now, partial);
-    Object.assign(last, { face: now.face, tooltip: tooltip(now.n, now.update), menu: trayMenu(now) });
+    Object.assign(last, { face: now.face, tooltip: tooltip(now.n, now.update, now.done), menu: trayMenu(now) });
     if (auto) return;
     const { Tray, Menu, nativeImage } = await import('electron'); // lazy: the pure part stays importable from node:test
     if (images && Object.keys(images).length) {

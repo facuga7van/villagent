@@ -8,7 +8,8 @@
 import { bare } from './crisp.js';
 import { switchRows, routineRows } from '../shared/switcher.js';
 import { scheduleOf } from '../shared/routines.js';
-import { label } from '../shared/order.js';
+import { label, queue } from '../shared/order.js';
+import { sayOf } from '../shared/signals.js';
 import { svg, stateOf, stateWord } from './glyphs.js';
 import { t as tr } from '../shared/i18n.js';
 
@@ -30,10 +31,11 @@ export function create({ model: M, onGo, onRun, onCancel }) {
 
   // the terminals as switchRows reads them, in Aldea order
   function items() {
-    const { list, groups, states, active } = M();
+    const { list, groups, states, active } = M(), q = queue(list, states).map((t) => t.id);
     return { active, all: list.map((t) => {
-      const g = groups.find((x) => x.id === t.group), s = states[t.id];
-      return { id: t.id, label: label(t, list), cwd: t.cwd ?? '', group: g?.name ?? null, color: g?.color ?? null, word: stateWord(s), state: stateOf(s) };
+      const g = groups.find((x) => x.id === t.group), s = states[t.id], k = q.indexOf(t.id);
+      return { id: t.id, label: label(t, list), cwd: t.cwd ?? '', group: g?.name ?? null, color: g?.color ?? null, word: stateWord(s), state: stateOf(s),
+        ...(k >= 0 && { wait: k, say: sayOf(s) }) };
     }) };
   }
 
@@ -76,7 +78,10 @@ export function create({ model: M, onGo, onRun, onCancel }) {
     const gr = h('span', `pk-gr${r.group === null ? ' none' : ''}`);
     if (r.group === null) gr.textContent = tr('group.none');
     else { const sq = h('span', 'pk-sq'); sq.style.background = r.color; gr.append(sq, h('span', null, r.group)); } // a group's color is data
-    e.append(svg(r.state), nm, pathCell(r.cwd), gr, h('span', 'pk-ag sw-st', r.word)); // bdi: see picker.js
+    // one in the queue says what it waits for where its folder goes (the folder stays in the tooltip)
+    const pa = pathCell(r.say ?? r.cwd);
+    if (r.say) pa.classList.add('sw-say');
+    e.append(svg(r.state), nm, pa, gr, h('span', 'pk-ag sw-st', r.word)); // bdi: see picker.js
     e.title = r.cwd;
     e.addEventListener('mousemove', () => { if (sel !== i) { sel = i; el.querySelectorAll('.pk-row').forEach((x) => x.classList.toggle('on', +x.dataset.i === sel)); } });
     e.addEventListener('click', () => { sel = i; go(); });

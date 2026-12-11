@@ -6,16 +6,17 @@ import { switchRows } from '../src/shared/switcher.js';
 // (the state word), state }
 const I = [
   { id: 'a', label: 'api', cwd: 'D:\code\api', group: 'Backend', word: 'libre', state: 'idle' },
-  { id: 'b', label: 'web', cwd: 'D:\code\web', group: 'Frontend', word: 'listo', state: 'listo' },
-  { id: 'c', label: 'docs', cwd: 'D:\code\docs', group: 'Frontend', word: 'te necesita', state: 'attn' },
+  { id: 'b', label: 'web', cwd: 'D:\code\web', group: 'Frontend', word: 'listo', state: 'listo', wait: 1 },
+  { id: 'c', label: 'docs', cwd: 'D:\code\docs', group: 'Frontend', word: 'te necesita', state: 'attn', wait: 0 },
   { id: 'd', label: 'horno', cwd: 'D:\code\horno-api', group: null, word: 'dormido', state: 'dormido' },
   { id: 'e', label: 'notas', cwd: 'D:\notas', group: 'Backend', word: 'trabajando', state: 'working' },
 ];
 const ids = (rows) => rows.map((r) => r.id);
 
-test('no query: the waiting ones on top (attn, then listo), then Aldea order; the active one last', () => {
+test('no query: the attention queue on top (wait: its place), then Aldea order; the active one last', () => {
   assert.deepEqual(ids(switchRows(I, '', 'a')), ['c', 'b', 'd', 'e', 'a']);
   assert.deepEqual(ids(switchRows(I, '  ', null)), ['c', 'b', 'a', 'd', 'e']);
+  assert.deepEqual(ids(switchRows(I.map((x) => (x.id === 'b' ? { ...x, wait: 0 } : x.id === 'c' ? { ...x, wait: 1 } : x)), '', null)), ['b', 'c', 'a', 'd', 'e']);
 });
 
 test('the label scores like the picker (prefix > substring > subsequence > folder); hits underline the label', () => {

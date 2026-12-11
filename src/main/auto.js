@@ -751,7 +751,8 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
       check('KNOWN', 'scrollback-resize', { notOnce: bad.slice(0, 20), count: bad.length, dump: file });
     }
 
-    // ---- 8: two real attn (Write permission), Ctrl+Shift+A goes to the next one after the active (a5), reports don't clear it ----
+    // ---- 8: two real attn (Write permission), Ctrl+Shift+A goes to the one waiting longest first (t2 asked first), then the
+    // other (the attention queue, spec 2026-12-11-attention); reports don't clear it ----
     const ask = async (id, n, file) => {
       await goto(n, id);
       const s = Date.now();
@@ -783,7 +784,7 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
       const first = await active();
       press('A', ['control', 'shift']); await sleep(1000);
       const now = await active();
-      check(first === t1 && now === t2 && (await focusOk()), 'next-attn-skip', { first, then: now, want: [t1, t2], focus: await focusOk() });
+      check(first === t2 && now === t1 && (await focusOk()), 'next-attn-skip', { first, then: now, want: [t2, t1], focus: await focusOk() });
       // AUTO never has the window focus, so xterm never sends ESC[I by itself: inject a focus report and a
       // wheel report through the same IPC xterm uses. They must reach the PTY and leave attn alone
       await js(`window.api.send('write', ${q(t2)}, '\\x1b[I'); window.api.send('write', ${q(t2)}, '\\x1b[<64;10;5M')`);
@@ -4934,8 +4935,8 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
     check(w5.open && !w6.open && (await js('__t.panel().open')) && (await active()) === notas && (await focusOk()), 'switcher-esc',
       { opened: w5.open, after: w6.open, active: await active(), focus: await focusOk() });
 
-    // ---- a5: Ctrl+Shift+A from the active one: the next attn after it (cyclic), a listo only when no attn is left; the
-    // title counts the others; none left = a short note ----
+    // ---- a5: Ctrl+Shift+A walks the attention queue (spec 2026-12-11-attention): the "!" ones first, the longest waiting
+    // first, then the ✓ one; the title counts the others; none left but the active one = a short note ----
     fakeState(L[1], 'attn'); await sleep(50); fakeState(L[2], 'listo'); await sleep(50); fakeState(L.at(-1), 'attn'); await sleep(50); fakeState(L[0], 'idle'); await sleep(200);
     await goto(1, L[0]);
     const wait = () => js(`(() => { const b = document.querySelector('#titlebar .tb-wait'); return b.hidden ? null : b.textContent; })()`);
@@ -4948,8 +4949,8 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
     fakeState(L[1], 'idle'); await sleep(50); fakeState(L.at(-1), 'idle'); await sleep(200);
     const a4 = await nextA();
     const a5 = await nextA(), note = await tNote();
-    check(title0 === '3 más esperan · Ctrl+Shift+A' && a1 === L[1] && title1 === '2 más esperan · Ctrl+Shift+A' && a2 === L.at(-1) && a3 === L[1] && a4 === L[2] && a5 === L[2] && note === 'Ninguna otra espera',
-      'next-skip-count', { title0, path: [a1, a2, a3, a4, a5], want: [L[1], L.at(-1), L[1], L[2], L[2]], title1, note });
+    check(title0 === '3 más esperan · Ctrl+Shift+A' && a1 === L[1] && title1 === '2 más esperan · Ctrl+Shift+A' && a2 === L.at(-1) && a3 === L[2] && a4 === L[2] && a5 === L[2] && note === 'Ninguna otra espera',
+      'next-skip-count', { title0, path: [a1, a2, a3, a4, a5], want: [L[1], L.at(-1), L[2], L[2], L[2]], title1, note });
     fakeState(L[2], 'idle'); await sleep(200);
 
     // ---- r1: the summon hotkey goes back where you were. AUTO registers no hotkey: the driver calls its handler ----
@@ -5437,7 +5438,7 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
     await st(a, 'attn', 100); await st(b, 'attn', 100); await st(c, 'attn', 100);
     await sleep(1400);
     const at = lines(t0).filter((l) => l.startsWith('toast attn '));
-    check(at.length === 1 && /^toast attn 3 esperan \| [^,]+, [^,]+, [^,]+$/.test(at[0]) && notified() - n0 === 1 && lines(t0).includes(`notify ${a},${b},${c}`), 'toast-grouped', { toasts: at, notified: notified() - n0 });
+    check(at.length === 1 && /^toast attn 3 esperan \| [^·]+ · [^·]+ · [^·]+$/.test(at[0]) && notified() - n0 === 1 && lines(t0).includes(`notify ${a},${b},${c}`), 'toast-grouped', { toasts: at, notified: notified() - n0 });
     fakeState(a, 'idle'); await sleep(200); // the first one answered meanwhile: the click goes to the next one waiting
     toastClick(); await sleep(900);
     const tc = { active: await active(), panel: (await js('__t.panel()')).open, tray: tray.menu.find((i) => i.action === 'toggle')?.key };
@@ -5462,7 +5463,7 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
     const ut = lines(t0).filter((l) => l.startsWith('toast update ')), tip1 = tray.tooltip;
     const dot = await js(`(() => { const u = document.querySelector('#strip .upd'); return !!u && !u.hidden; })()`);
     await shotP('strip-update', '#strip');
-    check(q(ut) === q(['toast update Villagent 0.9.0 está lista | Clic para descargarla e instalarla · o más tarde desde la bandeja']) && tip1 === 'Villagent · 1 pendiente · v0.9.0 disponible'
+    check(q(ut) === q(['toast update Villagent 0.9.0 está lista | Clic para descargarla e instalarla · o más tarde desde la bandeja']) && tip1 === 'Villagent · 1 te espera · v0.9.0 disponible'
       && tray.face !== 'update' && dot, 'update-toast', { toasts: ut, tooltip: tip1, face: tray.face, dot });
     t0 = Date.now();
     toastClick(); await sleep(900); // "está lista": download
@@ -5472,7 +5473,7 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
     fakeState(c, 'idle'); await sleep(200);
     toastClick(); await sleep(400); // nothing working: it would install
     const inst = lines(t0).filter((l) => l.startsWith('updates install '));
-    check(dl.length === 1 && /^toast update Villagent 0\.9\.0 descargada \| /.test(dl[0]) && tip2 === 'Villagent · 1 pendiente · v0.9.0 lista: reiniciar para instalar'
+    check(dl.length === 1 && /^toast update Villagent 0\.9\.0 descargada \| /.test(dl[0]) && tip2 === 'Villagent · 1 te espera · v0.9.0 lista: reiniciar para instalar'
       && q(inst) === q(['updates install 0.9.0 cancelled', 'updates install 0.9.0 auto-skip']), 'update-one-click', { toasts: dl, tooltip: tip2, install: inst });
     fakeState(a, 'idle');
 
@@ -6116,9 +6117,10 @@ ${extra}`)); await post('t1', 'Stop');
       && q(argv) === q(['--model', 'haiku', '-n', 'Ping', '/ping']) && known !== false, 'rt-run', { line: runLine, terminal: t1, argv, active: await active(), known });
     // 3. the skill ran: its reply on screen, the result, one toast
     const doneLine = await waitLog(new RegExp(`routine ${r.id} done`), t0, 150000);
+    await sleep(1200); // its toast: the attention queue's (notify waits 800 ms for a burst)
     const screen = await dump(tid);
-    const toasts = since(t0).filter((l) => / toast routine-/.test(l));
-    check(!!doneLine && /PONG-SKILL-OK/.test(screen) && list()[0].last?.result === 'done' && list()[0].last?.line === 'PONG-SKILL-OK' && toasts.length === 1 && /Ping terminó \| PONG-SKILL-OK$/.test(toasts[0]), 'rt-skill',
+    const toasts = since(t0).filter((l) => / toast (routine-|attn )/.test(l));
+    check(!!doneLine && /PONG-SKILL-OK/.test(screen) && list()[0].last?.result === 'done' && list()[0].last?.line === 'PONG-SKILL-OK' && toasts.length === 1 && /toast attn Ping \| PONG-SKILL-OK$/.test(toasts[0]), 'rt-skill',
       { done: !!doneLine, reply: /PONG-SKILL-OK/.test(screen), last: list()[0].last, toasts, tail: screen.split('\n').filter(Boolean).slice(-6) });
     // 4. again: the untouched last run closes (reopen list), a new one takes its place
     t0 = Date.now();
@@ -6141,6 +6143,7 @@ ${extra}`)); await post('t1', 'Stop');
     await type('x');
     const touched = await waitLog(new RegExp(`routine touched ${tid2}`), t0, 5000);
     t0 = Date.now();
+    list()[0].time = '00:00'; // due whatever the hour the phase runs at (its 09:00 hasn't come yet past midnight)
     list()[0].lastKey = null; routines.settle();
     const sched = await waitLine(new RegExp(`routine ${r.id} run scheduled t`), t0, 10000);
     const tid3 = sched && sched.split(' run scheduled ')[1].split(' ')[0];
