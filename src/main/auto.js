@@ -1192,7 +1192,8 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
     press(' '); await sleep(600);
     const wmOn = {
       ui: (await fromMain()).ui.windowMode, mode: await js('__t.mode()'), logged: !!(await waitLog(/ mode window$/, t0, 2000)),
-      skipped: ['alwaysOnTop 0', 'ignore 0'].every((x) => since(t0).some((l) => l.includes(`${x} auto-skip`))), // never in the taskbar: the island is no app
+      // never in the taskbar (the island is no app); on top is the island's own wish since 0.7.1: a mode change never sets it
+      skipped: since(t0).some((l) => l.includes('ignore 0 auto-skip')) && !since(t0).some((l) => /\balwaysOnTop /.test(l)),
       bg: await js('getComputedStyle(__t.idoc.body).backgroundColor'), tray: tray.menu.find((i) => i.action === 'windowMode')?.checked,
       focusable: win.isFocusable(), onTop: win.isAlwaysOnTop(),
     };
