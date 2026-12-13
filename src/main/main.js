@@ -105,6 +105,11 @@ if (AUTO) {
 
 const USER = app.getPath('userData');
 const FILE = path.join(USER, 'aldea.json');
+// F23, Opciones > Video compatibility: Chromium switches are set before ready, so the setting is read here (the store
+// loads later) and applies on the next launch. Without DirectComposition DWM composes the transparent island as a plain
+// window: a fix for NVIDIA with monitors at different refresh rates (a monitor froze, showing the other's image, while the
+// terminal minimized). Off by default: on some machines it turns transparency black
+if (!AUTO) try { if (JSON.parse(fs.readFileSync(FILE, 'utf8')).ui?.videoCompat === true) app.commandLine.appendSwitch('disable-direct-composition'); } catch { /* no file yet, or unreadable: the store says so later */ }
 const HOOKS_DIR = path.join(USER, 'hooks');
 const LOGDIR = process.env.ALDEA_LOGDIR || USER;
 fs.mkdirSync(LOGDIR, { recursive: true });

@@ -72,6 +72,7 @@ export function rows(tab, ui, info = {}) {
     toggle('town', 'set.town', ui.town !== false, { note: 'set.town.help' }), // spec 2026-12-07 phase 2: the terminal's window alone
     toggle('islandOnTop', 'set.islandOnTop', ui.islandOnTop !== false, { note: 'set.islandOnTop.help' }), // off: a desktop widget
     toggle('windowMode', 'set.windowMode', ui.windowMode, { note: 'set.windowMode.help' }),
+    toggle('videoCompat', 'set.videoCompat', ui.videoCompat === true, { note: 'set.videoCompat.help' }), // F23: read before ready, next launch
     // stream l (e2): minutes without input or output before a terminal sleeps (main's 60 s sweep); default nunca
     { id: 'autoSleep', kind: 'choice', label: 'set.autoSleep', value: ui.autoSleep ?? 0, ui: 'autoSleep', note: 'set.autoSleep.help', disabled: false,
       options: AUTO_SLEEP.map((m) => opt(m, `set.sleep.${m}`)) },
