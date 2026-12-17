@@ -9,15 +9,15 @@ export const SHELL = new Set([
 ]);
 
 // p = { quns, fg: { pid, cls, visible, iconic, cloaked, zoomed, caption, rect, monitor: { id, rect } } | null },
-// ours = { pid, monitor }. quns = SHQueryUserNotificationState (0 when it failed): 4 presentation mode counts anywhere,
-// 2 BUSY and 3 D3D exclusive only with the foreground on our monitor. Otherwise the foreground covers its whole monitor
-// and isn't a normal maximized window (with an auto-hide taskbar those cover the monitor too)
+// ours = { pid, monitor }. quns = SHQueryUserNotificationState (0 when it failed): 4 presentation mode counts anywhere.
+// Otherwise the foreground covers our whole monitor and isn't a normal maximized window (with an auto-hide taskbar those
+// cover the monitor too). 2 BUSY and 3 D3D are system-wide: a game fullscreen on the other monitor and a browser in front
+// on ours said fullscreen and hid the island (F24), so they no longer count by themselves
 export function isFullscreen(p, ours) {
   if (p.quns === 4) return true;
   const f = p.fg;
   if (!f || f.pid === ours.pid || SHELL.has(f.cls) || f.cloaked || !f.visible || f.iconic) return false;
   if (f.monitor.id !== ours.monitor) return false;
-  if (p.quns === 2 || p.quns === 3) return true;
   const r = f.rect, m = f.monitor.rect;
   const covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
   return covers && !(f.zoomed && f.caption);

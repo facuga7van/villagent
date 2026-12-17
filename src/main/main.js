@@ -105,11 +105,6 @@ if (AUTO) {
 
 const USER = app.getPath('userData');
 const FILE = path.join(USER, 'aldea.json');
-// F23, Opciones > Video compatibility: Chromium switches are set before ready, so the setting is read here (the store
-// loads later) and applies on the next launch. Without DirectComposition DWM composes the transparent island as a plain
-// window: a fix for NVIDIA with monitors at different refresh rates (a monitor froze, showing the other's image, while the
-// terminal minimized). Off by default: on some machines it turns transparency black
-if (!AUTO) try { if (JSON.parse(fs.readFileSync(FILE, 'utf8')).ui?.videoCompat === true) app.commandLine.appendSwitch('disable-direct-composition'); } catch { /* no file yet, or unreadable: the store says so later */ }
 const HOOKS_DIR = path.join(USER, 'hooks');
 const LOGDIR = process.env.ALDEA_LOGDIR || USER;
 fs.mkdirSync(LOGDIR, { recursive: true });
@@ -258,7 +253,12 @@ function veil(on) {
   if (!on) veilFade = false;
 }
 // display-added / -removed / -metrics-changed come in bursts (a dock, a scale change)
-function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) { applyGeometry(); refitTerm(); } refitCards(); }, 200); }
+function onScreen() { clearTimeout(screenTimer); screenTimer = setTimeout(() => { if (win && !win.isDestroyed()) { applyGeometry(); refitTerm(); } refitCards(); ov?.onTop(); }, 200); }
+// F24: Windows drops the island's mouse hook (setIgnoreMouseEvents forward) without a word when main's thread stalls
+// (a blocking spawn, the disk at login): the island stays click-through, nothing hovers or drags. A late tick = a stall
+let lagAt = Date.now();
+// never mid-drag (it needs the mouse) nor in AUTO (a loaded test machine stalls: its hover checks would flake)
+if (!AUTO) setInterval(() => { const now = Date.now(); if (now - lagAt > 600 && !drag) ov.rearm('stall'); lagAt = now; }, 200);
 
 // the renderer's only way to change a place (presets, custom size, panel size): the whole place goes to r.key
 function placeIpc(partial) {

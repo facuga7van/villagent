@@ -108,7 +108,7 @@ test('the settings keys: valid values apply, anything else is dropped', () => {
   for (const ui of [
     { language: 'de' }, { language: null }, { volume: 101 }, { volume: -1 }, { volume: 50.5 }, { volume: '50' },
     { hotkey: 'Ctrl+K' }, { hideFullscreen: 1 }, { villagerSize: 'enorme' }, { villagerSize: 'chica' }, { updates: 'no' },
-    { closeOnBlur: null }, { closeOnBlur: true }, { closeOnBlur: 'sometimes' }, { notify: 0 }, { muteFullscreen: 'true' }, { windowMode: 1 }, { videoCompat: 'yes' },
+    { closeOnBlur: null }, { closeOnBlur: true }, { closeOnBlur: 'sometimes' }, { notify: 0 }, { muteFullscreen: 'true' }, { windowMode: 1 },
     { tipsSeen: ['first-terminal', 'nope'] }, { tipsSeen: ['first-attn', 'first-attn'] }, { tipsSeen: 'first-attn' }, { tipsSeen: [1] },
   ]) applyPatch(d, { ui });
   assert.equal(JSON.stringify(d), before);

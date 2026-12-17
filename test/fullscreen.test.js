@@ -33,9 +33,10 @@ test('on another monitor: not fullscreen, even busy or covering it', () => {
   assert.equal(isFullscreen(p(fg({ monitor: other }), 3), ours), false);
 });
 
-test('busy or D3D fullscreen with the foreground on our monitor: fullscreen', () => {
-  assert.equal(isFullscreen(p(fg(), 2), ours), true);
-  assert.equal(isFullscreen(p(fg(), 3), ours), true);
+test('busy or D3D (system-wide) with a normal window in front on our monitor: not fullscreen (F24); covering it: fullscreen', () => {
+  assert.equal(isFullscreen(p(fg(), 2), ours), false);
+  assert.equal(isFullscreen(p(fg(), 3), ours), false);
+  assert.equal(isFullscreen(p(fg({ rect: COVER, caption: false }), 3), ours), true);
 });
 
 test('covers the monitor without a caption (Opera fullscreen video): fullscreen', () => {

@@ -14,7 +14,14 @@ function regPath(key) {
     return m ? m[1].trim().replace(/%([^%]+)%/g, (a, n) => process.env[n] ?? a) : '';
   } catch { return ''; }
 }
-export function freshPath() {
+// cached 30 s: each read is two blocking reg.exe runs on main's thread, and a stall drops the island's mouse hook (F24).
+// ponytail: a TTL, not a registry watch; a PATH changed by an installer shows up within 30 s
+let pathCache = null, pathAt = 0;
+export function freshPath(now = Date.now()) {
+  if (pathCache == null || now - pathAt > 30_000) { pathCache = readPath(); pathAt = now; }
+  return pathCache;
+}
+function readPath() {
   const seen = new Set();
   return [regPath('HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'), regPath('HKCU\\Environment'), process.env.Path || '']
     .join(';').split(';').map((s) => s.trim()).filter((s) => {
