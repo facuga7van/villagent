@@ -73,10 +73,8 @@ const NAV = AUTO && process.env.ALDEA_AUTO_PHASE === 'nav';
 // AUTO notify phase (stream s): a fresh first run on the geo displays: sound, toasts, Opciones > Terminal, the welcome card
 const NOTIFY = AUTO && process.env.ALDEA_AUTO_PHASE === 'notify';
 // the stage window (the smoothness spec §3.3, P2; its gate passed 2026-11-28): the window is the island monitor's work
-// area and the clip is the content, so changes inside the monitor need no setBounds. Off by default since 2026-12-17 (F23,
-// unconfirmed mitigation): a transparent window the size of a 60 Hz monitor next to a 144 Hz one is the likeliest trigger we
-// control of NVIDIA freezing that monitor while the terminal minimizes. ALDEA_STAGE=1 brings it back
-const STAGE = process.env.ALDEA_STAGE === '1';
+// area and the clip is the content, so changes inside the monitor need no setBounds. ALDEA_STAGE=0: today's tight window
+const STAGE = process.env.ALDEA_STAGE !== '0';
 // Claude Code's official install guide (Task 34, checked 2026-11-27: docs.claude.com's old setup page 301s here). The only
 // URL the welcome card opens: the renderer never passes one
 const INSTALL_URL = 'https://code.claude.com/docs/en/setup';

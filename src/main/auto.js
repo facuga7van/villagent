@@ -256,7 +256,7 @@
 //
 // Motion phase (ALDEA_AUTO_PHASE=motion, the smoothness spec 2026-11-28; main boots on sceneSeed()): frame timing per
 // transition and the review frame sequences (ALDEA_MOTION_SHOTS, ALDEA_MOTION_TAG), switch-cues, hud-motion,
-// motion-reduced, motion-budget, motion-idle-zero; with the stage window (ALDEA_STAGE=1; off by default since 2026-12-17, F23):
+// motion-reduced, motion-budget, motion-idle-zero; with the stage window (on by default, ALDEA_STAGE=0 = the tight window):
 // stage-window, stage-glide, stage-drag, stage-failsafe; with ALDEA_AUTO_REAL=1 a real 1 kHz mouse drag
 // (tools/drag-probe.mjs: injected input, it never presses unless Villagent's window is under the cursor) and
 // stage-cross-monitor. Each phase's own motion checks are listed at phaseMotion and next to each check.
@@ -2103,7 +2103,7 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
     const wants = (t0) => since(t0).map((l) => / geometry want=(-?\d+),(-?\d+),(\d+)x(\d+) /.exec(l)).filter(Boolean)
       .map((m) => ({ x: +m[1], y: +m[2], width: +m[3], height: +m[4] }));
     const lastWant = async (t0) => (await waitLog(/ geometry want=/, t0, 5000)) ? wants(t0).at(-1) : null;
-    // the stage window (the smoothness spec §3.3, ALDEA_STAGE=1; on by default 2026-11-28 to 2026-12-17, F23)
+    // the stage window (the smoothness spec §3.3, on by default since 2026-11-28; ALDEA_STAGE=0 = the tight window)
     const STG = !!(await js('__t.geometry()'))?.stage;
     // the island's window for what main holds now (overlay.geometry: the stage is the work area; a full island the work
     // area; the tight window the island and its tooltips' margin)
