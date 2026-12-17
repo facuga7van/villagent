@@ -2549,7 +2549,7 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
       const one = seen();
       fakeState(a, 'idle'); await sleep(600);
       const none = seen();
-      check(none0.face === 'normal' && one.face === 'count' && one.tooltip === 'Villagent · 1 pendiente' && none.face === 'normal' && none.tooltip === 'Villagent',
+      check(none0.face === 'normal' && one.face === 'count' && one.tooltip === 'Villagent · 1 te espera' && none.face === 'normal' && none.tooltip === 'Villagent',
         'tray-count', { before: none0, one, none });
       const n0 = notified();
       fakeState(b, 'attn'); await sleep(300);
