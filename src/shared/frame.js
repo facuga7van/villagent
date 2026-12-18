@@ -2,9 +2,9 @@
 // pointer, the rect a drag makes (snapped to the presets and the work area edges, 12 DIP) and the place it stores.
 // Rects in DIP relative to the window; area = the work area there; presets = { chica|normal|grande|full: { width, height } },
 // the sizes main would give each preset now (need included).
-import { snapGuide } from '../main/placement.js';
+import { snapGuide, MIN_BOX } from '../main/placement.js';
 
-const BAND = 6, MIN = 64, SNAP = 12;
+const BAND = 6, SNAP = 12;
 const EDGES = ['top', 'bottom', 'left', 'right'];
 
 // every edge but the docked one (it stays on the taskbar)
@@ -23,7 +23,7 @@ export function frameRect(start, edge, p, area, presets) {
   const v = edge === 'top' || edge === 'bottom', back = edge === 'top' || edge === 'left';
   const [pos, len] = v ? ['y', 'height'] : ['x', 'width'];
   const lo = area[pos], hi = area[pos] + area[len];
-  const fixed = back ? start[pos] + start[len] : start[pos];
+  const fixed = back ? start[pos] + start[len] : start[pos], MIN = MIN_BOX[len];
   const cands = [lo, hi, ...Object.values(presets).map((s) => fixed + (back ? -1 : 1) * s[len])];
   const m = snapGuide(v ? p.y : p.x, cands, SNAP);
   const at = back ? Math.max(lo, Math.min(fixed - MIN, m)) : Math.min(hi, Math.max(fixed + MIN, m));

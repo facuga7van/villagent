@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dock, islandBox, presetSize, defaultPlace, placeOnDrop, reconcile, key, snapGuide, stepPreset, SIZES } from '../src/main/placement.js';
+import { dock, islandBox, presetSize, defaultPlace, placeOnDrop, reconcile, key, snapGuide, stepPreset, SIZES, MIN_BOX } from '../src/main/placement.js';
 import { pickScale } from '../src/shared/scale.js';
 
 // a display in DIP; the taskbar (t DIP) on one side, or none
@@ -49,16 +49,16 @@ test('landscape 1080p at 125 % and 150 %: Chica < Normal < Grande, all in the ri
     assert.ok(c.height < n.height && n.height < g.height && c.width <= n.width && n.width < g.width, msg);
     for (const b of [c, n, g]) assert.equal(b.x + b.width, d.workArea.width, msg);
   }
-  // Chica's width is the need at S 2 (360 logical); the heights are the preset's
+  // Chica is the preset's own fractions (never grown to the need: the town cuts and pans); the others grow to the need
   const wh = (d) => ['chica', 'normal', 'grande'].map((p) => [at(d, p).width, at(d, p).height]);
-  assert.deepEqual(wh(D(13, 1536, 864, 1.25)), [[576, 490], [691, 694], [922, 816]]);
-  assert.deepEqual(wh(D(14, 1280, 720, 1.5)), [[480, 403], [576, 571], [768, 672]]);
+  assert.deepEqual(wh(D(13, 1536, 864, 1.25)), [[307, 245], [691, 694], [922, 816]]);
+  assert.deepEqual(wh(D(14, 1280, 720, 1.5)), [[256, 202], [576, 571], [768, 672]]);
 });
 
 test('every preset on both orientations, as fractions of the work area', () => {
   const sizes = (d) => Object.fromEntries(SIZES.map((p) => { const b = at(d, p, NONE); return [p, [b.width, b.height, b.full]]; }));
-  assert.deepEqual(sizes(V), { chica: [864, 446, false], normal: [864, 714, false], grande: [864, 818, false], full: [864, 1488, true] });
-  assert.deepEqual(sizes(L), { chica: [614, 619, false], normal: [864, 877, false], grande: [1152, 1032, false], full: [1920, 1032, true] });
+  assert.deepEqual(sizes(V), { chica: [864, 327, false], normal: [864, 714, false], grande: [864, 818, false], full: [864, 1488, true] });
+  assert.deepEqual(sizes(L), { chica: [384, 310, false], normal: [864, 877, false], grande: [1152, 1032, false], full: [1920, 1032, true] });
   assert.deepEqual(rect(at(L, 'full')), L.workArea);
   // preset null = the place's own fractions (x null: the right corner on landscape)
   assert.deepEqual(rect(at(L, null, NONE, { w: 0.5, h: 0.25 })), { x: 960, y: 774, width: 960, height: 258 });
@@ -67,10 +67,11 @@ test('every preset on both orientations, as fractions of the work area', () => {
   assert.deepEqual(presetSize(L, { preset: 'full' }), { width: 1920, height: 1032 });
 });
 
-test('the need grows a preset (1366x768): never below the village at the smallest candidate scale', () => {
+test('the need grows Normal and Grande (1366x768), never Chica nor a size of your own (down to MIN_BOX)', () => {
   // smallest candidate at 1.0 is S 2: 360x176 logical = 720x352 DIP
-  assert.deepEqual([at(SMALL, 'chica', NONE).width, at(SMALL, 'chica', NONE).height], [437, 432]);
-  assert.deepEqual([at(SMALL, 'chica').width, at(SMALL, 'chica').height], [720, 432]);
+  assert.deepEqual([at(SMALL, 'chica', NONE).width, at(SMALL, 'chica', NONE).height], [273, 216]);
+  assert.deepEqual([at(SMALL, 'chica').width, at(SMALL, 'chica').height], [273, 216]);
+  assert.deepEqual([at(SMALL, null, undefined, { w: 0.01, h: 0.01 }).width, at(SMALL, null, undefined, { w: 0.01, h: 0.01 }).height], [MIN_BOX.width, MIN_BOX.height]);
   assert.deepEqual([at(SMALL, 'normal').width, at(SMALL, 'normal').height], [720, 612]);
   // never past the work area, even for a huge need
   assert.deepEqual(rect(at(SMALL, 'normal', { minW: 5000, minH: 5000 })), SMALL.workArea);
@@ -215,7 +216,7 @@ test('snapGuide: the nearest candidate within 12, else the value', () => {
 import { ladderFit } from '../src/shared/scale.js';
 const SMALLTOWN = { minW: 120, minH: 140, fullW: 150, fullH: 170 };
 test('townBox: a town that fits whole shrinks the box to what it draws, at the scale the scene picks there', () => {
-  for (const d of [V, L, QHD, UHD, SMALL, D(13, 1536, 864, 1.25)]) for (const preset of ['chica', 'normal', 'grande']) {
+  for (const d of [V, L, QHD, UHD, SMALL, D(13, 1536, 864, 1.25)]) for (const preset of ['normal', 'grande']) { // Chica: its own size
     const pre = at(d, preset, { minW: SMALLTOWN.minW, minH: SMALLTOWN.minH }), b = at(d, preset, SMALLTOWN);
     const box = (r) => ({ boxW: r.width, boxH: r.height, scaleFactor: d.scaleFactor, ...SC });
     const f0 = ladderFit(box(pre), { w: 150, h: 170 }, () => ({ w: 120, h: 140 })), f1 = ladderFit(box(b), { w: 150, h: 170 }, () => ({ w: 120, h: 140 }));

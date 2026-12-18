@@ -11,14 +11,16 @@ export const STEP = 24; // one wheel notch, logical px
 // what a press starts (decided at the press, done past SLOP):
 //   bar    a press on the title bar (or the isla mini's strip), not on its buttons: it always moves the window
 //   ground a press on the town's ground (the scene's mask: never a villager, a house or a sign, those are clicks)
-//   cut    the town is cut (the view shows part of it): ground pans it
+//   cut    the town is cut (the view shows part of it)
 //   noDrag the window can't move (a full island)
-// -> 'pan' | 'move' | null (a click, or nothing of ours)
+// -> 'pan' | 'move' | null (a click, or nothing of ours). The ground moves the island like any window, cut or not (Facu,
+// 2026-12-18: a small island is often cut, and it has to move); a cut town pans with the wheel (Shift: sideways), or by
+// hand only where the window can't move (full)
 export function dragKind({ bar, ground, cut, noDrag }) {
   if (bar) return noDrag ? null : 'move';
   if (!ground) return null;
-  if (cut) return 'pan';
-  return noDrag ? null : 'move';
+  if (noDrag) return cut ? 'pan' : null;
+  return 'move';
 }
 
 // past the slop: a drag, else a click

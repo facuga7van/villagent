@@ -106,7 +106,7 @@ export function init(o) {
     frame.track(null);
     if (through() && hitOn && !pressed && !moving) { hitOn = false; api.send('hit', false); }
   });
-  idoc.addEventListener('mousedown', () => { pressed = true; }, true);
+  idoc.addEventListener('mousedown', () => { pressed = true; api.send('raise'); }, true); // a window among the others: to the front
   isle.addEventListener('mouseup', () => { pressed = false; redecide(); }, true);
   idoc.addEventListener('pointerdown', grab, true);
   isle.addEventListener('pointermove', follow);

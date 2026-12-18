@@ -43,10 +43,10 @@ test('frameRect: snaps within 12 to a preset size and to the work area edges; na
   assert.equal(frameRect(wide, 'right', { x: 1915, y: 0 }, AREA, PRESETS).preset, 'full');
 });
 
-test('frameRect: never past the work area, never under 64 DIP, never inverted', () => {
+test('frameRect: never past the work area, never under MIN_BOX (200x140 DIP), never inverted', () => {
   assert.deepEqual(frameRect(NORMAL, 'top', { x: 0, y: -500 }, AREA, PRESETS).rect, { x: 1056, y: 0, width: 864, height: 1032 });
-  assert.deepEqual(frameRect(NORMAL, 'top', { x: 0, y: 5000 }, AREA, PRESETS).rect, { x: 1056, y: 968, width: 864, height: 64 });
-  assert.deepEqual(frameRect(NORMAL, 'left', { x: 5000, y: 0 }, AREA, PRESETS).rect, { x: 1856, y: 155, width: 64, height: 877 });
+  assert.deepEqual(frameRect(NORMAL, 'top', { x: 0, y: 5000 }, AREA, PRESETS).rect, { x: 1056, y: 892, width: 864, height: 140 });
+  assert.deepEqual(frameRect(NORMAL, 'left', { x: 5000, y: 0 }, AREA, PRESETS).rect, { x: 1720, y: 155, width: 200, height: 877 });
   assert.deepEqual(frameRect(NORMAL, 'left', { x: -300, y: 0 }, AREA, PRESETS).rect, { x: 0, y: 155, width: 1920, height: 877 });
 });
 

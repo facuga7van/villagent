@@ -15,7 +15,7 @@ import { createPtyManager, detectClaude, freshPath, claudeVersion, isOld, MIN_CL
 import { parseClaudeArgs, fontsIn } from '../shared/term-opts.js';
 import { applyPatch } from './patch.js';
 import { resolveLink, isExec, isUnc } from './open.js';
-import { islandOptions, adoptIsland, islandTop, meets, geometry, forRenderer, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
+import { islandOptions, adoptIsland, islandTop, zOf, meets, geometry, forRenderer, placeFor, dropPlace, shapeOf, setRect, clampInto, fakeDisplays, NEED0, nudgeFor, placeKey } from './overlay.js';
 import { reconcile, defaultPlace, stepPreset, key as keyOf, SIZES } from './placement.js';
 import * as win32 from './win32.js';
 import { isFullscreen, watch as watchFullscreen } from './fullscreen.js';
@@ -128,7 +128,7 @@ let win = null, isle = null, hook = null, pending = 0, saveTimer = null, closing
 // no island window (not yet opened, or gone with a crash): the door does nothing and says the island is plain overlay
 const NO_ISLAND = { hit() {}, rearm() {}, takeFocus() {}, move() {}, shape() {}, veil() {}, fadeOut: (_ms, done) => done(), releaseFocus() {}, setMode() {},
   mode: () => 'overlay', ignoring: () => true, remember() {}, releasedAgo: () => Infinity, hideOverlay() {}, showOverlay() {}, isHidden: () => false,
-  hiddenFor: () => false, withFocus: (fn) => fn(), onTop() {} };
+  hiddenFor: () => false, withFocus: (fn) => fn(), onTop() {}, raise() {} };
 let ov = NO_ISLAND;
 const ISLAND = 'villagent-island'; // the page's window.open name (renderer/island.js)
 const islandOk = () => !!isle && !isle.isDestroyed();
@@ -878,7 +878,7 @@ function deleteRoutine(id) {
 }
 
 function patch(p) {
-  const size = data.ui.villagerSize, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates, town = data.ui.town, onTop0 = data.ui.islandOnTop;
+  const size = data.ui.villagerSize, wm = data.ui.windowMode, language = data.ui.language, upd = data.ui.updates, town = data.ui.town, z0 = zOf(data.ui);
   applyPatch(data, p);
   scheduleSave();
   // a language chosen in Opciones applies now, the AUTO pin included (the pin is the boot's): main's own words and the tray
@@ -888,7 +888,7 @@ function patch(p) {
   // the preset floor scale follows the villager size; window mode (Task 33a)
   if (data.ui.villagerSize !== size || data.ui.windowMode !== wm) applyGeometry();
   if (data.ui.town !== town) setTown();
-  if (data.ui.islandOnTop !== onTop0) restack();
+  if (zOf(data.ui) !== z0) restack();
   // the opt-out (Acerca de, Task 33b): off stops the 4 h checks now; on starts them (packaged, not portable)
   // ponytail: the updater can't be made twice (electron-updater is one object: its listeners would double), so an opt-in
   // after an opt-out in the same session checks once and the 4 h poll comes back on the next launch
@@ -1352,6 +1352,7 @@ ipcMain.on('nudge', (_e, id) => ptys.nudge(id));
 ipcMain.on('clipWrite', (_e, s) => { if (typeof s === 'string') clip.writeText(s); });
 // click-through: the renderer says when the pointer is over something of ours (overlay spec §3)
 ipcMain.on('hit', (_e, on) => ov?.hit(!!on));
+ipcMain.on('raise', () => ov?.raise()); // a press on the island (ui.islandZ normal: to the front)
 ipcMain.on('hideIsland', () => setHidden('tray', true)); // the island menu's Ocultar: back with the hotkey, the tray or a second launch
 ipcMain.on('dragStart', (_e, offset) => dragStart(offset));
 // one per renderer frame the pointer moved in (its rAF time, for the pacing check): the window follows the cursor
@@ -1613,12 +1614,15 @@ function restack() {
   if (!islandOk() || !lastG || !data) return;
   const t = win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() ? win.getBounds() : null;
   const i = lastG.island, w = lastG.want, abs = { x: w.x + i.x, y: w.y + i.y, width: i.width, height: i.height };
-  const r = islandTop({ setting: data.ui.islandOnTop !== false, termFocused: !!t && win.isFocused(), overlap: !!t && meets(t, abs) });
-  const k = `${r.top}|${r.bottom}`;
+  const r = islandTop({ z: zOf(data.ui), termFocused: !!t && win.isFocused(), overlap: !!t && meets(t, abs) });
+  const k = `${r.top}|${r.bottom}|${r.under}`;
   if (k === stacked) return;
   stacked = k;
-  log(`island ${r.top ? 'top' : r.bottom ? 'bottom' : 'under-terminal'}`);
+  log(`island ${r.top ? 'top' : r.bottom ? 'bottom' : r.under ? 'under-terminal' : 'normal'}`);
   ov.setTop(r.top, { bottom: r.bottom });
+  // leaving topmost (HWND_NOTOPMOST) lands the island above every other window, the focused terminal included: the
+  // terminal goes back over it (no activation; it has the keyboard already). Never in AUTO (the author's screen)
+  if (!r.top && !r.bottom && t && win.isFocused()) { if (AUTO) log('term moveTop auto-skip'); else win.moveTop(); }
 }
 // the island's window closed by main itself (a crash: the page that drew it is gone)
 let islandGoing = false;

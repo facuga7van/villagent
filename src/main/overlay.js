@@ -65,11 +65,17 @@ export function nudgeFor(before, def, lean, was = { x: 0, y: 0 }) {
   return { x: axis('x', 'width', lean.x, was.x), y: axis('y', 'height', lean.y, was.y) };
 }
 
-// the island in the z-order (Facu, 2026-12-07): on top by ui.islandOnTop (every size), but under the terminal's own window
-// while that one has the keyboard and meets the island (the terminal wins); the setting off = a desktop widget, under every
-// window (bottom). -> { top, bottom }
-export const islandTop = ({ setting = true, termFocused = false, overlap = false } = {}) =>
-  (!setting ? { top: false, bottom: true } : termFocused && overlap ? { top: false, bottom: false } : { top: true, bottom: false });
+// the island in the z-order, ui.islandZ (Facu, 2026-12-18: "como cualquier ventana de Windows"): 'normal' (the default) =
+// a window among the others: whatever you use goes over it, a press on it or a summon raises it; 'top' = on top of every
+// window, but under the terminal's own while that one has the keyboard and meets the island; 'bottom' = a desktop
+// widget, under every window. -> { top, bottom, under: under the terminal now }
+export const Z = ['normal', 'top', 'bottom'];
+export const zOf = (ui) => (Z.includes(ui?.islandZ) ? ui.islandZ : 'normal');
+export function islandTop({ z = 'normal', termFocused = false, overlap = false } = {}) {
+  if (z === 'bottom') return { top: false, bottom: true, under: false };
+  if (z === 'top' && !(termFocused && overlap)) return { top: true, bottom: false, under: false };
+  return { top: false, bottom: false, under: z === 'top' };
+}
 export const meets = (a, b) => !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 // what the renderer gets (the 'geometry' event and the snapshot): everything but main's own want and r
@@ -267,13 +273,20 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   // window: it minimizes (its own minimize/restore events send hidden/shown).
   // on top is the island's own wish, apart from its mode (Facu, 2026-12-07: "La aldea siempre arriba" in every size, and
   // under the terminal's window while that one has the keyboard over it): main sets it (setTop), a show re-asserts it
-  let wantTop = true;
+  let wantTop = true, wantBottom = false;
   const onTop = () => { if (wantTop) apply('alwaysOnTop', true, true); };
-  // bottom: not on top and under every window (a desktop widget: the setting off); else just not on top (the terminal over it)
+  // bottom: not on top and under every window (a desktop widget); else just not on top (a window among the others)
   function setTop(on, { bottom = false } = {}) {
-    wantTop = !!on;
+    wantTop = !!on; wantBottom = !wantTop && bottom;
     apply('alwaysOnTop', wantTop);
-    if (!wantTop && bottom && !auto && w32.toBottom && w32.handle) w32.toBottom(w32.handle(win));
+    if (wantBottom && !auto && w32.toBottom && w32.handle) w32.toBottom(w32.handle(win));
+  }
+  // a window among the others comes to the front: the island can't be activated (a click never raises it), and
+  // HWND_NOTOPMOST puts a window above every non-topmost one, so on top and back is the raise without the focus
+  function raise() {
+    if (wantTop || wantBottom) return;
+    apply('alwaysOnTop', true, true);
+    apply('alwaysOnTop', false, true);
   }
   // the window's opacity (a DWM attribute: no repaint, no stale frame), logged. fadeTo: ~15 ms steps on a curve (timer
   // jitter is invisible on opacity at this length), the first one now; a newer fade or a jump cancels it
@@ -321,7 +334,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
     const fade = fades(reason);
     if (!fade) jump(1);
     if (mode === 'window' && !through) apply('ignore', false); // ui.windowMode: all of it is ours again
-    onTop();
+    if (wantTop) onTop(); else raise(); // shown is a person's doing (the tray, a summon): to the front
     rearm('shown');
     send('shown'); // the renderer draws while it fades in (120 ms)
     if (fade) fadeTo(1, 120);
@@ -399,7 +412,7 @@ export function control(win, { auto, log, w32 = win32, later = setTimeout, ramp 
   return { hit, rearm, takeFocus, move, shape, veil, fadeOut, releaseFocus, setMode, mode: () => mode, ignoring: () => !!state.ignore,
     // the taskbar anchor's summon: the app in front before it (main's fullscreen probe) is the one a release hands back to
     remember: (hwnd) => { if (hwnd) saved = hwnd; }, releasedAgo: () => Date.now() - released, hideOverlay, showOverlay, isHidden: () => hidden.size > 0,
-    hiddenFor: (reason) => hidden.has(reason), withFocus, onTop, setTop, top: () => wantTop };
+    hiddenFor: (reason) => hidden.has(reason), withFocus, onTop, setTop, raise, top: () => wantTop };
 }
 
 // the island's window, as main's setWindowOpenHandler hands it to the page's window.open: transparent, unfocusable, out of

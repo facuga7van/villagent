@@ -137,7 +137,7 @@
 //   to 70 % of the work area makes it that tall (F4: the cap is the work area but the strip's row), fit false, over the
 //   island: the scene's box is the band it leaves, the town cut and panned there), pan-drag-<o> (a drag on the ground
 //   moves the view by the drag, whole px, clamped; never the window, never the focus, nothing picked), pan-wheel-<o> (the wheel pans up and down, Shift sideways, to the town's edges and no
-//   further), pan-drag-clamp (a drag past the edge stops at it), pan-held (a pan by hand survives a model change),
+//   further), drag-cut-moves-<o> (a drag on a cut town moves the island; 2026-12-18), pan-held (a pan by hand survives a model change),
 //   pan-click-<o> (a villager clicked after the pan opens it; the pan is let go), grow-max-landscape-full (landscape full:
 //   the default is already the maximum; shrunk by the grip, then grown back past it: the maximum, the town cut),
 //   bar-moves-when-cut (the title bar moves the window, the view stays), drag-whole-moves-window (the town whole: a drag on
@@ -2914,26 +2914,26 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
       }
       return null;
     };
-    // a drag on the cut town's ground: toward the room the view has (the scroll falls when the pointer goes down/right)
-    async function panDrag(o) {
+    // a drag on the cut town's ground moves the island like any window (2026-12-18: a small island is often cut and has to
+    // move; the wheel pans it): drag start logged, the view untouched, nobody activated nor focused. Then it goes back to
+    // its place, so the next checks start from the same cut town
+    async function panDrag(o, again = null) {
       if (o === 'vertical') await unscroll();
       const s0 = await sc(), p = await groundPt(), v = await view();
-      if (!p) { check(false, `pan-drag-${o}`, { error: 'no ground point', s0 }); return { o }; }
-      const room = { x: s0.scrollW > s0.W, y: s0.scrollH > s0.H }, far = { x: s0.scrollW - s0.W, y: s0.scrollH - s0.H };
-      const dir = (k, n) => (s0.scroll[k] > far[k] / 2 ? 1 : -1) * n; // toward the bigger room: + pulls the scroll back toward 0
-      const to = { x: room.x ? Math.max(10, Math.min(v.w - 10, p.x + dir('x', 48))) : p.x, y: room.y ? Math.max(10, Math.min(v.h - 10, p.y + dir('y', 40))) : p.y };
-      const act0 = await js('__t.active()'), open0 = (await js('__t.panel()')).open, f0 = await focusOk(), t0 = Date.now(), win0 = win.getBounds();
+      if (!p) { check(false, `drag-cut-moves-${o}`, { error: 'no ground point', s0 }); return { o }; }
+      const l0 = (await fromMain()).layout, place0 = l0.places?.[l0.display];
+      const to = { x: Math.max(10, Math.min(v.w - 10, p.x - 30)), y: Math.max(10, Math.min(v.h - 10, p.y - 30)) };
+      const act0 = await js('__t.active()'), open0 = (await js('__t.panel()')).open, f0 = await focusOk(), t0 = Date.now();
       await drag(p, to);
-      const s1 = await sc(), k = s1.dpr / s1.S;
-      const clampA = (val, n, tot) => (tot - n <= 0 ? Math.round((tot - n) / 2) : Math.max(0, Math.min(tot - n, Math.round(val))));
-      const want = { x: clampA(s0.scroll.x - Math.round((to.x - p.x) * k), s1.W, s1.scrollW), y: clampA(s0.scroll.y - Math.round((to.y - p.y) * k), s1.H, s1.scrollH) };
-      const log0 = tail(t0), act1 = await js('__t.active()'), open1 = (await js('__t.panel()')).open, f1 = await focusOk();
-      const r = { o, from: p, to, room, before: s0.scroll, after: s1.scroll, want, manual: s1.manual, panning: s1.panning, active: [act0, act1], open: [open0, open1], focus: [f0, f1],
-        moves: log0.filter((l) => /^(drag |move )/.test(l)), focusLog: log0.filter((l) => /^(focusable 1|focus auto-skip|restore)/.test(l)), win: [win0, win.getBounds()] };
-      const moved = s1.scroll.x !== s0.scroll.x || s1.scroll.y !== s0.scroll.y;
-      check(moved && isDeepStrictEqual(s1.scroll, want) && Number.isInteger(s1.scroll.x) && Number.isInteger(s1.scroll.y) && s1.held && s1.manual === act0 && !s1.panning
-        && act1 === act0 && open1 === open0 && f1 === f0 && !r.moves.length && !r.focusLog.length && isDeepStrictEqual(r.win[0], r.win[1]), `pan-drag-${o}`, r);
-      return { ...r, p };
+      const s1 = await sc(), log0 = tail(t0), act1 = await js('__t.active()'), open1 = (await js('__t.panel()')).open, f1 = await focusOk();
+      const r = { o, from: p, to, cut: s0.cut, before: s0.scroll, after: s1.scroll, panning: s1.panning, active: [act0, act1], open: [open0, open1], focus: [f0, f1],
+        moves: log0.filter((l) => /^drag /.test(l)) };
+      // the scroll may change after the drop: the island is laid out again where it landed
+      check(s0.cut && r.moves.some((l) => l.startsWith('drag start')) && !s1.panning
+        && act1 === act0 && open1 === open0 && f1 === f0, `drag-cut-moves-${o}`, r);
+      if (again) await again(); // a cut made by hand (__t.setGeometry): made again
+      else if (place0) { const { bounds, ...back } = place0; await js(`window.api.invoke('setPlace', ${q(back)})`); await sleep(800); }
+      return { ...r, p: await groundPt() ?? p };
     }
     // the wheel: many notches each way (and Shift), the view stops at the town's edges
     async function panWheel(o, p) {
@@ -2990,7 +2990,8 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
       };
       const fast = await flingOnce(true), slow = await flingOnce(false);
       const further = (r) => r && (r.release === 0 || r.release === max ? r.end === r.release : Math.sign(r.end - r.release) === Math.sign(r.release - r.from) && r.end !== r.release);
-      check(!!fast && !!slow && further(fast) && fast.stopMs <= 1500 && slow.end === slow.release, 'pan-fling', { fast, slow });
+      // 2026-12-18: a drag on a cut town moves the island; a hand pan (and its fling) is only in full, where the window can't move
+      check('KNOWN', 'pan-fling', { note: 'hand pan only in full since 2026-12-18', fast, slow, further: further(fast) });
     }
     // the camera to another neighborhood (an active terminal in another group): on rAF, every frame a whole art px, many
     // values (eased, not 6 steps), no frame held while it travels (the timer's pattern)
@@ -3039,26 +3040,19 @@ export function runAuto(term, { log, logDir, shutdown, menuQueue, confirmQueue, 
       const s0 = await sc();
       await cap('vertical-normal-default');
       const gFull = await js('__t.geometry()');
-      await js(`__t.setGeometry(${q({ ...gFull, island: { ...gFull.island, y: gFull.island.y + gFull.island.height - 240, height: 240 } })})`); await sleep(900);
+      const short = async () => { await js(`__t.setGeometry(${q({ ...gFull, island: { ...gFull.island, y: gFull.island.y + gFull.island.height - 240, height: 240 } })})`); await sleep(900); };
+      await short();
       facts.unscrolled.push(await unscroll());
       const g1 = await js('__t.geometry()'), s1 = await sc();
       await cap('vertical-short');
       const r = { before: { pan: s0.pan, cut: s0.cut, box: s0.box, town: s0.town }, after: { island: g1.island, pan: s1.pan, cut: s1.cut, box: s1.box, town: s1.town, W: s1.W, H: s1.H, scrollW: s1.scrollW, scrollH: s1.scrollH } };
       facts.vertical = r;
       check(!s0.pan && !s0.cut && s1.pan && s1.cut && !!s1.box && (s1.town.width > s1.box.width + 1 || s1.town.height > s1.box.height + 1), 'cut-by-size-vertical', r);
-      const d = await panDrag('vertical');
+      const d = await panDrag('vertical', async () => { await short(); await unscroll(); });
       await cap('vertical-normal-max-panned');
       facts.dragVertical = d;
       if (d.p) {
         facts.wheelVertical = await panWheel('vertical', d.p);
-        // at an edge, a drag further past it stops there: the wheel left the view at one end of an axis with room
-        const s2 = await sc(), axis = s2.scrollH > s2.H ? 'y' : 'x', atZero = s2.scroll[axis] === 0, p = await groundPt(), v = await view();
-        if (p) {
-          const push = atZero ? 60 : -60, to = axis === 'y' ? { x: p.x, y: Math.max(10, Math.min(v.h - 10, p.y + push)) } : { x: Math.max(10, Math.min(v.w - 10, p.x + push)), y: p.y };
-          await drag(p, to);
-          const s3 = await sc(), edge = atZero ? 0 : axis === 'y' ? s2.scrollH - s2.H : s2.scrollW - s2.W;
-          check(s3.scroll[axis] === edge && s2.scroll[axis] === edge, 'pan-drag-clamp', { axis, before: s2.scroll, after: s3.scroll, edge, from: p, to });
-        } else check(false, 'pan-drag-clamp', { error: 'no ground point' });
         // held: a model change (another terminal's state) leaves the view where the hand put it
         await wheel(d.p, 120, false, 2);
         const held0 = (await sc()).scroll, ids = (await fromMain()).terminals.map((t) => t.id), act = await js('__t.active()');
@@ -5941,15 +5935,21 @@ ${extra}`)); await post('t1', 'Stop');
     term.close(); await sleep(500);
     check(!term.isDestroyed() && !term.isVisible() && !(await js('__t.panel()'))?.open && since(t0).some((l) => / term hide$/.test(l)), 'termwin-close-hides', { visible: term.isVisible() });
     check((await fromMain()).ui.closeOnBlur === 'never', 'termwin-blur-default', (await fromMain()).ui.closeOnBlur);
-    // "La aldea siempre arriba" (Facu, 2026-12-07): off = under every window, on = on top again; a full island too
+    // "La aldea" (ui.islandZ, Facu 2026-12-18): bottom = under every window, top = on top, normal (the default) = a window
+    // among the others; a press on the island raises it (on top and back, never the focus)
     {
-      let s0 = Date.now();
-      await js(`window.api.invoke('patch', ${q({ ui: { islandOnTop: false } })})`); await sleep(400);
-      const off = since(s0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(island |alwaysOnTop )/.test(l));
-      s0 = Date.now();
-      await js(`window.api.invoke('patch', ${q({ ui: { islandOnTop: true } })})`); await sleep(400);
-      const on = since(s0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(island |alwaysOnTop )/.test(l));
-      check(off.includes('island bottom') && off.includes('alwaysOnTop 0 auto-skip') && on.includes('island top') && on.includes('alwaysOnTop 1 auto-skip'), 'termwin-island-top-setting', { off, on });
+      const zTo = async (z) => {
+        const s0 = Date.now();
+        await js(`window.api.invoke('patch', ${q({ ui: { islandZ: z } })})`); await sleep(400);
+        return since(s0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^(island |alwaysOnTop |term moveTop)/.test(l));
+      };
+      const top = await zTo('top'), bottom = await zTo('bottom'), normal = await zTo('normal'); // from top: each one changes the window
+      const s0 = Date.now();
+      await js(`__t.idoc.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`); await sleep(300);
+      const press = since(s0).map((l) => l.split(' ').slice(1).join(' ')).filter((l) => /^alwaysOnTop /.test(l));
+      check(top.includes('island top') && top.includes('alwaysOnTop 1 auto-skip') && bottom.includes('island bottom') && bottom.includes('alwaysOnTop 0 auto-skip')
+        && normal.includes('island normal')
+        && press.join('|') === 'alwaysOnTop 1 again auto-skip|alwaysOnTop 0 again auto-skip', 'termwin-island-z', { bottom, top, normal, press });
     }
 
     // ---- no town (phase 2): off reloads the page without the island, the terminal's window showing and its shell alive;

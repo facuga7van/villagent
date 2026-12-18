@@ -6,7 +6,7 @@ import { INERTIA } from '../src/shared/motion.js';
 // the terminal's window is its own now: only the town's pan (drag, wheel, follow) and motion remain here
 
 test('drag rule: a cut town pans from its ground, a whole one moves the window, the title bar always moves it; < 4 px is a click', () => {
-  assert.equal(dragKind({ bar: false, ground: true, cut: true, noDrag: false }), 'pan');
+  assert.equal(dragKind({ bar: false, ground: true, cut: true, noDrag: false }), 'move'); // a cut island moves too (2026-12-18)
   assert.equal(dragKind({ bar: false, ground: true, cut: true, noDrag: true }), 'pan'); // full screen: the window can't move, the view can
   assert.equal(dragKind({ bar: false, ground: true, cut: false, noDrag: false }), 'move');
   assert.equal(dragKind({ bar: false, ground: true, cut: false, noDrag: true }), null);

@@ -270,3 +270,13 @@ test('the aging feature: a saved compaction count that is not a positive integer
   save(f, d);
   assert.deepEqual(load(f).terminals.map((t) => t.compactions), [2, undefined, undefined, undefined, undefined]);
 });
+
+test('ui.islandZ (2026-12-18): the old islandOnTop off becomes the widget, on or missing becomes a window among the others', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aldea-z-'));
+  const at = (ui) => { const f = path.join(dir, `${Math.random()}.json`); fs.writeFileSync(f, JSON.stringify({ version: 2, ui })); return load(f).ui; };
+  assert.equal(at({ islandOnTop: false }).islandZ, 'bottom');
+  assert.equal(at({ islandOnTop: true }).islandZ, 'normal');
+  assert.equal(at({}).islandZ, 'normal');
+  assert.equal(at({ islandZ: 'top' }).islandZ, 'top');
+  assert.equal('islandOnTop' in at({ islandOnTop: false }), false);
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { control, islandTop, meets, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, TIPX, setRect, clampInto, nudgeFor, placeKey, stageRect } from '../src/main/overlay.js';
+import { control, islandTop, zOf, meets, fakeDisplays, geometry, forRenderer, placeFor, dropPlace, shapeOf, TIP, TIPX, setRect, clampInto, nudgeFor, placeKey, stageRect } from '../src/main/overlay.js';
 import { reconcile, islandBox, defaultPlace } from '../src/main/placement.js';
 import { toolStyle, leftButtonDown } from '../src/main/win32.js';
 
@@ -360,10 +360,12 @@ test('geometry: a bigger need grows the island and changes the window', () => {
   assert.deepEqual(a.want, { x: 1920, y: 726, width: 864, height: 762 });
   assert.deepEqual(b.want, { x: 1920, y: 160, width: 864, height: 1328 }); // minH 800 at the floor scale S 2 / 1.25 = 1280 DIP, plus TIP
   assert.deepEqual([a.island.height, b.island.height], [714, 1280]);
-  // the landscape (1), Chica: a wider need widens it (720x619 in the right corner -> 1400 wide), TIPX on the left
-  const wide = geometry(lay({ display: '1', places: { 1: { preset: 'chica' } } }), ds, 1, { minW: 700, minH: 176 }, SC23);
+  // the landscape (1), Normal: a wider need widens it (864 in the right corner -> 1400 wide), TIPX on the left; Chica
+  // never grows (the town cuts and pans)
+  const wide = geometry(lay({ display: '1', places: { 1: { preset: 'normal' } } }), ds, 1, { minW: 700, minH: 176 }, SC23);
   assert.equal(wide.island.width, 1400);
-  assert.deepEqual(wide.want, { x: 360, y: 365, width: 1560, height: 667 });
+  assert.deepEqual(wide.want, { x: 360, y: 107, width: 1560, height: 925 });
+  assert.equal(geometry(lay({ display: '1', places: { 1: { preset: 'chica' } } }), ds, 1, { minW: 700, minH: 176 }, SC23).island.width, 384);
 });
 
 test('geometry while the size frame shows (Task 27b): the window is the work area, the island where it was; presets and area for the guide', () => {
@@ -373,7 +375,7 @@ test('geometry while the size frame shows (Task 27b): the window is the work are
   assert.deepEqual(f.area, { x: 0, y: 0, width: 1920, height: 1032 });
   const abs = (w, r) => ({ x: w.x + r.x, y: w.y + r.y, width: r.width, height: r.height });
   assert.deepEqual(abs(f.want, f.island), abs(g.want, g.island)); // the island never moves on screen
-  assert.deepEqual(f.presets, { chica: { width: 720, height: 619 }, normal: { width: 864, height: 877 }, grande: { width: 1152, height: 1032 }, full: { width: 1920, height: 1032 } });
+  assert.deepEqual(f.presets, { chica: { width: 384, height: 310 }, normal: { width: 864, height: 877 }, grande: { width: 1152, height: 1032 }, full: { width: 1920, height: 1032 } });
   assert.equal(f.framing, true);
   assert.equal(f.docked, true);
   assert.deepEqual(shapeOf(f), [{ x: 0, y: 0, width: 1920, height: 1032 }]); // no clip: the guide goes anywhere
@@ -700,19 +702,19 @@ test('window mode drops the fullscreen hide reason (shown at once, jump 1); tray
 test('nudge: the grown box keeps its far edge (toward the lean); a corner or the dock pins a side, then it grows the other way', () => {
   const ds = fakeDisplays(V2), abs = (g) => ({ x: g.island.x + g.want.x, y: g.island.y + g.want.y, width: g.island.width, height: g.island.height });
   const grow = (layout, lean) => {
-    const before = abs(geometry(layout, ds, 1, NEED23, SC23)), big = { minW: 500, minH: 400 };
+    const before = abs(geometry(layout, ds, 1, NEED23, SC23)), big = { minW: 500, minH: 470 };
     const g0 = geometry(layout, ds, 1, big, SC23), n = { place: placeKey(g0.r), ...nudgeFor(before, abs(g0), lean) };
     return { before, after: abs(geometry(layout, ds, 1, big, SC23, false, n)) };
   };
   // a loose Chica box in the middle of the landscape display: right keeps its left edge, left its right edge; down its
   // top, up its bottom
-  const loose = lay({ display: '2', places: { 2: { docked: false, x: 500, y: 200, preset: 'chica', panel: { w: 0.5, h: 0.5 } } } });
+  const loose = lay({ display: '2', places: { 2: { docked: false, x: 500, y: 80, preset: 'normal', panel: { w: 0.5, h: 0.5 } } } });
   const r = grow(loose, { x: 1, y: 1 }), l = grow(loose, { x: -1, y: -1 });
   assert.ok(r.after.width > r.before.width && r.after.height > r.before.height);
   assert.deepEqual([r.after.x, r.after.y], [r.before.x, r.before.y]);
   assert.deepEqual([l.after.x + l.after.width, l.after.y + l.after.height], [l.before.x + l.before.width, l.before.y + l.before.height]);
   // the docked corner (x null: the right one, the dock at the top): it can't grow right nor up; it grows left and down
-  const c = grow(lay({ display: '2', places: { 2: { docked: true, x: null, y: null, preset: 'chica', panel: { w: 0.5, h: 0.5 } } } }), { x: 1, y: -1 });
+  const c = grow(lay({ display: '2', places: { 2: { docked: true, x: null, y: null, preset: 'normal', panel: { w: 0.5, h: 0.5 } } } }), { x: 1, y: -1 });
   assert.ok(c.after.width > c.before.width);
   assert.equal(c.after.x + c.after.width, c.before.x + c.before.width);
   assert.equal(c.after.y, c.before.y);
@@ -787,12 +789,14 @@ test('shapeOf: a town-sized island on the stage, the tooltip margin on both side
   assert.deepEqual(grown, { x: i.x - TIPX, y: i.y - TIP, width: i.width + 2 * TIPX, height: i.height + TIP });
 });
 
-test('islandTop: on top by the setting, under the focused terminal that meets it, a desktop widget with the setting off', () => {
-  assert.deepEqual(islandTop({}), { top: true, bottom: false });
-  assert.deepEqual(islandTop({ setting: true, termFocused: true, overlap: false }), { top: true, bottom: false });
-  assert.deepEqual(islandTop({ setting: true, termFocused: false, overlap: true }), { top: true, bottom: false });
-  assert.deepEqual(islandTop({ setting: true, termFocused: true, overlap: true }), { top: false, bottom: false });
-  assert.deepEqual(islandTop({ setting: false, termFocused: true, overlap: true }), { top: false, bottom: true });
+test('islandTop: a window among the others by default; on top under the focused terminal that meets it; a widget at the bottom', () => {
+  assert.deepEqual(islandTop({}), { top: false, bottom: false, under: false });
+  assert.deepEqual(islandTop({ z: 'normal', termFocused: true, overlap: true }), { top: false, bottom: false, under: false });
+  assert.deepEqual(islandTop({ z: 'top', termFocused: true, overlap: false }), { top: true, bottom: false, under: false });
+  assert.deepEqual(islandTop({ z: 'top', termFocused: false, overlap: true }), { top: true, bottom: false, under: false });
+  assert.deepEqual(islandTop({ z: 'top', termFocused: true, overlap: true }), { top: false, bottom: false, under: true });
+  assert.deepEqual(islandTop({ z: 'bottom', termFocused: true, overlap: true }), { top: false, bottom: true, under: false });
+  assert.equal(zOf({}), 'normal'); assert.equal(zOf({ islandZ: 'top' }), 'top'); assert.equal(zOf({ islandZ: 'x' }), 'normal');
   assert.ok(meets({ x: 0, y: 0, width: 10, height: 10 }, { x: 9, y: 9, width: 5, height: 5 }));
   assert.ok(!meets({ x: 0, y: 0, width: 10, height: 10 }, { x: 10, y: 0, width: 5, height: 5 }));
 });

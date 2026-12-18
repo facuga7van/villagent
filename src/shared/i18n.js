@@ -167,7 +167,8 @@ export const TABLE = {
     'set.windowMode': 'Modo ventana (sin transparencia)',
     'set.windowMode.help': 'Para cuando la isla se ve gris o negra',
     'set.town': 'Mostrar la aldea', 'set.town.help': 'Sin la aldea, Villagent es solo la ventana de las terminales', 'menu.town': 'Mostrar la aldea', 'key.town': 'Mostrar u ocultar la aldea',
-    'set.islandOnTop': 'La aldea siempre arriba', 'set.islandOnTop.help': 'Apagada, queda detrás de las ventanas, como un widget del escritorio. Debajo de la terminal de Villagent queda igual mientras se la usa encima',
+    'set.islandZ': 'La aldea', 'set.islandZ.help': 'Como una ventana: la terminal y las demás ventanas quedan encima, y vuelve al frente al tocarla o con el atajo. Con ventanas maximizadas casi no se ve',
+    'set.z.normal': 'Como una ventana', 'set.z.top': 'Siempre arriba', 'set.z.bottom': 'Detrás de todo',
     'err.notRepo': '{0} no es un repositorio de git: el worktree necesita uno', 'err.worktree': 'No se pudo crear el worktree: {0}', 'wt.ask': '¿Borrar el worktree {0}?', 'wt.clean': 'No tiene cambios ni commits nuevos. Se borran la carpeta y la rama {0}.', 'wt.dirty': 'Tiene {0} archivos cambiados y {1} commits nuevos en la rama {2}. Si se borra, se pierden.', 'wt.delete': 'Borrar worktree y rama', 'wt.keep': 'Dejarlo', 'wt.deleteAnyway': 'Borrar igual', 'wt.failTitle': 'No se pudo borrar el worktree', 'wt.fail': 'Quedó en {0}: clic para abrir la carpeta', 'wt.includeFailTitle': 'No se copiaron los archivos al worktree', 'wt.includeFail': 'Falló el .worktreeinclude: {0}', 'menu.worktree': 'Nueva claude en un worktree', 'menu.side': 'Abrir al lado', 'menu.unsplit': 'Quitar la división', 'key.side': 'Dividir con la anterior o quitar la división',
     // routines (spec 2026-12-10-routines: Opciones > Rutinas, the routine page, its toasts)
     'set.tab.routines': 'Rutinas', 'menu.runRoutine': 'Correr rutina', 'menu.routineFrom': 'Crear una rutina con esta carpeta',
@@ -563,7 +564,8 @@ export const TABLE = {
     'set.windowMode': 'Window mode (no transparency)',
     'set.windowMode.help': 'For when the island shows up gray or black',
     'set.town': 'Show the village', 'set.town.help': 'Without the village, Villagent is just the terminals window', 'menu.town': 'Show the village', 'key.town': 'Show or hide the village',
-    'set.islandOnTop': 'Village always on top', 'set.islandOnTop.help': 'Off, it sits behind your windows, like a desktop widget. It goes under the Villagent terminal anyway while you use it over it',
+    'set.islandZ': 'The village', 'set.islandZ.help': 'Like a window: the terminal and your other windows go over it, and it comes back to the front when you click it or press the shortcut. Behind maximized windows it is barely seen',
+    'set.z.normal': 'Like a window', 'set.z.top': 'Always on top', 'set.z.bottom': 'Behind everything',
     'err.notRepo': '{0} is not a git repository: a worktree needs one', 'err.worktree': 'Could not create the worktree: {0}', 'wt.ask': 'Delete the worktree {0}?', 'wt.clean': 'It has no changes and no new commits. Its folder and the branch {0} are deleted.', 'wt.dirty': 'It has {0} changed files and {1} new commits on the branch {2}. Deleting it loses them.', 'wt.delete': 'Delete worktree and branch', 'wt.keep': 'Keep it', 'wt.deleteAnyway': 'Delete anyway', 'wt.failTitle': 'Could not delete the worktree', 'wt.fail': 'It is still in {0}: click to open the folder', 'wt.includeFailTitle': 'The files were not copied to the worktree', 'wt.includeFail': 'The .worktreeinclude failed: {0}', 'menu.worktree': 'New claude in a worktree', 'menu.side': 'Open beside', 'menu.unsplit': 'Remove the split', 'key.side': 'Split with the previous one, or remove the split',
     // routines (spec 2026-12-10-routines: Settings > Routines, the routine page, its toasts)
     'set.tab.routines': 'Routines', 'menu.runRoutine': 'Run routine', 'menu.routineFrom': 'Create a routine with this folder',

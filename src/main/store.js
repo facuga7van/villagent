@@ -24,7 +24,7 @@ const defaults = () => ({
     pasteWarn: true, // a multi-line paste into a shell asks first (its confirm's "No volver a preguntar" turns it off)
     windowMode: false, // Opciones > General: a normal opaque window at any size, for GPUs that paint transparency gray (Task 33a)
     town: true, // the island (spec 2026-12-07-terminal-window, phase 2): false = no town, the terminal's window alone
-    islandOnTop: true, // over every window (the terminal's own aside, while it has the keyboard over it); false = a desktop widget
+    islandZ: 'normal', // overlay.js islandTop: 'normal' a window among the others, 'top' over every window, 'bottom' a desktop widget
     lastVersion: null, // main writes it (Task 35)
     autoSleep: 0, // minutes without input or output before a terminal sleeps (shared/life.js AUTO_SLEEP); 0 = nunca
     // stream s: Opciones > Terminal (shared/term-opts.js), Sonido > Sonar por, the groups "Silenciar el grupo" muted
@@ -74,7 +74,8 @@ export function save(file, data) {
 // version 2 the panel lived in the island and 'auto' (hide on blur in landscape) was the default every file saved: with
 // the terminal's own window it is 'never', a normal window's way (Facu, 2026-12-07: the option stays for who wants it)
 function migrate(ui, version = 1) {
-  const { recentCwds, ...rest } = ui;
+  const { recentCwds, islandOnTop, ...rest } = ui;
+  if (islandOnTop === false && rest.islandZ === 'normal') rest.islandZ = 'bottom'; // the old switch off: the widget it was
   if (typeof rest.closeOnBlur === 'boolean') rest.closeOnBlur = rest.closeOnBlur ? 'always' : 'never';
   if (version < 2 && rest.closeOnBlur === 'auto') rest.closeOnBlur = 'never';
   if (!Array.isArray(recentCwds)) return rest;

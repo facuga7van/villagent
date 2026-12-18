@@ -7,8 +7,10 @@
 import { floorScale, ladderFit } from '../shared/scale.js';
 
 export const SIZES = ['chica', 'normal', 'grande', 'full'];
+// the smallest island (DIP): Chica or a size of your own never goes below it (the size frame's own floor too)
+export const MIN_BOX = { width: 200, height: 140 };
 // vertical: full-width bands; landscape: near-square boxes docked in a corner (the author, 2026-11-27: a town needs height)
-const PRESET = { chica: { v: [1, 0.30], l: [0.32, 0.60] }, normal: { v: [1, 0.48], l: [0.45, 0.85] }, grande: { v: [1, 0.55], l: [0.60, 1] } };
+const PRESET = { chica: { v: [1, 0.22], l: [0.20, 0.30] }, normal: { v: [1, 0.48], l: [0.45, 0.85] }, grande: { v: [1, 0.55], l: [0.60, 1] } };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const vertical = (d) => d.workArea.height > d.workArea.width;
@@ -57,8 +59,11 @@ export function islandBox(d, place, need, { figureH, size }, room = false) {
   if (place.preset === 'full') return { ...a, height: a.height - reveal(d), full: true };
   const S = floorScale(d.scaleFactor, figureH, size), min = (n) => Math.ceil(n * S / d.scaleFactor);
   const p = presetSize(d, place);
-  const width = clamp(Math.max(p.width, min(need.minW)), 0, a.width);
-  const height = clamp(Math.max(p.height, min(need.minH)), 0, a.height - reveal(d));
+  // Normal and Grande fit the town (they grow with it); Chica and a size of your own are yours: down to MIN_BOX, the town
+  // cut and panned inside (Facu, 2026-12-18: "quiero poder achicar la aldea")
+  const fits = place.preset === 'normal' || place.preset === 'grande';
+  const width = clamp(Math.max(p.width, fits ? min(need.minW) : MIN_BOX.width), 0, a.width);
+  const height = clamp(Math.max(p.height, fits ? min(need.minH) : MIN_BOX.height), 0, a.height - reveal(d));
   const t = room ? null : townBox(d, width, height, need, { figureH, size });
   return { ...position(d, place, t?.width ?? width, t?.height ?? height), full: false };
 }
